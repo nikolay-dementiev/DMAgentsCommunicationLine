@@ -35,9 +35,14 @@ final class Child: @unchecked Sendable {
   var identifier: Int32 { process.processIdentifier }
 
   /// Starts `executable` with `arguments`; `input` is written to standard input, then it is closed.
-  init(_ executable: URL, _ arguments: [String], input: String = "") throws {
+  /// `environment` replaces the environment of the caller when given.
+  init(
+    _ executable: URL, _ arguments: [String], input: String = "",
+    environment: [String: String]? = nil
+  ) throws {
     process.executableURL = executable
     process.arguments = arguments
+    if let environment { process.environment = environment }
     process.standardOutput = stdoutPipe
     process.standardError = stderrPipe
     process.standardInput = stdinPipe
