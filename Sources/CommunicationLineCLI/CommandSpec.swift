@@ -86,7 +86,7 @@ public struct CommandSpec: Sendable, Equatable {
   }
 
   /// Every option the command takes, its own and the global ones.
-  var acceptedOptions: [OptionSpec] {
+  public var acceptedOptions: [OptionSpec] {
     options + (takesGlobalOptions ? CommandSpecs.globalOptions : [])
   }
 
