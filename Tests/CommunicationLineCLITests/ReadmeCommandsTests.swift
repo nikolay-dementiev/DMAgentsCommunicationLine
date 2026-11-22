@@ -82,4 +82,25 @@ struct ReadmeCommandsTests {
       !text.contains("/" + "Users/") && !text.contains("/" + "tmp/"), "placeholders, not real paths"
     )
   }
+
+  @Test func test_theCommandSection_isFollowedByQuickStart_withItsInstallBlock() throws {
+    let root = URL(fileURLWithPath: #filePath)
+      .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    let text = try String(
+      contentsOf: root.appendingPathComponent("README.md"), encoding: .utf8)
+    let lines = text.components(separatedBy: "\n")
+    let headings = lines.filter { $0.hasPrefix("## ") }
+    let command = try #require(headings.firstIndex(of: Self.heading), "the command section")
+
+    #expect(
+      headings.dropFirst(command + 1).first == "## Quick start",
+      "Quick start follows the command section: \(headings)")
+    let start = try #require(lines.firstIndex(of: "## Quick start"), "Quick start is there")
+    let end = lines[(start + 1)...].firstIndex { $0.hasPrefix("## ") } ?? lines.count
+    let quick = lines[start..<end].joined(separator: "\n")
+    #expect(quick.contains("swift build -c release"), "Quick start builds the release")
+    #expect(quick.contains(".build/release/commline install"), "and installs it")
+    #expect(quick.contains("docs/install.md"), "and points at the install page")
+    #expect(quick.contains("docs/release-notes-0.1.md"), "and at the 0.1 release notes")
+  }
 }
