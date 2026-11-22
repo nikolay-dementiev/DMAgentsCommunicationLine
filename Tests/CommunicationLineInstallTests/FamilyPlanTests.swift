@@ -1,0 +1,127 @@
+import CommunicationLineInstall
+import Foundation
+import Testing
+
+/// The plan file of `family migrate` names one family and its agents. Every rule is refused with
+/// the file and the field in the message, before anything is created.
+struct FamilyPlanTests {
+  private static let file = "/plans/example.json"
+
+  private func parse(_ json: String) throws -> FamilyPlan {
+    try FamilyPlan.parse(Data(json.utf8), file: Self.file)
+  }
+
+  /// The refusal of `json`, or a recorded issue when it was accepted.
+  private func refusal(of json: String) -> FamilyPlanError? {
+    do {
+      _ = try parse(json)
+      Issue.record("the plan was accepted: \(json)")
+      return nil
+    } catch let error as FamilyPlanError {
+      return error
+    } catch {
+      Issue.record("not a plan error: \(error)")
+      return nil
+    }
+  }
+
+  private func expectRefused(
+    _ json: String, field: String, sourceLocation: SourceLocation = #_sourceLocation
+  ) {
+    guard let error = refusal(of: json) else { return }
+    #expect(error.file == Self.file, "names the file", sourceLocation: sourceLocation)
+    #expect(
+      error.field == field, "names the field \(field), not \(error.field)",
+      sourceLocation: sourceLocation)
+    #expect(
+      "\(error)".contains(Self.file), "the text names the file", sourceLocation: sourceLocation)
+    #expect(
+      "\(error)".contains(field), "the text names the field", sourceLocation: sourceLocation)
+  }
+
+  private func plan(agents: String, family: String = "\"example\"") -> String {
+    "{\"family\": \(family), \"agents\": [\(agents)]}"
+  }
+
+  private let head = "{\"role\": \"head\", \"name\": \"example-head\"}"
+  private let builder = "{\"role\": \"agent\", \"name\": \"example-builder\"}"
+
+  @Test func test_aPlanWithAHeadAndAgents_isRead_inFileOrder_withTheirClients() throws {
+    let parsed = try parse(
+      plan(
+        agents: """
+          {"role": "head", "name": "example-head", "client": "claude-code"},
+          {"role": "agent", "name": "example-builder", "client": "claude-code"},
+          {"role": "agent", "name": "example-reviewer"}
+          """))
+
+    #expect(parsed.family == "example", "the family")
+    #expect(
+      parsed.agents.map(\.name) == ["example-head", "example-builder", "example-reviewer"],
+      "the agents in file order")
+    #expect(parsed.agents.map(\.role) == ["head", "agent", "agent"], "their roles")
+    #expect(
+      parsed.agents.map(\.client) == [.claudeCode, .claudeCode, nil],
+      "a client only where the plan gives one")
+  }
+
+  @Test func test_aPlanThatIsNotAJSONObject_isRefused() {
+    expectRefused("[1, 2]", field: "(plan)")
+    expectRefused("not json", field: "(plan)")
+  }
+
+  @Test func test_theFamily_followsTheRulesOfAgentAdd() {
+    expectRefused(plan(agents: "\(head), \(builder)", family: "\"\""), field: "family")
+    expectRefused(plan(agents: "\(head), \(builder)", family: "\"a`b\""), field: "family")
+    expectRefused(plan(agents: "\(head), \(builder)", family: "\"a\\nb\""), field: "family")
+    expectRefused("{\"agents\": [\(head), \(builder)]}", field: "family")
+  }
+
+  @Test func test_everyName_followsTheRulesOfAgentAdd() {
+    let bad = ["", "a`b", "a\\u0007b", "   "]
+    for name in bad {
+      let agent = "{\"role\": \"agent\", \"name\": \"\(name)\"}"
+      expectRefused(plan(agents: "\(head), \(agent)"), field: "agents[1].name")
+    }
+  }
+
+  @Test func test_aPlanNeedsExactlyOneHead() {
+    expectRefused(plan(agents: builder), field: "agents")
+    expectRefused(
+      plan(agents: "\(head), {\"role\": \"head\", \"name\": \"second\"}, \(builder)"),
+      field: "agents[1].role")
+  }
+
+  @Test func test_aPlanNeedsAtLeastOneAgentBesidesTheHead() {
+    expectRefused(plan(agents: head), field: "agents")
+    expectRefused(plan(agents: ""), field: "agents")
+  }
+
+  @Test func test_aRoleThatIsNeitherHeadNorAgent_isRefused() {
+    expectRefused(
+      plan(agents: "\(head), {\"role\": \"owner\", \"name\": \"x\"}"), field: "agents[1].role")
+  }
+
+  @Test func test_aClientIsOptional_butWhenGivenItIsOneAgentAddAccepts() {
+    expectRefused(
+      plan(agents: "\(head), {\"role\": \"agent\", \"name\": \"x\", \"client\": \"vim\"}"),
+      field: "agents[1].client")
+  }
+
+  @Test func test_twoNamesThatGiveOneCommandFileName_areRefused() {
+    // "A b" and "a-B" are different strings and the same file name: commline-a-b.md.
+    let first = "{\"role\": \"agent\", \"name\": \"A b\", \"client\": \"claude-code\"}"
+    let second = "{\"role\": \"agent\", \"name\": \"a-B\", \"client\": \"claude-code\"}"
+
+    expectRefused(plan(agents: "\(head), \(first), \(second)"), field: "agents[2].name")
+  }
+
+  @Test func test_aFieldThatIsNotInTheFormat_isRefusedSoATypoIsNotIgnored() {
+    expectRefused(
+      "{\"family\": \"example\", \"agent\": [], \"agents\": [\(head), \(builder)]}",
+      field: "agent")
+    expectRefused(
+      plan(agents: "\(head), {\"role\": \"agent\", \"name\": \"x\", \"clients\": \"claude-code\"}"),
+      field: "agents[1].clients")
+  }
+}
