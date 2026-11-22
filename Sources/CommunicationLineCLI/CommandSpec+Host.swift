@@ -1,0 +1,47 @@
+extension CommandSpecs {
+  private static let home = OptionSpec.value(
+    "home", "folder", "the home folder to use, instead of the one of the caller")
+
+  private static let store = OptionSpec.value(
+    "store", "folder", "the store folder; the files of the new principals go inside it",
+    required: true)
+
+  private static let ownerTokenFile = OptionSpec.value(
+    "token-file", "path",
+    "the file that holds the owner token; without it the token is read from standard input")
+
+  /// The commands that run on the machine without the service.
+  static let hostSpecs: [CommandSpec] = [
+    .host(
+      ["install"], "install the service and the commands, and start the service",
+      options: [home]),
+    .host(
+      ["uninstall"], "remove what install wrote; the store stays unless --delete-data is given",
+      options: [home, .flag("delete-data", "also delete the store, when no mail is pending")]),
+    .host(
+      ["owner", "recover"],
+      "give the owner a new token when the token file is lost; the service is stopped meanwhile",
+      options: [home]),
+    .host(
+      ["agent", "add"], "create an agent with its token file, instruction file and mail command",
+      options: [
+        store, ownerTokenFile,
+        .value("family", "name", "the family of the agent", required: true),
+        .value("role", "head|agent", "its role", required: true),
+        .value("name", "name", "its name", required: true),
+        .value("client", "claude-code", "also write the mail command of this client"),
+        home,
+      ]),
+    .host(
+      ["family", "migrate"],
+      "create the agents of a family from a plan file and prove that mail flows between them",
+      options: [
+        store, ownerTokenFile,
+        .value(
+          "plan", "file", "the plan file: one family, one head and its agents", required: true),
+        .flag("dry-run", "check everything and print what would be created, creating nothing"),
+        .flag("json", "print the report as one JSON object"),
+        home,
+      ]),
+  ]
+}
