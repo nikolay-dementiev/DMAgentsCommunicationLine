@@ -77,6 +77,37 @@ folder and, for a client, under `--home`.
 `family migrate` (see [Family migrate](#family-migrate) and [migration](migration.md)) also needs `--store` and the
 owner token, and writes the same kinds of files for every agent of a plan.
 
+## Help
+
+```
+commline --help
+commline <command> --help
+commline help [command]
+```
+
+`-h` is the same as `--help`. With no command, help prints the whole tree: the commands grouped by who may run them
+(any principal, the owner, the machine), each with a one-line summary, the options every service command takes, the
+exit statuses and a pointer to this page. With a command, it prints that command's usage line, summary, who may run
+it, its positional arguments and its options; a group of options of which exactly one is needed is shown as such.
+Words that start several commands (`commline principal --help`) list those commands.
+
+- Help prints to standard output and exits 0.
+- Help has no side effects. It connects to nothing, reads no token (file or standard input), makes no host call and
+  writes no file, so it works on a machine where commline is not installed and with no store.
+- `--help` and `-h` are a help request only where they are options. They are the value of an option that takes a
+  value: `send --to <id> --subject <s> --body --help` sends the body `--help`.
+- Help wins over a broken command line: `send --bogus --help` prints the help of `send` and exits 0. Without
+  `--help`, an unknown option is a usage error as before.
+- `help <words>` naming no command or group exits 2, names the words and points at `commline --help`.
+- The text of the help is not a stable format and may change between versions. A script uses `--json` and the exit
+  statuses, never the help text.
+- Every usage error (exit status 2) ends with one more line on standard error, `commline: see commline <command>
+  --help`, or `commline: see commline --help` when the words name no command.
+- `commline --version` is unchanged.
+
+The commands and options that help shows, the command line parser and the list of commands in the
+[README](../README.md) all come from one catalog in the program, so they cannot disagree.
+
 ## Output
 
 Standard output carries the result only; every diagnostic goes to standard error as

@@ -124,3 +124,24 @@ Contracts added in W4: the command and its flags, the plan file format, the text
 exit statuses 0, 1, 2 and 10 by this command (a plan problem is 2; a failed check, creation or proof is 1).
 No new exit status, error code, settings key, wire operation or schema change. Contracts stay open until the 0.2
 release.
+
+## CLI-1: one catalog, help, and the command section of the README
+
+- Every command (the 25 that ask the service and the 5 that run on the machine) is declared once in a catalog: its
+  words, a summary, who may run it, its positional arguments and its options, with the ones it requires and the
+  groups of which exactly one is needed. The parser, the checks of required options and the help text come from it;
+  the lists of options and the usage strings that were kept by hand are gone.
+- `commline --help`, `commline <command> --help`, `-h` and `commline help [command]` print help to standard output and
+  exit 0, with no connection, no token read and no host call. See [the command](cli.md#help).
+- Every usage error (exit status 2) ends with a line that points at the help of the command, or at `commline --help`.
+- The README opens with a section on the `commline` command: one example line for every command and its `--json`
+  form, or the note that it has none yet. A test fails when a command of the catalog has no entry there.
+
+Contracts added in CLI-1: the help requests and where they print, their exit status and the absence of side effects;
+the pointer line on usage errors; the README section and the rule that every command has an entry in it; the public
+read-only listing `CommandSpecs` of the `CommunicationLineCLI` module (`CommandSpec`, `OptionSpec`,
+`PositionalSpec`, `CommandAudience`). The text of the help is not a contract.
+Unchanged: what any command line does apart from help and the pointer line, the `--json` output, the exit statuses,
+the error codes, the wire, the schema and the settings keys. A usage error that used to print a hand-written usage
+line for a host command now says which option does not apply and prints the usage line generated from the catalog.
+Contracts stay open until the 0.2 release.
