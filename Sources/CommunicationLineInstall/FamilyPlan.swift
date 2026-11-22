@@ -140,8 +140,12 @@ public struct FamilyPlan: Equatable, Sendable {
 
     private func text(_ value: Any?, at field: String) throws -> String {
       guard let text = value as? String else { throw refuse(field, "must be a string") }
-      if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-        throw refuse(field, "must not be empty")
+      let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+      if trimmed.isEmpty { throw refuse(field, "must not be empty") }
+      // The service stores family and names trimmed; a padded value would pass the same-name
+      // check as a different name and then become a second principal with the same name.
+      if trimmed != text {
+        throw refuse(field, "must not start or end with whitespace")
       }
       guard AgentRequest.isAcceptedText(text) else {
         throw refuse(field, "must not contain control characters or backticks")
