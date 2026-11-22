@@ -152,3 +152,20 @@ New and open until the v0.2 release.
 | index `observer_credential_one_live` | Unique on `kind` where `revoked_at_ms IS NULL`: at most one live observer token exists |
 
 The observer token is kept apart from `credentials` because every row there other than the owner's belongs to a principal, and an observer is not one: it has no family, no inbox and no id that mail can be sent to. Issuing a new observer token revokes the live one in the same transaction. Existing credentials are not touched, and a migrated database starts with no observer token.
+
+## Version 9
+
+The Mail-Id of a message. New and open until the v0.2 release.
+
+| Object | Rule |
+|---|---|
+| column `messages.mail_id` | The name the sender gave the message, a UUID in lower case, or the message id when the sender gave none. Never empty, never changed |
+| trigger `messages_need_a_mail_id` | `BEFORE INSERT` on `messages`: a row without a Mail-Id, or with an empty one, is refused |
+| index `messages_by_sender_and_mail_id` | Unique on (`sender`, `mail_id`): one sender cannot use a Mail-Id twice, two senders may use the same one. A second insert fails with a constraint error, which the store reports as `duplicate_mail_id` |
+
+Every message that is stored when the migration runs gets its own `id` as its `mail_id`. SQLite cannot add a `NOT NULL`
+column without a default, and rebuilding `messages` would have to carry the foreign key and the triggers of `deliveries`
+with it, so the column is added as nullable and the trigger above keeps new rows complete. The old rows are filled while
+the trigger `messages_are_immutable` is dropped, and it is created again with the same body in the same transaction.
+No row, delivery or trigger is lost. When the cleanup deletes an acknowledged message, its Mail-Id is free again for
+that sender.

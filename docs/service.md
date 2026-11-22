@@ -93,11 +93,11 @@ observer is refused every operation that is not marked so, with a permission err
 
 | `op` | Who | Arguments | Result |
 |---|---|---|---|
-| `send` | any | `to` list of principal ids, `subject`, `body` | `id` |
-| `inbox` | any | `after` optional cursor | `entries` (list of `id`, `sender`, `subject`, `created_at_ms`), `next` (cursor or null) |
-| `read` | any | `id` | `id`, `sender`, `family`, `recipients`, `subject`, `body`, `created_at_ms` |
+| `send` | any | `to` list of principal ids, `subject`, `body`, `mail_id` optional: a UUID, `null` counts as missing | `version`, `id`, `mail_id`: the [send document](agent-documents.md) |
+| `inbox` | any | `after` optional cursor | `version`, `entries` (list of `id`, `mail_id`, `sender`, `subject`, `created_at_ms`), `next` (cursor or null): the [inbox document](agent-documents.md) |
+| `read` | any | `id` | `version`, `id`, `mail_id`, `sender`, `family`, `recipients`, `subject`, `body`, `created_at_ms`: the [read document](agent-documents.md) |
 | `acknowledge` | any | `id` | empty |
-| `wait` | any | `timeout` optional, seconds, at least 0 | `outcome`: `mail` or `timeout` |
+| `wait` | any | `timeout` optional, seconds, at least 0 | `version`, `outcome` (`mail` or `timeout`): the [wait document](agent-documents.md) |
 | `owner.credential` | none or owner | none | `token`. Without a token it issues the first owner credential; with the current owner token it replaces it |
 | `principal.create` | owner | `family`, `role` (`head` or `agent`), `name` | `id`, `family`, `role`, `name`, `enabled` |
 | `principal.list` | owner or observer | `family` optional | `principals` (list of `id`, `family`, `role`, `name`, `enabled`, `pending`, `listening_since_ms`, which is `null` when no `wait` of the principal is parked). Sorted by family, role, name. `unknown_family` when `family` has no principal |
@@ -152,6 +152,8 @@ Each code belongs to one class; the CLI maps the class to its exit status.
 | `too_many_waiters` | request | The caller or the service already has the most parked waits `limits.waits.principal` / `limits.waits.global` allow |
 | `too_many_connections` | request | The service has no free place for the request: the connection came after the places left to agents were taken and the request is not one an owner may make on a reserve place, or no reserve place is free (see [Connections](#connections-and-descriptors)). Nothing was done; try again shortly |
 | `storage_full` | request | The database has reached `storage.refusal_percent` of `storage.budget`, so `send` is refused. Reading, acknowledging, waiting, cleanup and every owner operation keep working; cleanup frees space and the refusal ends by itself |
+| `duplicate_mail_id` | invalid input | The sender already used this `mail_id` for a message that is still stored. Nothing is stored |
+| `invalid_mail_id` | invalid input | `mail_id` is a string that is not a UUID in the `8-4-4-4-12` form. Nothing is stored |
 | `expiry_in_the_past` | invalid input | A grant that has already expired |
 | `scope_not_allowed`, `subject_required`, `subject_not_allowed`, `invalid_value` | invalid input | A setting change the catalog refuses |
 | `internal` | internal | Anything unexpected. The detail goes to the service's standard error, never to the caller |

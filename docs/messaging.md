@@ -8,11 +8,18 @@ All of this is new and open until the v0.1 release.
 
 ## Send
 
-`send(token:to:subject:body:)` takes principal credentials only.
+`send(token:to:subject:body:mailID:)` takes principal credentials only.
 
 - The recipients are made distinct, keeping the order given.
 - A message needs at least one recipient and at most `wire.recipients`. The subject and the body must fit `messaging.subject_max` and
   `messaging.body_max` (UTF-8 bytes). Nothing is stored when a check fails.
+- The optional Mail-Id must be a UUID (`invalid_mail_id` otherwise); it is kept in lower case, and a send without
+  one gives the message its own id as Mail-Id. The checks run in this order: the token, the storage budget, the
+  inputs (limits and the form of the Mail-Id), then, inside the transaction, the send policy and the Mail-Id
+  against the earlier messages of the same sender (`duplicate_mail_id`). A unique index decides the last one, not a
+  read before the insert, so two senders of one Mail-Id at once cannot both succeed. A refused send leaves no
+  message, no delivery, no change of a pending count and no wake-up of a waiter. See
+  [agent documents](agent-documents.md#the-mail-id).
 - One transaction reads the sender, the recipients and the send rules, applies the send policy to every recipient,
   and stores the message with one pending delivery per recipient. A principal disabled, or a rule removed, after the
   caller was authenticated therefore still takes effect.
@@ -26,7 +33,7 @@ All of this is new and open until the v0.1 release.
 ## Inbox
 
 `inbox(token:after:)` lists the caller's pending deliveries, oldest first, `messaging.page_size` at a time. Each
-entry has the message id, the sender, the subject and the time, not the body. The page carries a cursor for the
+entry has the message id, its Mail-Id, the sender, the subject and the time, not the body. The page carries a cursor for the
 next page, or none after the last. The cursor is a position in the delivery order, never a saved read state.
 
 ## Read
