@@ -171,4 +171,74 @@ struct FamilyMigrateProofTests {
         "the enabled principals are named: \(failures)")
     }
   }
+
+  /// Changes the files of the agents once the proof has started its first mail round.
+  private func tampering(
+    _ world: FamilyMigrateWorld, _ change: @escaping @Sendable (_ agents: URL) -> Void
+  ) -> (any ServiceConnection) -> any ServiceConnection {
+    let once = Once()
+    let agents = world.layout.storeFolder.appendingPathComponent("agents", isDirectory: true)
+    return { inner in
+      InterceptingConnection(
+        inner,
+        after: { request, _ in
+          guard request.operation == "inbox", once.first() else { return }
+          change(agents)
+        })
+    }
+  }
+
+  private func files(in folder: URL, ending suffix: String) -> [URL] {
+    let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+    return names.filter { $0.hasSuffix(suffix) }.map { folder.appendingPathComponent($0) }
+  }
+
+  private func failedStep(_ run: () throws -> Void) -> (step: String, reason: String)? {
+    do {
+      try run()
+      Issue.record("the migration did not fail")
+    } catch FamilyMigrationError.proofFailed(let step, let reason, _) {
+      return (step, reason)
+    } catch {
+      Issue.record("another error: \(error)")
+    }
+    return nil
+  }
+
+  @Test func test_aTokenFileThatIsNotPrivate_failsTheFilesStep() throws {
+    let world = try FamilyMigrateWorld()
+    let loosen = tampering(world) { agents in
+      for file in files(in: agents, ending: ".token") {
+        chmod(file.path, 0o644)
+      }
+    }
+
+    let failure = failedStep {
+      _ = try world.migration(wrapping: loosen).migrate(
+        world.plan(), ownerToken: world.ownerToken)
+    }
+
+    #expect(failure?.step == "files", "the files step is named: \(String(describing: failure))")
+    #expect(failure?.reason.contains("mode") == true, "and says it is the mode")
+  }
+
+  @Test func test_anInstructionFileThatHoldsAToken_failsTheFilesStep() throws {
+    let world = try FamilyMigrateWorld()
+    let leak = tampering(world) { agents in
+      guard let token = files(in: agents, ending: ".token").first,
+        let secret = try? String(contentsOf: token, encoding: .utf8)
+      else { return }
+      for file in files(in: agents, ending: ".md") {
+        try? (secret + "\n").write(to: file, atomically: false, encoding: .utf8)
+        chmod(file.path, 0o600)
+      }
+    }
+
+    let failure = failedStep {
+      _ = try world.migration(wrapping: leak).migrate(world.plan(), ownerToken: world.ownerToken)
+    }
+
+    #expect(failure?.step == "files", "the files step is named: \(String(describing: failure))")
+    #expect(failure?.reason.contains("holds a token") == true, "and says a token is inside")
+  }
 }
