@@ -318,4 +318,29 @@ struct FamilyMigrateProofTests {
     #expect(failure?.step == "listing", "the listing step is named: \(String(describing: failure))")
     #expect(failure?.reason.contains("still pending") == true, "and says mail is pending")
   }
+
+  @Test func test_aFileThatAppearsAtTheMailCommandOfAnAgentWithoutAClient_failsTheFilesStep() throws
+  {
+    let world = try FamilyMigrateWorld()
+    let stale = world.commandFile("example-builder")
+    let once = Once()
+    let appear: (any ServiceConnection) -> any ServiceConnection = { inner in
+      InterceptingConnection(
+        inner,
+        after: { request, _ in
+          guard request.operation == "credential.issue", once.first() else { return }
+          try? FileManager.default.createDirectory(
+            at: stale.deletingLastPathComponent(), withIntermediateDirectories: true)
+          try? "late".write(to: stale, atomically: true, encoding: .utf8)
+        })
+    }
+
+    let failure = failedStep {
+      _ = try world.migration(wrapping: appear).migrate(
+        world.plan(clients: false), ownerToken: world.ownerToken)
+    }
+
+    #expect(failure?.step == "files", "the files step is named: \(String(describing: failure))")
+    #expect(failure?.reason.contains(stale.path) == true, "and the path is in the reason")
+  }
 }

@@ -85,11 +85,22 @@ struct FamilyMigratePreflightTests {
     try world.migration().preflight(world.plan(), ownerToken: world.ownerToken)
   }
 
-  @Test func test_anAgentWithoutAClient_needsNoCommandFileCheck() throws {
+  @Test func test_aFileAtTheMailCommandOfAnAgentWithoutAClient_failsTheChecks_andNothingIsCreated()
+    throws
+  {
     let world = try FamilyMigrateWorld()
-    try occupy(world.commandFile("example-builder"))
+    let stale = world.commandFile("example-builder")
+    try occupy(stale)
 
-    try world.migration().preflight(world.plan(clients: false), ownerToken: world.ownerToken)
+    let reported = failures {
+      _ = try world.migration().migrate(world.plan(clients: false), ownerToken: world.ownerToken)
+    }
+
+    #expect(
+      reported.contains { $0.contains(stale.path) && $0.contains("example-builder") },
+      "the file and the agent are named: \(reported)")
+    #expect(try world.principals(family: "example").isEmpty, "no principal was created")
+    #expect(try String(contentsOf: stale, encoding: .utf8) == "mine", "the file is untouched")
   }
 
   @Test func test_aDryRun_saysWhatItWouldCreate_andCreatesNothing() throws {
