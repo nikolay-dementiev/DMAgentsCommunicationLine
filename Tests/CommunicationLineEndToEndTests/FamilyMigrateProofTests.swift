@@ -16,20 +16,29 @@ struct FamilyMigrateProofTests {
     return try #require(attributes[.posixPermissions] as? Int)
   }
 
-  /// The activity records of agents, as `operation outcome` lines.
+  /// The activity records of agents, as `operation outcome` lines, every page of them.
   private func agentActivity(_ world: FamilyMigrateWorld) throws -> [String] {
-    let response = try SocketServiceConnection(socketPath: world.layout.socketURL.path).exchange(
-      WireRequest(
-        token: world.ownerToken, operation: "activity.list", arguments: ["limit": .integer(500)]))
-    guard case .object(let fields)? = response.result, case .array(let records)? = fields["records"]
-    else { throw ProcessError.didNotStart("activity.list answered: \(response)") }
-    return records.compactMap { record in
-      guard case .object(let entry) = record, case .string(let actor)? = entry["actor"],
-        actor.hasPrefix("principal:"), case .string(let operation)? = entry["operation"],
-        case .string(let outcome)? = entry["outcome"]
-      else { return nil }
-      return "\(operation) \(outcome)"
-    }
+    var lines: [String] = []
+    var after: Int64?
+    repeat {
+      let response = try SocketServiceConnection(socketPath: world.layout.socketURL.path).exchange(
+        WireRequest(
+          token: world.ownerToken, operation: "activity.list",
+          arguments: after.map { ["after": .integer($0)] } ?? [:]))
+      guard case .object(let fields)? = response.result,
+        case .array(let records)? = fields["records"]
+      else { throw ProcessError.didNotStart("activity.list answered: \(response)") }
+      for case .object(let entry) in records {
+        if case .string(let actor)? = entry["actor"], actor.hasPrefix("principal:"),
+          case .string(let operation)? = entry["operation"],
+          case .string(let outcome)? = entry["outcome"]
+        {
+          lines.append("\(operation) \(outcome)")
+        }
+      }
+      if case .integer(let next)? = fields["next"] { after = next } else { after = nil }
+    } while after != nil
+    return lines
   }
 
   @Test func test_aMigration_createsEveryAgent_andProvesMailBothWays() throws {
