@@ -85,11 +85,15 @@ public struct FamilyMigration {
       failures.append("\(AgentSetupError.notInstalled(layout.manifestURL.path))")
     }
     failures += serviceFailures(plan, ownerToken: ownerToken)
+    // Every agent, with or without a client: the proof refuses a file at the mail command of an
+    // agent that has none, and by then the principals exist.
     failures += plan.agents.compactMap { agent in
-      guard agent.client != nil else { return nil }
       let file = AgentSetup.commandFile(named: agent.name, in: layout)
-      return AgentSetup.isTaken(file)
-        ? "\(file.path) already exists: remove it or choose another name" : nil
+      guard AgentSetup.isTaken(file) else { return nil }
+      return agent.client != nil
+        ? "\(file.path) already exists: remove it or choose another name"
+        : "\(file.path) already exists and would be taken for the mail command of \(agent.name): "
+          + "move it aside or choose another name"
     }
     guard failures.isEmpty else { throw FamilyMigrationError.preflightFailed(failures) }
   }
