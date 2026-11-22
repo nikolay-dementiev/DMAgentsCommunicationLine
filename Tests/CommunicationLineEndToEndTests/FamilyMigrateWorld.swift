@@ -50,6 +50,8 @@ final class FamilyMigrateWorld: @unchecked Sendable {
     let response = try SocketServiceConnection(socketPath: layout.socketURL.path).exchange(
       WireRequest(
         token: ownerToken, operation: "principal.list", arguments: ["family": .string(family)]))
+    // A family with no principal is unknown to the service, which is an empty list here.
+    if response.failure?.code == .unknownFamily { return [] }
     guard case .object(let fields)? = response.result,
       case .array(let items)? = fields["principals"]
     else { throw ProcessError.didNotStart("principal.list answered: \(response)") }
