@@ -21,6 +21,12 @@ public struct FamilyPlanError: Error, Equatable, CustomStringConvertible, Sendab
   public let reason: String
 
   public var description: String { "\(file): \(field): \(reason)" }
+
+  public init(file: String, field: String, reason: String) {
+    self.file = file
+    self.field = field
+    self.reason = reason
+  }
 }
 
 /// The plan file of `family migrate`: one family, one head and the agents that work with it.
@@ -36,6 +42,19 @@ public struct FamilyPlan: Equatable, Sendable {
 
   /// The head, which is created first and receives the messages of the proof.
   public var head: PlannedAgent? { agents.first { $0.role == "head" } }
+
+  /// Reads the plan file at `path`. A file that cannot be read is refused like any other fault of
+  /// the plan, with the path in the message.
+  public static func load(from path: String) throws -> FamilyPlan {
+    let data: Data
+    do {
+      data = try Data(contentsOf: URL(fileURLWithPath: path))
+    } catch {
+      throw FamilyPlanError(
+        file: path, field: "(plan)", reason: "cannot be read: \(error.localizedDescription)")
+    }
+    return try parse(data, file: path)
+  }
 
   public static func parse(_ data: Data, file: String) throws -> FamilyPlan {
     try Reader(file: file).plan(from: data)

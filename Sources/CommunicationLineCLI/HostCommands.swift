@@ -18,6 +18,13 @@ public protocol HostCommands {
   /// a client goes under `home`, or under the home folder of the caller when nil.
   func addAgent(storeFolder: String, home: String?, ownerToken: String, request: AgentRequest)
     throws -> [String]
+  /// Moves one family to commline as its plan file says: checks, creates its agents, proves their
+  /// mail and returns the report, as one JSON line when `asJSON`. With `dryRun` it returns what it
+  /// would create and creates nothing.
+  func migrateFamily(
+    storeFolder: String, home: String?, ownerToken: String, planFile: String, dryRun: Bool,
+    asJSON: Bool
+  ) throws -> [String]
 }
 
 /// The real host: the account that runs `commline`, its launchd, and the programs next to the
@@ -104,5 +111,21 @@ public struct SystemHostCommands: HostCommands {
       "agent: \(report.principalID)", "token file: \(report.tokenFile)",
       "instructions: \(report.instructionFile)",
     ] + (report.commandFile.map { ["command: \($0)"] } ?? [])
+  }
+
+  public func migrateFamily(
+    storeFolder: String, home: String?, ownerToken: String, planFile: String, dryRun: Bool,
+    asJSON: Bool
+  ) throws -> [String] {
+    let plan = try FamilyPlan.load(from: planFile)
+    let layout = HostLayout(
+      home: home.map { URL(fileURLWithPath: $0, isDirectory: true) } ?? defaultHome)
+    let migration = FamilyMigration(
+      layout: layout, storeFolder: URL(fileURLWithPath: storeFolder, isDirectory: true),
+      manifest: FileManifestListing(manifestURL: layout.manifestURL), connect: connect)
+    if dryRun { return try migration.dryRun(plan, ownerToken: ownerToken) }
+    let report = try migration.migrate(plan, ownerToken: ownerToken)
+    guard asJSON else { return report.textLines }
+    return [String(decoding: try WireCoding.encode(report.jsonValue), as: UTF8.self)]
   }
 }

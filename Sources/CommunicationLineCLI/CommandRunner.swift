@@ -68,7 +68,8 @@ public struct CommandRunner {
 
   // MARK: - Host commands
 
-  /// `install`, `uninstall`, `owner recover` and `agent add` work on the host. Returns nil for every other command.
+  /// `install`, `uninstall`, `owner recover`, `agent add` and `family migrate` work on the host.
+  /// Returns nil for every other command.
   private func runHostCommand(_ invocation: Invocation) throws -> Int32? {
     let lines: () throws -> [String]
     switch invocation.words {
@@ -98,11 +99,38 @@ public struct CommandRunner {
           storeFolder: store, home: invocation.single("home"), ownerToken: ownerToken,
           request: request)
       }
+    case ["family", "migrate"]:
+      let usage =
+        "usage: commline family migrate --store <folder> --plan <file> [--dry-run | --json] "
+        + "[--home <folder>]"
+      guard
+        invocation.optionNames.isSubset(of: [
+          "store", "token-file", "plan", "home", "dry-run", "json",
+        ])
+      else { throw UsageError(usage) }
+      guard let store = invocation.single("store") else {
+        throw UsageError("--store <folder> is required: the agents' files go inside it")
+      }
+      let plan = try CommandCatalog.required(invocation, "plan")
+      let dryRun = invocation.flags.contains("dry-run")
+      let asJSON = invocation.flags.contains("json")
+      guard !(dryRun && asJSON) else {
+        throw UsageError("--dry-run prints a list of what would be created; it takes no --json")
+      }
+      let ownerToken = try readToken(invocation)
+      lines = {
+        try host.migrateFamily(
+          storeFolder: store, home: invocation.single("home"), ownerToken: ownerToken,
+          planFile: plan, dryRun: dryRun, asJSON: asJSON)
+      }
     default:
       return nil
     }
     do {
       try lines().forEach(standardOutput)
+    } catch let error as FamilyPlanError {
+      standardError("commline: family migrate: \(error)")
+      return CommandExitStatus.usage.rawValue
     } catch {
       standardError("commline: \(invocation.words.joined(separator: " ")) failed: \(error)")
       return CommandExitStatus.failure.rawValue

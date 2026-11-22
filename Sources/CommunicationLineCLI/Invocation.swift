@@ -12,9 +12,11 @@ struct Invocation: Sendable {
     "limit",
     "timeout",
     "family", "role", "name", "reader-principal", "reader-family", "target-principal",
-    "target-family", "expires-at-ms", "scope", "home", "client",
+    "target-family", "expires-at-ms", "scope", "home", "client", "plan",
   ]
-  static let flagOptions: Set<String> = ["json", "target-global", "until-mail", "delete-data"]
+  static let flagOptions: Set<String> = [
+    "json", "target-global", "until-mail", "delete-data", "dry-run",
+  ]
 
   private(set) var words: [String] = []
   private(set) var values: [String: [String]] = [:]
