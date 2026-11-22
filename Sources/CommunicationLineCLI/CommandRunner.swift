@@ -136,9 +136,7 @@ public struct CommandRunner {
     let family = try CommandCatalog.required(invocation, "family")
     let name = try CommandCatalog.required(invocation, "name")
     for (option, value) in [("family", family), ("name", name)]
-    where value.unicodeScalars.contains(where: { $0.properties.generalCategory == .control })
-      || value.contains("`")
-    {
+    where !AgentRequest.isAcceptedText(value) {
       throw UsageError("--\(option) must not contain control characters or backticks")
     }
     return (store, AgentRequest(family: family, role: role, name: name, client: client))

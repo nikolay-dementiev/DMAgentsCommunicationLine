@@ -1,0 +1,133 @@
+import Foundation
+
+/// One agent of a plan, as the plan file names it.
+public struct PlannedAgent: Equatable, Sendable {
+  public let role: String
+  public let name: String
+  public let client: AgentClient?
+
+  public init(role: String, name: String, client: AgentClient?) {
+    self.role = role
+    self.name = name
+    self.client = client
+  }
+}
+
+/// A plan file that was refused: the file, the field and the reason, so the owner can find the
+/// line to change.
+public struct FamilyPlanError: Error, Equatable, CustomStringConvertible, Sendable {
+  public let file: String
+  public let field: String
+  public let reason: String
+
+  public var description: String { "\(file): \(field): \(reason)" }
+}
+
+/// The plan file of `family migrate`: one family, one head and the agents that work with it.
+///
+/// ```json
+/// {"family": "example", "agents": [
+///   {"role": "head", "name": "example-head", "client": "claude-code"},
+///   {"role": "agent", "name": "example-builder"}]}
+/// ```
+public struct FamilyPlan: Equatable, Sendable {
+  public let family: String
+  public let agents: [PlannedAgent]
+
+  /// The head, which is created first and receives the messages of the proof.
+  public var head: PlannedAgent? { agents.first { $0.role == "head" } }
+
+  public static func parse(_ data: Data, file: String) throws -> FamilyPlan {
+    try Reader(file: file).plan(from: data)
+  }
+
+  private struct Reader {
+    let file: String
+
+    func refuse(_ field: String, _ reason: String) -> FamilyPlanError {
+      FamilyPlanError(file: file, field: field, reason: reason)
+    }
+
+    func plan(from data: Data) throws -> FamilyPlan {
+      guard let parsed = try? JSONSerialization.jsonObject(with: data) else {
+        throw refuse("(plan)", "is not valid JSON")
+      }
+      guard let fields = parsed as? [String: Any] else {
+        throw refuse("(plan)", "must be a JSON object")
+      }
+      try refuseUnknown(in: fields, allowed: ["family", "agents"], path: "")
+      let family = try text(fields["family"], at: "family")
+      guard let entries = fields["agents"] as? [Any] else {
+        throw refuse("agents", "must be a list of agents")
+      }
+      var agents: [PlannedAgent] = []
+      for (index, entry) in entries.enumerated() {
+        agents.append(try agent(entry, at: "agents[\(index)]", alreadyHasHead: hasHead(agents)))
+      }
+      try checkShape(of: agents)
+      return FamilyPlan(family: family, agents: agents)
+    }
+
+    private func hasHead(_ agents: [PlannedAgent]) -> Bool { agents.contains { $0.role == "head" } }
+
+    private func agent(_ entry: Any, at path: String, alreadyHasHead: Bool) throws -> PlannedAgent {
+      guard let fields = entry as? [String: Any] else {
+        throw refuse(path, "must be an object with role, name and optionally client")
+      }
+      try refuseUnknown(in: fields, allowed: ["role", "name", "client"], path: path + ".")
+      guard let role = fields["role"] as? String, role == "head" || role == "agent" else {
+        throw refuse("\(path).role", "must be head or agent")
+      }
+      if role == "head" && alreadyHasHead {
+        throw refuse("\(path).role", "a plan has exactly one head")
+      }
+      let name = try text(fields["name"], at: "\(path).name")
+      return PlannedAgent(role: role, name: name, client: try client(fields["client"], path: path))
+    }
+
+    private func client(_ value: Any?, path: String) throws -> AgentClient? {
+      guard let value else { return nil }
+      guard let name = value as? String, let known = AgentClient(rawValue: name) else {
+        throw refuse("\(path).client", "must be claude-code, or be left out")
+      }
+      return known
+    }
+
+    private func checkShape(of agents: [PlannedAgent]) throws {
+      guard hasHead(agents) else {
+        throw refuse("agents", "needs exactly one agent with role head")
+      }
+      guard agents.contains(where: { $0.role == "agent" }) else {
+        throw refuse("agents", "needs at least one agent with role agent besides the head")
+      }
+      var seen: [String: String] = [:]
+      for (index, agent) in agents.enumerated() {
+        let fileName = AgentSetup.fileSafe(agent.name)
+        if let first = seen[fileName] {
+          throw refuse(
+            "agents[\(index)].name",
+            "gives the same mail command file name (commline-\(fileName).md) as \(first)")
+        }
+        seen[fileName] = agent.name
+      }
+    }
+
+    private func refuseUnknown(in fields: [String: Any], allowed: Set<String>, path: String) throws
+    {
+      if let stray = Set(fields.keys).subtracting(allowed).sorted().first {
+        throw refuse(path + stray, "is not a field of the plan")
+      }
+    }
+
+    private func text(_ value: Any?, at field: String) throws -> String {
+      guard let text = value as? String else { throw refuse(field, "must be a string") }
+      if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        throw refuse(field, "must not be empty")
+      }
+      guard AgentRequest.isAcceptedText(text) else {
+        throw refuse(field, "must not contain control characters or backticks")
+      }
+      return text
+    }
+  }
+}

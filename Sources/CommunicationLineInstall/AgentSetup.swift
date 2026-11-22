@@ -19,6 +19,16 @@ public struct AgentRequest: Sendable, Equatable {
   }
 }
 
+extension AgentRequest {
+  /// The rule for a family and a name, shared by `agent add` and the plan file of `family migrate`:
+  /// they end up in files and in instructions that agents read, so no control character and no
+  /// backtick.
+  public static func isAcceptedText(_ text: String) -> Bool {
+    !text.contains("`")
+      && !text.unicodeScalars.contains { $0.properties.generalCategory == .control }
+  }
+}
+
 public struct AgentSetupReport: Equatable, Sendable, CustomStringConvertible {
   public let principalID: String
   public let tokenFile: String
