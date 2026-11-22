@@ -9,7 +9,8 @@ import Testing
     let fixture = try MessagingFixture()
 
     let id = try fixture.messages.send(
-      token: fixture.alphaToken, to: [fixture.alphaPeer.id], subject: "hello", body: "world")
+      token: fixture.alphaToken, to: [fixture.alphaPeer.id], subject: "hello", body: "world"
+    ).id
 
     let stored = try #require(try fixture.store.message(id: id))
     #expect(stored.sender == fixture.alpha.id, "the sender comes from the token")
@@ -29,7 +30,8 @@ import Testing
 
     let id = try fixture.messages.send(
       token: fixture.alphaToken,
-      to: [fixture.alphaPeer.id, fixture.beta.id, fixture.alphaPeer.id], subject: "s", body: "b")
+      to: [fixture.alphaPeer.id, fixture.beta.id, fixture.alphaPeer.id], subject: "s", body: "b"
+    ).id
 
     let stored = try #require(try fixture.store.message(id: id))
     #expect(

@@ -21,11 +21,14 @@ public enum MessagingError: Error, Equatable {
   /// The store reached its refusal level against `storage.budget`; no new mail is accepted until
   /// space is freed.
   case storageFull
+  /// The sender already used this Mail-Id for a message that is still stored.
+  case duplicateMailID(MailID)
 }
 
 /// A message ready to be stored. The sender is the authenticated caller, never a request field.
 public struct OutgoingMessage: Equatable, Sendable {
   public let id: MessageID
+  public let mailID: MailID
   public let sender: PrincipalID
   /// Distinct, in the order the caller gave them.
   public let recipients: [PrincipalID]
@@ -34,15 +37,27 @@ public struct OutgoingMessage: Equatable, Sendable {
   public let createdAt: Date
 
   public init(
-    id: MessageID, sender: PrincipalID, recipients: [PrincipalID], subject: String, body: String,
-    createdAt: Date
+    id: MessageID, mailID: MailID, sender: PrincipalID, recipients: [PrincipalID], subject: String,
+    body: String, createdAt: Date
   ) {
     self.id = id
+    self.mailID = mailID
     self.sender = sender
     self.recipients = recipients
     self.subject = subject
     self.body = body
     self.createdAt = createdAt
+  }
+}
+
+/// What a send stored: the id of the message and the Mail-Id it carries.
+public struct SentMessage: Equatable, Sendable {
+  public let id: MessageID
+  public let mailID: MailID
+
+  public init(id: MessageID, mailID: MailID) {
+    self.id = id
+    self.mailID = mailID
   }
 }
 

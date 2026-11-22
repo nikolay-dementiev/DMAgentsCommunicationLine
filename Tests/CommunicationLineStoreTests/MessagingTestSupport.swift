@@ -125,7 +125,8 @@ struct MessagingFixture {
     -> MessageID
   {
     try messages.send(
-      token: token, to: [recipient.id], subject: subject, body: "body of \(subject)")
+      token: token, to: [recipient.id], subject: subject, body: "body of \(subject)"
+    ).id
   }
 
   func isAcknowledged(_ message: MessageID, by recipient: Principal) throws -> Bool {

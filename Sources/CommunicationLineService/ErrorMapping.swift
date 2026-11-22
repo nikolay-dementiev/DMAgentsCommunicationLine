@@ -76,6 +76,10 @@ public enum ErrorMapping {
     case .tooManyWaiters: return (.tooManyWaiters, "too many waits are parked")
     case .storageFull:
       return (.storageFull, "the store is full: new mail is refused until space is freed")
+    case .duplicateMailID(let mailID):
+      return (
+        .duplicateMailID, "you already used the Mail-Id \(mailID.rawValue) for a stored message"
+      )
     }
   }
 
@@ -88,6 +92,11 @@ public enum ErrorMapping {
       return (.subjectTooLarge, "subject is \(actual) bytes, the limit is \(limit)")
     case .bodyTooLarge(let limit, let actual):
       return (.bodyTooLarge, "body is \(actual) bytes, the limit is \(limit)")
+    case .invalidMailID:
+      return (
+        .invalidMailID,
+        "the Mail-Id must be a UUID such as 123e4567-e89b-12d3-a456-426614174000"
+      )
     }
   }
 

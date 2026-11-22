@@ -15,6 +15,8 @@ public enum MessageError: Error, Equatable {
   case tooManyRecipients(limit: Int, actual: Int)
   case subjectTooLarge(limit: Int, actual: Int)
   case bodyTooLarge(limit: Int, actual: Int)
+  /// The Mail-Id is not a UUID in the 8-4-4-4-12 form.
+  case invalidMailID
 }
 
 /// The size limits of a message, in UTF-8 bytes. They come from the settings catalog.
@@ -55,6 +57,7 @@ public enum DeliveryState: String, Sendable {
 /// A message as stored. Its recipients are the original ones; they never change.
 public struct StoredMessage: Equatable, Sendable {
   public let id: MessageID
+  public let mailID: MailID
   public let sender: PrincipalID
   /// The sender's family.
   public let family: String
@@ -64,10 +67,11 @@ public struct StoredMessage: Equatable, Sendable {
   public let createdAt: Date
 
   public init(
-    id: MessageID, sender: PrincipalID, family: String, recipients: [PrincipalID],
-    subject: String, body: String, createdAt: Date
+    id: MessageID, mailID: MailID, sender: PrincipalID, family: String,
+    recipients: [PrincipalID], subject: String, body: String, createdAt: Date
   ) {
     self.id = id
+    self.mailID = mailID
     self.sender = sender
     self.family = family
     self.recipients = recipients

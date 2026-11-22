@@ -42,6 +42,8 @@ public enum WireErrorCode: String, Sendable, Codable, CaseIterable {
   case subjectRequired = "subject_required"
   case subjectNotAllowed = "subject_not_allowed"
   case invalidValue = "invalid_value"
+  case duplicateMailID = "duplicate_mail_id"
+  case invalidMailID = "invalid_mail_id"
   case `internal` = "internal"
 
   public var errorClass: WireErrorClass {
@@ -57,7 +59,7 @@ public enum WireErrorCode: String, Sendable, Codable, CaseIterable {
     case .invalidName, .invalidRule, .invalidPageLimit, .invalidSetting, .noRecipients,
       .tooManyRecipients, .subjectTooLarge, .bodyTooLarge, .expiryInThePast, .scopeNotAllowed,
       .subjectRequired,
-      .subjectNotAllowed, .invalidValue:
+      .subjectNotAllowed, .invalidValue, .duplicateMailID, .invalidMailID:
       return .invalidInput
     case .internal: return .internal
     }

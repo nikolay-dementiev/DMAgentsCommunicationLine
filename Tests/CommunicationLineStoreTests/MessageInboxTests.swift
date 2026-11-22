@@ -169,7 +169,8 @@ import Testing
     try fixture.rights.allowSending(from: "A", to: "B", ownerToken: fixture.owner)
     let id = try fixture.messages.send(
       token: fixture.alphaToken, to: [fixture.alphaPeer.id, fixture.beta.id], subject: "s",
-      body: "b")
+      body: "b"
+    ).id
 
     try fixture.messages.acknowledge(token: fixture.alphaPeerToken, messageID: id)
 

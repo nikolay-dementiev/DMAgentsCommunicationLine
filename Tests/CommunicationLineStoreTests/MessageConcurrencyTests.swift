@@ -24,7 +24,8 @@ import Testing
     let sender = fixture.alpha.id
     let recipient = fixture.alphaPeer.id
     let message = OutgoingMessage(
-      id: MessageID("held"), sender: sender, recipients: [recipient], subject: "s", body: "b",
+      id: MessageID("held"), mailID: MailID(assignedTo: MessageID("held")), sender: sender,
+      recipients: [recipient], subject: "s", body: "b",
       createdAt: Date(timeIntervalSince1970: 1_800_000_000))
     let sending = DispatchSemaphore(value: 0)
     nonisolated(unsafe) var sendError: Error?

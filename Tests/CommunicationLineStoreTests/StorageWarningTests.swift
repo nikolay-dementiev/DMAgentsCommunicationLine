@@ -30,7 +30,8 @@ import Testing
       let body = String(repeating: "x", count: 200_000)
       for _ in 0..<count {
         let id = try world.messages.send(
-          token: world.alphaToken, to: [world.alphaPeer.id], subject: "s", body: body)
+          token: world.alphaToken, to: [world.alphaPeer.id], subject: "s", body: body
+        ).id
         try world.messages.acknowledge(token: world.alphaPeerToken, messageID: id)
       }
     }

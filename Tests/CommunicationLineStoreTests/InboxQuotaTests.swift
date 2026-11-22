@@ -85,7 +85,8 @@ import Testing
       first.deliver(
         Result {
           try fixture.messages.send(
-            token: fixture.alphaToken, to: [fixture.alphaPeer.id], subject: "a", body: "b")
+            token: fixture.alphaToken, to: [fixture.alphaPeer.id], subject: "a", body: "b"
+          ).id
         })
     }
     counted.wait()
@@ -95,7 +96,8 @@ import Testing
       second.deliver(
         Result {
           try other.send(
-            token: fixture.alphaHeadToken, to: [fixture.alphaPeer.id], subject: "b", body: "b")
+            token: fixture.alphaHeadToken, to: [fixture.alphaPeer.id], subject: "b", body: "b"
+          ).id
         })
     }
     let finishedEarly = second.finished.wait(timeout: .now() + 0.4) == .success

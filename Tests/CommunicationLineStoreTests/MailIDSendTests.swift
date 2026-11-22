@@ -98,9 +98,10 @@ import Testing
     _ = try fixture.messages.send(
       token: fixture.alphaToken, to: [fixture.alphaPeer.id], subject: "s", body: "b", mailID: lower)
 
+    let stranger = try #require(CredentialToken(bytes: [UInt8](repeating: 9, count: 32)))
     #expect(throws: IdentityError.unknownToken, "authentication comes before the Mail-Id") {
       _ = try fixture.messages.send(
-        token: CredentialToken("not-a-token"), to: [fixture.alphaPeer.id], subject: "s",
+        token: stranger, to: [fixture.alphaPeer.id], subject: "s",
         body: "b", mailID: "bad")
     }
     #expect(throws: MessageError.invalidMailID, "the form is checked before the send policy") {

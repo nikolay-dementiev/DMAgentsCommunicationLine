@@ -151,7 +151,8 @@ import Testing
       let senderToken = try first.identity.issueCredential(for: sender.id, ownerToken: owner)
       recipientToken = try first.identity.issueCredential(for: recipient.id, ownerToken: owner)
       sent = try first.messages.send(
-        token: senderToken, to: [recipient.id], subject: "kept", body: "across a restart")
+        token: senderToken, to: [recipient.id], subject: "kept", body: "across a restart"
+      ).id
     }
 
     let second = try Stack(path: scratch.storePath)

@@ -11,10 +11,10 @@ extension RequestDispatcher {
     switch operation {
     case .send:
       let recipients = try arguments.strings("to").map { PrincipalID($0) }
-      let id = try messages.send(
+      let sent = try messages.send(
         token: token, to: recipients, subject: try arguments.string("subject"),
-        body: try arguments.string("body"))
-      return .object(["id": .string(id.rawValue)])
+        body: try arguments.string("body"), mailID: try arguments.optionalString("mail_id"))
+      return .object(["id": .string(sent.id.rawValue), "mail_id": .string(sent.mailID.rawValue)])
     case .inbox:
       let cursor = try arguments.optionalInteger("after").map { InboxCursor(sequence: $0) }
       return WireMapping.inboxPage(try messages.inbox(token: token, after: cursor))

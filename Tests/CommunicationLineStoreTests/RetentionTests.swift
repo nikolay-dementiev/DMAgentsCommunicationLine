@@ -111,7 +111,8 @@ import Testing
     let world = fixture.world
     let id = try world.messages.send(
       token: world.alphaToken, to: [world.alphaPeer.id, world.alphaHead.id], subject: "s",
-      body: "b")
+      body: "b"
+    ).id
     try world.messages.acknowledge(token: world.alphaPeerToken, messageID: id)
     fixture.advance(days: 91)
 
@@ -131,7 +132,8 @@ import Testing
     let world = fixture.world
     let id = try world.messages.send(
       token: world.alphaToken, to: [world.alphaPeer.id, world.alphaHead.id], subject: "s",
-      body: "b")
+      body: "b"
+    ).id
     try world.messages.acknowledge(token: world.alphaPeerToken, messageID: id)
     fixture.advance(days: 60)
     try world.messages.acknowledge(token: world.alphaHeadToken, messageID: id)

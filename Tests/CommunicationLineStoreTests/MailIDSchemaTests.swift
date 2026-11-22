@@ -45,7 +45,8 @@ import Testing
       _ = try SQLiteStore.open(
         at: scratch.storePath, busyTimeoutMilliseconds: 1000, migrations: SchemaMigrations.all)
 
-      #expect(try raw.integer("SELECT count(*) FROM messages") == 3, "from \(released): no row lost")
+      #expect(
+        try raw.integer("SELECT count(*) FROM messages") == 3, "from \(released): no row lost")
       #expect(
         try raw.integer("SELECT count(*) FROM messages WHERE mail_id = id") == 3,
         "from \(released): every old message has its own id as Mail-Id")

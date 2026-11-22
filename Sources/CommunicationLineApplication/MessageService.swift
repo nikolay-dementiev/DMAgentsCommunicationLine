@@ -37,8 +37,9 @@ public struct MessageService {
   /// policy inside the storing transaction, so a principal disabled or a rule removed after the
   /// caller was authenticated still takes effect.
   public func send(
-    token: CredentialToken, to recipients: [PrincipalID], subject: String, body: String
-  ) throws -> MessageID {
+    token: CredentialToken, to recipients: [PrincipalID], subject: String, body: String,
+    mailID: String? = nil
+  ) throws -> SentMessage {
     let sender = try requirePrincipal(token)
     guard try !storage.refusesNewMail() else { throw MessagingError.storageFull }
     let distinct = Self.distinct(recipients)
@@ -48,10 +49,12 @@ public struct MessageService {
       maxRecipients: try setting("wire.recipients", token: token))
     let inboxLimit = try setting("quota.messages.assigned_per_principal", token: token)
     try limits.validate(recipientCount: distinct.count, subject: subject, body: body)
+    let givenMailID = try mailID.map { try MailID(parsing: $0) }
 
+    let messageID = identifiers.newMessageID()
     let message = OutgoingMessage(
-      id: identifiers.newMessageID(), sender: sender.id, recipients: distinct, subject: subject,
-      body: body, createdAt: clock.now())
+      id: messageID, mailID: givenMailID ?? MailID(assignedTo: messageID), sender: sender.id,
+      recipients: distinct, subject: subject, body: body, createdAt: clock.now())
     try store.send(message) { context in
       guard let current = context.sender else { throw IdentityError.unknownPrincipal(sender.id) }
       guard current.isEnabled else { throw IdentityError.principalDisabled }
@@ -68,7 +71,7 @@ public struct MessageService {
       }
     }
     arrival.signal(recipients: Set(distinct))
-    return message.id
+    return SentMessage(id: message.id, mailID: message.mailID)
   }
 
   // MARK: - Inbox, read, acknowledge

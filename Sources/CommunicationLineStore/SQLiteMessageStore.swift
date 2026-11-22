@@ -1,6 +1,7 @@
 import CommunicationLineApplication
 import CommunicationLineDomain
 import Foundation
+import SQLite3
 
 /// Stores messages and their deliveries in the SQLite database.
 public final class SQLiteMessageStore: MessageStore {
@@ -32,15 +33,24 @@ public final class SQLiteMessageStore: MessageStore {
           sender: try identity.principal(id: message.sender), recipients: recipients,
           rules: try rights.sendRules(), pendingCounts: pending))
       guard !message.recipients.isEmpty else { throw MessageError.noRecipients }
-      try store.database.execute(
-        """
-        INSERT INTO messages (id, sender, mail_id, subject, body, created_at_ms)
-        VALUES (?1, ?2, ?1, ?3, ?4, ?5)
-        """,
-        [
-          .text(message.id.rawValue), .text(message.sender.rawValue), .text(message.subject),
-          .text(message.body), .integer(created),
-        ])
+      do {
+        try store.database.execute(
+          """
+          INSERT INTO messages (id, sender, mail_id, subject, body, created_at_ms)
+          VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+          """,
+          [
+            .text(message.id.rawValue), .text(message.sender.rawValue),
+            .text(message.mailID.rawValue), .text(message.subject), .text(message.body),
+            .integer(created),
+          ])
+      } catch StoreError.sqlite(_, let code, let text)
+        where code == SQLITE_CONSTRAINT && text.contains("messages.mail_id")
+      {
+        // The unique index on (sender, mail_id) decides, not a read before the insert, so two
+        // connections racing for one Mail-Id cannot both win.
+        throw MessagingError.duplicateMailID(message.mailID)
+      }
       guard
         case .integer(let sequence)? = try store.database.rows("SELECT last_insert_rowid()").first?
           .first
@@ -69,7 +79,7 @@ public final class SQLiteMessageStore: MessageStore {
     // One statement is one snapshot: the message and its recipients cannot disagree.
     let rows = try store.database.rows(
       """
-      SELECT m.seq, m.sender, p.family, m.subject, m.body, m.created_at_ms, d.recipient
+      SELECT m.seq, m.sender, p.family, m.subject, m.body, m.created_at_ms, d.recipient, m.mail_id
       FROM messages m
       JOIN principals p ON p.id = m.sender
       LEFT JOIN deliveries d ON d.message_seq = m.seq
@@ -80,7 +90,8 @@ public final class SQLiteMessageStore: MessageStore {
     guard let row = rows.first else { return nil }
     guard case .text(let sender) = row[1],
       case .text(let family) = row[2], case .text(let subject) = row[3],
-      case .text(let body) = row[4], case .integer(let milliseconds) = row[5]
+      case .text(let body) = row[4], case .integer(let milliseconds) = row[5],
+      case .text(let mailID) = row[7]
     else { throw StoreError.invalidStoredIdentity("message \(id.rawValue)") }
     let recipients = try rows.compactMap { row -> PrincipalID? in
       switch row[6] {
@@ -90,8 +101,8 @@ public final class SQLiteMessageStore: MessageStore {
       }
     }
     return StoredMessage(
-      id: id, sender: PrincipalID(sender), family: family, recipients: recipients,
-      subject: subject, body: body,
+      id: id, mailID: MailID(stored: mailID), sender: PrincipalID(sender), family: family,
+      recipients: recipients, subject: subject, body: body,
       createdAt: Date(timeIntervalSince1970: Double(milliseconds) / 1000))
   }
 
