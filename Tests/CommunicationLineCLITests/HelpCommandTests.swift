@@ -154,4 +154,19 @@ struct HelpCommandTests {
     #expect(status == 0, "exit 0")
     #expect(harness.standardOutput == ProductVersion.current + "\n", "only the version")
   }
+
+  @Test func test_aTokenGivenAsAnArgument_isRefused_evenWithHelp_andIsNeverEchoed() {
+    for arguments in [
+      ["--token", "S3CR3T", "--help"], ["help", "--token", "S3CR3T"], ["--token=S3CR3T", "--help"],
+    ] {
+      let (status, harness) = helpOf(arguments)
+
+      #expect(status == CommandExitStatus.usage.rawValue, "\(arguments) is a usage error")
+      #expect(!harness.standardError.contains("S3CR3T"), "\(arguments) never echoes the token")
+      #expect(
+        harness.standardError.contains("a token is never taken from an argument"),
+        "\(arguments) says why: \(harness.standardError)")
+      #expect(harness.standardOutput.isEmpty, "\(arguments) prints no help")
+    }
+  }
 }
