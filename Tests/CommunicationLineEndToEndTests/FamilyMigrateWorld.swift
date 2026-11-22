@@ -2,6 +2,43 @@ import CommunicationLineInstall
 import CommunicationLineWire
 import Foundation
 
+/// True for the first caller only, whichever thread it is.
+final class Once: @unchecked Sendable {
+  private let lock = NSLock()
+  private var fired = false
+
+  func first() -> Bool {
+    lock.withLock {
+      defer { fired = true }
+      return !fired
+    }
+  }
+}
+
+/// A connection that lets a test act between two calls to the service, or answer one itself.
+final class InterceptingConnection: ServiceConnection, @unchecked Sendable {
+  private let inner: any ServiceConnection
+  private let replace: @Sendable (WireRequest) -> WireResponse?
+  private let after: @Sendable (WireRequest, WireResponse) -> Void
+
+  init(
+    _ inner: any ServiceConnection,
+    replace: @escaping @Sendable (WireRequest) -> WireResponse? = { _ in nil },
+    after: @escaping @Sendable (WireRequest, WireResponse) -> Void = { _, _ in }
+  ) {
+    self.inner = inner
+    self.replace = replace
+    self.after = after
+  }
+
+  func exchange(_ request: WireRequest) throws -> WireResponse {
+    if let answer = replace(request) { return answer }
+    let response = try inner.exchange(request)
+    after(request, response)
+    return response
+  }
+}
+
 /// An installed commline in a temporary home, with what the family migration tests need: the
 /// owner's token, a plan, and the principals as the service lists them.
 final class FamilyMigrateWorld: @unchecked Sendable {

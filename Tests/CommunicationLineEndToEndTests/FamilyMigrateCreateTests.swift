@@ -1,0 +1,129 @@
+import CommunicationLineInstall
+import CommunicationLineWire
+import Foundation
+import Testing
+
+/// The agents of a plan are created head first. A run that cannot finish leaves nothing enabled.
+struct FamilyMigrateCreateTests {
+  /// A foreign file appears at the mail command of `name` once the first credential was issued:
+  /// after the checks, so only the creation can meet it. With `refuseDisable` the service also
+  /// refuses to disable a principal.
+  private func foreignFile(
+    after world: FamilyMigrateWorld, named name: String, refuseDisable: Bool = false
+  ) -> (any ServiceConnection) -> any ServiceConnection {
+    let once = Once()
+    let file = world.commandFile(name)
+    return { inner in
+      InterceptingConnection(
+        inner,
+        replace: { request in
+          refuseDisable && request.operation == "principal.disable"
+            ? .failure(code: .internal, message: "refused for the test") : nil
+        },
+        after: { request, _ in
+          guard request.operation == "credential.issue", once.first() else { return }
+          try? FileManager.default.createDirectory(
+            at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+          try? "mine".write(to: file, atomically: true, encoding: .utf8)
+        })
+    }
+  }
+
+  /// The error of a run that was expected to fail while it created agents.
+  private func creationFailure(_ run: () throws -> Void) -> (agent: String, text: String)? {
+    do {
+      try run()
+      Issue.record("the run did not fail")
+    } catch let error as FamilyMigrationError {
+      if case .createFailed(let agent, _, _) = error { return (agent, "\(error)") }
+      Issue.record("another migration error: \(error)")
+    } catch {
+      Issue.record("another error: \(error)")
+    }
+    return nil
+  }
+
+  @Test func test_everyAgentIsCreated_theHeadFirst_withItsFiles() throws {
+    let world = try FamilyMigrateWorld()
+    let plan = try FamilyPlan.parse(
+      Data(
+        """
+        {"family": "example", "agents": [
+          {"role": "agent", "name": "example-builder", "client": "claude-code"},
+          {"role": "head", "name": "example-head", "client": "claude-code"},
+          {"role": "agent", "name": "example-reviewer"}]}
+        """.utf8), file: "plan.json")
+
+    let created = try world.migration().create(plan, ownerToken: world.ownerToken)
+
+    #expect(
+      created.map(\.name) == ["example-head", "example-builder", "example-reviewer"],
+      "the head first, then the others in file order")
+    #expect(
+      try world.principals(family: "example").allSatisfy { $0["enabled"] == .bool(true) },
+      "every principal is enabled")
+    #expect(created.map { $0.commandFile != nil } == [true, true, false], "a file per client")
+    for agent in created {
+      #expect(
+        FileManager.default.fileExists(atPath: agent.tokenFile), "\(agent.name) has a token file")
+    }
+  }
+
+  @Test func test_aFailureAfterTheHead_disablesEveryPrincipalOfTheRun_andNamesThem() throws {
+    let world = try FamilyMigrateWorld()
+    let migration = world.migration(wrapping: foreignFile(after: world, named: "example-builder"))
+
+    let failure = creationFailure {
+      _ = try migration.create(world.plan(), ownerToken: world.ownerToken)
+    }
+
+    let principals = try world.principals(family: "example")
+    #expect(failure?.agent == "example-builder", "the agent that could not be made is named")
+    #expect(principals.count == 1, "only the head was ever created")
+    #expect(
+      principals.allSatisfy { $0["enabled"] == .bool(false) },
+      "no principal of the run stays enabled")
+    guard case .string(let headID)? = principals.first?["id"] else {
+      Issue.record("the head has an id")
+      return
+    }
+    #expect(failure?.text.contains(headID) == true, "the error names the disabled principal")
+    #expect(
+      failure?.text.contains(world.layout.storeFolder.path + "/agents/\(headID).token") == true,
+      "and the files left behind")
+    #expect(
+      try String(contentsOf: world.commandFile("example-builder"), encoding: .utf8) == "mine",
+      "the foreign file is untouched")
+  }
+
+  @Test func test_whenDisablingIsRefused_theErrorSaysThePrincipalIsStillEnabled() throws {
+    let world = try FamilyMigrateWorld()
+    let migration = world.migration(
+      wrapping: foreignFile(after: world, named: "example-builder", refuseDisable: true))
+
+    let failure = creationFailure {
+      _ = try migration.create(world.plan(), ownerToken: world.ownerToken)
+    }
+
+    #expect(
+      failure?.text.contains("still enabled") == true, "the truth is told: \(failure?.text ?? "")")
+    #expect(
+      try world.principals(family: "example").allSatisfy { $0["enabled"] == .bool(true) },
+      "the principal really is enabled, so the error was right")
+  }
+
+  @Test func test_aFailureOnTheFirstAgent_hasNothingToRollBack() throws {
+    let world = try FamilyMigrateWorld()
+    let head = world.commandFile("example-head")
+    try FileManager.default.createDirectory(
+      at: head.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try "mine".write(to: head, atomically: true, encoding: .utf8)
+
+    let failure = creationFailure {
+      _ = try world.migration().create(world.plan(), ownerToken: world.ownerToken)
+    }
+
+    #expect(failure?.agent == "example-head", "the head is the one named")
+    #expect(try world.principals(family: "example").isEmpty, "no principal was created")
+  }
+}
