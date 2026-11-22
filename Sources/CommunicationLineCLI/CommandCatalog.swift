@@ -22,27 +22,24 @@ enum Presentation: Sendable {
 
 /// One command: its words, positionals, options and the request it makes.
 struct Command: Sendable {
-  let words: [String]
+  let spec: CommandSpec
   let operation: String
   let needsToken: Bool
-  let positionals: [String]
-  let options: Set<String>
   let presentation: Presentation
   let arguments: @Sendable (Invocation, [String]) throws -> [String: WireValue]
+
+  var words: [String] { spec.words }
 }
 
 enum CommandCatalog {
-  static let globalOptions: Set<String> = ["store", "socket", "token-file", "json"]
-
   static let all: [Command] = agentCommands + ownerCommands
 
   /// The command named by the leading words, and the words left over as positionals.
   static func find(in words: [String]) -> (Command, [String])? {
-    for command in all.sorted(by: { $0.words.count > $1.words.count })
-    where words.starts(with: command.words) {
-      return (command, Array(words.dropFirst(command.words.count)))
-    }
-    return nil
+    guard let (spec, positionals) = CommandSpecs.find(in: words),
+      let command = all.first(where: { $0.spec == spec })
+    else { return nil }
+    return (command, positionals)
   }
 
   // MARK: - Helpers
@@ -59,11 +56,9 @@ enum CommandCatalog {
     return value
   }
 
-  static func oneOf(_ invocation: Invocation, _ names: [String]) throws -> String {
-    let given = names.filter { invocation.has($0) }
-    guard given.count == 1, let name = given.first else {
-      throw UsageError("give exactly one of " + names.map { "--\($0)" }.joined(separator: ", "))
-    }
-    return name
+  /// The first of `names` that was given. `CommandSpec.exactlyOneOf` has already refused a command
+  /// line that gives none or several, so a name is always found.
+  static func chosen(_ invocation: Invocation, _ names: [String]) -> String {
+    names.first { invocation.has($0) } ?? names[0]
   }
 }

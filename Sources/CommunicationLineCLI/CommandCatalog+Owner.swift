@@ -2,16 +2,33 @@ import CommunicationLineWire
 import Foundation
 
 extension CommandCatalog {
+  private static let tokenOut = OptionSpec.value(
+    "token-out", "path", "the file the new token is written to; it is never printed",
+    required: true)
+  private static let familyFilter = OptionSpec.value(
+    "family", "name", "only this family")
+
   static let ownerCommands: [Command] = [
     Command(
-      words: ["owner", "init"], operation: "owner.credential", needsToken: false,
-      positionals: [], options: ["token-out"], presentation: .token, arguments: { _, _ in [:] }),
+      spec: .service(
+        ["owner", "init"], .owner, "create the owner token, once, when the store is new",
+        options: [tokenOut]),
+      operation: "owner.credential", needsToken: false, presentation: .token,
+      arguments: { _, _ in [:] }),
     Command(
-      words: ["owner", "rotate"], operation: "owner.credential", needsToken: true,
-      positionals: [], options: ["token-out"], presentation: .token, arguments: { _, _ in [:] }),
+      spec: .service(
+        ["owner", "rotate"], .owner, "replace the owner token with a new one", options: [tokenOut]),
+      operation: "owner.credential", needsToken: true, presentation: .token,
+      arguments: { _, _ in [:] }),
     Command(
-      words: ["principal", "create"], operation: "principal.create", needsToken: true,
-      positionals: [], options: ["family", "role", "name"], presentation: .principal,
+      spec: .service(
+        ["principal", "create"], .owner, "create a principal",
+        options: [
+          .value("family", "name", "the family it belongs to", required: true),
+          .value("role", "head|agent", "its role", required: true),
+          .value("name", "name", "its name", required: true),
+        ]),
+      operation: "principal.create", needsToken: true, presentation: .principal,
       arguments: { invocation, _ in
         let role = try required(invocation, "role")
         guard role == "head" || role == "agent" else {
@@ -23,14 +40,20 @@ extension CommandCatalog {
         ]
       }),
     Command(
-      words: ["principal", "list"], operation: "principal.list", needsToken: true,
-      positionals: [], options: ["family"], presentation: .principals,
+      spec: .service(
+        ["principal", "list"], .owner, "list the principals", options: [familyFilter]),
+      operation: "principal.list", needsToken: true, presentation: .principals,
       arguments: { invocation, _ in
         invocation.single("family").map { ["family": .string($0)] } ?? [:]
       }),
     Command(
-      words: ["activity"], operation: "activity.list", needsToken: true, positionals: [],
-      options: ["after", "limit"], presentation: .activity,
+      spec: .service(
+        ["activity"], .owner, "list the activity records",
+        options: [
+          .value("after", "cursor", "list only the records after this cursor"),
+          .value("limit", "n", "at most this many records"),
+        ]),
+      operation: "activity.list", needsToken: true, presentation: .activity,
       arguments: { invocation, _ in
         var arguments: [String: WireValue] = [:]
         if let after = invocation.single("after") {
@@ -42,80 +65,127 @@ extension CommandCatalog {
         return arguments
       }),
     Command(
-      words: ["health"], operation: "health", needsToken: true, positionals: [],
-      options: ["family"], presentation: .health,
+      spec: .service(
+        ["health"], .owner, "show the health of the service: pending mail and who is listening",
+        options: [familyFilter]),
+      operation: "health", needsToken: true, presentation: .health,
       arguments: { invocation, _ in
         invocation.single("family").map { ["family": .string($0)] } ?? [:]
       }),
     Command(
-      words: ["health", "cleanup"], operation: "health.cleanup", needsToken: true,
-      positionals: [], options: [], presentation: .cleanup, arguments: { _, _ in [:] }),
-    principalCommand("disable"),
-    principalCommand("enable"),
+      spec: .service(["health", "cleanup"], .owner, "run the cleanup now"),
+      operation: "health.cleanup", needsToken: true, presentation: .cleanup,
+      arguments: { _, _ in [:] }),
+    principalCommand("disable", "disable a principal; its token stops working"),
+    principalCommand("enable", "enable a principal again"),
     Command(
-      words: ["credential", "issue"], operation: "credential.issue", needsToken: true,
-      positionals: ["principal-id"], options: ["token-out"], presentation: .token,
+      spec: .service(
+        ["credential", "issue"], .owner, "issue a new token for a principal",
+        positionals: [.named("principal-id", "the principal that gets the token")],
+        options: [tokenOut]),
+      operation: "credential.issue", needsToken: true, presentation: .token,
       arguments: { _, positionals in ["principal": .string(positionals[0])] }),
     Command(
-      words: ["observer", "issue"], operation: "observer.issue", needsToken: true,
-      positionals: [], options: ["token-out"], presentation: .token, arguments: { _, _ in [:] }),
+      spec: .service(
+        ["observer", "issue"], .owner,
+        "issue the read-only observer token; it replaces the one issued before", options: [tokenOut]
+      ),
+      operation: "observer.issue", needsToken: true, presentation: .token,
+      arguments: { _, _ in [:] }),
     Command(
-      words: ["observer", "revoke"], operation: "observer.revoke", needsToken: true,
-      positionals: [], options: [], presentation: .acknowledged, arguments: { _, _ in [:] }),
+      spec: .service(["observer", "revoke"], .owner, "revoke the observer token"),
+      operation: "observer.revoke", needsToken: true, presentation: .acknowledged,
+      arguments: { _, _ in [:] }),
     Command(
-      words: ["rule", "add"], operation: "rule.add", needsToken: true,
-      positionals: ["from-family", "to-family"], options: [], presentation: .acknowledged,
+      spec: .service(
+        ["rule", "add"], .owner, "allow mail from one family to another",
+        positionals: [
+          .named("from-family", "the sending family"), .named("to-family", "the receiving family"),
+        ]),
+      operation: "rule.add", needsToken: true, presentation: .acknowledged,
       arguments: { _, positionals in
         ["from": .string(positionals[0]), "to": .string(positionals[1])]
       }),
     Command(
-      words: ["rule", "remove"], operation: "rule.remove", needsToken: true,
-      positionals: ["from-family", "to-family"], options: [], presentation: .acknowledged,
+      spec: .service(
+        ["rule", "remove"], .owner, "stop allowing mail from one family to another",
+        positionals: [
+          .named("from-family", "the sending family"), .named("to-family", "the receiving family"),
+        ]),
+      operation: "rule.remove", needsToken: true, presentation: .acknowledged,
       arguments: { _, positionals in
         ["from": .string(positionals[0]), "to": .string(positionals[1])]
       }),
     Command(
-      words: ["rule", "list"], operation: "rule.list", needsToken: true, positionals: [],
-      options: ["family"], presentation: .rules,
+      spec: .service(
+        ["rule", "list"], .owner, "list the rules between families", options: [familyFilter]),
+      operation: "rule.list", needsToken: true, presentation: .rules,
       arguments: { invocation, _ in
         invocation.single("family").map { ["family": .string($0)] } ?? [:]
       }),
     Command(
-      words: ["grant", "add"], operation: "grant.add", needsToken: true, positionals: [],
-      options: [
-        "reader-principal", "reader-family", "target-principal", "target-family",
-        "target-global", "expires-at-ms",
-      ], presentation: .grantID, arguments: grantArguments),
+      spec: .service(
+        ["grant", "add"], .owner, "let a reader see the mail of a target",
+        options: [
+          .value("reader-principal", "principal id", "the reader is this principal"),
+          .value("reader-family", "name", "the reader is every principal of this family"),
+          .value("target-principal", "principal id", "the target is this principal"),
+          .value("target-family", "name", "the target is this family"),
+          .flag("target-global", "the target is every principal"),
+          .value(
+            "expires-at-ms", "milliseconds",
+            "the grant ends at this time, in milliseconds since 1970-01-01 UTC"),
+        ],
+        exactlyOneOf: [
+          ["reader-principal", "reader-family"],
+          ["target-principal", "target-family", "target-global"],
+        ]),
+      operation: "grant.add", needsToken: true, presentation: .grantID, arguments: grantArguments),
     Command(
-      words: ["grant", "revoke"], operation: "grant.revoke", needsToken: true,
-      positionals: ["grant-id"], options: [], presentation: .acknowledged,
+      spec: .service(
+        ["grant", "revoke"], .owner, "revoke a grant",
+        positionals: [.named("grant-id", "the grant to revoke")]),
+      operation: "grant.revoke", needsToken: true, presentation: .acknowledged,
       arguments: { _, positionals in ["id": .integer(try integer(positionals[0], "grant-id"))] }),
     Command(
-      words: ["grant", "list"], operation: "grant.list", needsToken: true, positionals: [],
-      options: [], presentation: .grants, arguments: { _, _ in [:] }),
+      spec: .service(["grant", "list"], .owner, "list the grants"),
+      operation: "grant.list", needsToken: true, presentation: .grants,
+      arguments: { _, _ in [:] }),
     Command(
-      words: ["setting", "get"], operation: "setting.get", needsToken: true,
-      positionals: ["key"], options: [], presentation: .setting,
+      spec: .service(
+        ["setting", "get"], .owner, "show the value of a setting",
+        positionals: [.named("key", "the setting")]),
+      operation: "setting.get", needsToken: true, presentation: .setting,
       arguments: { _, positionals in ["key": .string(positionals[0])] }),
     Command(
-      words: ["setting", "set"], operation: "setting.set", needsToken: true,
-      positionals: ["key", "value"], options: ["scope", "subject"], presentation: .acknowledged,
+      spec: .service(
+        ["setting", "set"], .owner, "change a setting",
+        positionals: [
+          .named("key", "the setting"),
+          .named("value", "an integer, true or false, or text"),
+        ],
+        options: [
+          .value("scope", "global|family|principal", "where the value applies"),
+          .value("subject", "name", "the family or principal the scope names"),
+        ]),
+      operation: "setting.set", needsToken: true, presentation: .acknowledged,
       arguments: settingArguments),
   ]
 
-  private static func principalCommand(_ verb: String) -> Command {
+  private static func principalCommand(_ verb: String, _ summary: String) -> Command {
     Command(
-      words: ["principal", verb], operation: "principal.\(verb)", needsToken: true,
-      positionals: ["principal-id"], options: [], presentation: .acknowledged,
+      spec: .service(
+        ["principal", verb], .owner, summary,
+        positionals: [.named("principal-id", "the principal")]),
+      operation: "principal.\(verb)", needsToken: true, presentation: .acknowledged,
       arguments: { _, positionals in ["principal": .string(positionals[0])] })
   }
 
   private static func grantArguments(_ invocation: Invocation, _: [String]) throws
     -> [String: WireValue]
   {
-    let reader = try oneOf(invocation, ["reader-principal", "reader-family"])
-    let target = try oneOf(
-      invocation, ["target-principal", "target-family", "target-global"])
+    let reader = chosen(invocation, ["reader-principal", "reader-family"])
+    let target = chosen(invocation, ["target-principal", "target-family", "target-global"])
     var arguments: [String: WireValue] = [
       "reader_kind": .string(reader == "reader-family" ? "family" : "principal"),
       "reader": .string(try required(invocation, reader)),

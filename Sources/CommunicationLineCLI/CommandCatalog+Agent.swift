@@ -4,11 +4,19 @@ import Foundation
 extension CommandCatalog {
   static let agentCommands: [Command] = [
     Command(
-      words: ["send"], operation: "send", needsToken: true, positionals: [],
-      options: ["to", "subject", "body", "body-file"], presentation: .messageID,
+      spec: .service(
+        ["send"], .agent, "send a message to one or more principals",
+        options: [
+          .value(
+            "to", "principal id", "a recipient; repeat it for several", required: true,
+            repeatable: true),
+          .value("subject", "text", "the subject line", required: true),
+          .value("body", "text", "the body, given on the command line"),
+          .value("body-file", "path", "the body, read from a UTF-8 text file"),
+        ], exactlyOneOf: [["body", "body-file"]]),
+      operation: "send", needsToken: true, presentation: .messageID,
       arguments: { invocation, _ in
-        guard !invocation.all("to").isEmpty else { throw UsageError("--to is required") }
-        let source = try oneOf(invocation, ["body", "body-file"])
+        let source = chosen(invocation, ["body", "body-file"])
         let body: String
         if source == "body" {
           body = try required(invocation, "body")
@@ -28,23 +36,35 @@ extension CommandCatalog {
         ]
       }),
     Command(
-      words: ["inbox"], operation: "inbox", needsToken: true, positionals: [], options: ["after"],
-      presentation: .inbox,
+      spec: .service(
+        ["inbox"], .agent, "list the messages waiting for the caller",
+        options: [.value("after", "cursor", "list only the entries after this cursor")]),
+      operation: "inbox", needsToken: true, presentation: .inbox,
       arguments: { invocation, _ in
         guard let after = invocation.single("after") else { return [:] }
         return ["after": .integer(try integer(after, "--after"))]
       }),
     Command(
-      words: ["read"], operation: "read", needsToken: true, positionals: ["message-id"],
-      options: [], presentation: .message,
+      spec: .service(
+        ["read"], .agent, "show one message",
+        positionals: [.named("message-id", "the message to show")]),
+      operation: "read", needsToken: true, presentation: .message,
       arguments: { _, positionals in ["id": .string(positionals[0])] }),
     Command(
-      words: ["acknowledge"], operation: "acknowledge", needsToken: true,
-      positionals: ["message-id"], options: [], presentation: .acknowledged,
+      spec: .service(
+        ["acknowledge"], .agent, "mark a message as handled",
+        positionals: [.named("message-id", "the message to acknowledge")]),
+      operation: "acknowledge", needsToken: true, presentation: .acknowledged,
       arguments: { _, positionals in ["id": .string(positionals[0])] }),
     Command(
-      words: ["wait"], operation: "wait", needsToken: true, positionals: [],
-      options: ["timeout", "until-mail"], presentation: .outcome,
+      spec: .service(
+        ["wait"], .agent, "wait until mail arrives",
+        options: [
+          .value("timeout", "seconds", "give up after this many seconds"),
+          .flag(
+            "until-mail", "wait without a time limit and keep trying while the service is away"),
+        ]),
+      operation: "wait", needsToken: true, presentation: .outcome,
       arguments: { invocation, _ in
         guard let timeout = invocation.single("timeout") else { return [:] }
         if invocation.flags.contains("until-mail") {
