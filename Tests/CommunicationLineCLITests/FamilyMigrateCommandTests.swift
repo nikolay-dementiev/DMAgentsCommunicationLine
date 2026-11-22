@@ -60,6 +60,16 @@ struct FamilyMigrateCommandTests {
     }
   }
 
+  @Test func test_theUsageLine_showsEveryOptionTheCommandTakes() {
+    let outcome = migrate(["--store", "/s", "--plan", "/p.json", "--family", "example"])
+
+    for option in ["--store", "--plan", "--dry-run", "--json", "--home", "--token-file"] {
+      #expect(
+        outcome.harness.standardError.contains(option),
+        "the usage line names \(option): \(outcome.harness.standardError)")
+    }
+  }
+
   @Test func test_aRefusedPlanFile_exitsWithTheUsageStatus_andNamesTheFileAndTheField() {
     let error = FamilyPlanError(
       file: "/p.json", field: "agents[1].name", reason: "must not be empty")
