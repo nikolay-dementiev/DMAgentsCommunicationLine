@@ -36,3 +36,24 @@ public enum CommandExitStatus: Int32, Sendable, CaseIterable {
     }
   }
 }
+
+extension CommandExitStatus {
+  /// What the status means, as `commline --help` prints it. The switch has no default, so a status
+  /// added to the enum cannot be left out of the help.
+  var meaning: String {
+    switch self {
+    case .success: return "success"
+    case .failure: return "failed, or the service failed in a way it did not name"
+    case .usage: return "the command line is wrong; nothing was sent"
+    case .unreachable: return "no service on the socket"
+    case .authentication: return "the token is missing, unknown, revoked or disabled"
+    case .permission: return "the token is valid but the operation is not allowed for it"
+    case .notFound: return "the thing asked for does not exist"
+    case .invalidInput: return "the service refused the input"
+    case .protocolError: return "the answer on the socket was not a valid answer"
+    case .timedOut: return "wait ended without mail"
+    case .tokenInput: return "the token could not be read from the file or standard input"
+    case .notInstalled: return "wait --until-mail found no store folder: not installed here"
+    }
+  }
+}
