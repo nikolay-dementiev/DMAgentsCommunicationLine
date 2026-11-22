@@ -78,6 +78,8 @@ struct ReadmeCommandsTests {
   @Test func test_theExamples_useNoRealPath() throws {
     let text = try section().joined(separator: "\n")
 
-    #expect(!text.contains("/Users/") && !text.contains("/tmp/"), "placeholders, not real paths")
+    #expect(
+      !text.contains("/" + "Users/") && !text.contains("/" + "tmp/"), "placeholders, not real paths"
+    )
   }
 }
