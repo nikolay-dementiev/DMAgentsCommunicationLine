@@ -1,0 +1,61 @@
+import CommunicationLineInstall
+import CommunicationLineWire
+import Foundation
+
+/// An installed commline in a temporary home, with what the family migration tests need: the
+/// owner's token, a plan, and the principals as the service lists them.
+final class FamilyMigrateWorld: @unchecked Sendable {
+  let installed: InstalledWorld
+  let ownerToken: String
+  var layout: HostLayout { installed.layout }
+
+  init() throws {
+    installed = try InstalledWorld()
+    _ = try installed.install()
+    ownerToken = try String(contentsOf: installed.layout.ownerTokenURL, encoding: .utf8)
+      .trimmingCharacters(in: .newlines)
+  }
+
+  /// The migration on `layout`, which is this world's own install unless a test names another
+  /// one. `wrap` lets a test act between two calls to the service.
+  func migration(
+    on layout: HostLayout? = nil,
+    wrapping wrap: @escaping (any ServiceConnection) -> any ServiceConnection = { $0 }
+  ) -> FamilyMigration {
+    let target = layout ?? self.layout
+    return FamilyMigration(
+      layout: target, storeFolder: target.storeFolder,
+      manifest: FileManifestListing(manifestURL: target.manifestURL),
+      connect: { wrap(SocketServiceConnection(socketPath: $0)) })
+  }
+
+  /// A head and two agents of the family `example`; every one has a client unless `clients` is off.
+  func plan(clients: Bool = true) throws -> FamilyPlan {
+    let client = clients ? ", \"client\": \"claude-code\"" : ""
+    let json = """
+      {"family": "example", "agents": [
+        {"role": "head", "name": "example-head"\(client)},
+        {"role": "agent", "name": "example-builder"\(client)},
+        {"role": "agent", "name": "example-reviewer"\(client)}]}
+      """
+    return try FamilyPlan.parse(Data(json.utf8), file: "plan.json")
+  }
+
+  func commandFile(_ name: String) -> URL {
+    layout.claudeCommandsFolder.appendingPathComponent("commline-\(name).md")
+  }
+
+  /// The principals of `family` as `principal.list` shows them.
+  func principals(family: String) throws -> [[String: WireValue]] {
+    let response = try SocketServiceConnection(socketPath: layout.socketURL.path).exchange(
+      WireRequest(
+        token: ownerToken, operation: "principal.list", arguments: ["family": .string(family)]))
+    guard case .object(let fields)? = response.result,
+      case .array(let items)? = fields["principals"]
+    else { throw ProcessError.didNotStart("principal.list answered: \(response)") }
+    return items.compactMap { item in
+      guard case .object(let entry) = item else { return nil }
+      return entry
+    }
+  }
+}
