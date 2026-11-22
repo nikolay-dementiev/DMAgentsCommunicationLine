@@ -1,0 +1,121 @@
+# Moving an agent family to commline
+
+Status: open until the v0.2 release.
+
+A family is a head and the agents that work with it. This page is the checklist for moving one family from
+another way of passing messages (files, a shared folder, a chat) to commline. `commline family migrate` does the
+mechanical part: it creates the principals, their token files, their instruction files and their mail commands,
+and proves that mail flows. Everything around it is yours: when to start, when to stop the old channel, and how to
+go back.
+
+Move one family at a time. A family that has not moved keeps working as before; commline does not touch it.
+
+## Before
+
+1. Install commline and check that the service answers. See [install](install.md).
+   `commline health --token-file <owner token file> --store <store folder>` prints the report.
+2. Write the plan file: one family, one head, at least one other agent. The family and the names must not contain
+   control characters or backticks, and two names must not give the same mail command file name (the name in lower
+   case with anything but letters and digits turned into a hyphen).
+
+   ```json
+   {"family": "example", "agents": [
+     {"role": "head", "name": "example-head", "client": "claude-code"},
+     {"role": "agent", "name": "example-builder", "client": "claude-code"},
+     {"role": "agent", "name": "example-reviewer"}]}
+   ```
+
+   `client` is optional. With `claude-code` the agent gets a mail command under `<home>/.claude/commands`; without
+   it, no command file is written. A field that is not in the format is refused, so a typo is not ignored.
+3. Decide how the family will talk across families. Messages inside a family are allowed. Mail between two families
+   needs a rule (`commline rule add <from> <to>`), which `family migrate` does not create. See [access](access.md).
+4. Run the check without creating anything:
+
+   ```
+   commline family migrate --store <store folder> --plan <plan file> --dry-run
+   ```
+
+   It prints what it would create and exits 0, or it lists every fault it found and exits 1. It checks the install,
+   the service, the owner token, that no enabled principal of that family already has one of these names, and that
+   no mail command file is in the way.
+
+## Run
+
+```
+commline family migrate --store <store folder> --plan <plan file> --token-file <owner token file>
+```
+
+Add `--json` for the report as one JSON object (see [the command](cli.md#family-migrate)). The command:
+
+1. checks everything the dry run checks, and stops without creating anything when a check fails;
+2. creates the head first, then the other agents in the order of the plan file. If one cannot be created, it
+   disables the ones this run already created and says so;
+3. proves the mail with the new token files: every member sends to the head, the head reads and acknowledges
+   each message, the head sends to every member, and every member reads and acknowledges. Then it lists the family
+   and checks that it is exactly the planned agents, all enabled, with nothing pending, and checks that every file
+   it wrote is private and holds no token where none belongs.
+
+Exit status 0 means the proof held. The report lists, for every agent, the principal id, the token file, the
+instruction file and the mail command file. Keep it: it is the list of what to hand to each session.
+
+### When the plan is wrong
+
+A plan problem exits 2 and names the file and the field, for example `plan.json: agents[1].name: must not be
+empty`. Nothing was created. Fix the file and run again.
+
+### When a check fails
+
+Exit 1, nothing created. The message lists every failure, not only the first, so one run shows the whole list.
+A mail command file that is in the way is never overwritten; move it aside or give the agent another name.
+
+### When the proof fails
+
+Exit 1 with the name of the step that failed. The principals **were created and are still enabled**; the message
+lists each with its id and files. The run does not undo them, because the cause may be in the environment and the
+agents themselves may be fine.
+
+A second run with the same names is refused while those principals are enabled, so after a failed proof:
+
+1. Read the failed step and its reason. Check the same thing by hand with the new token files: `inbox`, `send`,
+   `read` and `acknowledge` with the token file of one of the agents.
+2. Fix the cause. If the principals are good, use them as they are: the files named in the message are complete.
+3. If you want to run again, disable the principals first (`commline principal disable <id>`, one per id in the
+   message) and move aside the mail command files named in the message. A disabled principal does not block the
+   next run; the new run creates new principals with new ids and new token files. The old token files and
+   instruction files stay in the store folder and are harmless.
+
+## Parallel run (optional)
+
+If you want the old channel and commline side by side for a while, keep both open and send each message on both.
+This is your choice and costs you the work of sending twice; commline needs nothing for it. Compare what arrives
+on each side before you cut over.
+
+## Cutover
+
+1. Give each session its instruction file and, for a client, its mail command. The instruction file has the
+   commands with the store and the token file already filled in.
+2. Arm each session's waiter (`commline ... wait --until-mail`, see [agents](agents.md)).
+3. Stop sending on the old channel. Say so in the old channel once, so a late reader knows where to look.
+4. Send one real message from the head to each member and check that it was read and acknowledged.
+
+## Run period
+
+- `commline health --family <name>` shows pending mail, overdue mail and who is not listening with mail waiting.
+  See [health](health.md).
+- `commline principal list --family <name>` shows who is enabled and who is listening.
+- A message that nobody acknowledges stays pending. Look at `overdue` before you decide that something is lost.
+
+## Rollback
+
+Go back in this order; the order is what keeps mail from being lost.
+
+1. **Drain.** Stop sending new mail on commline, then let the agents read and acknowledge what is waiting.
+   Re-open the old channel for new messages.
+2. **Check that nothing is pending.** `commline health --family <name>` must show no pending mail for the family
+   and `principal list --family <name>` must show `pending 0` for every principal. If something is pending, read
+   it and handle it on the old channel, then acknowledge it.
+3. **Disable last.** `commline principal disable <id>` for each principal of the family. A disabled principal
+   cannot use its token; its mail stays in the store. `commline principal enable <id>` brings it back.
+
+Disabling before the drain makes the pending mail unreachable for its recipients until you enable them again.
+Nothing is deleted by a rollback; to remove the files commline wrote, see `uninstall` in [install](install.md).
