@@ -4,6 +4,9 @@ import Foundation
 public enum FamilyMigrationError: Error, Equatable {
   /// A check failed before anything was created. Every failed check is listed.
   case preflightFailed([String])
+  /// An agent could not be made. `rolledBack` says what happened to every principal this run had
+  /// created before it, with the files each one left.
+  case createFailed(agent: String, cause: String, rolledBack: [String])
 }
 
 extension FamilyMigrationError: CustomStringConvertible {
@@ -11,8 +14,26 @@ extension FamilyMigrationError: CustomStringConvertible {
     switch self {
     case .preflightFailed(let failures):
       return "nothing was created: " + failures.joined(separator: "; ")
+    case .createFailed(let agent, let cause, let rolledBack):
+      return "agent \(agent) was not created: \(cause); "
+        + (rolledBack.isEmpty
+          ? "no other principal was created in this run"
+          : "undone: " + rolledBack.joined(separator: "; "))
     }
   }
+}
+
+/// An agent that exists after a run: its principal and the files that belong to it.
+public struct CreatedAgent: Equatable, Sendable {
+  public let name: String
+  public let role: String
+  public let principalID: String
+  public let tokenFile: String
+  public let instructionFile: String
+  public let commandFile: String?
+
+  /// The files, for a message that says what was left behind.
+  var files: [String] { [tokenFile, instructionFile] + (commandFile.map { [$0] } ?? []) }
 }
 
 /// Moves one family of agents to commline: its checks, its dry run, and the creation of its
@@ -69,6 +90,61 @@ public struct FamilyMigration {
       "checks passed: the install, the service, the owner token, the files and the names")
     return lines
   }
+
+  // MARK: - Creation
+
+  /// Creates the agents, the head first. When one cannot be made, every principal this run made
+  /// before it is disabled, so that nothing half-made stays enabled; the error names each one and
+  /// the files it left. The agent that failed was already disabled by `AgentSetup`.
+  public func create(_ plan: FamilyPlan, ownerToken: String) throws -> [CreatedAgent] {
+    let setup = AgentSetup(
+      layout: layout, storeFolder: storeFolder, manifest: manifest, connect: connect)
+    var created: [CreatedAgent] = []
+    for planned in plan.agents.filter({ $0.role == "head" })
+      + plan.agents.filter({ $0.role != "head" })
+    {
+      do {
+        let report = try setup.add(
+          AgentRequest(
+            family: plan.family, role: planned.role, name: planned.name, client: planned.client),
+          ownerToken: ownerToken)
+        created.append(
+          CreatedAgent(
+            name: planned.name, role: planned.role, principalID: report.principalID,
+            tokenFile: report.tokenFile, instructionFile: report.instructionFile,
+            commandFile: report.commandFile))
+      } catch {
+        throw FamilyMigrationError.createFailed(
+          agent: planned.name, cause: "\(error)",
+          rolledBack: disable(created, ownerToken: ownerToken))
+      }
+    }
+    return created
+  }
+
+  /// Disables each agent and says, for each, whether that worked and which files remain.
+  private func disable(_ agents: [CreatedAgent], ownerToken: String) -> [String] {
+    let service = connect(storeFolder.appendingPathComponent(ServiceFiles.socketName).path)
+    return agents.map { agent in
+      let files = "files left: " + agent.files.joined(separator: ", ")
+      do {
+        let response = try service.exchange(
+          WireRequest(
+            token: ownerToken, operation: "principal.disable",
+            arguments: ["principal": .string(agent.principalID)]))
+        if let failure = response.failure {
+          throw AgentSetupError.serviceRefused(
+            code: failure.code.rawValue, message: failure.message)
+        }
+        return "\(agent.name) principal \(agent.principalID) disabled; \(files)"
+      } catch {
+        return
+          "\(agent.name) principal \(agent.principalID) is still enabled (disabling it failed: \(error)); \(files)"
+      }
+    }
+  }
+
+  // MARK: - Service checks
 
   /// The service answers, the token is the owner's, and no enabled principal of the family has a
   /// name of the plan. A disabled one does not block, so a run that was rolled back can be run
