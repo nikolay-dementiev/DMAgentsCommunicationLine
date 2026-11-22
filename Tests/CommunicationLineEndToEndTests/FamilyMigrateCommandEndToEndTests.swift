@@ -100,6 +100,25 @@ struct FamilyMigrateCommandEndToEndTests {
     #expect(try world.principals(family: "example").isEmpty, "nothing was created")
   }
 
+  @Test func test_aNameWithASpaceAtTheEnd_isRefused_notCreatedAsASecondEnabledPrincipal() throws {
+    let world = try FamilyMigrateWorld()
+    _ = try world.installed.addAgent(family: "example", name: "example-head")
+    let plan = try writePlan(
+      """
+      {"family": "example", "agents": [
+        {"role": "head", "name": "example-head "},
+        {"role": "agent", "name": "example-builder"}]}
+      """, in: world)
+
+    let result = try migrate(world, plan: plan)
+
+    #expect(result.status == 2, "a name the service would trim is a plan problem: \(result.err)")
+    #expect(result.err.contains("agents[0].name"), "stderr names the field: \(result.err)")
+    #expect(
+      try world.principals(family: "example").count == 1,
+      "the enabled principal is still the only one of the family")
+  }
+
   @Test func test_aCommandFileThatExists_failsThePreflight_andNothingIsCreated() throws {
     let world = try FamilyMigrateWorld()
     let plan = try writePlan(in: world)

@@ -102,6 +102,21 @@ struct FamilyPlanTests {
     }
   }
 
+  @Test func test_aFamilyOrNameWithSpacesAtAnEnd_isRefused_becauseTheServiceStoresItTrimmed() {
+    // The service trims both before it stores a principal, so "x " would be compared with the
+    // enabled principal "x" as a different name and then created as a second "x".
+    for padded in [" example", "example ", "\\u00a0example"] {
+      expectRefused(plan(agents: "\(head), \(builder)", family: "\"\(padded)\""), field: "family")
+    }
+    for padded in [" example-builder", "example-builder ", "example-builder\\u00a0"] {
+      let agent = "{\"role\": \"agent\", \"name\": \"\(padded)\"}"
+      expectRefused(plan(agents: "\(head), \(agent)"), field: "agents[1].name")
+    }
+    expectRefused(
+      plan(agents: "{\"role\": \"head\", \"name\": \" example-head\"}, \(builder)"),
+      field: "agents[0].name")
+  }
+
   @Test func test_aPlanNeedsExactlyOneHead() {
     expectRefused(plan(agents: builder), field: "agents")
     expectRefused(
