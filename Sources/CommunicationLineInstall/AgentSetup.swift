@@ -127,14 +127,20 @@ public struct AgentSetup {
     guard FileManager.default.fileExists(atPath: layout.manifestURL.path) else {
       throw AgentSetupError.notInstalled(layout.manifestURL.path)
     }
-    let file = layout.claudeCommandsFolder.appendingPathComponent(
-      "commline-\(Self.fileSafe(request.name)).md")
-    // `lstat` also sees a link that points nowhere, which `fileExists` follows and misses.
-    var status = stat()
-    guard lstat(file.path, &status) != 0 else {
-      throw AgentSetupError.commandFileExists(file.path)
-    }
+    let file = Self.commandFile(named: request.name, in: layout)
+    guard !Self.isTaken(file) else { throw AgentSetupError.commandFileExists(file.path) }
     return file
+  }
+
+  /// Where the mail command of an agent goes.
+  static func commandFile(named name: String, in layout: HostLayout) -> URL {
+    layout.claudeCommandsFolder.appendingPathComponent("commline-\(fileSafe(name)).md")
+  }
+
+  /// `lstat` also sees a link that points nowhere, which `fileExists` follows and misses.
+  static func isTaken(_ file: URL) -> Bool {
+    var status = stat()
+    return lstat(file.path, &status) == 0
   }
 
   private func writeFiles(request: AgentRequest, id: String, token: String, commandFile: URL?)
