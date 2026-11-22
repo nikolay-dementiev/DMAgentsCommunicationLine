@@ -32,7 +32,7 @@ import Testing
     let fixture = try Fixture()
 
     #expect(
-      SchemaMigrations.all.map(\.version) == [1, 2, 3, 4, 5, 6, 7, 8], "seven numbered steps")
+      SchemaMigrations.all.map(\.version) == [1, 2, 3, 4, 5, 6, 7, 8, 9], "nine numbered steps")
     #expect(try fixture.identity.raw().tableExists("activity"), "the activity table exists")
   }
 

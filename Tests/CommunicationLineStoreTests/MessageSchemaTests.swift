@@ -21,8 +21,8 @@ import Testing
     func insertMessage(id: String = "m1", sender: String? = nil) throws {
       try raw.execute(
         """
-        INSERT INTO messages (id, sender, subject, body, created_at_ms)
-        VALUES ('\(id)', '\(sender ?? self.sender.id.rawValue)', 's', 'b', 1)
+        INSERT INTO messages (id, sender, mail_id, subject, body, created_at_ms)
+        VALUES ('\(id)', '\(sender ?? self.sender.id.rawValue)', '\(id)', 's', 'b', 1)
         """)
     }
   }

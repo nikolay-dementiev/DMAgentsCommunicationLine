@@ -34,8 +34,8 @@ public final class SQLiteMessageStore: MessageStore {
       guard !message.recipients.isEmpty else { throw MessageError.noRecipients }
       try store.database.execute(
         """
-        INSERT INTO messages (id, sender, subject, body, created_at_ms)
-        VALUES (?1, ?2, ?3, ?4, ?5)
+        INSERT INTO messages (id, sender, mail_id, subject, body, created_at_ms)
+        VALUES (?1, ?2, ?1, ?3, ?4, ?5)
         """,
         [
           .text(message.id.rawValue), .text(message.sender.rawValue), .text(message.subject),

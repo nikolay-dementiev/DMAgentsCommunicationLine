@@ -111,7 +111,7 @@ struct ObserverCredentialTests {
     let store = try SQLiteStore.open(
       at: scratch.storePath, busyTimeoutMilliseconds: 1000, migrations: SchemaMigrations.all)
 
-    #expect(try store.schemaVersion() == 8, "the store is at version 8")
+    #expect(try store.schemaVersion() == 9, "the store is at the latest version")
     #expect(try raw.integer("SELECT count(*) FROM credentials") == 2, "both credentials are kept")
     #expect(
       try raw.integer("SELECT count(*) FROM observer_credential") == 0, "no observer credential")

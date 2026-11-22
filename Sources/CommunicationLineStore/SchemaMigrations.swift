@@ -2,6 +2,7 @@
 public enum SchemaMigrations {
   public static let all: [Migration] = [
     version1, version2, version3, version4, version5, version6, version7, version8,
+    version9,
   ]
 
   /// Version 1: stored settings and their append-only audit trail.
@@ -305,5 +306,35 @@ public enum SchemaMigrations {
       CREATE UNIQUE INDEX observer_credential_one_live ON observer_credential (kind)
       WHERE revoked_at_ms IS NULL
       """,
+    ])
+
+  /// Version 9: the Mail-Id, a name a sender gives a message and keeps for it. Every message has
+  /// one; an old message takes its own id. It is unique per sender, so two senders may use the same
+  /// one. SQLite cannot add a NOT NULL column without a default, and a rebuild of `messages` would
+  /// have to carry the foreign keys and triggers of `deliveries` with it, so the column is added
+  /// and a trigger refuses a row without it. Old messages are filled while the immutability trigger
+  /// is dropped, and it is created again with the same body before the migration ends.
+  private static let version9 = Migration(
+    version: 9,
+    statements: [
+      "ALTER TABLE messages ADD COLUMN mail_id TEXT",
+      "DROP TRIGGER messages_are_immutable",
+      "UPDATE messages SET mail_id = id",
+      """
+      CREATE TRIGGER messages_are_immutable
+      BEFORE UPDATE ON messages
+      BEGIN
+        SELECT RAISE(ABORT, 'a message cannot be rewritten');
+      END
+      """,
+      """
+      CREATE TRIGGER messages_need_a_mail_id
+      BEFORE INSERT ON messages
+      WHEN NEW.mail_id IS NULL OR NEW.mail_id = ''
+      BEGIN
+        SELECT RAISE(ABORT, 'a message needs a Mail-Id');
+      END
+      """,
+      "CREATE UNIQUE INDEX messages_by_sender_and_mail_id ON messages (sender, mail_id)",
     ])
 }
