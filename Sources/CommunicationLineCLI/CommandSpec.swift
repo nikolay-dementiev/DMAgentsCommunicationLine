@@ -8,6 +8,16 @@ public enum CommandAudience: String, Sendable, CaseIterable {
   case host
 }
 
+/// Which token a command takes, when that differs from what its audience implies.
+public enum TokenRequirement: Sendable {
+  /// The token of its audience: any principal's for `agent`, the owner's for `owner`.
+  case ofAudience
+  /// No token: the command creates the first one.
+  case none
+  /// The token of its audience, or the read-only observer token.
+  case observerAccepted
+}
+
 /// One option of a command line: `--name <placeholder>` or the flag `--name`.
 public struct OptionSpec: Sendable, Equatable {
   public let name: String
@@ -58,6 +68,10 @@ public struct CommandSpec: Sendable, Equatable {
   public let options: [OptionSpec]
   /// Groups of options of which exactly one must be given.
   public let exactlyOneOf: [[String]]
+  /// Groups of options of which at most one may be given. The command's own guard refuses a
+  /// combination, with its own message; the group is declared so that the help shows it.
+  public let atMostOneOf: [[String]]
+  public let token: TokenRequirement
   /// Whether the command takes the global options (`--store`, `--socket`, `--token-file`,
   /// `--json`). Host commands declare the ones they take among their own options.
   public let takesGlobalOptions: Bool
@@ -70,19 +84,25 @@ public struct CommandSpec: Sendable, Equatable {
   static func service(
     _ words: [String], _ audience: CommandAudience, _ summary: String,
     positionals: [PositionalSpec] = [], options: [OptionSpec] = [],
-    exactlyOneOf: [[String]] = []
+    exactlyOneOf: [[String]] = [], atMostOneOf: [[String]] = [],
+    token: TokenRequirement = .ofAudience
   ) -> CommandSpec {
     CommandSpec(
       words: words, summary: summary, audience: audience, positionals: positionals,
-      options: options, exactlyOneOf: exactlyOneOf, takesGlobalOptions: true)
+      options: options, exactlyOneOf: exactlyOneOf, atMostOneOf: atMostOneOf, token: token,
+      takesGlobalOptions: true)
   }
 
-  static func host(
-    _ words: [String], _ summary: String, options: [OptionSpec] = []
+  /// A command that is not sent to the service as a request of its own and takes only the options
+  /// it declares. It is a `host` command when it needs no service, an `owner` command when it
+  /// asks the service with the owner token.
+  static func local(
+    _ words: [String], _ audience: CommandAudience, _ summary: String,
+    options: [OptionSpec] = [], atMostOneOf: [[String]] = []
   ) -> CommandSpec {
     CommandSpec(
-      words: words, summary: summary, audience: .host, positionals: [], options: options,
-      exactlyOneOf: [], takesGlobalOptions: false)
+      words: words, summary: summary, audience: audience, positionals: [], options: options,
+      exactlyOneOf: [], atMostOneOf: atMostOneOf, token: .ofAudience, takesGlobalOptions: false)
   }
 
   /// Every option the command takes, its own and the global ones.
@@ -103,6 +123,10 @@ public struct CommandSpec: Sendable, Equatable {
         written.formUnion(group)
         let members = group.compactMap { name in options.first { $0.name == name } }
         parts.append("(" + members.map(\.shown).joined(separator: " | ") + ")")
+      } else if let group = atMostOneOf.first(where: { $0.contains(option.name) }) {
+        written.formUnion(group)
+        let members = group.compactMap { name in options.first { $0.name == name } }
+        parts.append("[" + members.map(\.shown).joined(separator: " | ") + "]")
       } else {
         parts.append(option.required ? option.shown : "[\(option.shown)]")
       }

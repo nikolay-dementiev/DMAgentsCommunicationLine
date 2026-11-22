@@ -12,18 +12,20 @@ extension CommandSpecs {
 
   /// The commands that run on the machine without the service.
   static let hostSpecs: [CommandSpec] = [
-    .host(
-      ["install"], "install the service and the commands, and start the service",
+    .local(
+      ["install"], .host, "install the service and the commands, and start the service",
       options: [home]),
-    .host(
-      ["uninstall"], "remove what install wrote; the store stays unless --delete-data is given",
+    .local(
+      ["uninstall"], .host,
+      "remove what install wrote; the store stays unless --delete-data is given",
       options: [home, .flag("delete-data", "also delete the store, when no mail is pending")]),
-    .host(
-      ["owner", "recover"],
+    .local(
+      ["owner", "recover"], .host,
       "give the owner a new token when the token file is lost; the service is stopped meanwhile",
       options: [home]),
-    .host(
-      ["agent", "add"], "create an agent with its token file, instruction file and mail command",
+    .local(
+      ["agent", "add"], .owner,
+      "create an agent with its token file, instruction file and mail command",
       options: [
         store, ownerTokenFile,
         .value("family", "name", "the family of the agent", required: true),
@@ -32,8 +34,8 @@ extension CommandSpecs {
         .value("client", "claude-code", "also write the mail command of this client"),
         home,
       ]),
-    .host(
-      ["family", "migrate"],
+    .local(
+      ["family", "migrate"], .owner,
       "create the agents of a family from a plan file and prove that mail flows between them",
       options: [
         store, ownerTokenFile,
@@ -42,6 +44,6 @@ extension CommandSpecs {
         .flag("dry-run", "check everything and print what would be created, creating nothing"),
         .flag("json", "print the report as one JSON object"),
         home,
-      ]),
+      ], atMostOneOf: [["dry-run", "json"]]),
   ]
 }

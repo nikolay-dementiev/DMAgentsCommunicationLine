@@ -12,7 +12,7 @@ extension CommandCatalog {
     Command(
       spec: .service(
         ["owner", "init"], .owner, "create the owner token, once, when the store is new",
-        options: [tokenOut]),
+        options: [tokenOut], token: .none),
       operation: "owner.credential", needsToken: false, presentation: .token,
       arguments: { _, _ in [:] }),
     Command(
@@ -41,7 +41,8 @@ extension CommandCatalog {
       }),
     Command(
       spec: .service(
-        ["principal", "list"], .owner, "list the principals", options: [familyFilter]),
+        ["principal", "list"], .owner, "list the principals", options: [familyFilter],
+        token: .observerAccepted),
       operation: "principal.list", needsToken: true, presentation: .principals,
       arguments: { invocation, _ in
         invocation.single("family").map { ["family": .string($0)] } ?? [:]
@@ -67,7 +68,7 @@ extension CommandCatalog {
     Command(
       spec: .service(
         ["health"], .owner, "show the health of the service: pending mail and who is listening",
-        options: [familyFilter]),
+        options: [familyFilter], token: .observerAccepted),
       operation: "health", needsToken: true, presentation: .health,
       arguments: { invocation, _ in
         invocation.single("family").map { ["family": .string($0)] } ?? [:]
@@ -153,7 +154,7 @@ extension CommandCatalog {
       arguments: { _, _ in [:] }),
     Command(
       spec: .service(
-        ["setting", "get"], .owner, "show the value of a setting",
+        ["setting", "get"], .agent, "show the value of a setting",
         positionals: [.named("key", "the setting")]),
       operation: "setting.get", needsToken: true, presentation: .setting,
       arguments: { _, positionals in ["key": .string(positionals[0])] }),

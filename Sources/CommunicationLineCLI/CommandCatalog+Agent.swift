@@ -63,7 +63,7 @@ extension CommandCatalog {
           .value("timeout", "seconds", "give up after this many seconds"),
           .flag(
             "until-mail", "wait without a time limit and keep trying while the service is away"),
-        ]),
+        ], atMostOneOf: [["timeout", "until-mail"]]),
       operation: "wait", needsToken: true, presentation: .outcome,
       arguments: { invocation, _ in
         guard let timeout = invocation.single("timeout") else { return [:] }
