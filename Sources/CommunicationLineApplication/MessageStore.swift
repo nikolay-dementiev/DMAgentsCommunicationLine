@@ -94,12 +94,16 @@ public struct InboxCursor: Equatable, Sendable {
 /// One pending delivery as the inbox lists it: who wrote it and what it is about, not its body.
 public struct InboxEntry: Equatable, Sendable {
   public let messageID: MessageID
+  public let mailID: MailID
   public let sender: PrincipalID
   public let subject: String
   public let createdAt: Date
 
-  public init(messageID: MessageID, sender: PrincipalID, subject: String, createdAt: Date) {
+  public init(
+    messageID: MessageID, mailID: MailID, sender: PrincipalID, subject: String, createdAt: Date
+  ) {
     self.messageID = messageID
+    self.mailID = mailID
     self.sender = sender
     self.subject = subject
     self.createdAt = createdAt

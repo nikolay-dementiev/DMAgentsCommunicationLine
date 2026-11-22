@@ -112,7 +112,7 @@ public final class SQLiteMessageStore: MessageStore {
     guard limit >= 1, limit < Int.max else { throw MessagingError.invalidPageLimit(limit) }
     let rows = try store.database.rows(
       """
-      SELECT m.seq, m.id, m.sender, m.subject, m.created_at_ms
+      SELECT m.seq, m.id, m.sender, m.subject, m.created_at_ms, m.mail_id
       FROM deliveries d JOIN messages m ON m.seq = d.message_seq
       WHERE d.recipient = ?1 AND d.state = 'pending' AND d.message_seq > ?2
       ORDER BY d.message_seq LIMIT ?3
@@ -123,12 +123,13 @@ public final class SQLiteMessageStore: MessageStore {
     for row in rows.prefix(limit) {
       guard case .integer(let sequence) = row[0], case .text(let id) = row[1],
         case .text(let sender) = row[2], case .text(let subject) = row[3],
-        case .integer(let milliseconds) = row[4]
+        case .integer(let milliseconds) = row[4], case .text(let mailID) = row[5]
       else { throw StoreError.invalidStoredIdentity("inbox entry of \(recipient.rawValue)") }
       lastSequence = sequence
       entries.append(
         InboxEntry(
-          messageID: MessageID(id), sender: PrincipalID(sender), subject: subject,
+          messageID: MessageID(id), mailID: MailID(stored: mailID), sender: PrincipalID(sender),
+          subject: subject,
           createdAt: Date(timeIntervalSince1970: Double(milliseconds) / 1000)))
     }
     let hasMore = rows.count > limit

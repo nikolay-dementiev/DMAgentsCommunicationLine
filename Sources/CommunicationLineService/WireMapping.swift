@@ -27,12 +27,28 @@ enum WireMapping {
     ])
   }
 
+  /// The version of the documents of `send`, `inbox`, `read` and `wait`, see docs/agent-documents.md.
+  static let agentDocumentVersion: Int64 = 1
+
+  static func sent(_ sent: SentMessage) -> WireValue {
+    .object([
+      "version": .integer(agentDocumentVersion), "id": .string(sent.id.rawValue),
+      "mail_id": .string(sent.mailID.rawValue),
+    ])
+  }
+
+  static func outcome(_ outcome: String) -> WireValue {
+    .object(["version": .integer(agentDocumentVersion), "outcome": .string(outcome)])
+  }
+
   static func inboxPage(_ page: InboxPage) -> WireValue {
     .object([
+      "version": .integer(agentDocumentVersion),
       "entries": .array(
         page.entries.map { entry in
           .object([
-            "id": .string(entry.messageID.rawValue), "sender": .string(entry.sender.rawValue),
+            "id": .string(entry.messageID.rawValue), "mail_id": .string(entry.mailID.rawValue),
+            "sender": .string(entry.sender.rawValue),
             "subject": .string(entry.subject), "created_at_ms": milliseconds(entry.createdAt),
           ])
         }),
@@ -42,7 +58,8 @@ enum WireMapping {
 
   static func message(_ message: StoredMessage) -> WireValue {
     .object([
-      "id": .string(message.id.rawValue), "sender": .string(message.sender.rawValue),
+      "version": .integer(agentDocumentVersion), "id": .string(message.id.rawValue),
+      "mail_id": .string(message.mailID.rawValue), "sender": .string(message.sender.rawValue),
       "family": .string(message.family),
       "recipients": .array(message.recipients.map { .string($0.rawValue) }),
       "subject": .string(message.subject), "body": .string(message.body),

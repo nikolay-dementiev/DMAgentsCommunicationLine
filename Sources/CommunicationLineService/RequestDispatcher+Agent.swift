@@ -14,7 +14,7 @@ extension RequestDispatcher {
       let sent = try messages.send(
         token: token, to: recipients, subject: try arguments.string("subject"),
         body: try arguments.string("body"), mailID: try arguments.optionalString("mail_id"))
-      return .object(["id": .string(sent.id.rawValue), "mail_id": .string(sent.mailID.rawValue)])
+      return WireMapping.sent(sent)
     case .inbox:
       let cursor = try arguments.optionalInteger("after").map { InboxCursor(sequence: $0) }
       return WireMapping.inboxPage(try messages.inbox(token: token, after: cursor))
@@ -29,7 +29,7 @@ extension RequestDispatcher {
       if let seconds, seconds < 0 { throw RequestError.badRequest("timeout must not be negative") }
       let result = try messages.wait(
         token: token, timeout: seconds.map { TimeInterval($0) }, cancellation: cancellation)
-      return .object(["outcome": .string(result == .mail ? "mail" : "timeout")])
+      return WireMapping.outcome(result == .mail ? "mail" : "timeout")
     default:
       throw RequestError.badRequest("not an agent operation")
     }
