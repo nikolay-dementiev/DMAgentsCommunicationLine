@@ -156,6 +156,16 @@ Exit statuses of this command, all from the table below:
 A problem in the plan is a usage error, a problem found while checking, creating or proving is a failure. Standard
 error carries ids and paths only, never a token. A failed check lists every fault it found.
 
+### The plan file
+
+A JSON object with `family` and `agents`; each agent has `role` (`head` or `agent`), `name` and, optionally,
+`client` (`claude-code`). A plan has exactly one head and at least one other agent. A field that is not in the
+format is refused. `family` and every `name` must not be empty, must not contain control characters or backticks,
+and must not start or end with whitespace: the service stores them trimmed, so a padded name would be taken for a
+new name by the check for an enabled principal of the same name and then be created as a second one. Two names
+that give the same mail command file name are refused. Every refusal exits 2 and names the file and the field,
+for example `plan.json: agents[1].name: must not start or end with whitespace`.
+
 ### The JSON report
 
 The report is a stable contract with the rule of the [health document](health.md#stability-rule): it has a

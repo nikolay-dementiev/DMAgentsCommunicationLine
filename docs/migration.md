@@ -16,7 +16,8 @@ Move one family at a time. A family that has not moved keeps working as before; 
    `commline health --token-file <owner token file> --store <store folder>` prints the report.
 2. Write the plan file: one family, one head, at least one other agent. The family and the names must not contain
    control characters or backticks, and two names must not give the same mail command file name (the name in lower
-   case with anything but letters and digits turned into a hyphen).
+   case with anything but letters and digits turned into a hyphen). The family and the names must not start or end
+   with whitespace.
 
    ```json
    {"family": "example", "agents": [
@@ -67,6 +68,13 @@ empty`. Nothing was created. Fix the file and run again.
 
 Exit 1, nothing created. The message lists every failure, not only the first, so one run shows the whole list.
 A mail command file that is in the way is never overwritten; move it aside or give the agent another name.
+
+### When an agent cannot be created
+
+Exit 1. The principals this run had already made are disabled, and the message names them with their files. Their
+token, instruction and mail command files stay where they are. Before you run again, move the mail command files
+named in the message aside: a command file that exists blocks the next run. The disabled principals do not block
+it and are left alone by it.
 
 ### When the proof fails
 
