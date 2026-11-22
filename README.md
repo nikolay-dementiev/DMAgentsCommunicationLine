@@ -130,6 +130,16 @@ commline owner recover
 ```
 
 
+## Quick start
+
+```
+swift build -c release
+.build/release/commline install
+```
+
+Then add an agent with `commline agent add`. The steps, the files they write and how to upgrade or uninstall are in
+[docs/install.md](docs/install.md); what 0.1.0 does and its limits are in [docs/release-notes-0.1.md](docs/release-notes-0.1.md).
+
 ## Layout
 
 | Module | Role |
