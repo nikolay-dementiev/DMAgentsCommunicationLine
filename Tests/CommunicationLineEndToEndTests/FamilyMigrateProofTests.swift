@@ -343,4 +343,46 @@ struct FamilyMigrateProofTests {
     #expect(failure?.step == "files", "the files step is named: \(String(describing: failure))")
     #expect(failure?.reason.contains(stale.path) == true, "and the path is in the reason")
   }
+
+  @Test func test_aFailedFilesStep_doesNotClaimThePrincipalsWereCreatedCorrectly() throws {
+    let world = try FamilyMigrateWorld()
+    let loosen = tampering(world) { agents in
+      for file in files(in: agents, ending: ".token") { chmod(file.path, 0o644) }
+    }
+    var text = ""
+
+    do {
+      _ = try world.migration(wrapping: loosen).migrate(
+        world.plan(), ownerToken: world.ownerToken)
+    } catch let error as FamilyMigrationError {
+      text = "\(error)"
+    }
+
+    #expect(
+      text.contains("created and are still enabled"), "it says what is true of every step: \(text)")
+    #expect(!text.contains("created correctly"), "it makes no claim about the files")
+  }
+
+  @Test func test_anInstructionFileThatCannotBeRead_failsTheFilesStep_withTheReasonFromTheSystem()
+    throws
+  {
+    let world = try FamilyMigrateWorld()
+    let garble = tampering(world) { agents in
+      for file in files(in: agents, ending: ".md") {
+        try? Data([0xFF, 0xFE, 0xFD]).write(to: file)
+        chmod(file.path, 0o600)
+      }
+    }
+
+    let failure = failedStep {
+      _ = try world.migration(wrapping: garble).migrate(
+        world.plan(), ownerToken: world.ownerToken)
+    }
+
+    #expect(failure?.step == "files", "the files step is named: \(String(describing: failure))")
+    #expect(
+      failure?.reason.contains("cannot be read: ") == true
+        && failure?.reason.contains("UTF-8") == true,
+      "the reason of the system is in the text: \(String(describing: failure?.reason))")
+  }
 }

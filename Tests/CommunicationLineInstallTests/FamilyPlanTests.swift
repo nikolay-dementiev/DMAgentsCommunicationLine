@@ -82,6 +82,15 @@ struct FamilyPlanTests {
     }
   }
 
+  @Test func test_aPlanThatIsNotJSON_saysWhereTheParserStopped() {
+    let error = refusal(of: "{\"family\": \"example\", \"agents\": [")
+
+    #expect(
+      error?.reason.hasPrefix("is not valid JSON: ") == true
+        && (error?.reason.count ?? 0) > "is not valid JSON: ".count + 10,
+      "the parser's reason follows: \(String(describing: error?.reason))")
+  }
+
   @Test func test_aPlanThatIsNotAJSONObject_isRefused() {
     expectRefused("[1, 2]", field: "(plan)")
     expectRefused("not json", field: "(plan)")
