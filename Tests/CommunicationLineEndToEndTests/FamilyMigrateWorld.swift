@@ -15,6 +15,19 @@ final class Once: @unchecked Sendable {
   }
 }
 
+/// Counts from one, whichever thread asks.
+final class Counter: @unchecked Sendable {
+  private let lock = NSLock()
+  private var value = 0
+
+  func next() -> Int {
+    lock.withLock {
+      value += 1
+      return value
+    }
+  }
+}
+
 /// A connection that lets a test act between two calls to the service, or answer one itself.
 final class InterceptingConnection: ServiceConnection, @unchecked Sendable {
   private let inner: any ServiceConnection
