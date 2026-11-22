@@ -17,7 +17,7 @@ All of this is new and open until the v0.1 release.
   one gives the message its own id as Mail-Id. The checks run in this order: the token, the storage budget, the
   inputs (limits and the form of the Mail-Id), then, inside the transaction, the send policy and the Mail-Id
   against the earlier messages of the same sender (`duplicate_mail_id`). A unique index decides the last one, not a
-  read before the insert, so two senders of one Mail-Id at once cannot both succeed. A refused send leaves no
+  read before the insert, so two sends of one sender with the same Mail-Id at once cannot both succeed. A refused send leaves no
   message, no delivery, no change of a pending count and no wake-up of a waiter. See
   [agent documents](agent-documents.md#the-mail-id).
 - One transaction reads the sender, the recipients and the send rules, applies the send policy to every recipient,

@@ -22,7 +22,7 @@ commands. The health document has [its own page](health.md).
 ## The Mail-Id
 
 A Mail-Id is a name that the sender gives a message and keeps for it, so that it can say later
-which message it meant. It is a UUID in the form `8-4-4-4-12` hex digits, of any version, in either
+which message it meant. A Mail-Id that a sender gives is a UUID in the form `8-4-4-4-12` hex digits, of any version, in either
 case; it is stored and returned in lower case.
 
 - A message sent without one gets its own message id as its Mail-Id, so every message has one.
@@ -30,9 +30,10 @@ case; it is stored and returned in lower case.
   second send with the same Mail-Id fails with `duplicate_mail_id` and stores nothing.
 - A Mail-Id that is not a UUID fails with `invalid_mail_id` and stores nothing.
 - It never changes. It is seen by exactly those who may read the message.
-- It is held while the message is stored. After the cleanup deletes an acknowledged message (see
-  `retention.messages.live`) the sender may use the Mail-Id again. So a send that is repeated
-  to make sure it arrived is safe only within that horizon, which is the cleanup interval.
+- It is held while the message is stored. A repeated send with the same Mail-Id is refused as a
+  duplicate while any delivery of the first message is pending, and for `retention.messages.live`
+  days after its last acknowledgement. The next cleanup run after that deletes the message and
+  frees the Mail-Id, so the sender may use it again.
 - Treat it as an opaque string. It is a UUID when the sender gave one, and the message id when the
   sender did not, and a message id is not promised to be a UUID.
 
