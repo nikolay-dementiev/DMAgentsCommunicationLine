@@ -65,6 +65,23 @@ struct FamilyPlanTests {
       "a client only where the plan gives one")
   }
 
+  @Test func test_aPlanFile_isReadFromItsPath_andAMissingOneIsRefusedByName() throws {
+    let folder = URL(fileURLWithPath: "/tmp/plan-" + UUID().uuidString.prefix(8).lowercased())
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let file = folder.appendingPathComponent("plan.json")
+    try plan(agents: "\(head), \(builder)").write(to: file, atomically: true, encoding: .utf8)
+
+    #expect(try FamilyPlan.load(from: file.path).family == "example", "a plan file is read")
+    do {
+      _ = try FamilyPlan.load(from: folder.appendingPathComponent("missing.json").path)
+      Issue.record("a missing file was accepted")
+    } catch let error as FamilyPlanError {
+      #expect(error.file.hasSuffix("missing.json"), "the refusal names the file")
+      #expect(error.field == "(plan)", "and the plan as a whole")
+    }
+  }
+
   @Test func test_aPlanThatIsNotAJSONObject_isRefused() {
     expectRefused("[1, 2]", field: "(plan)")
     expectRefused("not json", field: "(plan)")

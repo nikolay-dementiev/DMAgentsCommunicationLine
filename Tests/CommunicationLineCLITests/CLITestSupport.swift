@@ -44,12 +44,36 @@ final class FakeHost: HostCommands, @unchecked Sendable {
   }
   private var uninstallRecords: [UninstallCall] = []
 
+  struct MigrationCall: Equatable {
+    let store: String
+    let home: String?
+    let ownerToken: String
+    let planFile: String
+    let dryRun: Bool
+    let asJSON: Bool
+  }
+  private var migrationRecords: [MigrationCall] = []
+
   private var recoveryRecords: [String?] = []
 
   var installs: [String?] { lock.withLock { installRecords } }
   var agents: [AgentCall] { lock.withLock { agentRecords } }
   var uninstalls: [UninstallCall] { lock.withLock { uninstallRecords } }
   var recoveries: [String?] { lock.withLock { recoveryRecords } }
+  var migrations: [MigrationCall] { lock.withLock { migrationRecords } }
+
+  func migrateFamily(
+    storeFolder: String, home: String?, ownerToken: String, planFile: String, dryRun: Bool,
+    asJSON: Bool
+  ) throws -> [String] {
+    lock.withLock {
+      migrationRecords.append(
+        MigrationCall(
+          store: storeFolder, home: home, ownerToken: ownerToken, planFile: planFile,
+          dryRun: dryRun, asJSON: asJSON))
+    }
+    return try result.get()
+  }
 
   func recoverOwner(home: String?) throws -> [String] {
     lock.withLock { recoveryRecords.append(home) }
