@@ -91,6 +91,14 @@ exit statuses and a pointer to this page. With a command, it prints that command
 it, its positional arguments and its options; a group of options of which exactly one is needed is shown as such.
 Words that start several commands (`commline principal --help`) list those commands.
 
+- The tree groups the commands by who runs them: any principal, the owner, or the machine. `install`, `uninstall`
+  and `owner recover` need no service. `agent add` and `family migrate` are owner commands: they take their own
+  options (no `--socket`) but ask the service with the owner token. The help of a command names its token: the
+  token of its group, the observer token as well for `health` and `principal list`, and no token for `owner init`.
+  `setting get` is for any principal.
+- Options that cannot be combined are shown as `[--a | --b]` in the usage line and named in a line of the help
+  (`--dry-run` and `--json` of `family migrate`; `--timeout` and `--until-mail` of `wait`). The command refuses the
+  combination with its own message.
 - Help prints to standard output and exits 0.
 - Help has no side effects. It connects to nothing, reads no token (file or standard input), makes no host call and
   writes no file, so it works on a machine where commline is not installed and with no store.

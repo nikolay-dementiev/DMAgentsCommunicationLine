@@ -133,6 +133,10 @@ release.
   the lists of options and the usage strings that were kept by hand are gone.
 - `commline --help`, `commline <command> --help`, `-h` and `commline help [command]` print help to standard output and
   exit 0, with no connection, no token read and no host call. See [the command](cli.md#help).
+- The help says who may run each command and which token it takes: `agent add` and `family migrate` are owner
+  commands (they ask the service), only `install`, `uninstall` and `owner recover` need no service, `setting get` is
+  for any principal, `owner init` needs no token, and `health` and `principal list` accept the observer token. The
+  options that cannot be combined are shown as such in the help.
 - Every usage error (exit status 2) ends with a line that points at the help of the command, or at `commline --help`.
 - The README opens with a section on the `commline` command: one example line for every command and its `--json`
   form, or the note that it has none yet. A test fails when a command of the catalog has no entry there.
@@ -140,7 +144,7 @@ release.
 Contracts added in CLI-1: the help requests and where they print, their exit status and the absence of side effects;
 the pointer line on usage errors; the README section and the rule that every command has an entry in it; the public
 read-only listing `CommandSpecs` of the `CommunicationLineCLI` module (`CommandSpec`, `OptionSpec`,
-`PositionalSpec`, `CommandAudience`). The text of the help is not a contract.
+`PositionalSpec`, `CommandAudience`, `TokenRequirement`). The text of the help is not a contract.
 Unchanged: what any command line does apart from help and the pointer line, the `--json` output, the exit statuses,
 the error codes, the wire, the schema and the settings keys. Required options and groups of which exactly one is needed are now checked before the socket is looked up and the token is read, so a command line that
 lacks one exits 2 where an unreadable token used to exit 10 first. A usage error that used to print a hand-written usage

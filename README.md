@@ -44,6 +44,9 @@ commline wait --timeout 30 --store <store folder> --token-file <token file> --js
 
 commline wait --until-mail --store <store folder> --token-file <token file>
 # --until-mail prints mail and nothing else: no JSON form
+
+commline setting get <setting key> --store <store folder> --token-file <token file>
+commline setting get <setting key> --store <store folder> --token-file <token file> --json
 ```
 
 **For the owner (the owner token)**
@@ -103,11 +106,14 @@ commline grant revoke <grant id> --store <store folder> --token-file <token file
 commline grant list --store <store folder> --token-file <token file>
 commline grant list --store <store folder> --token-file <token file> --json
 
-commline setting get <setting key> --store <store folder> --token-file <token file>
-commline setting get <setting key> --store <store folder> --token-file <token file> --json
-
 commline setting set <setting key> <value> --scope global --store <store folder> --token-file <token file>
 commline setting set <setting key> <value> --scope global --store <store folder> --token-file <token file> --json
+
+commline agent add --store <store folder> --token-file <owner token file> --family <family> --role agent --name <name>
+# no JSON form yet
+
+commline family migrate --store <store folder> --token-file <owner token file> --plan <plan file>
+commline family migrate --store <store folder> --token-file <owner token file> --plan <plan file> --json
 ```
 
 **On this machine (no service needed)**
@@ -121,24 +127,8 @@ commline uninstall
 
 commline owner recover
 # no JSON form yet
-
-commline agent add --store <store folder> --token-file <owner token file> --family <family> --role agent --name <name>
-# no JSON form yet
-
-commline family migrate --store <store folder> --token-file <owner token file> --plan <plan file>
-commline family migrate --store <store folder> --token-file <owner token file> --plan <plan file> --json
 ```
 
-
-## Quick start
-
-```
-swift build -c release
-.build/release/commline install
-```
-
-Then add an agent with `commline agent add`. The steps, the files they write and how to upgrade or uninstall are in
-[docs/install.md](docs/install.md); what 0.1.0 does and its limits are in [docs/release-notes-0.1.md](docs/release-notes-0.1.md).
 
 ## Layout
 
