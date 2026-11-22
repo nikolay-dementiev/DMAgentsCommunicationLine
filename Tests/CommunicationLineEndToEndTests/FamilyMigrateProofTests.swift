@@ -41,6 +41,24 @@ struct FamilyMigrateProofTests {
     return lines
   }
 
+  @Test func test_aFamilyWithADisabledPrincipalOfAnEarlierRun_canBeMigratedAgain() throws {
+    let world = try FamilyMigrateWorld()
+    let earlier = try world.installed.addAgent(family: "example", name: "example-builder")
+    let disabled = try SocketServiceConnection(socketPath: world.layout.socketURL.path).exchange(
+      WireRequest(
+        token: world.ownerToken, operation: "principal.disable",
+        arguments: ["principal": .string(earlier.principalID)]))
+    try #require(disabled.failure == nil, "the earlier principal was disabled: \(disabled)")
+
+    let report = try world.migration().migrate(world.plan(), ownerToken: world.ownerToken)
+
+    #expect(report.counts.agentsEnabled == 3, "the three new principals are the enabled ones")
+    #expect(report.counts.pendingAtEnd == 0, "nothing is pending for them")
+    #expect(
+      try world.principals(family: "example").count == 4,
+      "the disabled principal of the earlier run is still listed and left alone")
+  }
+
   @Test func test_aMigration_createsEveryAgent_andProvesMailBothWays() throws {
     let world = try FamilyMigrateWorld()
 
