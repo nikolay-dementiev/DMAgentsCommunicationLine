@@ -66,6 +66,24 @@ struct FamilyMigratePreflightTests {
     #expect(try world.principals(family: "example").isEmpty, "nothing was created")
   }
 
+  @Test func test_anObserverToken_failsTheChecks_becauseItCanListPrincipalsButIsNotTheOwner()
+    throws
+  {
+    let world = try FamilyMigrateWorld()
+    let issued = try SocketServiceConnection(socketPath: world.layout.socketURL.path).exchange(
+      WireRequest(token: world.ownerToken, operation: "observer.issue", arguments: [:]))
+    guard case .object(let fields)? = issued.result, case .string(let observer)? = fields["token"]
+    else { throw ProcessError.didNotStart("observer.issue answered: \(issued)") }
+
+    let reported = failures {
+      try world.migration().preflight(world.plan(), ownerToken: observer)
+    }
+
+    #expect(
+      reported.contains { $0.contains("owner token") }, "the owner token is named: \(reported)")
+    #expect(try world.principals(family: "example").isEmpty, "nothing was created")
+  }
+
   @Test func test_anEnabledPrincipalOfTheSameName_blocks_aDisabledOneDoesNot() throws {
     let world = try FamilyMigrateWorld()
     let existing = try world.installed.addAgent(family: "example", name: "example-builder")
