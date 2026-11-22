@@ -6,23 +6,21 @@ struct UsageError: Error, Equatable {
 }
 
 /// A command line split into its words and options, before any command is looked up.
+///
+/// Which options take a value and which are flags comes from the command catalog. A fault in the
+/// options is kept in `problem` and thrown by the caller, after it knows what the command line is.
 struct Invocation: Sendable {
-  static let valueOptions: Set<String> = [
-    "store", "socket", "token-file", "token-out", "to", "subject", "body", "body-file", "after",
-    "limit",
-    "timeout",
-    "family", "role", "name", "reader-principal", "reader-family", "target-principal",
-    "target-family", "expires-at-ms", "scope", "home", "client", "plan",
-  ]
-  static let flagOptions: Set<String> = [
-    "json", "target-global", "until-mail", "delete-data", "dry-run",
-  ]
+  private static let declared = CommandSpecs.globalOptions + CommandSpecs.all.flatMap(\.options)
+  static let valueOptions = Set(declared.filter(\.takesValue).map(\.name))
+  static let flagOptions = Set(declared.filter { !$0.takesValue }.map(\.name))
 
   private(set) var words: [String] = []
   private(set) var values: [String: [String]] = [:]
   private(set) var flags: Set<String> = []
+  /// The first fault of the options, if any.
+  private(set) var problem: UsageError?
 
-  init(arguments: [String]) throws {
+  init(arguments: [String]) {
     var index = 0
     while index < arguments.count {
       let argument = arguments[index]
@@ -35,26 +33,30 @@ struct Invocation: Sendable {
       let name = String(body.prefix { $0 != "=" })
       let inline = body.contains("=") ? String(body.drop { $0 != "=" }.dropFirst()) : nil
       if name == "token" {
-        throw UsageError(
-          "a token is never taken from an argument: use --token-file <path> or standard input")
-      }
-      if Self.flagOptions.contains(name) {
-        guard inline == nil else { throw UsageError("--\(name) takes no value") }
-        flags.insert(name)
+        refuse("a token is never taken from an argument: use --token-file <path> or standard input")
+      } else if Self.flagOptions.contains(name) {
+        if inline == nil { flags.insert(name) } else { refuse("--\(name) takes no value") }
       } else if Self.valueOptions.contains(name) {
-        let value: String
         if let inline {
-          value = inline
-        } else {
-          guard index < arguments.count else { throw UsageError("--\(name) needs a value") }
-          value = arguments[index]
+          values[name, default: []].append(inline)
+        } else if index < arguments.count {
+          values[name, default: []].append(arguments[index])
           index += 1
+        } else {
+          refuse("--\(name) needs a value")
         }
-        values[name, default: []].append(value)
       } else {
-        throw UsageError("unknown option --\(name)")
+        refuse("unknown option --\(name)")
       }
     }
+  }
+
+  func requireValidOptions() throws {
+    if let problem { throw problem }
+  }
+
+  private mutating func refuse(_ message: String) {
+    if problem == nil { problem = UsageError(message) }
   }
 
   var optionNames: Set<String> { Set(values.keys).union(flags) }

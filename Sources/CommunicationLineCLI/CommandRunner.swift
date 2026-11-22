@@ -35,8 +35,9 @@ public struct CommandRunner {
       standardOutput(ProductVersion.current)
       return CommandExitStatus.success.rawValue
     }
+    let invocation = Invocation(arguments: arguments)
     do {
-      let invocation = try Invocation(arguments: arguments)
+      try invocation.requireValidOptions()
       if let status = try runHostCommand(invocation) { return status }
       let (command, positionals) = try resolve(invocation)
       let socket = try socketPath(of: invocation)
@@ -53,6 +54,7 @@ public struct CommandRunner {
         reservation: reservation)
     } catch let error as UsageError {
       standardError("commline: \(error.message)")
+      standardError("commline: see \(Self.helpPointer(for: invocation.words))")
       return CommandExitStatus.usage.rawValue
     } catch let error as TokenInputError {
       standardError("commline: \(describe(error))")
@@ -74,22 +76,16 @@ public struct CommandRunner {
     let lines: () throws -> [String]
     switch invocation.words {
     case ["install"]:
-      guard invocation.optionNames.isSubset(of: ["home"]) else {
-        throw UsageError("usage: commline install [--home <folder>]")
-      }
+      try check(invocation, positionals: [])
       lines = { try host.install(home: invocation.single("home")) }
     case ["uninstall"]:
-      guard invocation.optionNames.isSubset(of: ["home", "delete-data"]) else {
-        throw UsageError("usage: commline uninstall [--home <folder>] [--delete-data]")
-      }
+      try check(invocation, positionals: [])
       lines = {
         try host.uninstall(
           home: invocation.single("home"), deleteData: invocation.flags.contains("delete-data"))
       }
     case ["owner", "recover"]:
-      guard invocation.optionNames.isSubset(of: ["home"]) else {
-        throw UsageError("usage: commline owner recover [--home <folder>]")
-      }
+      try check(invocation, positionals: [])
       lines = { try host.recoverOwner(home: invocation.single("home")) }
     case ["agent", "add"]:
       let (store, request) = try agentRequest(invocation)
@@ -100,17 +96,8 @@ public struct CommandRunner {
           request: request)
       }
     case ["family", "migrate"]:
-      let usage =
-        "usage: commline family migrate --store <folder> --plan <file> [--dry-run | --json] "
-        + "[--home <folder>] [--token-file <path>]"
-      guard
-        invocation.optionNames.isSubset(of: [
-          "store", "token-file", "plan", "home", "dry-run", "json",
-        ])
-      else { throw UsageError(usage) }
-      guard let store = invocation.single("store") else {
-        throw UsageError("--store <folder> is required: the agents' files go inside it")
-      }
+      try check(invocation, positionals: [])
+      let store = try CommandCatalog.required(invocation, "store")
       let plan = try CommandCatalog.required(invocation, "plan")
       let dryRun = invocation.flags.contains("dry-run")
       let asJSON = invocation.flags.contains("json")
@@ -139,17 +126,8 @@ public struct CommandRunner {
   }
 
   private func agentRequest(_ invocation: Invocation) throws -> (store: String, AgentRequest) {
-    let usage =
-      "usage: commline agent add --store <folder> --family <f> --role head|agent "
-      + "--name <n> [--client claude-code] [--home <folder>]"
-    guard
-      invocation.optionNames.isSubset(of: [
-        "store", "token-file", "family", "role", "name", "client", "home",
-      ])
-    else { throw UsageError(usage) }
-    guard let store = invocation.single("store") else {
-      throw UsageError("--store <folder> is required: the agent's files go inside it")
-    }
+    try check(invocation, positionals: [])
+    let store = try CommandCatalog.required(invocation, "store")
     let role = try CommandCatalog.required(invocation, "role")
     guard role == "head" || role == "agent" else {
       throw UsageError("--role must be head or agent")
@@ -231,15 +209,34 @@ public struct CommandRunner {
         invocation.words.isEmpty
           ? "no command given" : "unknown command \(invocation.words.joined(separator: " "))")
     }
-    guard positionals.count == command.positionals.count else {
-      let expected = command.positionals.map { "<\($0)>" }.joined(separator: " ")
-      throw UsageError("usage: commline \(command.words.joined(separator: " ")) \(expected)")
-    }
-    let allowed = command.options.union(CommandCatalog.globalOptions)
-    if let stray = invocation.optionNames.subtracting(allowed).sorted().first {
-      throw UsageError("--\(stray) does not apply to \(command.words.joined(separator: " "))")
-    }
+    try check(invocation, positionals: positionals)
     return (command, positionals)
+  }
+
+  /// The declared shape of the command: its positionals, its options, the ones it requires and the
+  /// groups of which exactly one is needed.
+  private func check(_ invocation: Invocation, positionals: [String]) throws {
+    guard let (spec, _) = CommandSpecs.find(in: invocation.words) else { return }
+    guard positionals.count == spec.positionals.count else {
+      throw UsageError("usage: \(spec.usageLine)")
+    }
+    let accepted = spec.acceptedOptions
+    if let stray = invocation.optionNames.subtracting(accepted.map(\.name)).sorted().first {
+      throw UsageError("--\(stray) does not apply to \(spec.name); usage: \(spec.usageLine)")
+    }
+    for option in accepted where option.required && !invocation.has(option.name) {
+      throw UsageError(
+        "--\(option.name) <\(option.placeholder ?? "")> is required: \(option.summary)")
+    }
+    for group in spec.exactlyOneOf where group.filter(invocation.has).count != 1 {
+      throw UsageError("give exactly one of " + group.map { "--\($0)" }.joined(separator: ", "))
+    }
+  }
+
+  /// What to run for more help: the command's own help, or the whole tree when no command is named.
+  static func helpPointer(for words: [String]) -> String {
+    guard let (spec, _) = CommandSpecs.find(in: words) else { return "commline --help" }
+    return "commline \(spec.name) --help"
   }
 
   private func socketPath(of invocation: Invocation) throws -> String {
