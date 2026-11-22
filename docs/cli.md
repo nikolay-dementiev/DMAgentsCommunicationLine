@@ -185,10 +185,10 @@ does not know. Renaming or removing a field, or changing its type or meaning, ne
 | `agents[].command_file` | string or null | Path of the mail command file; `null` for an agent without a client |
 | `counts.agents_planned` | integer | Agents in the plan |
 | `counts.agents_created` | integer | Principals created by the run |
-| `counts.agents_enabled` | integer | Principals of the family that are enabled when the proof ends |
+| `counts.agents_enabled` | integer | Principals created by this run that are enabled when the proof ends |
 | `counts.messages_sent` | integer | Messages the proof sent, counted from the service's answers |
 | `counts.messages_acknowledged` | integer | Messages the proof acknowledged |
-| `counts.pending_at_end` | integer | Deliveries of the family still pending when the proof ends; `0` when the proof held |
+| `counts.pending_at_end` | integer | Deliveries to the principals created by this run still pending when the proof ends; `0` when the proof held. A disabled principal of an earlier run is not counted |
 
 There is no `--json` output when the run fails: a failure prints its reason on standard error and exits 1, as for
 every other command.

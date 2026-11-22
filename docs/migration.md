@@ -33,12 +33,17 @@ Move one family at a time. A family that has not moved keeps working as before; 
 4. Run the check without creating anything:
 
    ```
-   commline family migrate --store <store folder> --plan <plan file> --dry-run
+   commline family migrate --store <store folder> --plan <plan file> --token-file <owner token file> --dry-run
    ```
 
-   It prints what it would create and exits 0, or it lists every fault it found and exits 1. It checks the install,
-   the service, the owner token, that no enabled principal of that family already has one of these names, and that
-   no mail command file is in the way.
+   Without `--token-file` the owner token is read from standard input. The command prints what it would create and
+   exits 0, or it lists every fault it found and exits 1. It checks the install, the service, the owner token, that
+   no enabled principal of that family already has one of these names, and that no file is in the way at the mail
+   command of any agent of the plan, also of an agent without a client. Keep the output: it is the list of what the
+   run will create.
+
+Creating the principals changes nobody's mail. The old mailbox of the family does not have to be quiet yet; that
+matters at cutover.
 
 ## Run
 
@@ -67,7 +72,9 @@ empty`. Nothing was created. Fix the file and run again.
 ### When a check fails
 
 Exit 1, nothing created. The message lists every failure, not only the first, so one run shows the whole list.
-A mail command file that is in the way is never overwritten; move it aside or give the agent another name.
+A file at the mail command of any agent of the plan counts, also for an agent without a client, because it would be
+taken for that agent's mail command. A file that is in the way is never overwritten; move it aside or give the agent
+another name.
 
 ### When an agent cannot be created
 
@@ -94,17 +101,25 @@ A second run with the same names is refused while those principals are enabled, 
 
 ## Parallel run (optional)
 
-If you want the old channel and commline side by side for a while, keep both open and send each message on both.
-This is your choice and costs you the work of sending twice; commline needs nothing for it. Compare what arrives
-on each side before you cut over.
+A family may keep its old transport next to commline for a while. Which of them carries the mail of each agent is
+decided outside commline, agent by agent, by whatever tooling the owner uses; commline does not route between the
+two and does not need to know about the other. The old transport is retired only when nothing addressed in it is
+unhandled and nobody writes to it any more. Until then, do not send the same message on both.
 
 ## Cutover
 
-1. Give each session its instruction file and, for a client, its mail command. The instruction file has the
-   commands with the store and the token file already filled in.
-2. Arm each session's waiter (`commline ... wait --until-mail`, see [agents](agents.md)).
-3. Stop sending on the old channel. Say so in the old channel once, so a late reader knows where to look.
-4. Send one real message from the head to each member and check that it was read and acknowledged.
+1. **Check that the old mailbox of the family is quiet.** Nobody writes to it any more.
+2. **Count its entries.**
+3. **Check that every reader is at the last entry and that no entry is unhandled.** Handle what is left first.
+4. **Record the counts** (entries, and where each reader stands), so that you can show later that nothing was lost.
+5. **Write a last entry saying that the old mailbox is retired** and that mail goes over commline from now on.
+6. Only then switch the sessions: give each its instruction file and, for a client, its mail command (the
+   instruction file has the commands with the store and the token file already filled in), and arm each session's
+   waiter (`commline ... wait --until-mail`, see [agents](agents.md)).
+7. Send one real message from the head to each member and check that it was read and acknowledged.
+
+Switching before step 3 loses the entries nobody handled, the same way disabling before the drain loses mail at
+rollback.
 
 ## Run period
 
@@ -112,6 +127,8 @@ on each side before you cut over.
   See [health](health.md).
 - `commline principal list --family <name>` shows who is enabled and who is listening.
 - A message that nobody acknowledges stays pending. Look at `overdue` before you decide that something is lost.
+- From the cutover on, the family's next task runs over commline only. Check `commline health --family <name>` at
+  each gate.
 
 ## Rollback
 
@@ -127,3 +144,4 @@ Go back in this order; the order is what keeps mail from being lost.
 
 Disabling before the drain makes the pending mail unreachable for its recipients until you enable them again.
 Nothing is deleted by a rollback; to remove the files commline wrote, see `uninstall` in [install](install.md).
+Never delete the old mailbox file: it is the archive.
