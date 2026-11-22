@@ -62,7 +62,7 @@ struct MigrationProof {
         [message], by: message.to, tokens: tokens, step: Self.membersReceive)
     }
     let state = try checkListing(of: agents, ownerToken: ownerToken)
-    try checkFiles(of: agents, tokens: Array(tokens.values))
+    try checkFiles(of: agents, tokens: Array(tokens.values) + [ownerToken])
     return FamilyMigrationCounts(
       agentsPlanned: planned, agentsCreated: agents.count, agentsEnabled: state.enabled,
       messagesSent: sent, messagesAcknowledged: acknowledged, pendingAtEnd: state.pending)
@@ -136,7 +136,8 @@ struct MigrationProof {
 
   // MARK: - State
 
-  /// The family is exactly the created agents, all enabled, with nothing pending.
+  /// The created agents are all listed and enabled with nothing pending, and no other principal of
+  /// the family is enabled. A disabled principal of an earlier run is listed too and is left out.
   private func checkListing(of agents: [CreatedAgent], ownerToken: String) throws
     -> (enabled: Int, pending: Int)
   {
@@ -145,18 +146,32 @@ struct MigrationProof {
     guard case .object(let fields) = result, case .array(let items)? = fields["principals"] else {
       throw ProofFailure(step: Self.listing, reason: "principal.list answered with another shape")
     }
+    let created = Set(agents.map(\.principalID))
+    var seen: Set<String> = []
     var enabled = 0
     var pending = 0
-    var ids: Set<String> = []
-    for case .object(let entry) in items {
-      guard case .string(let id)? = entry["id"] else { continue }
-      ids.insert(id)
-      if entry["enabled"] == .bool(true) { enabled += 1 }
-      if case .integer(let count)? = entry["pending"] { pending += Int(count) }
+    for item in items {
+      guard case .object(let entry) = item, case .string(let id)? = entry["id"],
+        case .bool(let isEnabled)? = entry["enabled"]
+      else {
+        throw ProofFailure(step: Self.listing, reason: "a principal entry has another shape")
+      }
+      guard created.contains(id) else {
+        guard !isEnabled else {
+          throw ProofFailure(
+            step: Self.listing, reason: "the family has another enabled principal, \(id)")
+        }
+        continue
+      }
+      guard case .integer(let count)? = entry["pending"] else {
+        throw ProofFailure(step: Self.listing, reason: "\(id) has no pending count")
+      }
+      seen.insert(id)
+      if isEnabled { enabled += 1 }
+      pending += Int(count)
     }
-    guard ids == Set(agents.map(\.principalID)) else {
-      throw ProofFailure(
-        step: Self.listing, reason: "the family has \(ids.count) principals, not the plan's agents")
+    guard seen == created else {
+      throw ProofFailure(step: Self.listing, reason: "not every created agent is listed")
     }
     guard enabled == agents.count else {
       throw ProofFailure(step: Self.listing, reason: "not every principal is enabled")
