@@ -382,7 +382,7 @@ struct FamilyMigrateProofTests {
     #expect(failure?.step == "files", "the files step is named: \(String(describing: failure))")
     #expect(
       failure?.reason.contains("cannot be read: ") == true
-        && failure?.reason.contains("UTF-8") == true,
+        && failure?.reason.contains("correct format") == true,
       "the reason of the system is in the text: \(String(describing: failure?.reason))")
   }
 }

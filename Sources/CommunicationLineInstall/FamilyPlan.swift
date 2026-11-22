@@ -68,8 +68,12 @@ public struct FamilyPlan: Equatable, Sendable {
     }
 
     func plan(from data: Data) throws -> FamilyPlan {
-      guard let parsed = try? JSONSerialization.jsonObject(with: data) else {
-        throw refuse("(plan)", "is not valid JSON")
+      let parsed: Any
+      do { parsed = try JSONSerialization.jsonObject(with: data) } catch {
+        let detail =
+          (error as NSError).userInfo[NSDebugDescriptionErrorKey] as? String
+          ?? error.localizedDescription
+        throw refuse("(plan)", "is not valid JSON: \(detail)")
       }
       guard let fields = parsed as? [String: Any] else {
         throw refuse("(plan)", "must be a JSON object")

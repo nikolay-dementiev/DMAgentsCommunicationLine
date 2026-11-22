@@ -7,8 +7,7 @@ public enum FamilyMigrationError: Error, Equatable {
   /// An agent could not be made. `rolledBack` says what happened to every principal this run had
   /// created before it, with the files each one left.
   case createFailed(agent: String, cause: String, rolledBack: [String])
-  /// A step of the proof did not hold. The principals were created correctly and are left as they
-  /// are; `agents` lists them with their files.
+  /// A step of the proof did not hold. The principals were created and are left as they are; `agents` lists them with their files.
   case proofFailed(step: String, reason: String, agents: [CreatedAgent])
 }
 
@@ -26,7 +25,7 @@ extension FamilyMigrationError: CustomStringConvertible {
       let left = agents.map {
         "\($0.name) principal \($0.principalID) (files: " + $0.files.joined(separator: ", ") + ")"
       }
-      return "proof step \"\(step)\" failed: \(reason); the principals were created correctly "
+      return "proof step \"\(step)\" failed: \(reason); the principals were created "
         + "and are still enabled: " + left.joined(separator: "; ")
     }
   }
@@ -120,7 +119,7 @@ public struct FamilyMigration {
 
   /// The checks, then the agents, then the proof that each of them can send and receive. A failed
   /// check creates nothing; a failed creation disables what the run made; a failed proof leaves
-  /// the principals as they are, because they were created correctly.
+  /// the principals as they are: the cause may be in the environment.
   public func migrate(_ plan: FamilyPlan, ownerToken: String) throws -> FamilyMigrationReport {
     try preflight(plan, ownerToken: ownerToken)
     let created = try create(plan, ownerToken: ownerToken)

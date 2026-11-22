@@ -225,8 +225,10 @@ struct MigrationProof {
   }
 
   private func requireNoToken(in path: String, tokens: [String]) throws {
-    guard let text = try? String(contentsOfFile: path, encoding: .utf8) else {
-      throw ProofFailure(step: Self.files, reason: "\(path) cannot be read")
+    let text: String
+    do { text = try String(contentsOfFile: path, encoding: .utf8) } catch {
+      throw ProofFailure(
+        step: Self.files, reason: "\(path) cannot be read: \(error.localizedDescription)")
     }
     if tokens.contains(where: { !$0.isEmpty && text.contains($0) }) {
       throw ProofFailure(step: Self.files, reason: "\(path) holds a token")
@@ -236,8 +238,11 @@ struct MigrationProof {
   // MARK: - Service
 
   private func token(of agent: CreatedAgent) throws -> String {
-    guard let text = try? String(contentsOfFile: agent.tokenFile, encoding: .utf8) else {
-      throw ProofFailure(step: Self.readTokens, reason: "\(agent.tokenFile) cannot be read")
+    let text: String
+    do { text = try String(contentsOfFile: agent.tokenFile, encoding: .utf8) } catch {
+      throw ProofFailure(
+        step: Self.readTokens,
+        reason: "\(agent.tokenFile) cannot be read: \(error.localizedDescription)")
     }
     let token = text.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !token.isEmpty else {
