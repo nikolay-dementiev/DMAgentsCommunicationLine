@@ -98,7 +98,11 @@ Words that start several commands (`commline principal --help`) list those comma
   value: `send --to <id> --subject <s> --body --help` sends the body `--help`.
 - Help wins over a broken command line: `send --bogus --help` prints the help of `send` and exits 0. Without
   `--help`, an unknown option is a usage error as before.
-- `help <words>` naming no command or group exits 2, names the words and points at `commline --help`.
+- `help <words>` and `<words> --help` naming no command or group (or a command followed by extra words) exit 2, name
+  the words and point at `commline --help`.
+- `-h` is a help request wherever it is not the value of an option, so it cannot be passed as a word or a
+  positional argument.
+- A token given as an argument (`--token`) is refused even with `--help`, and is never printed back.
 - The text of the help is not a stable format and may change between versions. A script uses `--json` and the exit
   statuses, never the help text.
 - Every usage error (exit status 2) ends with one more line on standard error, `commline: see commline <command>

@@ -137,6 +137,7 @@ struct HelpCommandTests {
       (["install", "--delete-data"], "commline: see commline install --help\n"),
       (["nosuch"], "commline: see commline --help\n"),
       ([], "commline: see commline --help\n"),
+      (["help", "send", "nonsense"], "commline: see commline --help\n"),
     ]
     for (arguments, last) in cases {
       let (status, harness) = helpOf(arguments)

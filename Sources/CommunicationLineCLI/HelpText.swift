@@ -5,7 +5,9 @@ enum HelpText {
   /// command, the commands under the words for a group. Nil when the words name nothing.
   static func lines(for words: [String]) -> [String]? {
     if words.isEmpty { return tree() }
-    if let (spec, _) = CommandSpecs.find(in: words) { return command(spec) }
+    if let (spec, rest) = CommandSpecs.find(in: words) {
+      return rest.count <= spec.positionals.count ? command(spec) : nil
+    }
     let group = CommandSpecs.all.filter { $0.words.starts(with: words) }
     return group.isEmpty ? nil : self.group(words, group)
   }

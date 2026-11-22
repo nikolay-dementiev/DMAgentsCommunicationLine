@@ -82,6 +82,9 @@ struct FamilyMigrateCommandTests {
       outcome.harness.standardError.contains("/p.json")
         && outcome.harness.standardError.contains("agents[1].name"),
       "the file and the field are on stderr: \(outcome.harness.standardError)")
+    #expect(
+      outcome.harness.standardError.hasSuffix("commline: see commline family migrate --help\n"),
+      "a usage error points at the help: \(outcome.harness.standardError)")
   }
 
   @Test func test_aFailedMigration_exitsWithTheFailureStatus_andSaysWhyOnStandardError() {

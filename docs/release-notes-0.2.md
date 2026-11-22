@@ -142,6 +142,7 @@ the pointer line on usage errors; the README section and the rule that every com
 read-only listing `CommandSpecs` of the `CommunicationLineCLI` module (`CommandSpec`, `OptionSpec`,
 `PositionalSpec`, `CommandAudience`). The text of the help is not a contract.
 Unchanged: what any command line does apart from help and the pointer line, the `--json` output, the exit statuses,
-the error codes, the wire, the schema and the settings keys. A usage error that used to print a hand-written usage
+the error codes, the wire, the schema and the settings keys. Required options and groups of which exactly one is needed are now checked before the socket is looked up and the token is read, so a command line that
+lacks one exits 2 where an unreadable token used to exit 10 first. A usage error that used to print a hand-written usage
 line for a host command now says which option does not apply and prints the usage line generated from the catalog.
 Contracts stay open until the 0.2 release.

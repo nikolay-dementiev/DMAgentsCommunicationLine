@@ -22,6 +22,9 @@ struct Invocation: Sendable {
   private(set) var helpRequested = false
   /// The first fault of the options, if any.
   private(set) var problem: UsageError?
+  /// Whether a token was given as an argument. It is refused even when help is asked for, because
+  /// the secret would otherwise be taken for a word and printed back.
+  private(set) var tokenGiven = false
 
   init(arguments: [String]) {
     var index = 0
@@ -42,6 +45,7 @@ struct Invocation: Sendable {
       if name == "help" && inline == nil {
         helpRequested = true
       } else if name == "token" {
+        tokenGiven = true
         refuse("a token is never taken from an argument: use --token-file <path> or standard input")
       } else if Self.flagOptions.contains(name) {
         if inline == nil { flags.insert(name) } else { refuse("--\(name) takes no value") }

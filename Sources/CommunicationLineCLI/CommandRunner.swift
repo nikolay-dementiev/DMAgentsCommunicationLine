@@ -37,6 +37,7 @@ public struct CommandRunner {
     }
     let invocation = Invocation(arguments: arguments)
     do {
+      if invocation.tokenGiven { try invocation.requireValidOptions() }
       if invocation.helpRequested || invocation.words.first == "help" {
         try answerHelp(invocation)
         return CommandExitStatus.success.rawValue
@@ -134,6 +135,7 @@ public struct CommandRunner {
       try lines().forEach(standardOutput)
     } catch let error as FamilyPlanError {
       standardError("commline: family migrate: \(error)")
+      standardError("commline: see \(Self.helpPointer(for: invocation.words))")
       return CommandExitStatus.usage.rawValue
     } catch {
       standardError("commline: \(invocation.words.joined(separator: " ")) failed: \(error)")
@@ -275,10 +277,7 @@ public struct CommandRunner {
     -> TokenReservation?
   {
     guard command.presentation == .token else { return nil }
-    guard let path = invocation.single("token-out") else {
-      throw UsageError(
-        "--token-out <path> is required: the new token is written to that file and never printed")
-    }
+    let path = try CommandCatalog.required(invocation, "token-out")
     return try TokenReservation(path: path)
   }
 

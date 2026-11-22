@@ -47,6 +47,25 @@ struct ReadmeCommandsTests {
     }
   }
 
+  @Test func test_everyExample_isAValidCommandLine() throws {
+    let placeholder = try Regex("<[^>]+>")
+    for line in try section() where command(of: line) != nil {
+      let words = line.replacing(placeholder) { _ in "x" }
+        .split(separator: " ").dropFirst().map {
+          $0.trimmingCharacters(in: .init(charactersIn: "\""))
+        }
+      let harness = CLIHarness()
+      _ = harness.run(words)
+      for fault in [
+        "is required", "give exactly one", "unknown option", "does not apply", "usage:",
+      ] {
+        #expect(
+          !harness.standardError.contains(fault),
+          "the README example \(line) is a valid command line (\(fault)): \(harness.standardError)")
+      }
+    }
+  }
+
   @Test func test_theVersionAndTheHelp_areInTheSection() throws {
     let text = try section().joined(separator: "\n")
 
