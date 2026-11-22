@@ -37,6 +37,10 @@ public struct CommandRunner {
     }
     let invocation = Invocation(arguments: arguments)
     do {
+      if invocation.helpRequested || invocation.words.first == "help" {
+        try answerHelp(invocation)
+        return CommandExitStatus.success.rawValue
+      }
       try invocation.requireValidOptions()
       if let status = try runHostCommand(invocation) { return status }
       let (command, positionals) = try resolve(invocation)
@@ -66,6 +70,19 @@ public struct CommandRunner {
       standardError("commline: \(error)")
       return CommandExitStatus.failure.rawValue
     }
+  }
+
+  // MARK: - Help
+
+  /// Prints the help asked for by `--help`, `-h` or `help [words]`. It reads nothing and connects
+  /// to nothing, so it works on a machine where commline is not installed.
+  private func answerHelp(_ invocation: Invocation) throws {
+    let words =
+      invocation.words.first == "help" ? Array(invocation.words.dropFirst()) : invocation.words
+    guard let lines = HelpText.lines(for: words) else {
+      throw UsageError("no command or group of commands named \"\(words.joined(separator: " "))\"")
+    }
+    lines.forEach(standardOutput)
   }
 
   // MARK: - Host commands

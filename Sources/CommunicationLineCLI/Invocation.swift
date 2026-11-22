@@ -8,7 +8,8 @@ struct UsageError: Error, Equatable {
 /// A command line split into its words and options, before any command is looked up.
 ///
 /// Which options take a value and which are flags comes from the command catalog. A fault in the
-/// options is kept in `problem` and thrown by the caller, after it knows what the command line is.
+/// options is kept in `problem` and thrown by the caller, so that a request for help is answered even
+/// when the rest of the command line is wrong.
 struct Invocation: Sendable {
   private static let declared = CommandSpecs.globalOptions + CommandSpecs.all.flatMap(\.options)
   static let valueOptions = Set(declared.filter(\.takesValue).map(\.name))
@@ -17,6 +18,8 @@ struct Invocation: Sendable {
   private(set) var words: [String] = []
   private(set) var values: [String: [String]] = [:]
   private(set) var flags: Set<String> = []
+  /// Whether `--help` or `-h` was given where it is an option and not the value of one.
+  private(set) var helpRequested = false
   /// The first fault of the options, if any.
   private(set) var problem: UsageError?
 
@@ -25,6 +28,10 @@ struct Invocation: Sendable {
     while index < arguments.count {
       let argument = arguments[index]
       index += 1
+      if argument == "-h" {
+        helpRequested = true
+        continue
+      }
       guard argument.hasPrefix("--") else {
         words.append(argument)
         continue
@@ -32,7 +39,9 @@ struct Invocation: Sendable {
       let body = String(argument.dropFirst(2))
       let name = String(body.prefix { $0 != "=" })
       let inline = body.contains("=") ? String(body.drop { $0 != "=" }.dropFirst()) : nil
-      if name == "token" {
+      if name == "help" && inline == nil {
+        helpRequested = true
+      } else if name == "token" {
         refuse("a token is never taken from an argument: use --token-file <path> or standard input")
       } else if Self.flagOptions.contains(name) {
         if inline == nil { flags.insert(name) } else { refuse("--\(name) takes no value") }
