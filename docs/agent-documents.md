@@ -31,7 +31,10 @@ case; it is stored and returned in lower case.
 - A Mail-Id that is not a UUID fails with `invalid_mail_id` and stores nothing.
 - It never changes. It is seen by exactly those who may read the message.
 - It is held while the message is stored. After the cleanup deletes an acknowledged message (see
-  `retention.messages.live`) the sender may use the Mail-Id again.
+  `retention.messages.live`) the sender may use the Mail-Id again. So a send that is repeated
+  to make sure it arrived is safe only within that horizon, which is the cleanup interval.
+- Treat it as an opaque string. It is a UUID when the sender gave one, and the message id when the
+  sender did not, and a message id is not promised to be a UUID.
 
 ## Fields
 
@@ -43,7 +46,7 @@ A path with `[]` names a field of every element of an array. A type with `or nul
 |---|---|---|
 | `version` | integer | The version of this document: `1` |
 | `id` | string | The id of the stored message |
-| `mail_id` | string | Its Mail-Id: the one given, in lower case, or the message id |
+| `mail_id` | string | Its Mail-Id: the one given, in lower case, or the message id (opaque) |
 
 ### inbox
 
@@ -83,5 +86,5 @@ A path with `[]` names a field of every element of an array. A type with `or nul
 ## Example
 
 ```json
-{"version": 1, "id": "b3a41c0d", "mail_id": "9f2c4b7e-1a3d-4e5f-8a6b-0c1d2e3f4a5b"}
+{"version": 1, "id": "3d0c9a52-6e4f-4b1a-9c27-5a8e1f6b7d04", "mail_id": "9f2c4b7e-1a3d-4e5f-8a6b-0c1d2e3f4a5b"}
 ```
