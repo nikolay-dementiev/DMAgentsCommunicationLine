@@ -3,8 +3,132 @@
 A local message store that lets AI agent sessions on one Mac talk to each other through a shared SQLite
 database instead of Markdown mailbox files.
 
-Status: pre-release. This package currently holds the layered skeleton, the SQLite store with numbered
-migrations and safe file permissions, and the typed settings catalog with audited changes.
+Status: pre-release. What version 0.1.0 does and its limits are in [docs/release-notes-0.1.md](docs/release-notes-0.1.md);
+version 0.2 is in progress and its changes are in [docs/release-notes-0.2.md](docs/release-notes-0.2.md).
+
+## The `commline` command
+
+**Everything this project does is reachable through the `commline` command, for people and for agents.**
+
+```
+commline --help
+commline <command> --help
+commline help <command>
+```
+
+`commline --help` lists every command with what it does, grouped by who may run it, with the options every service
+command takes and the exit statuses. `commline <command> --help` shows what one command takes. Help reads no token,
+connects to nothing and works on a machine where commline is not installed. Its text is not a stable format; a
+script uses `--json`. The reference is [docs/cli.md](docs/cli.md).
+
+One line for every command, with placeholders for what is yours. Each is followed by its `--json` form, or by the
+words "no JSON form yet". `commline --version` prints the version and has no JSON form yet.
+
+**For any principal (its own token)**
+
+```
+commline send --to <principal id> --subject "<subject>" --body "<text>" --store <store folder> --token-file <token file>
+commline send --to <principal id> --subject "<subject>" --body "<text>" --store <store folder> --token-file <token file> --json
+
+commline inbox --store <store folder> --token-file <token file>
+commline inbox --store <store folder> --token-file <token file> --json
+
+commline read <message id> --store <store folder> --token-file <token file>
+commline read <message id> --store <store folder> --token-file <token file> --json
+
+commline acknowledge <message id> --store <store folder> --token-file <token file>
+commline acknowledge <message id> --store <store folder> --token-file <token file> --json
+
+commline wait --timeout 30 --store <store folder> --token-file <token file>
+commline wait --timeout 30 --store <store folder> --token-file <token file> --json
+
+commline wait --until-mail --store <store folder> --token-file <token file>
+# --until-mail prints mail and nothing else: no JSON form
+```
+
+**For the owner (the owner token)**
+
+```
+commline owner init --token-out <new token file> --store <store folder>
+commline owner init --token-out <new token file> --store <store folder> --json
+
+commline owner rotate --token-out <new token file> --store <store folder> --token-file <token file>
+commline owner rotate --token-out <new token file> --store <store folder> --token-file <token file> --json
+
+commline principal create --family <family> --role agent --name <name> --store <store folder> --token-file <token file>
+commline principal create --family <family> --role agent --name <name> --store <store folder> --token-file <token file> --json
+
+commline principal list --store <store folder> --token-file <token file>
+commline principal list --store <store folder> --token-file <token file> --json
+
+commline activity --store <store folder> --token-file <token file>
+commline activity --store <store folder> --token-file <token file> --json
+
+commline health --store <store folder> --token-file <token file>
+commline health --store <store folder> --token-file <token file> --json
+
+commline health cleanup --store <store folder> --token-file <token file>
+commline health cleanup --store <store folder> --token-file <token file> --json
+
+commline principal disable <principal id> --store <store folder> --token-file <token file>
+commline principal disable <principal id> --store <store folder> --token-file <token file> --json
+
+commline principal enable <principal id> --store <store folder> --token-file <token file>
+commline principal enable <principal id> --store <store folder> --token-file <token file> --json
+
+commline credential issue <principal id> --token-out <new token file> --store <store folder> --token-file <token file>
+commline credential issue <principal id> --token-out <new token file> --store <store folder> --token-file <token file> --json
+
+commline observer issue --token-out <new token file> --store <store folder> --token-file <token file>
+commline observer issue --token-out <new token file> --store <store folder> --token-file <token file> --json
+
+commline observer revoke --store <store folder> --token-file <token file>
+commline observer revoke --store <store folder> --token-file <token file> --json
+
+commline rule add <from family> <to family> --store <store folder> --token-file <token file>
+commline rule add <from family> <to family> --store <store folder> --token-file <token file> --json
+
+commline rule remove <from family> <to family> --store <store folder> --token-file <token file>
+commline rule remove <from family> <to family> --store <store folder> --token-file <token file> --json
+
+commline rule list --store <store folder> --token-file <token file>
+commline rule list --store <store folder> --token-file <token file> --json
+
+commline grant add --reader-family <family> --target-global --store <store folder> --token-file <token file>
+commline grant add --reader-family <family> --target-global --store <store folder> --token-file <token file> --json
+
+commline grant revoke <grant id> --store <store folder> --token-file <token file>
+commline grant revoke <grant id> --store <store folder> --token-file <token file> --json
+
+commline grant list --store <store folder> --token-file <token file>
+commline grant list --store <store folder> --token-file <token file> --json
+
+commline setting get <setting key> --store <store folder> --token-file <token file>
+commline setting get <setting key> --store <store folder> --token-file <token file> --json
+
+commline setting set <setting key> <value> --scope global --store <store folder> --token-file <token file>
+commline setting set <setting key> <value> --scope global --store <store folder> --token-file <token file> --json
+```
+
+**On this machine (no service needed)**
+
+```
+commline install
+# no JSON form yet
+
+commline uninstall
+# no JSON form yet
+
+commline owner recover
+# no JSON form yet
+
+commline agent add --store <store folder> --token-file <owner token file> --family <family> --role agent --name <name>
+# no JSON form yet
+
+commline family migrate --store <store folder> --token-file <owner token file> --plan <plan file>
+commline family migrate --store <store folder> --token-file <owner token file> --plan <plan file> --json
+```
+
 
 ## Quick start
 
