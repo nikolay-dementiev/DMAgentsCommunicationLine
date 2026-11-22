@@ -259,4 +259,63 @@ struct FamilyMigrateProofTests {
     #expect(failure?.step == "files", "the files step is named: \(String(describing: failure))")
     #expect(failure?.reason.contains("holds a token") == true, "and says a token is inside")
   }
+
+  @Test func test_anInstructionFileThatHoldsTheOwnerToken_failsTheFilesStep() throws {
+    let world = try FamilyMigrateWorld()
+    let secret = world.ownerToken
+    let leak = tampering(world) { agents in
+      for file in files(in: agents, ending: ".md") {
+        try? (secret + "\n").write(to: file, atomically: false, encoding: .utf8)
+        chmod(file.path, 0o600)
+      }
+    }
+
+    let failure = failedStep {
+      _ = try world.migration(wrapping: leak).migrate(world.plan(), ownerToken: world.ownerToken)
+    }
+
+    #expect(failure?.step == "files", "the files step is named: \(String(describing: failure))")
+    #expect(failure?.reason.contains("holds a token") == true, "the owner token counts too")
+  }
+
+  @Test func test_anotherEnabledPrincipalInTheFamily_failsTheListingStep() throws {
+    let world = try FamilyMigrateWorld()
+    _ = try world.installed.addAgent(family: "example", name: "someone-else")
+
+    let failure = failedStep {
+      _ = try world.migration().migrate(world.plan(), ownerToken: world.ownerToken)
+    }
+
+    #expect(failure?.step == "listing", "the listing step is named: \(String(describing: failure))")
+    #expect(failure?.reason.contains("another enabled principal") == true, "and says why")
+  }
+
+  @Test func test_mailLeftPendingForANewAgent_failsTheListingStep() throws {
+    let world = try FamilyMigrateWorld()
+    let agents = world.layout.storeFolder.appendingPathComponent("agents", isDirectory: true)
+    let socket = world.layout.socketURL.path
+    // A message nobody acknowledges: sent from one new agent to another once the proof started.
+    let strand = tampering(world) { _ in
+      let tokens = files(in: agents, ending: ".token")
+      guard tokens.count >= 2,
+        let sender = try? String(contentsOf: tokens[0], encoding: .utf8)
+          .trimmingCharacters(in: .whitespacesAndNewlines)
+      else { return }
+      let recipient = tokens[1].deletingPathExtension().lastPathComponent
+      _ = try? SocketServiceConnection(socketPath: socket).exchange(
+        WireRequest(
+          token: sender, operation: "send",
+          arguments: [
+            "to": .array([.string(recipient)]), "subject": .string("stray"),
+            "body": .string("left pending"),
+          ]))
+    }
+
+    let failure = failedStep {
+      _ = try world.migration(wrapping: strand).migrate(world.plan(), ownerToken: world.ownerToken)
+    }
+
+    #expect(failure?.step == "listing", "the listing step is named: \(String(describing: failure))")
+    #expect(failure?.reason.contains("still pending") == true, "and says mail is pending")
+  }
 }
