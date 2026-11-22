@@ -32,6 +32,18 @@ public struct CreatedAgent: Equatable, Sendable {
   public let instructionFile: String
   public let commandFile: String?
 
+  public init(
+    name: String, role: String, principalID: String, tokenFile: String, instructionFile: String,
+    commandFile: String?
+  ) {
+    self.name = name
+    self.role = role
+    self.principalID = principalID
+    self.tokenFile = tokenFile
+    self.instructionFile = instructionFile
+    self.commandFile = commandFile
+  }
+
   /// The files, for a message that says what was left behind.
   var files: [String] { [tokenFile, instructionFile] + (commandFile.map { [$0] } ?? []) }
 }
