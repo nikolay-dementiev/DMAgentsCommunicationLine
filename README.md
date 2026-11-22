@@ -27,8 +27,8 @@ words "no JSON form yet". `commline --version` prints the version and has no JSO
 **For any principal (its own token)**
 
 ```
-commline send --to <principal id> --subject "<subject>" --body "<text>" --store <store folder> --token-file <token file>
-commline send --to <principal id> --subject "<subject>" --body "<text>" --store <store folder> --token-file <token file> --json
+commline send --to <principal id> --subject "<subject>" --body "<text>" --mail-id <mail id> --store <store folder> --token-file <token file>
+commline send --to <principal id> --subject "<subject>" --body "<text>" --mail-id <mail id> --store <store folder> --token-file <token file> --json
 
 commline inbox --store <store folder> --token-file <token file>
 commline inbox --store <store folder> --token-file <token file> --json

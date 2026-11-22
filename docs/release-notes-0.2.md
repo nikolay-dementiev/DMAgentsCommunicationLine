@@ -125,6 +125,32 @@ exit statuses 0, 1, 2 and 10 by this command (a plan problem is 2; a failed chec
 No new exit status, error code, settings key, wire operation or schema change. Contracts stay open until the 0.2
 release.
 
+## W4a: the Mail-Id and the agent documents
+
+- A message has a Mail-Id: a name its sender gives it and keeps, so that the sender can say later which message it
+  meant. `commline send --mail-id <uuid>` sets it; without it the Mail-Id is the message id. It is a UUID, stored in
+  lower case, unique per sender and never changed. A second send with the same one is refused with
+  `duplicate_mail_id` and leaves nothing behind (no message, no delivery, no waiter woken); a malformed one with
+  `invalid_mail_id`. Both are exit status 7. After the cleanup deletes an acknowledged message, the sender may use
+  its Mail-Id again.
+- Schema version 9 adds the Mail-Id to every message. Messages that are already stored keep their own id as their
+  Mail-Id, nothing is lost, and the database refuses a message without one.
+- `send`, `inbox`, `read` and `wait` answer with versioned documents that agents can rely on, in
+  [agent documents](agent-documents.md): version 1, fields only added, and a test that compares each document with
+  the page in both directions. `--json` prints the same object the wire carries. New fields: `version` in all four,
+  and `mail_id` in `send`, in each `inbox` entry and in `read`.
+- `inbox` prints the Mail-Id as a fifth column after the subject, and `read` prints a `Mail-Id:` line after
+  `Subject:`.
+- `commline send --mail-id` against a service that does not know Mail-Ids: the message is stored without it, and the
+  command exits 8 and names the id the message was stored under. It never sends again.
+
+Contracts added in W4a: schema version 9; the optional wire argument `mail_id` of `send`; the error codes
+`duplicate_mail_id` and `invalid_mail_id`; the documents of `send`, `inbox`, `read` and `wait`; `send --mail-id`, the
+Mail-Id in the text of `inbox` and `read`, and exit status 8 for an answer that lacks the Mail-Id that was asked for.
+Unchanged: the exit statuses and their meanings, every other error code, wire operation and command, the settings
+keys, the text of `send`, `wait` and `acknowledge`, and the files `agent add` writes. Contracts stay open until the
+0.2 release.
+
 ## CLI-1: one catalog, help, and the command section of the README
 
 - Every command (the 25 that ask the service and the 5 that run on the machine) is declared once in a catalog: its

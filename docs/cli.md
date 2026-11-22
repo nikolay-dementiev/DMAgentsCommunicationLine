@@ -50,9 +50,9 @@ when the service fails or answers without a token. Standard output carries only 
 | `health cleanup` | owner | Runs cleanup now. Prints `deliveries: <n>`, `messages: <n>` and `activity: <n>`: what it deleted |
 | `setting get <key>` | any | Prints the value that applies to the caller |
 | `setting set <key> <value>` | owner | `--scope global\|family\|principal`, `--subject <name>`. The value is an integer, `true`/`false`, or text |
-| `send` | any | `--to <id>` (repeatable), `--subject`, and `--body <text>` or `--body-file <path>` |
-| `inbox` | any | `--after <cursor>`. Prints one `id`, `sender`, `created_at_ms`, `subject` line per message (tab separated) and `next: <cursor>` when more follow |
-| `read <message-id>` | any | Prints `From:`, `To:`, `Subject:`, an empty line and the body. Does not acknowledge |
+| `send` | any | `--to <id>` (repeatable), `--subject`, and `--body <text>` or `--body-file <path>`; optional `--mail-id <uuid>`, the name you give the message (see [the Mail-Id](agent-documents.md#the-mail-id)). Without it the Mail-Id is the message id, and the command makes none up. Prints the message id. With `--mail-id` the answer must carry the same Mail-Id in lower case; if it does not, the service is older than this `commline`, the message was stored without it, and the command exits 8 and names the id it was stored under. It never sends again |
+| `inbox` | any | `--after <cursor>`. Prints one `id`, `sender`, `created_at_ms`, `subject`, `mail_id` line per message (tab separated; control characters in the subject are escaped, so the line has five columns) and `next: <cursor>` when more follow |
+| `read <message-id>` | any | Prints `From:`, `To:`, `Subject:`, `Mail-Id:`, an empty line and the body. Does not acknowledge |
 | `acknowledge <message-id>` | any | |
 | `agent add` | owner | `--family`, `--role head\|agent`, `--name`, `--client claude-code`, `--home`. Prints the principal id and the files written |
 | `family migrate` | owner | `--store`, `--plan <file>`, `--dry-run` or `--json`, `--home`. Creates the agents of a plan and proves their mail, see [Family migrate](#family-migrate) |
@@ -128,6 +128,8 @@ Standard output carries the result only; every diagnostic goes to standard error
 With `--json` a result is printed as the JSON document of the [response](service.md) `result`, and a
 failure as `{"error":{"code":"...","message":"..."}}` on standard error. The exit status is the same in
 both modes.
+
+With `--json`, `send`, `inbox` and `read` print the [agent documents](agent-documents.md), a stable contract: the same object the service put on the wire, with `version` and `mail_id`. `wait --json` prints its document too, but not `wait --until-mail`, which prints `mail`.
 
 In text mode, text chosen by an agent (subject, names, body) is printed with control characters, bidirectional
 controls (U+202A to U+202E, U+2066 to U+2069) and the line and paragraph separators (U+2028, U+2029) written as
@@ -249,8 +251,8 @@ The table is stable. A failure is never 0.
 | 4 | authentication | `token_required`, `unknown_token`, `token_revoked`, `principal_disabled` |
 | 5 | permission | `owner_required`, `agent_required`, `recipient_refused` |
 | 6 | not found | `unknown_principal`, `unknown_family`, `unknown_recipient`, `message_unavailable`, `unknown_grant`, `unknown_key` |
-| 7 | invalid input | A value the service refused (names, rules, limits such as `too_many_recipients`, settings, expiry) |
-| 8 | protocol | `bad_request`, `frame_too_large`, `recipient_inbox_full`, `too_many_waiters`, `too_many_connections`, `storage_full`, or an answer that is not a response |
+| 7 | invalid input | A value the service refused (names, rules, limits such as `too_many_recipients`, settings, expiry, `invalid_mail_id`, `duplicate_mail_id`) |
+| 8 | protocol | `bad_request`, `frame_too_large`, `recipient_inbox_full`, `too_many_waiters`, `too_many_connections`, `storage_full`, an answer that is not a response, or a `send --mail-id` that an older service answered without the Mail-Id |
 | 9 | timed out | `wait` ended without mail |
 | 10 | token input | The token file is missing, unreadable, not private, or empty, or no token was supplied |
 | 11 | not installed | `wait --until-mail` found no store folder: commline is not installed here, or was removed |
