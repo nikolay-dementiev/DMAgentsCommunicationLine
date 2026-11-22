@@ -7,6 +7,9 @@ public enum FamilyMigrationError: Error, Equatable {
   /// An agent could not be made. `rolledBack` says what happened to every principal this run had
   /// created before it, with the files each one left.
   case createFailed(agent: String, cause: String, rolledBack: [String])
+  /// A step of the proof did not hold. The principals were created correctly and are left as they
+  /// are; `agents` lists them with their files.
+  case proofFailed(step: String, reason: String, agents: [CreatedAgent])
 }
 
 extension FamilyMigrationError: CustomStringConvertible {
@@ -19,6 +22,12 @@ extension FamilyMigrationError: CustomStringConvertible {
         + (rolledBack.isEmpty
           ? "no other principal was created in this run"
           : "undone: " + rolledBack.joined(separator: "; "))
+    case .proofFailed(let step, let reason, let agents):
+      let left = agents.map {
+        "\($0.name) principal \($0.principalID) (files: " + $0.files.joined(separator: ", ") + ")"
+      }
+      return "proof step \"\(step)\" failed: \(reason); the principals were created correctly "
+        + "and are still enabled: " + left.joined(separator: "; ")
     }
   }
 }
@@ -101,6 +110,27 @@ public struct FamilyMigration {
     lines.append(
       "checks passed: the install, the service, the owner token, the files and the names")
     return lines
+  }
+
+  // MARK: - Migration
+
+  /// The checks, then the agents, then the proof that each of them can send and receive. A failed
+  /// check creates nothing; a failed creation disables what the run made; a failed proof leaves
+  /// the principals as they are, because they were created correctly.
+  public func migrate(_ plan: FamilyPlan, ownerToken: String) throws -> FamilyMigrationReport {
+    try preflight(plan, ownerToken: ownerToken)
+    let created = try create(plan, ownerToken: ownerToken)
+    let proof = MigrationProof(
+      layout: layout,
+      service: connect(storeFolder.appendingPathComponent(ServiceFiles.socketName).path),
+      family: plan.family)
+    do {
+      let counts = try proof.run(created, planned: plan.agents.count, ownerToken: ownerToken)
+      return FamilyMigrationReport(family: plan.family, agents: created, counts: counts)
+    } catch let failure as ProofFailure {
+      throw FamilyMigrationError.proofFailed(
+        step: failure.step, reason: failure.reason, agents: created)
+    }
   }
 
   // MARK: - Creation
