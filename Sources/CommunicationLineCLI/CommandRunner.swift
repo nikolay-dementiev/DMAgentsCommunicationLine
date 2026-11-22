@@ -102,7 +102,7 @@ public struct CommandRunner {
     case ["family", "migrate"]:
       let usage =
         "usage: commline family migrate --store <folder> --plan <file> [--dry-run | --json] "
-        + "[--home <folder>]"
+        + "[--home <folder>] [--token-file <path>]"
       guard
         invocation.optionNames.isSubset(of: [
           "store", "token-file", "plan", "home", "dry-run", "json",
