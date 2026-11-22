@@ -59,12 +59,7 @@ enum HelpText {
 
   private static func command(_ spec: CommandSpec) -> [String] {
     var lines = ["usage: \(spec.usageLine)", "", spec.summary, ""]
-    let audience: [CommandAudience: String] = [
-      .agent: "any principal, with its own token",
-      .owner: "the owner, with the owner token",
-      .host: "runs on this machine; the service is not needed",
-    ]
-    lines.append("Who: " + (audience[spec.audience] ?? ""))
+    lines.append("Who: " + who(spec))
     if !spec.positionals.isEmpty {
       lines += ["", "Arguments:"]
       let width = spec.positionals.map { $0.name.count + 2 }.max() ?? 0
@@ -78,10 +73,13 @@ enum HelpText {
     if !spec.options.isEmpty {
       lines += ["", "Options:"] + optionRows(spec.options)
     }
-    if !spec.exactlyOneOf.isEmpty {
+    if !spec.exactlyOneOf.isEmpty || !spec.atMostOneOf.isEmpty {
       lines.append("")
       for group in spec.exactlyOneOf {
         lines.append("Give exactly one of " + group.map { "--\($0)" }.joined(separator: ", ") + ".")
+      }
+      for group in spec.atMostOneOf {
+        lines.append("Give at most one of " + group.map { "--\($0)" }.joined(separator: ", ") + ".")
       }
     }
     if spec.takesGlobalOptions {
@@ -89,6 +87,20 @@ enum HelpText {
     }
     lines += ["", "More: commline --help, docs/cli.md"]
     return lines
+  }
+
+  private static func who(_ spec: CommandSpec) -> String {
+    if spec.token == .none {
+      return "the owner; no token is needed, the command creates the owner token"
+    }
+    var text: String
+    switch spec.audience {
+    case .agent: text = "any principal, with its own token"
+    case .owner: text = "the owner, with the owner token"
+    case .host: text = "runs on this machine; the service is not needed"
+    }
+    if spec.token == .observerAccepted { text += "; the observer token is accepted too" }
+    return text
   }
 
   private static func optionRows(_ options: [OptionSpec]) -> [String] {
