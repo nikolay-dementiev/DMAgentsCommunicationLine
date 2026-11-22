@@ -84,7 +84,9 @@ enum Renderer {
 
   private static func inbox(_ fields: [String: WireValue]) -> [String] {
     var lines = array(fields["entries"]).map {
-      [$0["id"], $0["sender"], $0["created_at_ms"], $0["subject"]].map(scalarOrEmpty).joined(
+      [$0["id"], $0["sender"], $0["created_at_ms"], $0["subject"], $0["mail_id"]].map(
+        scalarOrEmpty
+      ).joined(
         separator: "\t")
     }
     if case .integer(let next)? = fields["next"] { lines.append("next: \(next)") }
@@ -141,7 +143,8 @@ enum Renderer {
     if case .array(let items)? = fields["recipients"] { recipients = items.map { string($0) } }
     return [
       "From: \(string(fields["sender"]))", "To: \(recipients.joined(separator: ", "))",
-      "Subject: \(string(fields["subject"]))", "", body(fields["body"]),
+      "Subject: \(string(fields["subject"]))", "Mail-Id: \(string(fields["mail_id"]))", "",
+      body(fields["body"]),
     ]
   }
 

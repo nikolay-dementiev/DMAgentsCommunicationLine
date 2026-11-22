@@ -310,6 +310,10 @@ public struct CommandRunner {
       return CommandExitStatus(failureClass: failure.code.errorClass).rawValue
     }
     let result = response.result ?? .object([:])
+    if let refusal = Self.unhonouredMailID(request: request, result: result) {
+      standardError(refusal)
+      return CommandExitStatus.protocolError.rawValue
+    }
     if let reservation {
       return store(
         result, in: reservation, asJSON: asJSON,
@@ -333,6 +337,23 @@ public struct CommandRunner {
       return CommandExitStatus.timedOut.rawValue
     }
     return CommandExitStatus.success.rawValue
+  }
+
+  /// A service older than this command ignores `mail_id` and stores the message under its own id
+  /// alone. The caller asked for a name it can later quote, so the answer must carry it back.
+  private static func unhonouredMailID(request: WireRequest, result: WireValue) -> String? {
+    guard request.operation == "send", case .string(let asked)? = request.arguments["mail_id"]
+    else { return nil }
+    var stored = "unknown"
+    if case .object(let fields) = result {
+      if case .string(let answered)? = fields["mail_id"], answered == asked.lowercased() {
+        return nil
+      }
+      if case .string(let id)? = fields["id"] { stored = id }
+    }
+    return "commline: the message was stored under id \(Renderer.escaped(stored)) without the "
+      + "Mail-Id \(Renderer.escaped(asked)): the service is older than this commline and does "
+      + "not know Mail-Ids; the message was not sent again"
   }
 
   private func store(

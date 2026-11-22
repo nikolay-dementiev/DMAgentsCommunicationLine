@@ -13,6 +13,9 @@ extension CommandCatalog {
           .value("subject", "text", "the subject line", required: true),
           .value("body", "text", "the body, given on the command line"),
           .value("body-file", "path", "the body, read from a UTF-8 text file"),
+          .value(
+            "mail-id", "uuid",
+            "the name you give the message, a UUID; a second send with the same one is refused"),
         ], exactlyOneOf: [["body", "body-file"]]),
       operation: "send", needsToken: true, presentation: .messageID,
       arguments: { invocation, _ in
@@ -30,10 +33,12 @@ extension CommandCatalog {
           }
           body = text
         }
-        return [
+        var arguments: [String: WireValue] = [
           "to": .array(invocation.all("to").map { .string($0) }),
           "subject": .string(try required(invocation, "subject")), "body": .string(body),
         ]
+        if let mailID = invocation.single("mail-id") { arguments["mail_id"] = .string(mailID) }
+        return arguments
       }),
     Command(
       spec: .service(
