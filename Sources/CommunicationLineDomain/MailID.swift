@@ -10,9 +10,10 @@ public struct MailID: Hashable, Sendable {
     rawValue = text.lowercased()
   }
 
-  /// The Mail-Id of a message sent without one: the id of the message itself.
+  /// The Mail-Id of a message sent without one: the id of the message itself, in lower case so
+  /// that it cannot differ from the same text parsed from a caller.
   public init(assignedTo id: MessageID) {
-    rawValue = id.rawValue
+    rawValue = id.rawValue.lowercased()
   }
 
   /// A Mail-Id read back from storage, which was valid when it was stored.
@@ -20,11 +21,13 @@ public struct MailID: Hashable, Sendable {
     rawValue = text
   }
 
+  private static let hyphenPositions: Set<Int> = [8, 13, 18, 23]
+
   private static func isUUID(_ text: String) -> Bool {
     let bytes = Array(text.utf8)
     guard bytes.count == 36 else { return false }
     for (index, byte) in bytes.enumerated() {
-      if [8, 13, 18, 23].contains(index) {
+      if hyphenPositions.contains(index) {
         guard byte == UInt8(ascii: "-") else { return false }
       } else {
         let isHex =
