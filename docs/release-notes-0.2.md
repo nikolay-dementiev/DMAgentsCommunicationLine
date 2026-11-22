@@ -102,3 +102,25 @@ Known limits of W3:
 - The oldest silent connection is closed first, whoever it belongs to: under a flood the owner's own half-sent
   request can be the one closed, and the command line then tries again.
 - `observer.issue` is serialised by the store's write lock; there is no test that runs two issues at once.
+
+## W4: moving a family
+
+- `commline family migrate --store <folder> --plan <file> [--dry-run | --json] [--home <folder>]` creates the
+  head and the agents of a plan file (family, one head, the other agents, an optional client for each), then
+  proves the mail with their new token files: every member sends to the head, the head reads and acknowledges,
+  the head sends to every member, every member reads and acknowledges. It then lists the family and checks that it
+  is exactly the planned agents, all enabled, with nothing pending, and that every file written is private and
+  holds no token where none belongs.
+- `--dry-run` runs the same checks and creates nothing. It is a usage error with `--json`.
+- A check that fails creates nothing and lists every fault. An agent that cannot be created disables the ones the
+  run already made. A failed proof leaves the principals enabled and names the step; `docs/migration.md` says what
+  to do next.
+- `--json` prints the report as one object, a stable contract with the rule of the health document (version 1,
+  fields only added). See [the command](cli.md#family-migrate).
+- The written checklist for the owner, with the rollback order (drain, check that nothing is pending, disable
+  last), is [migration](migration.md).
+
+Contracts added in W4: the command and its flags, the plan file format, the text and JSON reports, and the use of
+exit statuses 0, 1, 2 and 10 by this command (a plan problem is 2; a failed check, creation or proof is 1).
+No new exit status, error code, settings key, wire operation or schema change. Contracts stay open until the 0.2
+release.

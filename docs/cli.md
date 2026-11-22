@@ -55,6 +55,7 @@ when the service fails or answers without a token. Standard output carries only 
 | `read <message-id>` | any | Prints `From:`, `To:`, `Subject:`, an empty line and the body. Does not acknowledge |
 | `acknowledge <message-id>` | any | |
 | `agent add` | owner | `--family`, `--role head\|agent`, `--name`, `--client claude-code`, `--home`. Prints the principal id and the files written |
+| `family migrate` | owner | `--store`, `--plan <file>`, `--dry-run` or `--json`, `--home`. Creates the agents of a plan and proves their mail, see [Family migrate](#family-migrate) |
 | `observer issue` | owner | `--token-out <path>`. Issues the read-only observer token, which can call `health` and `principal list` only; replaces the one issued before |
 | `observer revoke` | owner | Revokes the observer token. Succeeds when none exists |
 | `wait` | any | `--timeout <seconds>`. Prints `mail` or `timeout` |
@@ -72,6 +73,9 @@ These act on the machine, not on the service, and need no `--store`, `--socket` 
 
 `agent add` (see [agents](agents.md)) needs `--store` and the owner token, and writes files under the store
 folder and, for a client, under `--home`.
+
+`family migrate` (see [Family migrate](#family-migrate) and [migration](migration.md)) also needs `--store` and the
+owner token, and writes the same kinds of files for every agent of a plan.
 
 ## Output
 
@@ -121,6 +125,63 @@ session behind the waiter is alive.
 
 A `--family` with no principal is refused with exit status 6 and `no principal in family <name>`. `health
 --family` is refused the same way; `rule list --family` is not, because a family may exist without a rule.
+
+## Family migrate
+
+```
+commline family migrate --store <folder> --plan <file> [--dry-run | --json] [--home <folder>]
+                        [--token-file <path>]
+```
+
+It needs the owner token, like `agent add`. The plan file names one family, one head and the other agents (see
+[migration](migration.md) for the format and the checklist). The command checks, creates, then proves.
+
+- `--dry-run` runs the checks and prints what would be created, one line per agent. It creates nothing and sends
+  nothing.
+- `--json` prints the report below as one JSON object on one line. `--dry-run` with `--json` is a usage error
+  (exit 2): the dry run has no report.
+- Without either, the text report is printed: a `family:` line, then for each agent a `<role> <name>: principal
+  <id>` line followed by its `token file:`, `instructions:` and, when it has one, `command:` lines, and a closing
+  `counts:` line.
+
+Exit statuses of this command, all from the table below:
+
+| Status | When |
+|---|---|
+| 0 | The checks passed, the agents were created and the proof held. A dry run that found no fault |
+| 1 | A check failed (nothing was created), an agent could not be created (the ones already created in this run are disabled), or a proof step failed (the principals are left enabled). The reason is on standard error |
+| 2 | The command line is wrong, or the plan file is refused: standard error names the file and the field |
+| 10 | The owner token cannot be read |
+
+A problem in the plan is a usage error, a problem found while checking, creating or proving is a failure. Standard
+error carries ids and paths only, never a token. A failed check lists every fault it found.
+
+### The JSON report
+
+The report is a stable contract with the rule of the [health document](health.md#stability-rule): it has a
+version, this page describes version 1, fields are only added within a version, and a reader ignores a field it
+does not know. Renaming or removing a field, or changing its type or meaning, needs version 2.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `version` | integer | `1` |
+| `family` | string | The family of the plan |
+| `agents` | array | One entry per agent: the head first, then the others in the order of the plan file |
+| `agents[].name` | string | The agent name |
+| `agents[].role` | string | `head` or `agent` |
+| `agents[].principal_id` | string | The principal id |
+| `agents[].token_file` | string | Path of the token file (mode 0600) |
+| `agents[].instruction_file` | string | Path of the instruction file (mode 0600) |
+| `agents[].command_file` | string or null | Path of the mail command file; `null` for an agent without a client |
+| `counts.agents_planned` | integer | Agents in the plan |
+| `counts.agents_created` | integer | Principals created by the run |
+| `counts.agents_enabled` | integer | Principals of the family that are enabled when the proof ends |
+| `counts.messages_sent` | integer | Messages the proof sent, counted from the service's answers |
+| `counts.messages_acknowledged` | integer | Messages the proof acknowledged |
+| `counts.pending_at_end` | integer | Deliveries of the family still pending when the proof ends; `0` when the proof held |
+
+There is no `--json` output when the run fails: a failure prints its reason on standard error and exits 1, as for
+every other command.
 
 ## Exit statuses
 
