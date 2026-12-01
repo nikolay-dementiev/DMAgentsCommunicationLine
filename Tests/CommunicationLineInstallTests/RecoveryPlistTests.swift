@@ -53,7 +53,7 @@ struct RecoveryPlistTests {
       case .notADictionary: try write(own, layout)
       case .noArguments: try write(["Label": HostLayout.launchAgentLabel], layout)
       case .oneArgument: try write(["ProgramArguments": [service]], layout)
-      case .threeArguments: try write(["ProgramArguments": own + ["more"]], layout)
+      case .threeArguments: try write(["ProgramArguments": own + ["/tmp/cli-more"]], layout)
       case .relativeArgument:
         try write(["ProgramArguments": ["commline-service", store]], layout)
       case .argumentNotText: try write(["ProgramArguments": [service, 1] as [Any]], layout)
