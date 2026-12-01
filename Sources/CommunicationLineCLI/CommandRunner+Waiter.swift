@@ -7,16 +7,13 @@ extension CommandRunner {
 
   /// Repeats `wait` until mail is waiting. A timeout only starts the next cycle; a service that is
   /// restarting is tried again; a refusal ends the wait, and so does a store folder that is gone.
-  func waitUntilMail(_ request: WireRequest, socket: String) -> Int32 {
+  func waitUntilMail(_ request: WireRequest, socket: String, report: FailureReport) -> Int32 {
     let folder = (socket as NSString).deletingLastPathComponent
     while true {
       do {
         let started = environment.now()
         let response = try connect(socket).exchange(request)
-        if let failure = response.failure {
-          standardError("commline: \(failure.code.rawValue): \(failure.message)")
-          return CommandExitStatus(failureClass: failure.code.errorClass).rawValue
-        }
+        if let failure = response.failure { return report.report(CommandFailure(failure)) }
         if case .object(let fields)? = response.result, fields["outcome"] == .string("mail") {
           standardOutput("mail")
           return CommandExitStatus.success.rawValue
@@ -31,25 +28,26 @@ extension CommandRunner {
         // An answer that is neither: do not spin on it.
         environment.pause(Self.reconnectPause)
       } catch ServiceConnectionError.unreachable(let reason) {
-        guard environment.directoryExists(folder) else { return notInstalled(folder) }
-        standardError("commline: the service is not reachable, trying again: \(reason)")
+        guard environment.directoryExists(folder) else { return notInstalled(folder, report) }
+        report.notice("commline: the service is not reachable, trying again: \(reason)")
         environment.pause(Self.reconnectPause)
       } catch ServiceConnectionError.invalidResponse {
-        guard environment.directoryExists(folder) else { return notInstalled(folder) }
+        guard environment.directoryExists(folder) else { return notInstalled(folder, report) }
         environment.pause(Self.reconnectPause)
       } catch ServiceConnectionError.pathTooLong(let path) {
-        standardError(
-          "commline: the socket path is too long and waiting longer will not help: \(path)")
-        return CommandExitStatus.failure.rawValue
+        return report.report(
+          CommandFailure(
+            .socketPathTooLong,
+            "the socket path is too long and waiting longer will not help: \(path)"))
       } catch {
-        standardError("commline: \(error)")
-        return CommandExitStatus.failure.rawValue
+        return report.report(CommandFailure(.commlineFailed, "\(error)"))
       }
     }
   }
 
-  private func notInstalled(_ folder: String) -> Int32 {
-    standardError("commline: not installed here: the store folder \(folder) does not exist")
-    return CommandExitStatus.notInstalled.rawValue
+  private func notInstalled(_ folder: String, _ report: FailureReport) -> Int32 {
+    report.report(
+      CommandFailure(
+        .notInstalled, "not installed here: the store folder \(folder) does not exist"))
   }
 }

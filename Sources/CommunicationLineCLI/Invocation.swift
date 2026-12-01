@@ -25,6 +25,9 @@ struct Invocation: Sendable {
   /// Whether a token was given as an argument. It is refused even when help is asked for, because
   /// the secret would otherwise be taken for a word and printed back.
   private(set) var tokenGiven = false
+  /// Whether `--json` was given as an option, with a value or without. As the value of another
+  /// option it is not the flag.
+  private(set) var jsonAsked = false
 
   init(arguments: [String]) {
     var index = 0
@@ -48,6 +51,7 @@ struct Invocation: Sendable {
         tokenGiven = true
         refuse("a token is never taken from an argument: use --token-file <path> or standard input")
       } else if Self.flagOptions.contains(name) {
+        if name == "json" { jsonAsked = true }
         if inline == nil { flags.insert(name) } else { refuse("--\(name) takes no value") }
       } else if Self.valueOptions.contains(name) {
         if let inline {

@@ -36,6 +36,30 @@ public struct CommandRunner {
       return CommandExitStatus.success.rawValue
     }
     let invocation = Invocation(arguments: arguments)
+    let report = FailureReport(asJSON: invocation.jsonAsked, write: standardError, encode: encode)
+    do {
+      return try execute(invocation, report: report)
+    } catch let failure as CommandFailure {
+      return report.report(failure)
+    } catch let error as UsageError {
+      return report.report(
+        CommandFailure(
+          .usage, error.message,
+          text: [
+            "commline: \(error.message)",
+            "commline: see \(Self.helpPointer(for: invocation.words))",
+          ]))
+    } catch let error as TokenInputError {
+      return report.report(CommandFailure(.tokenInput, describe(error)))
+    } catch TokenReservation.Failure.cannotCreate(let path, let reason) {
+      return report.report(
+        CommandFailure(.tokenFileNotCreated, "cannot create the token file \(path): \(reason)"))
+    } catch {
+      return report.report(CommandFailure(.commlineFailed, "\(error)"))
+    }
+  }
+
+  private func execute(_ invocation: Invocation, report: FailureReport) throws -> Int32 {
     do {
       if invocation.tokenGiven { try invocation.requireValidOptions() }
       if invocation.helpRequested || invocation.words.first == "help" {
@@ -50,26 +74,13 @@ public struct CommandRunner {
       let token = try command.needsToken ? readToken(invocation) : nil
       let request = WireRequest(token: token, operation: command.operation, arguments: arguments)
       if command.words == ["wait"], invocation.flags.contains("until-mail") {
-        return waitUntilMail(request, socket: socket)
+        return waitUntilMail(request, socket: socket, report: report)
       }
       let reservation = try reserveTokenFile(for: command, invocation)
       defer { reservation?.discard() }
-      return perform(
+      return try perform(
         request, command: command, asJSON: invocation.flags.contains("json"), socket: socket,
         reservation: reservation)
-    } catch let error as UsageError {
-      standardError("commline: \(error.message)")
-      standardError("commline: see \(Self.helpPointer(for: invocation.words))")
-      return CommandExitStatus.usage.rawValue
-    } catch let error as TokenInputError {
-      standardError("commline: \(describe(error))")
-      return CommandExitStatus.tokenInput.rawValue
-    } catch TokenReservation.Failure.cannotCreate(let path, let reason) {
-      standardError("commline: cannot create the token file \(path): \(reason)")
-      return CommandExitStatus.failure.rawValue
-    } catch {
-      standardError("commline: \(error)")
-      return CommandExitStatus.failure.rawValue
     }
   }
 
@@ -134,12 +145,15 @@ public struct CommandRunner {
     do {
       try lines().forEach(standardOutput)
     } catch let error as FamilyPlanError {
-      standardError("commline: family migrate: \(error)")
-      standardError("commline: see \(Self.helpPointer(for: invocation.words))")
-      return CommandExitStatus.usage.rawValue
+      throw CommandFailure(
+        .planRefused, "family migrate: \(error)",
+        text: [
+          "commline: family migrate: \(error)",
+          "commline: see \(Self.helpPointer(for: invocation.words))",
+        ])
     } catch {
-      standardError("commline: \(invocation.words.joined(separator: " ")) failed: \(error)")
-      return CommandExitStatus.failure.rawValue
+      throw CommandFailure(
+        .hostCommandFailed, "\(invocation.words.joined(separator: " ")) failed: \(error)")
     }
     return CommandExitStatus.success.rawValue
   }
@@ -231,38 +245,29 @@ public struct CommandRunner {
   private func perform(
     _ request: WireRequest, command: Command, asJSON: Bool, socket: String,
     reservation: (any ReservedTokenFile)?
-  ) -> Int32 {
+  ) throws -> Int32 {
     let response: WireResponse
     do {
       response = try connect(socket).exchange(request)
     } catch ServiceConnectionError.unreachable(let reason) {
-      standardError(
-        asJSON
-          ? Renderer.unreachableJSON(reason: reason, encode: encode)
-          : "commline: the service is not reachable: \(reason)")
-      return CommandExitStatus.unreachable.rawValue
+      throw CommandFailure(.serviceUnreachable, "the service is not reachable: \(reason)")
     } catch ServiceConnectionError.invalidResponse {
-      standardError("commline: the service answered with something that is not a response")
-      return CommandExitStatus.protocolError.rawValue
+      throw CommandFailure(
+        .invalidResponse, "the service answered with something that is not a response")
+    } catch ServiceConnectionError.pathTooLong(let path) {
+      throw CommandFailure(
+        .socketPathTooLong, "the socket path is too long: \(path)",
+        text: ["commline: \(ServiceConnectionError.pathTooLong(path))"])
     } catch {
-      standardError("commline: \(error)")
-      return CommandExitStatus.failure.rawValue
+      throw CommandFailure(.commlineFailed, "\(error)")
     }
-    if let failure = response.failure {
-      standardError(
-        asJSON
-          ? Renderer.failureJSON(failure, encode: encode)
-          : "commline: \(failure.code.rawValue): \(failure.message)"
-      )
-      return CommandExitStatus(failureClass: failure.code.errorClass).rawValue
-    }
+    if let failure = response.failure { throw CommandFailure(failure) }
     let result = response.result ?? .object([:])
     if let refusal = Self.unhonouredMailID(request: request, result: result) {
-      standardError(refusal)
-      return CommandExitStatus.protocolError.rawValue
+      throw CommandFailure(.mailIDNotHonoured, refusal)
     }
     if let reservation {
-      return store(
+      return try store(
         result, in: reservation, asJSON: asJSON,
         isOwnerCredential: command.operation == "owner.credential")
     }
@@ -272,8 +277,7 @@ public struct CommandRunner {
           try Renderer.json(
             Renderer.jsonBody(result, as: command.presentation), encode: encode))
       } catch {
-        standardError("commline: cannot encode the answer: \(error)")
-        return CommandExitStatus.failure.rawValue
+        throw CommandFailure(.commlineFailed, "cannot encode the answer: \(error)")
       }
     } else {
       Renderer.text(result, as: command.presentation).forEach(standardOutput)
@@ -298,7 +302,7 @@ public struct CommandRunner {
       }
       if case .string(let id)? = fields["id"] { stored = id }
     }
-    return "commline: the message was stored under id \(Renderer.escaped(stored)) without the "
+    return "the message was stored under id \(Renderer.escaped(stored)) without the "
       + "Mail-Id \(Renderer.escaped(asked)): the service is older than this commline and does "
       + "not know Mail-Ids; the message was not sent again"
   }
@@ -306,32 +310,29 @@ public struct CommandRunner {
   private func store(
     _ result: WireValue, in reservation: any ReservedTokenFile, asJSON: Bool,
     isOwnerCredential: Bool
-  )
-    -> Int32
-  {
+  ) throws -> Int32 {
     guard case .object(let fields) = result, case .string(let token)? = fields["token"],
       !token.isEmpty
     else {
-      standardError("commline: the service answered without a token")
-      return CommandExitStatus.protocolError.rawValue
+      throw CommandFailure(.invalidResponse, "the service answered without a token")
     }
     do {
       try reservation.commit(token: token)
     } catch {
-      standardError(
-        "commline: the credential was issued but the token could not be saved: \(error); "
+      throw CommandFailure(
+        .tokenNotSaved,
+        "the credential was issued but the token could not be saved: \(error); "
           + (isOwnerCredential
             ? "run commline owner recover to get a new owner token" : "issue a new one"))
-      return CommandExitStatus.failure.rawValue
     }
     if asJSON {
       do {
         let answer = WireValue.object(["token_file": .string(reservation.path)])
         standardOutput(try Renderer.json(answer, encode: encode))
       } catch {
-        standardError(
-          "commline: cannot encode the answer: \(error); the token is in \(reservation.path)")
-        return CommandExitStatus.failure.rawValue
+        throw CommandFailure(
+          .commlineFailed,
+          "cannot encode the answer: \(error); the token is in \(reservation.path)")
       }
     } else {
       standardOutput("token file: \(reservation.path)")

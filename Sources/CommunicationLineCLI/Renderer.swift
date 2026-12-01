@@ -8,30 +8,6 @@ enum Renderer {
     String(decoding: try encode(value), as: UTF8.self)
   }
 
-  /// The JSON of a failure for standard error. When even that cannot be encoded the plain text
-  /// form is used, so the failure is never lost.
-  static func failureJSON(_ failure: WireFailure, encode: (WireValue) throws -> Data) -> String {
-    let body = WireValue.object([
-      "error": .object([
-        "code": .string(failure.code.rawValue), "message": .string(failure.message),
-      ])
-    ])
-    return (try? json(body, encode: encode))
-      ?? "commline: \(failure.code.rawValue): \(failure.message)"
-  }
-
-  /// The JSON for standard error when no service answers. The code belongs to the command line, not
-  /// to the wire: the service sent nothing. When even this cannot be encoded the sentence is used.
-  static func unreachableJSON(reason: String, encode: (WireValue) throws -> Data) -> String {
-    let message = "the service is not reachable: \(reason)"
-    let body = WireValue.object([
-      "error": .object([
-        "code": .string(CLIErrorCode.serviceUnreachable.rawValue), "message": .string(message),
-      ])
-    ])
-    return (try? json(body, encode: encode)) ?? "commline: \(message)"
-  }
-
   /// The lines to print for a successful result.
   static func text(_ result: WireValue, as presentation: Presentation) -> [String] {
     let fields: [String: WireValue]
