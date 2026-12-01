@@ -5,14 +5,22 @@ import Foundation
 public struct OtherHomeService: Error, Equatable, CustomStringConvertible {
   public let job: LoadedJob
   public let home: String
-  /// The service as `launchctl` names it, for the user who decides to stop it by hand.
-  public let target: String
+  /// The domain of the account as `launchctl` names it, for the user who decides to act by hand.
+  public let domain: String
 
+  /// The message does not suggest running the command for the other home: that would change or
+  /// remove the other installation.
   public var description: String {
     "launchd runs a service of another home: plist \(job.plistPath), program \(job.programPath); "
-      + "this home is \(home), so the service was not stopped. Run the command for the home that "
-      + "service belongs to, or, if it may be stopped, run `launchctl bootout \(target)` and run "
-      + "the command again"
+      + "this home is \(home), so the service was not stopped. If it may be stopped, run "
+      + "`launchctl bootout \(domain)/\(HostLayout.launchAgentLabel)` and run the command again; "
+      + "that service stays stopped until you load it again with "
+      + "`launchctl bootstrap \(domain) \(Self.shellQuoted(job.plistPath))`"
+  }
+
+  /// The path is printed inside a command the user may paste into a shell.
+  private static func shellQuoted(_ path: String) -> String {
+    "'" + path.replacingOccurrences(of: "'", with: #"'\''"#) + "'"
   }
 }
 
@@ -31,7 +39,7 @@ struct HomeService {
     guard Self.isSameFile(job.plistPath, layout.plistURL),
       Self.isSameFile(job.programPath, layout.serviceBinary)
     else {
-      throw OtherHomeService(job: job, home: layout.home.path, target: "gui/\(userID)/\(label)")
+      throw OtherHomeService(job: job, home: layout.home.path, domain: "gui/\(userID)")
     }
     return true
   }

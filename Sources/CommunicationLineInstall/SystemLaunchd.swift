@@ -69,7 +69,8 @@ public struct SystemLaunchd: LaunchdControl {
       throw InstallError.launchd(
         "the \(key) line of `launchctl print \(target)` could not be read, so it is not known "
           + "whose service is loaded; if it may be stopped, run `launchctl bootout \(target)` "
-          + "and run the command again")
+          + "and run the command again; a service stopped this way stays stopped until it is "
+          + "loaded again")
     }
     return value
   }
