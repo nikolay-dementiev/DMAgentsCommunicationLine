@@ -23,4 +23,32 @@ struct FailureTextTests {
 
     expectText(of: FailurePath.usage(files))
   }
+
+  @Test func test_anUnusableToken_printsOneSentence() throws {
+    let files = try FailureFiles()
+    defer { #expect(throws: Never.self, "the fixture folder is removed") { try files.remove() } }
+
+    expectText(of: FailurePath.tokens(files))
+  }
+
+  @Test func test_aCallThatGetsNoUsableAnswer_printsOneSentence() throws {
+    let files = try FailureFiles()
+    defer { #expect(throws: Never.self, "the fixture folder is removed") { try files.remove() } }
+
+    expectText(of: FailurePath.service(files))
+  }
+
+  @Test func test_theEndOfTheWaiter_printsItsNoticesAndTheReason() throws {
+    let files = try FailureFiles()
+    defer { #expect(throws: Never.self, "the fixture folder is removed") { try files.remove() } }
+
+    expectText(of: FailurePath.waiter(files))
+  }
+
+  @Test func test_aFailedHostCommand_printsWhy() throws {
+    let files = try FailureFiles()
+    defer { #expect(throws: Never.self, "the fixture folder is removed") { try files.remove() } }
+
+    expectText(of: FailurePath.host(files))
+  }
 }

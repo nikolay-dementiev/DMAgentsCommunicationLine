@@ -1,0 +1,75 @@
+import CommunicationLineCLI
+import CommunicationLineInstall
+import CommunicationLineWire
+
+extension FailurePath {
+  private struct Refused: Error, CustomStringConvertible {
+    var description: String { "refused for a reason" }
+  }
+
+  /// The ways `wait --until-mail` ends without mail.
+  static func waiter(_ files: FailureFiles) -> [FailurePath] {
+    func ending(
+      _ name: String, _ steps: [Result<WireResponse, any Error>], _ status: CommandExitStatus,
+      _ lines: [String], storeGone: Bool = false
+    ) -> FailurePath {
+      var path = FailurePath(
+        name: name,
+        arguments: ["wait", "--until-mail", "--store", "/s", "--token-file", files.token],
+        status: status, text: lines.map { "commline: \($0)" })
+      path.missingFolders = storeGone ? ["/s"] : []
+      let script = steps
+      path.answers = { Script(script).next }
+      return path
+    }
+    let gone = "not installed here: the store folder /s does not exist"
+    let refusal = Result<WireResponse, any Error>.success(
+      .failure(code: .unknownToken, message: "bad"))
+    let away = Result<WireResponse, any Error>.failure(
+      ServiceConnectionError.unreachable("no socket"))
+    return [
+      ending("waiter refused", [refusal], .authentication, ["unknown_token: bad"]),
+      ending("store gone, no service", [away], .notInstalled, [gone], storeGone: true),
+      ending(
+        "store gone, no response", [.failure(ServiceConnectionError.invalidResponse)],
+        .notInstalled, [gone], storeGone: true),
+      ending(
+        "waiter socket path too long", [.failure(ServiceConnectionError.pathTooLong("/long"))],
+        .failure, ["the socket path is too long and waiting longer will not help: /long"]),
+      ending("waiter, another failure", [.failure(Boom())], .failure, ["boom"]),
+      ending(
+        "waiter retries, then is refused", [away, refusal], .authentication,
+        ["the service is not reachable, trying again: no socket", "unknown_token: bad"]),
+    ]
+  }
+
+  /// The host commands that fail on the machine.
+  static func host(_ files: FailureFiles) -> [FailurePath] {
+    func failed(_ command: [String], _ extra: [String] = []) -> FailurePath {
+      let name = command.joined(separator: " ")
+      var path = FailurePath(
+        name: "\(name) fails", arguments: command + extra, status: .failure,
+        text: ["commline: \(name) failed: refused for a reason"])
+      path.host = { FakeHost(result: .failure(Refused())) }
+      return path
+    }
+    let owner = ["--store", "/s", "--token-file", files.token]
+    var plan = FailurePath(
+      name: "plan refused",
+      arguments: ["family", "migrate", "--plan", "/p.json"] + owner, status: .usage,
+      text: [
+        "commline: family migrate: /p.json: agents[1].name: must not be empty",
+        "commline: see commline family migrate --help",
+      ])
+    plan.host = {
+      FakeHost(
+        result: .failure(
+          FamilyPlanError(file: "/p.json", field: "agents[1].name", reason: "must not be empty")))
+    }
+    return [
+      failed(["install"]), failed(["uninstall"]), failed(["owner", "recover"]),
+      failed(["agent", "add"], owner + ["--family", "f", "--role", "agent", "--name", "a"]),
+      failed(["family", "migrate"], owner + ["--plan", "/p.json"]), plan,
+    ]
+  }
+}

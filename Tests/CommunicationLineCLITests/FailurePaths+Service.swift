@@ -1,0 +1,113 @@
+import CommunicationLineCLI
+import CommunicationLineWire
+
+extension FailurePath {
+  struct Boom: Error, CustomStringConvertible {
+    var description: String { "boom" }
+  }
+
+  private static func call(_ files: FailureFiles) -> [String] {
+    ["inbox", "--store", "/s", "--token-file", files.token]
+  }
+
+  /// Command lines whose token, or whose file for a new token, cannot be used.
+  static func tokens(_ files: FailureFiles) -> [FailurePath] {
+    func unread(_ name: String, _ file: String?, _ message: String) -> FailurePath {
+      FailurePath(
+        name: name,
+        arguments: ["inbox", "--store", "/s"] + (file.map { ["--token-file", $0] } ?? []),
+        status: .tokenInput, text: ["commline: \(message)"])
+    }
+    var otherOwner = unread(
+      "token of another user", files.token,
+      "the token file \(files.token) belongs to another user")
+    otherOwner.userID += 1
+    return [
+      unread("token file missing", files.missing, "cannot read the token file \(files.missing)"),
+      unread(
+        "token file is a folder", files.folder,
+        "the token file \(files.folder) is not a regular file"),
+      otherOwner,
+      unread(
+        "token file open to others", files.looseToken,
+        "the token file \(files.looseToken) has mode 644; it must allow only its owner (0600)"),
+      unread("token empty", files.emptyToken, "the token is empty"),
+      unread(
+        "token not supplied", nil,
+        "no token: give --token-file <path> or send it on standard input"),
+      FailurePath(
+        name: "owner token not supplied",
+        arguments: ["family", "migrate", "--store", "/s", "--plan", "/p.json"], status: .tokenInput,
+        text: ["commline: no token: give --token-file <path> or send it on standard input"]),
+      FailurePath(
+        name: "new token file exists",
+        arguments: ["owner", "init", "--store", "/s", "--token-out", files.token], status: .failure,
+        text: ["commline: cannot create the token file \(files.token): File exists"]),
+    ]
+  }
+
+  /// Command lines that reach for the service and get no usable answer, or a refusal.
+  static func service(_ files: FailureFiles) -> [FailurePath] {
+    func failing(
+      _ name: String, _ error: any Error & Sendable, _ status: CommandExitStatus, _ message: String
+    ) -> FailurePath {
+      var path = FailurePath(
+        name: name, arguments: call(files), status: status, text: ["commline: \(message)"])
+      path.answers = { Script([.failure(error)]).next }
+      return path
+    }
+    return [
+      failing(
+        "no service", ServiceConnectionError.unreachable("no socket"), .unreachable,
+        "the service is not reachable: no socket"),
+      failing(
+        "not a response", ServiceConnectionError.invalidResponse, .protocolError,
+        "the service answered with something that is not a response"),
+      failing(
+        "socket path too long", ServiceConnectionError.pathTooLong("/long"), .failure,
+        "pathTooLong(\"/long\")"),
+      failing("another failure", Boom(), .failure, "boom"),
+    ] + refusals(files) + [unnamedMessage(files), noToken(files)]
+  }
+
+  /// One refusal of each class a wire code can have.
+  private static func refusals(_ files: FailureFiles) -> [FailurePath] {
+    let cases: [(WireErrorCode, CommandExitStatus)] = [
+      (.badRequest, .protocolError), (.unknownToken, .authentication),
+      (.ownerRequired, .permission), (.unknownPrincipal, .notFound),
+      (.invalidValue, .invalidInput), (.internal, .failure),
+    ]
+    return cases.map { code, status in
+      var path = FailurePath(
+        name: "refusal \(code.rawValue)", arguments: call(files), status: status,
+        text: ["commline: \(code.rawValue): said the service"])
+      path.answers = {
+        Script([.success(.failure(code: code, message: "said the service"))]).next
+      }
+      return path
+    }
+  }
+
+  private static func unnamedMessage(_ files: FailureFiles) -> FailurePath {
+    let mailID = "11111111-2222-3333-4444-555555555555"
+    var path = FailurePath(
+      name: "Mail-Id not honoured",
+      arguments: [
+        "send", "--to", "p", "--subject", "s", "--body", "b", "--mail-id", mailID,
+        "--store", "/s", "--token-file", files.token,
+      ], status: .protocolError,
+      text: [
+        "commline: the message was stored under id m1 without the Mail-Id \(mailID): the service "
+          + "is older than this commline and does not know Mail-Ids; the message was not sent again"
+      ])
+    path.answers = { Script([.success(.success(.object(["id": .string("m1")])))]).next }
+    return path
+  }
+
+  private static func noToken(_ files: FailureFiles) -> FailurePath {
+    FailurePath(
+      name: "credential answer without a token",
+      arguments: ["owner", "init", "--store", "/s", "--token-out", files.newToken],
+      status: .protocolError, text: ["commline: the service answered without a token"])
+  }
+}
