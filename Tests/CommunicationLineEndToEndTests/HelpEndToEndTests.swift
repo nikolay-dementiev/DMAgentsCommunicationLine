@@ -14,9 +14,10 @@ struct HelpEndToEndTests {
     let commline = try builtExecutable("commline")
     let home = try emptyHome()
     defer { try? FileManager.default.removeItem(at: home) }
+    // No host command is among them: a defect that ran one here would act on the real account,
+    // whose home folder does not follow HOME. `HostCommandHelpTests` covers their help.
     for arguments in [
-      ["--help"], ["send", "--help"], ["family", "migrate", "-h"], ["help", "read"],
-      ["install", "--help"], ["principal", "--help"],
+      ["--help"], ["send", "--help"], ["help", "read"], ["principal", "--help"],
     ] {
       let child = try Child(commline, arguments, environment: ["HOME": home.path])
 
