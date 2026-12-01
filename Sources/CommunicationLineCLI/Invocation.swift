@@ -51,9 +51,9 @@ struct Invocation: Sendable {
         if inline == nil { flags.insert(name) } else { refuse("--\(name) takes no value") }
       } else if Self.valueOptions.contains(name) {
         if let inline {
-          values[name, default: []].append(inline)
+          take(inline, for: name)
         } else if index < arguments.count {
-          values[name, default: []].append(arguments[index])
+          take(arguments[index], for: name)
           index += 1
         } else {
           refuse("--\(name) needs a value")
@@ -66,6 +66,12 @@ struct Invocation: Sendable {
 
   func requireValidOptions() throws {
     if let problem { throw problem }
+  }
+
+  /// An empty home, as a path, would be the folder the command happens to run in.
+  private mutating func take(_ value: String, for name: String) {
+    if name == "home" && value.allSatisfy(\.isWhitespace) { refuse("--home must not be empty") }
+    values[name, default: []].append(value)
   }
 
   private mutating func refuse(_ message: String) {
