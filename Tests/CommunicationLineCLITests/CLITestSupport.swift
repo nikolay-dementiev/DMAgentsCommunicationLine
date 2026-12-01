@@ -114,16 +114,19 @@ final class CLIHarness: @unchecked Sendable {
   var secondsPerReading: TimeInterval = 0
   private var elapsed: TimeInterval = 0
   private var standardInput: String?
+  /// The user a token file must belong to.
+  private let userID: UInt32
   private let encode: @Sendable (WireValue) throws -> Data
   let host: FakeHost
 
   init(
-    stdin: String? = nil, host: FakeHost = FakeHost(),
+    stdin: String? = nil, host: FakeHost = FakeHost(), userID: UInt32 = UInt32(geteuid()),
     encode: @escaping @Sendable (WireValue) throws -> Data = { try WireCoding.encode($0) },
     answer: @escaping @Sendable (WireRequest) throws -> WireResponse = { _ in .success() }
   ) {
     connection = FakeConnection(answer: answer)
     standardInput = stdin
+    self.userID = userID
     self.encode = encode
     self.host = host
   }
@@ -134,7 +137,7 @@ final class CLIHarness: @unchecked Sendable {
         self.connectedSockets.append(path)
         return self.connection
       },
-      tokenReader: TokenReader(standardInput: { self.standardInput }),
+      tokenReader: TokenReader(standardInput: { self.standardInput }, userID: userID),
       standardOutput: { self.standardOutput += $0 + "\n" },
       standardError: { self.standardError += $0 + "\n" }, host: host,
       environment: RunnerEnvironment(
