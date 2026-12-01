@@ -1,6 +1,6 @@
 # Identity and access rules
 
-New in v0.1 and open until the release. Basic mode: processes of the owner's account are mutually trusted,
+New in v0.1 and open until the v0.2 release. Basic mode: processes of the owner's account are mutually trusted,
 so this layer keeps agents from acting as each other by mistake and from exceeding their rights. It does not
 protect against a process that can read another agent's token or edit the database file.
 

@@ -1,6 +1,7 @@
 # Database schema
 
-The schema is new and open until the first release: it may change without a compatibility path.
+The schema is open until the v0.2 release: it may still change. Since 0.1.0 every change is a new numbered
+migration, which the store applies to an existing database when it opens it.
 The schema version is kept in `PRAGMA user_version`. Migrations are numbered `1, 2, 3, ...` without gaps and
 live in `SchemaMigrations`. Each string of a migration holds exactly one statement; a string with more is
 rejected with `StoreError.multipleStatements` instead of silently running only the first. Each migration runs in one transaction together with the update of the version,
@@ -60,7 +61,7 @@ A change writes the value and its audit row in one transaction.
 
 ## Version 2
 
-Principals, credentials and owner-managed rights. All of it is new and open until the v0.1 release.
+Principals, credentials and owner-managed rights. All of it is new and open until the v0.2 release.
 
 | Table | Columns | Rules |
 |---|---|---|
@@ -74,7 +75,7 @@ Enabling it again sets `enabled` and, in the same transaction, revokes any crede
 
 ## Version 3
 
-Messages and their deliveries. All of it is new and open until the v0.1 release.
+Messages and their deliveries. All of it is new and open until the v0.2 release.
 
 | Table | Columns | Rules |
 |---|---|---|
@@ -91,7 +92,7 @@ deleted, which is how retention will reclaim it. Index `deliveries_by_recipient`
 
 ## Version 4
 
-The activity log. New and open until the v0.1 release.
+The activity log. New and open until the v0.2 release.
 
 | Table | Columns | Rules |
 |---|---|---|
@@ -113,7 +114,7 @@ The activity log. New and open until the v0.1 release.
 
 ## Version 5
 
-New and open until the v0.1 release.
+New and open until the v0.2 release.
 
 | Trigger | Rule |
 |---|---|
@@ -121,7 +122,7 @@ New and open until the v0.1 release.
 
 ## Version 6
 
-New and open until the v0.1 release.
+New and open until the v0.2 release.
 
 | Trigger | Rule |
 |---|---|

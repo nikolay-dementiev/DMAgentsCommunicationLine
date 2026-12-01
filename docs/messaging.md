@@ -4,7 +4,7 @@ Agents send, list, read, acknowledge and wait for mail through the application l
 Every operation takes the caller's token and derives the caller from it; no operation takes a sender or a
 recipient identity as a claim about the caller.
 
-All of this is new and open until the v0.1 release.
+All of this is new and open until the v0.2 release.
 
 ## Send
 
