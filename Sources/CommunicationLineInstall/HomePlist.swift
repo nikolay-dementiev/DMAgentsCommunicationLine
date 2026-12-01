@@ -5,8 +5,8 @@ public struct UnfitHomePlist: Error, Equatable, CustomStringConvertible {
   public enum Fault: Equatable, Sendable {
     /// What of the file could not be read.
     case unreadable(String)
-    /// The program launchd would start and the store it would hand to it.
-    case startsAnother(program: String, store: String)
+    /// A program and a store the file names, where one of them is not this home's.
+    case namesAnother(program: String, store: String)
   }
 
   public let plist: String
@@ -15,16 +15,28 @@ public struct UnfitHomePlist: Error, Equatable, CustomStringConvertible {
 
   public var description: String {
     "the plist \(plist) \(finding); this home is \(home), so nothing was changed. Run "
-      + "`commline install --home \(OtherHomeService.shellQuoted(home))` to rewrite the plist, "
+      + "`commline install --home \(AgentInstructions.shellQuoted(home))` to rewrite the plist, "
       + "then run this command again"
   }
 
   private var finding: String {
     switch fault {
     case .unreadable(let what): return "cannot be used: \(what)"
-    case .startsAnother(let program, let store):
-      return "starts program \(program) on store \(store), which is not the service of this home"
+    case .namesAnother(let program, let store):
+      return "names program \(Self.visible(program)) and store \(Self.visible(store)), "
+        + "which is not the service of this home"
     }
+  }
+
+  /// A text of the file must not break the line it is printed on or steer the terminal.
+  private static func visible(_ text: String) -> String {
+    text.unicodeScalars.map { scalar in
+      switch scalar.properties.generalCategory {
+      case .control, .format, .lineSeparator, .paragraphSeparator:
+        return scalar.escaped(asASCII: true)
+      default: return String(scalar)
+      }
+    }.joined()
   }
 }
 
@@ -39,7 +51,8 @@ struct HomePlist {
     guard let arguments = fields["ProgramArguments"] as? [String], arguments.count == 2,
       arguments.allSatisfy(Self.isAbsolute)
     else { throw unreadable("its ProgramArguments is missing or is not two absolute paths") }
-    // launchd starts `Program`, where there is one, in place of the first argument.
+    // launchd starts `Program`, where there is one, in place of the first argument. Both must be
+    // this home's service, so that the file reads the same either way.
     var programs = [arguments[0]]
     if let named = fields["Program"] {
       guard let path = named as? String, Self.isAbsolute(path) else {
@@ -50,7 +63,7 @@ struct HomePlist {
     let store = arguments[1]
     let other = programs.first { !HomeService.isSameFile($0, layout.serviceBinary) }
     guard other == nil, HomeService.isSameFile(store, layout.storeFolder) else {
-      throw refusal(.startsAnother(program: other ?? programs[0], store: store))
+      throw refusal(.namesAnother(program: other ?? programs[0], store: store))
     }
   }
 

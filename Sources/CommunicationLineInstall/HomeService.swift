@@ -18,8 +18,8 @@ public struct OtherHomeService: Error, Equatable, CustomStringConvertible {
       + "`launchctl bootstrap \(domain) \(Self.shellQuoted(job.plistPath))`"
   }
 
-  /// For a path that is printed inside a command the user may paste into a shell.
-  static func shellQuoted(_ path: String) -> String {
+  /// The path is printed inside a command the user may paste into a shell.
+  private static func shellQuoted(_ path: String) -> String {
     "'" + path.replacingOccurrences(of: "'", with: #"'\''"#) + "'"
   }
 }
