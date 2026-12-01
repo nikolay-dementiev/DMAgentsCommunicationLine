@@ -25,7 +25,9 @@ enum Renderer {
   static func unreachableJSON(reason: String, encode: (WireValue) throws -> Data) -> String {
     let message = "the service is not reachable: \(reason)"
     let body = WireValue.object([
-      "error": .object(["code": .string("service_unreachable"), "message": .string(message)])
+      "error": .object([
+        "code": .string(CLIErrorCode.serviceUnreachable.rawValue), "message": .string(message),
+      ])
     ])
     return (try? json(body, encode: encode)) ?? "commline: \(message)"
   }
