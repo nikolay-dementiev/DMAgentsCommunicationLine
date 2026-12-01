@@ -11,7 +11,7 @@ struct OwnerRecoveryTests {
     func now() -> Date { Date(timeIntervalSince1970: 1_800_000_000) }
   }
 
-  private struct World {
+  struct World {
     let home: TemporaryHome
     let layout: HostLayout
     let launchd: RecordingLaunchd
