@@ -89,6 +89,26 @@ private final class HelpWorld {
   }
 }
 
+/// The home the host commands work in without `--home` is the one they are given.
+struct HostCommandHomeTests {
+  @Test func test_withoutAHomeOption_theCommandsWorkInTheHomeTheyWereGiven() throws {
+    let world = try HelpWorld()
+    // A job of another home makes the install stop before its first write, wherever it looks.
+    world.launchd.holds(
+      LoadedJob(plistPath: "/tmp/clh-other/l.plist", programPath: "/tmp/clh-other/service"))
+
+    let status = world.run(["install"])
+
+    #expect(status == CommandExitStatus.failure.rawValue, "refused with the failure status")
+    #expect(
+      world.errors.contains("this home is \(world.home)"),
+      "the home that was given, not the one of the account: \(world.errors)")
+    #expect(world.launchd.calls == ["print"], "launchd is only asked")
+    let left = try FileManager.default.contentsOfDirectory(atPath: world.home)
+    #expect(left.isEmpty, "nothing was written: \(left)")
+  }
+}
+
 private struct ImmediateReadiness: ServiceReadiness {
   func waitUntilAnswering(socket: URL, within seconds: TimeInterval) throws {}
 }
@@ -97,13 +117,17 @@ private final class CountingLaunchd: LaunchdControl, @unchecked Sendable {
   private let lock = NSLock()
   private var recorded: [String] = []
 
+  private var job: LoadedJob?
+
   var calls: [String] { lock.withLock { recorded } }
+
+  func holds(_ loadedJob: LoadedJob) { lock.withLock { job = loadedJob } }
 
   private func record(_ call: String) { lock.withLock { recorded.append(call) } }
 
   func loadedJob(label: String, userID: UInt32) throws -> LoadedJob? {
     record("print")
-    return nil
+    return lock.withLock { job }
   }
 
   func bootstrap(plist: URL, userID: UInt32) throws { record("bootstrap") }
