@@ -1,5 +1,6 @@
 import CommunicationLineDomain
 import CommunicationLineInstall
+import CommunicationLineWire
 import Foundation
 import Testing
 
@@ -99,6 +100,27 @@ struct RecoveryPlistTests {
       let actor = try $0.authenticate(fresh)
       #expect(actor == .owner, "\(plist): the new token is the owner's")
     }
+  }
+
+  /// What the refusal says to do, in the case recovery exists for: the token file is gone, so the
+  /// install that rewrites the plist ends by asking for recovery, which then goes through.
+  @Test func test_recover_afterInstallingAgainAsTheRefusalSays_goesThrough() throws {
+    let world = try World()
+    try Refused.anotherProgram.change(world.layout)
+    try FileManager.default.removeItem(at: world.layout.ownerTokenURL)
+    let service = FakeOwnerService()
+    // The credential exists already, so the service will not issue another.
+    _ = try service.exchange(WireRequest(token: nil, operation: "owner.credential"))
+    let again = Installer(
+      layout: world.layout, executableFolder: world.layout.binFolder, userID: 501,
+      launchd: world.launchd, readiness: AlwaysReady(), connect: { _ in service })
+
+    #expect(throws: InstallError.ownerCredentialUnavailable) { _ = try again.install() }
+    _ = try world.recover()
+
+    #expect(
+      FileManager.default.fileExists(atPath: world.layout.ownerTokenURL.path),
+      "the owner has a token file again")
   }
 
   @Test(arguments: Refused.allCases, [false, true])
