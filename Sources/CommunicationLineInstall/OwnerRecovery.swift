@@ -43,7 +43,8 @@ public struct OwnerRecovery {
     guard FileManager.default.fileExists(atPath: layout.manifestURL.path) else {
       throw InstallError.notInstalled
     }
-    let wasLoaded = try launchd.isLoaded(label: HostLayout.launchAgentLabel, userID: userID)
+    let wasLoaded =
+      try launchd.loadedJob(label: HostLayout.launchAgentLabel, userID: userID) != nil
     if wasLoaded {
       try launchd.bootout(label: HostLayout.launchAgentLabel, userID: userID)
     }

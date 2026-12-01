@@ -128,7 +128,8 @@ public struct Installer {
   }
 
   private func unloadIfLoaded() throws {
-    guard try launchd.isLoaded(label: HostLayout.launchAgentLabel, userID: userID) else { return }
+    guard try launchd.loadedJob(label: HostLayout.launchAgentLabel, userID: userID) != nil
+    else { return }
     try launchd.bootout(label: HostLayout.launchAgentLabel, userID: userID)
   }
 

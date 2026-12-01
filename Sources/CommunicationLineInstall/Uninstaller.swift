@@ -159,7 +159,7 @@ public struct Uninstaller {
       switch registration {
       case .launchAgent(let label, let registeredUser):
         do {
-          if try launchd.isLoaded(label: label, userID: registeredUser) {
+          if try launchd.loadedJob(label: label, userID: registeredUser) != nil {
             try launchd.bootout(label: label, userID: registeredUser)
           }
         } catch {

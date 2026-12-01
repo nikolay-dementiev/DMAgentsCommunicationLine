@@ -49,11 +49,29 @@ public struct SystemLaunchd: LaunchdControl {
   /// service, so it is an error and not an answer.
   private static let serviceNotFound: Int32 = 113
 
-  public func isLoaded(label: String, userID: UInt32) throws -> Bool {
-    let result = try runner.run(Self.launchctl, ["print", "gui/\(userID)/\(label)"])
-    if result.status == Self.serviceNotFound { return false }
+  public func loadedJob(label: String, userID: UInt32) throws -> LoadedJob? {
+    let target = "gui/\(userID)/\(label)"
+    let result = try runner.run(Self.launchctl, ["print", target])
+    if result.status == Self.serviceNotFound { return nil }
     try require(result, "print")
-    return true
+    return LoadedJob(
+      plistPath: try line("path", of: result.output, target: target),
+      programPath: try line("program", of: result.output, target: target))
+  }
+
+  /// The job's own lines are indented by one tab; a nested block repeats some keys deeper. The
+  /// format of `print` is not a promise of macOS, so anything but exactly one line is an error.
+  private func line(_ key: String, of output: String, target: String) throws -> String {
+    let prefix = "\t\(key) = "
+    let values = output.split(separator: "\n").filter { $0.hasPrefix(prefix) }
+      .map { String($0.dropFirst(prefix.count)) }
+    guard values.count == 1, let value = values.first, !value.isEmpty else {
+      throw InstallError.launchd(
+        "the \(key) line of `launchctl print \(target)` could not be read, so it is not known "
+          + "whose service is loaded; if it may be stopped, run `launchctl bootout \(target)` "
+          + "and run the command again")
+    }
+    return value
   }
 
   public func bootstrap(plist: URL, userID: UInt32) throws {
