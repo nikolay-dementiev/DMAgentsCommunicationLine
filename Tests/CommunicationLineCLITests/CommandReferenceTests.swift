@@ -4,9 +4,9 @@ import Testing
 
 /// `docs/cli.md` is written by hand, so it is held against the catalog of the program.
 struct CommandReferenceTests {
-  /// The options that are not repeated in the row of each command, each with the heading of the
+  /// The options of every service command, which no row repeats, each with the heading of the
   /// section that describes it; nil is the introduction. `help` is taken by the parser and is not
-  /// listed in the catalog.
+  /// listed in the catalog. A host command declares its own options, so its row names them all.
   private static let commonOptions: [String: String?] = [
     "store": nil, "socket": nil, "token-file": "## The token", "json": "## Output",
     "help": "## Help",
@@ -57,7 +57,7 @@ struct CommandReferenceTests {
       let own = rows.filter { $0.commands.contains(spec.words) }
       #expect(!own.isEmpty, "docs/cli.md has a row for the command \(name)")
       guard !own.isEmpty else { continue }
-      for option in spec.options where !Self.commonOptions.keys.contains(option.name) {
+      for option in spec.options {
         let named = try own.contains { try names($0.text, option.name) }
         #expect(named, "the row of \(name) names --\(option.name)")
       }
