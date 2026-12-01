@@ -64,6 +64,33 @@ struct CommandReferenceTests {
     }
   }
 
+  /// The case name as words. `protocolError` carries a suffix only because `protocol` is a
+  /// keyword.
+  private func name(of status: CommandExitStatus) -> String {
+    if status == .protocolError { return "protocol" }
+    return String(describing: status).reduce(into: "") { name, letter in
+      if letter.isUppercase { name += " " }
+      name += letter.lowercased()
+    }
+  }
+
+  @Test func test_theExitTable_listsEveryStatusOnce_withItsName() throws {
+    let lines = try section("## Exit statuses")
+    let header = try #require(
+      lines.firstIndex(of: "| Status | Name | Meaning |"), "the section has the status table")
+
+    // The line after the header only separates it from the rows.
+    let listed = lines[(header + 2)...].prefix { $0.hasPrefix("|") }.map { line in
+      line.split(separator: "|").prefix(2).map { $0.trimmingCharacters(in: .whitespaces) }
+        .joined(separator: " ")
+    }
+    let declared = CommandExitStatus.allCases.map { "\($0.rawValue) \(name(of: $0))" }
+
+    #expect(
+      listed.sorted() == declared.sorted(),
+      "the table lists each status of the program once, with its number and name")
+  }
+
   @Test func test_everyCommonOption_isDescribedInItsSection() throws {
     for option in CommandSpecs.globalOptions {
       #expect(
