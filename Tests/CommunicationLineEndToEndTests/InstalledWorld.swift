@@ -94,14 +94,17 @@ final class InstalledWorld: @unchecked Sendable {
     ).uninstall(deleteData: deleteData)
   }
 
-  func addAgent(family: String, name: String) throws -> AgentSetupReport {
+  func addAgent(family: String, name: String, client: AgentClient? = nil) throws
+    -> AgentSetupReport
+  {
     let ownerToken = try String(contentsOf: layout.ownerTokenURL, encoding: .utf8)
       .trimmingCharacters(in: .newlines)
     return try AgentSetup(
       layout: layout, storeFolder: layout.storeFolder,
       manifest: FileManifestListing(manifestURL: layout.manifestURL), connect: connect
     ).add(
-      AgentRequest(family: family, role: "agent", name: name, client: nil), ownerToken: ownerToken)
+      AgentRequest(family: family, role: "agent", name: name, client: client),
+      ownerToken: ownerToken)
   }
 
   /// Starts the installed `commline` with a token file, and returns at once.
