@@ -89,7 +89,8 @@ public struct Installer {
       let commandFiles = try keptCommandFiles()
       let upgraded = FileManager.default.fileExists(atPath: layout.manifestURL.path)
       let bundles = try resourceBundles()
-      try unloadIfLoaded()
+      // Before the first write: another home's service refuses the install.
+      try HomeService(layout: layout, userID: userID, launchd: launchd).unloadIfLoaded()
       try prepareProgramFolders()
       // Listed before anything is copied, so that an install which fails half way can be undone.
       try writeManifest(folders: bundles.map(\.target.path), commandFiles: commandFiles)
@@ -103,6 +104,8 @@ public struct Installer {
         upgraded: upgraded, ownerTokenIssued: issued, ownerTokenPath: layout.ownerTokenURL.path,
         storeFolder: layout.storeFolder.path, binFolder: layout.binFolder.path)
     } catch let error as InstallError {
+      throw error
+    } catch let error as OtherHomeService {
       throw error
     } catch {
       throw InstallError.filesystem("\(error)")
@@ -125,12 +128,6 @@ public struct Installer {
     var isDirectory: ObjCBool = false
     return FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory)
       && !isDirectory.boolValue
-  }
-
-  private func unloadIfLoaded() throws {
-    guard try launchd.loadedJob(label: HostLayout.launchAgentLabel, userID: userID) != nil
-    else { return }
-    try launchd.bootout(label: HostLayout.launchAgentLabel, userID: userID)
   }
 
   private func prepareProgramFolders() throws {

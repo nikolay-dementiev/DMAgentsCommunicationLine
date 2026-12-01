@@ -88,6 +88,8 @@ public struct Uninstaller {
     guard userID != 0 else { throw UninstallError.refusedAsRoot }
     let manifest = try readManifest()
     try requireRecognised(manifest)
+    // Asked before the count: counting opens the database, which is a write when a migration is due.
+    if !manifest.registrations.isEmpty { try throughLaunchd { _ = try service.isLoaded() } }
     if deleteData { try requireNoPendingMail(manifest) }
     try unregister(manifest)
     // The lock is taken before the last count and kept until the store is gone: no service can
@@ -154,18 +156,27 @@ public struct Uninstaller {
     }
   }
 
+  /// A manifest that passed `requireRecognised` can register nothing but this product's own launch
+  /// agent for this user, so a registration means: stop the service of this home.
   private func unregister(_ manifest: Manifest) throws {
-    for registration in manifest.registrations {
-      switch registration {
-      case .launchAgent(let label, let registeredUser):
-        do {
-          if try launchd.loadedJob(label: label, userID: registeredUser) != nil {
-            try launchd.bootout(label: label, userID: registeredUser)
-          }
-        } catch {
-          throw UninstallError.launchd("\(error)")
-        }
-      }
+    guard !manifest.registrations.isEmpty else { return }
+    try throughLaunchd { try service.unloadIfLoaded() }
+  }
+
+  private var service: HomeService {
+    HomeService(layout: layout, userID: userID, launchd: launchd)
+  }
+
+  /// The refusal of another home's service keeps its own words; every other failure is launchd's.
+  private func throughLaunchd(_ body: () throws -> Void) throws {
+    do {
+      try body()
+    } catch let error as OtherHomeService {
+      throw error
+    } catch InstallError.launchd(let reason) {
+      throw UninstallError.launchd(reason)
+    } catch {
+      throw UninstallError.launchd("\(error)")
     }
   }
 
