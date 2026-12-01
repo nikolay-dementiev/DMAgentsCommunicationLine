@@ -45,7 +45,8 @@ private struct AgentDesk {
   }
 
   /// Runs every command in backticks that begins with the invocation of the agent. There must be
-  /// one for each promise, so a line added to a text needs its promise here.
+  /// one for each promise, and the program may be named nowhere else, so a line added to a text
+  /// needs its promise here.
   func follow(_ file: String, promising promises: [Promise]) throws {
     let text = try String(contentsOfFile: file, encoding: .utf8)
     let invocation =
@@ -53,9 +54,16 @@ private struct AgentDesk {
       + "--token-file '\(agent.tokenFile)' "
     let spans = text.split(separator: "`", omittingEmptySubsequences: false).enumerated()
       .filter { $0.offset % 2 == 1 }.map { String($0.element) }
-    let tails = spans.filter { $0.hasPrefix(invocation) }
-      .map { String($0.dropFirst(invocation.count)) }
+    // A command written any other way, or in a fenced block, would not be run.
+    let shown = spans.filter { $0.contains(HostLayout.clientName) }
+    try #require(
+      shown.allSatisfy { $0.hasPrefix(invocation) },
+      "every command shown uses the invocation of the agent: \(shown)")
+    let tails = shown.map { String($0.dropFirst(invocation.count)) }
     try #require(tails.count == promises.count, "one promise for each command: \(tails)")
+    // A command on a line without backticks is not among the spans.
+    let mentions = text.components(separatedBy: world.layout.clientBinary.path).count - 1
+    try #require(mentions == tails.count, "the program is named only in those commands: \(text)")
 
     let message = try send(subject: "the first")
     // Every line is checked before the first one runs.
@@ -64,7 +72,7 @@ private struct AgentDesk {
       // The first message is acknowledged by now, and a waiter returns only for pending mail.
       if promise == .wakes, try inbox(of: agent).isEmpty { _ = try send(subject: "the second") }
       let output = try run(command)
-      try check(promise, message: message, output: output)
+      try check(promise, of: command, message: message, output: output)
     }
   }
 
@@ -75,7 +83,8 @@ private struct AgentDesk {
       "a line of plain words and placeholders: \(tail)")
     let filled = tail.replacingOccurrences(of: "<message-id>", with: message)
       .replacingOccurrences(of: "<principal-id>", with: peer.principalID)
-      .replacingOccurrences(of: "<text>", with: "'a reply'")
+      .replacingOccurrences(of: "--subject <text>", with: "--subject 'a reply'")
+      .replacingOccurrences(of: "--body <text>", with: "--body 'the answer'")
     try #require(
       !filled.contains("<") && !filled.contains(">"), "every placeholder is known: \(tail)")
     // Single quotes keep a text with spaces in one word, as in the texts.
@@ -86,20 +95,23 @@ private struct AgentDesk {
       }
     try #require(
       words.first.map(Self.agentCommands.contains) == true, "a command of an agent: \(tail)")
-    return ["--store", world.layout.storeFolder.path, "--token-file", agent.tokenFile] + words
+    return words
   }
 
-  private func run(_ arguments: [String]) throws -> String {
-    let child = try Child(world.layout.clientBinary, arguments)
+  /// Runs the command with the store and the token file of the agent, as the invocation names them.
+  private func run(_ command: [String]) throws -> String {
+    let child = try world.spawn(command, tokenFile: agent.tokenFile)
     guard let status = child.waitForExit(seconds: 10) else {
       child.terminate()
-      throw ProcessError.didNotStart("commline \(arguments) did not finish in 10 s")
+      throw ProcessError.didNotStart("commline \(command) did not finish in 10 s")
     }
-    #expect(status == 0, "commline \(arguments) succeeds: \(child.standardError)")
+    #expect(status == 0, "commline \(command) succeeds: \(child.standardError)")
     return child.standardOutput
   }
 
-  private func check(_ promise: Promise, message: String, output: String) throws {
+  private func check(_ promise: Promise, of command: [String], message: String, output: String)
+    throws
+  {
     switch promise {
     case .lists:
       #expect(output.hasPrefix(message + "\t"), "the list shows the message: \(output)")
@@ -112,11 +124,13 @@ private struct AgentDesk {
       #expect(try inbox(of: peer) == [sent], "the second principal has exactly that message")
       let received = try world.run(["read", sent], tokenFile: peer.tokenFile).out
       #expect(received.contains("Subject: a reply\n"), "with the subject given: \(received)")
-      #expect(received.hasSuffix("\na reply"), "and the body given: \(received)")
+      #expect(received.hasSuffix("\nthe answer"), "and the body given: \(received)")
     case .acknowledges:
       #expect(try inbox(of: agent).isEmpty, "the message has left the inbox")
     case .wakes:
       #expect(output == "mail\n", "the waiter says that mail is waiting: \(output)")
+      // With mail pending, a wait that has a time limit prints the same.
+      #expect(command.contains("--until-mail"), "the waiter has no time limit: \(command)")
     }
   }
 

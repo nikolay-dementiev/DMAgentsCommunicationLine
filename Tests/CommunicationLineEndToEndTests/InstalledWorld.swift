@@ -127,6 +127,10 @@ final class InstalledWorld: @unchecked Sendable {
 
   func inboxIDs(tokenFile: String) throws -> [String] {
     let result = try run(["inbox"], tokenFile: tokenFile)
+    // A failed command prints nothing, which would read as an empty inbox.
+    guard result.status == 0 else {
+      throw ProcessError.didNotStart("inbox exited \(result.status): \(result.err)")
+    }
     return result.out.split(separator: "\n").filter { !$0.hasPrefix("next:") }
       .map { String($0.split(separator: "\t").first ?? "") }
   }
