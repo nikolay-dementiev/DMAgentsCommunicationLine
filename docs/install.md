@@ -8,7 +8,8 @@ commline uninstall [--home <folder>] [--delete-data]
 ```
 
 `--home` names the home folder to work in. Without it, the home folder of the caller is used. Every path
-below is relative to that folder, and nothing outside it is written or removed.
+below is relative to that folder, nothing outside it is written or removed, and no service of another home
+is stopped (see "Which service is stopped").
 
 Both commands run under your own account and refuse an effective user id of 0. There is no `sudo` and
 no extra operating system account. On macOS the service is a LaunchAgent of the logged-in user.
@@ -18,14 +19,16 @@ no extra operating system account. On macOS the service is a LaunchAgent of the 
 In this order:
 
 1. Checks that `commline` and `commline-service` sit in the folder of the running `commline`.
-2. If a manifest exists (an earlier install), unloads the running service.
+2. If a service is loaded and it is the one of this home, unloads it. A loaded service of another home, or
+   an answer of launchd that cannot be read, stops the install before it writes anything.
 3. Creates the folders and the database, and migrates the schema.
 4. Copies the two programs, and the resource bundles named `CommunicationLine_*.bundle` that sit next to
    them (the service reads its defaults from one), into the program folder. A file is written next to
    its target and renamed over it, so a reader never sees half a file.
 5. Writes the LaunchAgent plist.
 6. Writes the manifest.
-7. Loads the plist with `launchctl bootstrap gui/<uid>`.
+7. Loads the plist with `launchctl bootstrap gui/<uid>`. The install never unloads the service of another
+   home to make room for its own: step 2 stops it instead.
 8. Waits up to 15 seconds for the service to answer a request on its socket. A listener that only accepts
    a connection, or answers with something that is not a response, does not count. The probe is a request
    without a token, which the service refuses and records in its activity log. A service that never starts
@@ -66,9 +69,33 @@ and starts the service again, which runs any pending migration. It keeps the dat
 so pending mail survives and no second owner credential is issued. If the service has an owner credential
 but `owner.token` is missing, the install stops with an error and does not replace the credential.
 
+## Which service is stopped
+
+launchd knows the service by one label, `com.commline.service`, for the whole account, so the loaded service
+may belong to another home. Before `install`, `uninstall` and `owner recover` stop it, they run
+`launchctl print gui/<uid>/com.commline.service` and compare its `path` line with the plist of this home
+and its `program` line with the `commline-service` of this home. Symbolic links are resolved on both sides.
+
+- Both are the files of this home: the command stops the service.
+- No service is loaded: there is nothing to stop.
+- Either line names another file: the command fails before it writes, removes or stops anything. The error
+  names the loaded plist, the loaded program and this home.
+- The answer cannot be read, because `launchctl print` fails for a reason other than a missing service, or
+  does not show exactly one `path` line and one `program` line: the command fails in the same way, with an
+  error that says what failed. macOS does not promise the format of this output.
+
+To act on another home, run the command with `--home` for that home. If the loaded service may be stopped,
+stop it yourself and run the command again:
+
+```
+launchctl bootout gui/<uid>/com.commline.service
+```
+
 ## Uninstall
 
-`commline uninstall` stops the service (`launchctl bootout`), then removes exactly what the manifest lists:
+`commline uninstall` stops the service of this home if it is loaded (`launchctl bootout`). It asks launchd
+which service is loaded before it counts any mail, and again right before it stops it. Then it removes
+exactly what the manifest lists:
 the plist, the programs, the bundles, the command files and the manifest itself, which goes last so that an
 interrupted run can be repeated. It never removes a path the manifest does not list. The manifest is only a
 list: uninstall refuses (and removes nothing) when an entry is not one the install writes (the programs, the plist,
@@ -98,7 +125,8 @@ written, run:
 commline owner recover [--home <folder>]
 ```
 
-It needs no token and no network. It stops the service, revokes every live owner credential in the
+It needs no token and no network. It stops the service of this home if it is loaded (a loaded service of
+another home makes it fail before it changes anything), revokes every live owner credential in the
 database, issues a new one, writes it to `owner.token` at mode 0600 (replacing the file) and starts the
 service again. It prints the path, never the token. The previous owner token stops working; agent tokens
 are not touched. It refuses to run as root and when commline is not installed. If it fails after the
