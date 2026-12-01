@@ -29,7 +29,7 @@ struct HostCommandRecoveryTests {
     #expect(status == CommandExitStatus.failure.rawValue, "the status of a failed host command")
     #expect(
       world.errors.contains(
-        "owner recover failed: the plist \(layout.plistURL.path) starts program "
+        "owner recover failed: the plist \(layout.plistURL.path) names program "
           + "/tmp/clh-other/commline-service"), "the refusal: \(world.errors)")
     #expect(world.launchd.calls.isEmpty, "nothing is asked of launchd: \(world.launchd.calls)")
     let tokenFile = try String(contentsOf: layout.ownerTokenURL, encoding: .utf8)

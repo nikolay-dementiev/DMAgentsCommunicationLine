@@ -62,7 +62,9 @@ struct HostCommandEmptyHomeTests {
 
     let outcome = run(command, home: ["--home", "/h"])
 
-    #expect(outcome.status == 0, "\(command) runs: \(outcome.harness.standardError)")
-    #expect(hostCalls(outcome.harness.host) == 1, "\(command) reaches the host")
+    #expect(
+      outcome.status == 0, "\(command.testDescription) runs: \(outcome.harness.standardError)")
+    #expect(
+      hostCalls(outcome.harness.host) == 1, "\(command.testDescription) reaches the host")
   }
 }

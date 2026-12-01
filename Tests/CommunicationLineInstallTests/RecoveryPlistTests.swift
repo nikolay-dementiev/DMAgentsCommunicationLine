@@ -22,17 +22,22 @@ struct RecoveryPlistTests {
       switch self {
       case .asInstalled: return
       case .spelledThroughALink:
-        try write(["ProgramArguments": ["/private" + service, "/private" + store]], layout)
+        let spelled = ["/private" + service, "/private" + store]
+        try write(["Label": HostLayout.launchAgentLabel, "ProgramArguments": spelled], layout)
       case .namedByTheProgramKeyToo:
-        try write(["Program": service, "ProgramArguments": [service, store]], layout)
+        try write(
+          [
+            "Label": HostLayout.launchAgentLabel, "Program": service,
+            "ProgramArguments": [service, store],
+          ], layout)
       }
     }
   }
 
   enum Refused: CaseIterable {
-    case anotherProgram, anotherStore, anotherProgramKey
+    case anotherProgram, anotherStore, anotherProgramKey, anotherFirstArgument, controlCharacters
     case missing, forbidden, notAPropertyList, notADictionary
-    case noArguments, oneArgument, threeArguments, relativeArgument, argumentNotText
+    case noArguments, oneArgument, threeArguments, relativeProgram, relativeStore, argumentNotText
     case programKeyNotText, relativeProgramKey
 
     func change(_ layout: HostLayout) throws {
@@ -47,6 +52,10 @@ struct RecoveryPlistTests {
         try write(["ProgramArguments": [service, otherStore]], layout)
       case .anotherProgramKey:
         try write(["Program": otherProgram, "ProgramArguments": own], layout)
+      case .anotherFirstArgument:
+        try write(["Program": service, "ProgramArguments": [otherProgram, store]], layout)
+      case .controlCharacters:
+        try write(["ProgramArguments": [otherProgram + "\nrun this", store + "\t"]], layout)
       case .missing: try FileManager.default.removeItem(at: plist)
       case .forbidden:
         try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: plist.path)
@@ -55,8 +64,9 @@ struct RecoveryPlistTests {
       case .noArguments: try write(["Label": HostLayout.launchAgentLabel], layout)
       case .oneArgument: try write(["ProgramArguments": [service]], layout)
       case .threeArguments: try write(["ProgramArguments": own + ["/tmp/cli-more"]], layout)
-      case .relativeArgument:
+      case .relativeProgram:
         try write(["ProgramArguments": ["commline-service", store]], layout)
+      case .relativeStore: try write(["ProgramArguments": [service, "store"]], layout)
       case .argumentNotText: try write(["ProgramArguments": [service, 1] as [Any]], layout)
       case .programKeyNotText: try write(["Program": 1, "ProgramArguments": own], layout)
       case .relativeProgramKey:
@@ -69,13 +79,16 @@ struct RecoveryPlistTests {
       let service = layout.serviceBinary.path
       let store = layout.storeFolder.path
       switch self {
-      case .anotherProgram, .anotherProgramKey:
-        return "starts program \(otherProgram) on store \(store)"
-      case .anotherStore: return "starts program \(service) on store \(otherStore)"
+      case .anotherProgram, .anotherProgramKey, .anotherFirstArgument:
+        return "names program \(otherProgram) and store \(store),"
+      case .anotherStore: return "names program \(service) and store \(otherStore),"
+      case .controlCharacters:
+        return "names program \(otherProgram)\\nrun this and store \(store)\\t,"
       case .missing, .forbidden: return "it could not be read"
       case .notAPropertyList: return "it is not a property list"
       case .notADictionary: return "it is not a dictionary"
-      case .noArguments, .oneArgument, .threeArguments, .relativeArgument, .argumentNotText:
+      case .noArguments, .oneArgument, .threeArguments, .relativeProgram, .relativeStore,
+        .argumentNotText:
         return "its ProgramArguments is missing or is not two absolute paths"
       case .programKeyNotText, .relativeProgramKey: return "its Program is not an absolute path"
       }
@@ -103,10 +116,15 @@ struct RecoveryPlistTests {
   }
 
   /// What the refusal says to do, in the case recovery exists for: the token file is gone, so the
-  /// install that rewrites the plist ends by asking for recovery, which then goes through.
-  @Test func test_recover_afterInstallingAgainAsTheRefusalSays_goesThrough() throws {
+  /// install that rewrites the plist ends by asking for recovery, which then goes through. Where
+  /// launchd already runs what the bad plist names, install asks for that job to be stopped first.
+  @Test(arguments: [false, true])
+  func test_recover_afterInstallingAgainAsTheRefusalSays_goesThrough(badPlistIsLoaded: Bool)
+    throws
+  {
     let world = try World()
     try Refused.anotherProgram.change(world.layout)
+    if badPlistIsLoaded { world.launchd.holds(try LoadedJob(plist: world.layout.plistURL)) }
     try FileManager.default.removeItem(at: world.layout.ownerTokenURL)
     let service = FakeOwnerService()
     // The credential exists already, so the service will not issue another.
@@ -115,7 +133,16 @@ struct RecoveryPlistTests {
       layout: world.layout, executableFolder: world.layout.binFolder, userID: 501,
       launchd: world.launchd, readiness: AlwaysReady(), connect: { _ in service })
 
-    #expect(throws: InstallError.ownerCredentialUnavailable) { _ = try again.install() }
+    if badPlistIsLoaded {
+      #expect(throws: OtherHomeService.self, "install does not stop that job by itself") {
+        _ = try again.install()
+      }
+      // The command that this refusal names.
+      try world.launchd.bootout(label: HostLayout.launchAgentLabel, userID: 501)
+    }
+    #expect(
+      throws: InstallError.ownerCredentialUnavailable, "installing again asks for recovery"
+    ) { _ = try again.install() }
     _ = try world.recover()
 
     #expect(
@@ -136,9 +163,11 @@ struct RecoveryPlistTests {
     let tokenFile = try Data(contentsOf: world.layout.ownerTokenURL)
     let name = "\(plist), job loaded: \(jobIsLoaded)"
 
-    var refusal = "none"
-    do { _ = try world.recover() } catch { refusal = "\(error)" }
+    var thrown: (any Error)?
+    do { _ = try world.recover() } catch { thrown = error }
 
+    let refusal = thrown.map { "\($0)" } ?? "none"
+    #expect(thrown is UnfitHomePlist, "\(name) is refused for the plist: \(refusal)")
     #expect(
       refusal.contains("the plist \(world.layout.plistURL.path) "),
       "\(name) names the plist: \(refusal)")
