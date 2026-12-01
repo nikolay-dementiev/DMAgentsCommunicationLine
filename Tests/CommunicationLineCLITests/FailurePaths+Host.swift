@@ -10,13 +10,13 @@ extension FailurePath {
   /// The ways `wait --until-mail` ends without mail.
   static func waiter(_ files: FailureFiles) -> [FailurePath] {
     func ending(
-      _ name: String, _ steps: [Result<WireResponse, any Error>], _ status: CommandExitStatus,
-      _ lines: [String], storeGone: Bool = false
+      _ name: String, _ steps: [Result<WireResponse, any Error>], _ code: String,
+      _ status: CommandExitStatus, _ lines: [String], storeGone: Bool = false
     ) -> FailurePath {
       var path = FailurePath(
         name: name,
         arguments: ["wait", "--until-mail", "--store", "/s", "--token-file", files.token],
-        status: status, text: lines.map { "commline: \($0)" })
+        status: status, code: code, text: lines.map { "commline: \($0)" })
       path.missingFolders = storeGone ? ["/s"] : []
       let script = steps
       path.answers = { Script(script).next }
@@ -28,17 +28,20 @@ extension FailurePath {
     let away = Result<WireResponse, any Error>.failure(
       ServiceConnectionError.unreachable("no socket"))
     return [
-      ending("waiter refused", [refusal], .authentication, ["unknown_token: bad"]),
-      ending("store gone, no service", [away], .notInstalled, [gone], storeGone: true),
+      ending(
+        "waiter refused", [refusal], "unknown_token", .authentication, ["unknown_token: bad"]),
+      ending(
+        "store gone, no service", [away], "not_installed", .notInstalled, [gone], storeGone: true),
       ending(
         "store gone, no response", [.failure(ServiceConnectionError.invalidResponse)],
-        .notInstalled, [gone], storeGone: true),
+        "not_installed", .notInstalled, [gone], storeGone: true),
       ending(
         "waiter socket path too long", [.failure(ServiceConnectionError.pathTooLong("/long"))],
-        .failure, ["the socket path is too long and waiting longer will not help: /long"]),
-      ending("waiter, another failure", [.failure(Boom())], .failure, ["boom"]),
+        "socket_path_too_long", .failure,
+        ["the socket path is too long and waiting longer will not help: /long"]),
+      ending("waiter, another failure", [.failure(Boom())], "commline_failed", .failure, ["boom"]),
       ending(
-        "waiter retries, then is refused", [away, refusal], .authentication,
+        "waiter retries, then is refused", [away, refusal], "unknown_token", .authentication,
         ["the service is not reachable, trying again: no socket", "unknown_token: bad"]),
     ]
   }
@@ -49,7 +52,8 @@ extension FailurePath {
       let name = command.joined(separator: " ")
       var path = FailurePath(
         name: "\(name) fails", arguments: command + extra, status: .failure,
-        text: ["commline: \(name) failed: refused for a reason"])
+        code: "host_command_failed", text: ["commline: \(name) failed: refused for a reason"])
+      path.takesJSON = name == "family migrate"
       path.host = { FakeHost(result: .failure(Refused())) }
       return path
     }
@@ -57,6 +61,7 @@ extension FailurePath {
     var plan = FailurePath(
       name: "plan refused",
       arguments: ["family", "migrate", "--plan", "/p.json"] + owner, status: .usage,
+      code: "plan_refused",
       text: [
         "commline: family migrate: /p.json: agents[1].name: must not be empty",
         "commline: see commline family migrate --help",

@@ -16,7 +16,7 @@ extension FailurePath {
       FailurePath(
         name: name,
         arguments: ["inbox", "--store", "/s"] + (file.map { ["--token-file", $0] } ?? []),
-        status: .tokenInput, text: ["commline: \(message)"])
+        status: .tokenInput, code: "token_input", text: ["commline: \(message)"])
     }
     var otherOwner = unread(
       "token of another user", files.token,
@@ -38,10 +38,12 @@ extension FailurePath {
       FailurePath(
         name: "owner token not supplied",
         arguments: ["family", "migrate", "--store", "/s", "--plan", "/p.json"], status: .tokenInput,
+        code: "token_input",
         text: ["commline: no token: give --token-file <path> or send it on standard input"]),
       FailurePath(
         name: "new token file exists",
         arguments: ["owner", "init", "--store", "/s", "--token-out", files.token], status: .failure,
+        code: "token_file_not_created",
         text: ["commline: cannot create the token file \(files.token): File exists"]),
     ]
   }
@@ -49,24 +51,27 @@ extension FailurePath {
   /// Command lines that reach for the service and get no usable answer, or a refusal.
   static func service(_ files: FailureFiles) -> [FailurePath] {
     func failing(
-      _ name: String, _ error: any Error & Sendable, _ status: CommandExitStatus, _ message: String
+      _ name: String, _ error: any Error & Sendable, _ code: String, _ status: CommandExitStatus,
+      _ message: String
     ) -> FailurePath {
       var path = FailurePath(
-        name: name, arguments: call(files), status: status, text: ["commline: \(message)"])
+        name: name, arguments: call(files), status: status, code: code,
+        text: ["commline: \(message)"])
       path.answers = { Script([.failure(error)]).next }
       return path
     }
+    var tooLong = failing(
+      "socket path too long", ServiceConnectionError.pathTooLong("/long"), "socket_path_too_long",
+      .failure, "pathTooLong(\"/long\")")
+    tooLong.jsonMessage = "the socket path is too long: /long"
     return [
       failing(
-        "no service", ServiceConnectionError.unreachable("no socket"), .unreachable,
-        "the service is not reachable: no socket"),
+        "no service", ServiceConnectionError.unreachable("no socket"), "service_unreachable",
+        .unreachable, "the service is not reachable: no socket"),
       failing(
-        "not a response", ServiceConnectionError.invalidResponse, .protocolError,
-        "the service answered with something that is not a response"),
-      failing(
-        "socket path too long", ServiceConnectionError.pathTooLong("/long"), .failure,
-        "pathTooLong(\"/long\")"),
-      failing("another failure", Boom(), .failure, "boom"),
+        "not a response", ServiceConnectionError.invalidResponse, "invalid_response",
+        .protocolError, "the service answered with something that is not a response"),
+      tooLong, failing("another failure", Boom(), "commline_failed", .failure, "boom"),
     ] + refusals(files) + [unnamedMessage(files), noToken(files)] + tokenNotSaved(files)
   }
 
@@ -75,7 +80,7 @@ extension FailurePath {
     func unsaved(_ name: String, _ command: [String], _ advice: String) -> FailurePath {
       var path = FailurePath(
         name: name, arguments: command + ["--store", "/s", "--token-out", files.newToken],
-        status: .failure,
+        status: .failure, code: "token_not_saved",
         text: [
           "commline: the credential was issued but the token could not be saved: no room; \(advice)"
         ])
@@ -116,6 +121,7 @@ extension FailurePath {
     return cases.map { code, status in
       var path = FailurePath(
         name: "refusal \(code.rawValue)", arguments: call(files), status: status,
+        code: code.rawValue,
         text: ["commline: \(code.rawValue): said the service"])
       path.answers = {
         Script([.success(.failure(code: code, message: "said the service"))]).next
@@ -131,7 +137,7 @@ extension FailurePath {
       arguments: [
         "send", "--to", "p", "--subject", "s", "--body", "b", "--mail-id", mailID,
         "--store", "/s", "--token-file", files.token,
-      ], status: .protocolError,
+      ], status: .protocolError, code: "mail_id_not_honoured",
       text: [
         "commline: the message was stored under id m1 without the Mail-Id \(mailID): the service "
           + "is older than this commline and does not know Mail-Ids; the message was not sent again"
@@ -144,6 +150,7 @@ extension FailurePath {
     FailurePath(
       name: "credential answer without a token",
       arguments: ["owner", "init", "--store", "/s", "--token-out", files.newToken],
-      status: .protocolError, text: ["commline: the service answered without a token"])
+      status: .protocolError, code: "invalid_response",
+      text: ["commline: the service answered without a token"])
   }
 }

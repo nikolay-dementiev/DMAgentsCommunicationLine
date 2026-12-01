@@ -9,8 +9,17 @@ extension FailurePath {
   ) -> FailurePath {
     let pointer = command.isEmpty ? "commline --help" : "commline \(command) --help"
     return FailurePath(
-      name: name, arguments: arguments, status: .usage,
+      name: name, arguments: arguments, status: .usage, code: "usage",
       text: ["commline: \(message)", "commline: see \(pointer)"])
+  }
+
+  /// A wrong `agent add`, which takes no `--json`.
+  private static func wrongAgent(_ name: String, _ arguments: [String], _ message: String)
+    -> FailurePath
+  {
+    var path = wrong(name, arguments, message, see: "agent add")
+    path.takesJSON = false
+    return path
   }
 
   private static var parsing: [FailurePath] {
@@ -78,15 +87,14 @@ extension FailurePath {
       wrong(
         "waiter with a time limit", ["wait", "--until-mail", "--timeout", "1"] + store,
         "--until-mail has no time limit, so it takes no --timeout", see: "wait"),
-      wrong(
-        "agent role", agent + ["--role", "boss", "--name", "a"], "--role must be head or agent",
-        see: "agent add"),
-      wrong(
+      wrongAgent(
+        "agent role", agent + ["--role", "boss", "--name", "a"], "--role must be head or agent"),
+      wrongAgent(
         "agent client", agent + ["--role", "agent", "--name", "a", "--client", "x"],
-        "--client must be claude-code", see: "agent add"),
-      wrong(
+        "--client must be claude-code"),
+      wrongAgent(
         "agent name", agent + ["--role", "agent", "--name", "a`b"],
-        "--name must not contain control characters or backticks", see: "agent add"),
+        "--name must not contain control characters or backticks"),
     ]
   }
 }

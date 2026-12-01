@@ -8,8 +8,14 @@ struct FailurePath {
   let name: String
   let arguments: [String]
   let status: CommandExitStatus
+  /// The code of the error document under `--json`.
+  let code: String
   /// What standard error holds in text mode, line by line.
   let text: [String]
+  /// The message of the error document, where it is not the sentence of text mode.
+  var jsonMessage: String?
+  /// False for a command that refuses `--json`: asking for it is then the failure.
+  var takesJSON = true
   var host: @Sendable () -> FakeHost = { FakeHost() }
   var missingFolders: Set<String> = []
   var userID = UInt32(geteuid())
@@ -19,6 +25,15 @@ struct FailurePath {
   /// Makes a fresh answer script, so that a path can be run more than once.
   var answers: @Sendable () -> @Sendable (WireRequest) throws -> WireResponse = {
     { _ in .success() }
+  }
+
+  /// The sentence of text mode without the program's name, the help pointer and a code in front.
+  var message: String {
+    if let jsonMessage { return jsonMessage }
+    let line = text.last { !$0.hasPrefix("commline: see ") } ?? ""
+    let sentence = line.dropFirst("commline: ".count)
+    let named = "\(code): "
+    return String(sentence.hasPrefix(named) ? sentence.dropFirst(named.count) : sentence)
   }
 
   func harness(
