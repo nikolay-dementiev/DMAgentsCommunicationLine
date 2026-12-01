@@ -54,8 +54,8 @@ when the service fails or answers without a token. Standard output carries only 
 | `inbox` | any | `--after <cursor>`. Prints one `id`, `sender`, `created_at_ms`, `subject`, `mail_id` line per message (tab separated; control characters in the subject are escaped, so the line has five columns) and `next: <cursor>` when more follow |
 | `read <message-id>` | any | Prints `From:`, `To:`, `Subject:`, `Mail-Id:`, an empty line and the body. Does not acknowledge |
 | `acknowledge <message-id>` | any | |
-| `agent add` | owner | `--family`, `--role head\|agent`, `--name`, `--client claude-code`, `--home` (not empty). Prints the principal id and the files written |
-| `family migrate` | owner | `--store`, `--plan <file>`, `--dry-run` or `--json`, `--home` (not empty). Creates the agents of a plan and proves their mail, see [Family migrate](#family-migrate) |
+| `agent add` | owner | `--store`, `--token-file <path>` (the owner token; without it, standard input), `--family`, `--role head\|agent`, `--name`, `--client claude-code`, `--home` (not empty). Prints the principal id and the files written |
+| `family migrate` | owner | `--store`, `--token-file <path>` (the owner token; without it, standard input), `--plan <file>`, `--dry-run` or `--json`, `--home` (not empty). Creates the agents of a plan and proves their mail, see [Family migrate](#family-migrate) |
 | `observer issue` | owner | `--token-out <path>`. Issues the read-only observer token, which can call `health` and `principal list` only; replaces the one issued before |
 | `observer revoke` | owner | Revokes the observer token. Succeeds when none exists |
 | `wait` | any | `--timeout <seconds>`. Prints `mail` or `timeout` |
