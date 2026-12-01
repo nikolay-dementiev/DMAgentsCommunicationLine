@@ -1,0 +1,78 @@
+import CommunicationLineCLI
+import Foundation
+import Testing
+
+/// `docs/cli.md` is written by hand, so it is held against the catalog of the program.
+struct CommandReferenceTests {
+  /// The options that are not repeated in the row of each command, each with the heading of the
+  /// section that describes it; nil is the introduction. `help` is taken by the parser and is not
+  /// listed in the catalog.
+  private static let commonOptions: [String: String?] = [
+    "store": nil, "socket": nil, "token-file": "## The token", "json": "## Output",
+    "help": "## Help",
+  ]
+
+  /// The lines under a heading of the second level, or those before the first one.
+  private func section(_ heading: String?) throws -> [String] {
+    let root = URL(fileURLWithPath: #filePath)
+      .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    let text = try String(
+      contentsOf: root.appendingPathComponent("docs/cli.md"), encoding: .utf8)
+    let lines = text.components(separatedBy: "\n")
+    var start = 0
+    if let heading {
+      start =
+        try #require(lines.firstIndex(of: heading), "docs/cli.md has the section \(heading)") + 1
+    }
+    let end = lines[start...].firstIndex { $0.hasPrefix("## ") } ?? lines.count
+    return Array(lines[start..<end])
+  }
+
+  /// The rows of both command tables: the commands the first cell names, and the whole row. A cell
+  /// may name several commands, each in its own backticks, with their arguments.
+  private func commandRows() throws -> [(commands: [[String]], text: String)] {
+    let lines = try section("## Commands") + section("## Host commands")
+    return lines.filter { $0.hasPrefix("| `") }.map { line in
+      let end = line.range(of: " | ")?.lowerBound ?? line.endIndex
+      let spans = line[..<end].split(separator: "`", omittingEmptySubsequences: false)
+      let commands = spans.enumerated().filter { $0.offset % 2 == 1 }.map { span in
+        Array(
+          span.element.split(separator: " ").map(String.init)
+            .prefix { !$0.hasPrefix("<") && !$0.hasPrefix("--") })
+      }
+      return (commands, line)
+    }
+  }
+
+  /// Whether the text names `--option` itself, not a longer option that begins like it.
+  private func names(_ text: String, _ option: String) throws -> Bool {
+    text.contains(try Regex("--\(option)(?![a-z0-9-])"))
+  }
+
+  @Test func test_everyCommand_hasItsRow_withEveryOptionOfItsOwn() throws {
+    let rows = try commandRows()
+
+    for spec in CommandSpecs.all {
+      let name = spec.words.joined(separator: " ")
+      let own = rows.filter { $0.commands.contains(spec.words) }
+      #expect(!own.isEmpty, "docs/cli.md has a row for the command \(name)")
+      guard !own.isEmpty else { continue }
+      for option in spec.options where !Self.commonOptions.keys.contains(option.name) {
+        let named = try own.contains { try names($0.text, option.name) }
+        #expect(named, "the row of \(name) names --\(option.name)")
+      }
+    }
+  }
+
+  @Test func test_everyCommonOption_isDescribedInItsSection() throws {
+    for option in CommandSpecs.globalOptions {
+      #expect(
+        Self.commonOptions.keys.contains(option.name),
+        "this test says which section describes the global option --\(option.name)")
+    }
+    for (option, heading) in Self.commonOptions {
+      let named = try names(section(heading).joined(separator: "\n"), option)
+      #expect(named, "docs/cli.md describes --\(option) in \(heading ?? "its introduction")")
+    }
+  }
+}
