@@ -19,6 +19,13 @@ struct HostCommandGuardTests {
     ["family", "migrate", "--home", "/tmp/clt-x/../../Library"],
     ["family", "migrate", "--home", "/tmp/clt-x", "--home", "/Library/clt-x"],
     ["family", "migrate", "--home=/Library/clt-x"],
+    // A folder whose name ends in "role" is not a role option.
+    ["--home", "/tmp/clt-role", "install"],
+    ["--home", "/tmp/clt-role", "owner", "recover"],
+    ["--name", "--role", "install"],
+    // The command line takes these `--home` words as the value of the option before them.
+    ["agent", "add", "--name", "--home=/tmp/clt-x"],
+    ["agent", "add", "--family", "--home", "/tmp/clt-x"],
   ])
   func test_aCommandThatCouldReachTheHost_isNotStarted(_ arguments: [String]) {
     #expect(throws: HostCommandGuard.Refusal.self, "\(arguments) is refused") {
@@ -32,6 +39,8 @@ struct HostCommandGuardTests {
     ["agent", "add", "--role", "agent", "--home", "/tmp/clt-x/home"],
     ["family", "migrate", "--plan", "p.json", "--home=/private/tmp/clt-x"],
     ["family", "migrate", "--home", NSTemporaryDirectory() + "clt-x"],
+    ["family", "migrate", "--dry-run", "--home", "/tmp/clt-x/home"],
+    ["rule", "add", "--from-role", "agent", "--to-role", "head"],
   ])
   func test_everyOtherCommand_isStarted(_ arguments: [String]) throws {
     let child = try Child(standIn, arguments)
