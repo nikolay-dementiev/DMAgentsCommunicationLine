@@ -67,7 +67,43 @@ extension FailurePath {
         "socket path too long", ServiceConnectionError.pathTooLong("/long"), .failure,
         "pathTooLong(\"/long\")"),
       failing("another failure", Boom(), .failure, "boom"),
-    ] + refusals(files) + [unnamedMessage(files), noToken(files)]
+    ] + refusals(files) + [unnamedMessage(files), noToken(files)] + tokenNotSaved(files)
+  }
+
+  /// A credential the service issued and the machine could not keep.
+  private static func tokenNotSaved(_ files: FailureFiles) -> [FailurePath] {
+    func unsaved(_ name: String, _ command: [String], _ advice: String) -> FailurePath {
+      var path = FailurePath(
+        name: name, arguments: command + ["--store", "/s", "--token-out", files.newToken],
+        status: .failure,
+        text: [
+          "commline: the credential was issued but the token could not be saved: no room; \(advice)"
+        ])
+      path.reserveTokenFile = { FullTokenFile(path: $0) }
+      path.answers = { Script([.success(.success(.object(["token": .string("tok-new")])))]).next }
+      return path
+    }
+    return [
+      unsaved(
+        "owner token not saved", ["owner", "init"],
+        "run commline owner recover to get a new owner token"),
+      unsaved(
+        "token not saved", ["credential", "issue", "p1", "--token-file", files.token],
+        "issue a new one"),
+    ]
+  }
+
+  /// A reserved file that cannot be written.
+  private struct FullTokenFile: ReservedTokenFile {
+    struct NoRoom: Error, CustomStringConvertible {
+      var description: String { "no room" }
+    }
+
+    let path: String
+
+    func commit(token _: String) throws { throw NoRoom() }
+
+    func discard() {}
   }
 
   /// One refusal of each class a wire code can have.

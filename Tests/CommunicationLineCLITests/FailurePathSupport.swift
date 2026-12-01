@@ -13,6 +13,9 @@ struct FailurePath {
   var host: @Sendable () -> FakeHost = { FakeHost() }
   var missingFolders: Set<String> = []
   var userID = UInt32(geteuid())
+  var reserveTokenFile: @Sendable (String) throws -> any ReservedTokenFile = {
+    try RunnerEnvironment.privateTokenFile($0)
+  }
   /// Makes a fresh answer script, so that a path can be run more than once.
   var answers: @Sendable () -> @Sendable (WireRequest) throws -> WireResponse = {
     { _ in .success() }
@@ -21,7 +24,9 @@ struct FailurePath {
   func harness(
     encode: @escaping @Sendable (WireValue) throws -> Data = { try WireCoding.encode($0) }
   ) -> CLIHarness {
-    let harness = CLIHarness(host: host(), userID: userID, encode: encode, answer: answers())
+    let harness = CLIHarness(
+      host: host(), userID: userID, encode: encode, reserveTokenFile: reserveTokenFile,
+      answer: answers())
     harness.missingFolders = missingFolders
     return harness
   }

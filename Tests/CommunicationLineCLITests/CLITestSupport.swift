@@ -117,17 +117,22 @@ final class CLIHarness: @unchecked Sendable {
   /// The user a token file must belong to.
   private let userID: UInt32
   private let encode: @Sendable (WireValue) throws -> Data
+  private let reserveTokenFile: @Sendable (String) throws -> any ReservedTokenFile
   let host: FakeHost
 
   init(
     stdin: String? = nil, host: FakeHost = FakeHost(), userID: UInt32 = UInt32(geteuid()),
     encode: @escaping @Sendable (WireValue) throws -> Data = { try WireCoding.encode($0) },
+    reserveTokenFile: @escaping @Sendable (String) throws -> any ReservedTokenFile = {
+      try RunnerEnvironment.privateTokenFile($0)
+    },
     answer: @escaping @Sendable (WireRequest) throws -> WireResponse = { _ in .success() }
   ) {
     connection = FakeConnection(answer: answer)
     standardInput = stdin
     self.userID = userID
     self.encode = encode
+    self.reserveTokenFile = reserveTokenFile
     self.host = host
   }
 
@@ -146,7 +151,8 @@ final class CLIHarness: @unchecked Sendable {
         now: {
           self.elapsed += self.secondsPerReading
           return Date(timeIntervalSince1970: self.elapsed)
-        }),
+        },
+        reserveTokenFile: reserveTokenFile),
       encode: encode)
     return runner.run(arguments)
   }
