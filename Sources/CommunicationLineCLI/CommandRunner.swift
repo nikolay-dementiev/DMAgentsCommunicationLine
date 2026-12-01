@@ -274,16 +274,16 @@ public struct CommandRunner {
   /// The commands that issue a credential never print it: the token goes to a file the caller
   /// names, which is created first so that a bad path stops the command before anything changes.
   private func reserveTokenFile(for command: Command, _ invocation: Invocation) throws
-    -> TokenReservation?
+    -> (any ReservedTokenFile)?
   {
     guard command.presentation == .token else { return nil }
     let path = try CommandCatalog.required(invocation, "token-out")
-    return try TokenReservation(path: path)
+    return try environment.reserveTokenFile(path)
   }
 
   private func perform(
     _ request: WireRequest, command: Command, asJSON: Bool, socket: String,
-    reservation: TokenReservation?
+    reservation: (any ReservedTokenFile)?
   ) -> Int32 {
     let response: WireResponse
     do {
@@ -357,7 +357,7 @@ public struct CommandRunner {
   }
 
   private func store(
-    _ result: WireValue, in reservation: TokenReservation, asJSON: Bool,
+    _ result: WireValue, in reservation: any ReservedTokenFile, asJSON: Bool,
     isOwnerCredential: Bool
   )
     -> Int32

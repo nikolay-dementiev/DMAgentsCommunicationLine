@@ -2,11 +2,20 @@ import Darwin
 import Foundation
 
 /// A file reserved for a token that the service has not issued yet.
+public protocol ReservedTokenFile {
+  var path: String { get }
+  /// Writes the token and closes the file. A failed write removes the file.
+  func commit(token: String) throws
+  /// Closes and removes the file unless it was committed.
+  func discard()
+}
+
+/// The reserved file on this machine.
 ///
 /// The file is created before the request is sent, so a path that cannot be used is found out
 /// while nothing has changed in the store. Whatever happens afterwards, the file is either filled
 /// with the token or removed; an empty file never stays behind.
-final class TokenReservation {
+final class TokenReservation: ReservedTokenFile {
   enum Failure: Error, Equatable {
     case cannotCreate(path: String, reason: String)
     case cannotWrite(path: String, reason: String)
@@ -30,7 +39,6 @@ final class TokenReservation {
 
   deinit { discard() }
 
-  /// Writes the token and closes the file. A failed write removes the file.
   func commit(token: String) throws {
     guard descriptor >= 0 else { return }
     let bytes = Array((token + "\n").utf8)
@@ -54,7 +62,6 @@ final class TokenReservation {
     descriptor = -1
   }
 
-  /// Closes and removes the file unless it was committed.
   func discard() {
     guard descriptor >= 0 else { return }
     close(descriptor)
