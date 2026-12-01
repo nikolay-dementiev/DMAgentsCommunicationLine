@@ -135,7 +135,11 @@ written, run:
 commline owner recover [--home <folder>]
 ```
 
-It needs no token and no network. It stops the service of this home if it is loaded (a loaded service of
+It needs no token and no network. It ends by loading the LaunchAgent plist of this home, so it reads that
+file first: it must start this home's `commline-service` with this home's store, otherwise, or if it cannot be
+read, the command exits 1 before it changes anything, and `commline install --home <folder>` rewrites the plist
+(with the token file missing, that install ends by asking for `commline owner recover`, which then works).
+It stops the service of this home if it is loaded (a loaded service of
 another home makes it fail before it changes anything), revokes every live owner credential in the
 database, issues a new one, writes it to `owner.token` at mode 0600 (replacing the file) and starts the
 service again. It prints the path, never the token. The previous owner token stops working; agent tokens

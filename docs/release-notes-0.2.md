@@ -185,4 +185,11 @@ home, or an answer of launchd that cannot be read, makes the command fail with e
 removes or stops anything; before this change the command stopped whatever was loaded. The error says how to stop
 the service by hand. See [install](install.md#which-service-is-stopped).
 
+`owner recover` now reads the plist of the home before it changes anything, and fails with exit status 1 when that
+file does not start this home's service on this home's store, or cannot be read; before this change it loaded
+whatever the file named. See [install](install.md#recovering-the-owner-token).
+
+An empty `--home`, or one of spaces only, is now a usage error (exit status 2) for every command that takes the
+option; before this change it was accepted as a path.
+
 No new exit status, setting, wire operation or schema change. Contracts stay open until the 0.2 release.
