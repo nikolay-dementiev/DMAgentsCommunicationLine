@@ -27,8 +27,9 @@ public protocol HostCommands {
   ) throws -> [String]
 }
 
-/// The real host: the account that runs `commline`, its launchd, and the programs next to the
-/// running `commline`.
+/// The host commands on one account: its home, its launchd, and the programs next to the running
+/// `commline`. The home and launchd have no default, so that only the entry point of the program
+/// names the real ones.
 public struct SystemHostCommands: HostCommands {
   private let executableFolder: URL
   private let userID: UInt32
@@ -40,8 +41,7 @@ public struct SystemHostCommands: HostCommands {
 
   public init(
     executableFolder: URL, userID: UInt32 = UInt32(geteuid()),
-    defaultHome: URL = FileManager.default.homeDirectoryForCurrentUser,
-    launchd: any LaunchdControl = SystemLaunchd(),
+    defaultHome: URL, launchd: any LaunchdControl,
     readiness: any ServiceReadiness = SocketReadiness(),
     connect: @escaping (String) -> any ServiceConnection = {
       SocketServiceConnection(socketPath: $0)

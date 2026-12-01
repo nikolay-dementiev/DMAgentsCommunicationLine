@@ -56,7 +56,10 @@ let package = Package(
       name: "CommunicationLineCLITests",
       dependencies: ["CommunicationLineCLI", "CommunicationLineWire", "CommunicationLineInstall"]
     ),
-    .executableTarget(name: "commline", dependencies: ["CommunicationLineCLI"]),
+    .executableTarget(
+      name: "commline",
+      dependencies: ["CommunicationLineCLI", "CommunicationLineInstall"]
+    ),
     .executableTarget(
       name: "commline-service",
       dependencies: ["CommunicationLineService"]
