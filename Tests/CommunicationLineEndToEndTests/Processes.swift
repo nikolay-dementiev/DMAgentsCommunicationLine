@@ -40,6 +40,7 @@ final class Child: @unchecked Sendable {
     _ executable: URL, _ arguments: [String], input: String = "",
     environment: [String: String]? = nil
   ) throws {
+    try HostCommandGuard.check(arguments)
     process.executableURL = executable
     process.arguments = arguments
     if let environment { process.environment = environment }
