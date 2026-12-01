@@ -8,7 +8,7 @@ import Foundation
 final class ProcessLaunchd: LaunchdControl, @unchecked Sendable {
   private let lock = NSLock()
   private let startsService: Bool
-  private var loaded = false
+  private var job: LoadedJob?
   private var child: Child?
   private var recorded: [String] = []
 
@@ -18,28 +18,28 @@ final class ProcessLaunchd: LaunchdControl, @unchecked Sendable {
 
   deinit { stop() }
 
-  func isLoaded(label: String, userID: UInt32) throws -> Bool { lock.withLock { loaded } }
+  func loadedJob(label: String, userID: UInt32) throws -> LoadedJob? { lock.withLock { job } }
 
   func bootstrap(plist: URL, userID: UInt32) throws {
     // A second bootstrap without a bootout would otherwise leave the first child running.
     stop()
-    lock.lock()
-    defer { lock.unlock() }
-    recorded.append("bootstrap")
-    loaded = true
-    guard startsService else { return }
     let contents = try PropertyListSerialization.propertyList(
       from: Data(contentsOf: plist), format: nil)
     guard let fields = contents as? [String: Any],
       let arguments = fields["ProgramArguments"] as? [String], let program = arguments.first
     else { throw ProcessError.didNotStart("the plist has no ProgramArguments") }
+    lock.lock()
+    defer { lock.unlock() }
+    recorded.append("bootstrap")
+    job = LoadedJob(plistPath: plist.path, programPath: program)
+    guard startsService else { return }
     child = try Child(URL(fileURLWithPath: program), Array(arguments.dropFirst()))
   }
 
   func bootout(label: String, userID: UInt32) throws {
     lock.withLock {
       recorded.append("bootout")
-      loaded = false
+      job = nil
     }
     stop()
   }

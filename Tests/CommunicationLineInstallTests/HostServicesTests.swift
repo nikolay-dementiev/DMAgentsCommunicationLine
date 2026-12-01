@@ -48,19 +48,39 @@ struct SystemLaunchdTests {
       "launchctl bootout gui/<uid>/<label>")
   }
 
-  @Test func test_isLoaded_followsTheStatusOfPrint() throws {
-    let loaded = ScriptedRunner(status: 0)
+  /// The shape of `launchctl print`: the job's own lines are indented by one tab, and nested blocks
+  /// repeat some of the keys deeper.
+  private func printed(_ lines: [String]) -> String {
+    (["gui/501/l = {", "\tactive count = 1"] + lines + [
+      "\tstdout path = /tmp/other/service.log", "\tendpoints = {", "\t\tpath = /tmp/nested",
+      "\t\tprogram = /tmp/nested", "\t}", "}",
+    ]).joined(separator: "\n")
+  }
+
+  @Test func test_loadedJob_readsThePlistAndTheProgramOfTheJob() throws {
+    let runner = ScriptedRunner(
+      output: printed([
+        "\tpath = /tmp/a home/Library/LaunchAgents/l.plist",
+        "\tprogram = /tmp/a home/bin/commline-service",
+      ]))
+
+    let job = try SystemLaunchd(runner: runner).loadedJob(label: "l", userID: 501)
+
+    #expect(
+      job
+        == LoadedJob(
+          plistPath: "/tmp/a home/Library/LaunchAgents/l.plist",
+          programPath: "/tmp/a home/bin/commline-service"),
+      "the two lines of the job itself, spaces kept, nested blocks ignored")
+    #expect(runner.commands == [["/bin/launchctl", "print", "gui/501/l"]], "launchctl print")
+  }
+
+  @Test func test_loadedJob_onlyANotFoundAnswerMeansNoJob() throws {
     let absent = ScriptedRunner(status: 113)
 
     #expect(
-      try SystemLaunchd(runner: loaded).isLoaded(label: "l", userID: 501), "status 0 is loaded")
-    #expect(
-      try !SystemLaunchd(runner: absent).isLoaded(label: "l", userID: 501),
-      "a failing print means not loaded")
-    #expect(loaded.commands == [["/bin/launchctl", "print", "gui/501/l"]], "launchctl print")
-  }
-
-  @Test func test_isLoaded_onlyANotFoundAnswerMeansNotLoaded() {
+      try SystemLaunchd(runner: absent).loadedJob(label: "l", userID: 501) == nil,
+      "113 means that no job is loaded")
     for status in [Int32(112), 5, 1] {
       let runner = ScriptedRunner(status: status, output: "no domain")
 
@@ -68,8 +88,29 @@ struct SystemLaunchdTests {
         throws: InstallError.launchd("print failed (\(status)): no domain"),
         "status \(status) is not a not-found answer, so it is an error"
       ) {
-        _ = try SystemLaunchd(runner: runner).isLoaded(label: "l", userID: 501)
+        _ = try SystemLaunchd(runner: runner).loadedJob(label: "l", userID: 501)
       }
+    }
+  }
+
+  @Test(arguments: [
+    ("path", ["\tprogram = /tmp/p"]),
+    ("program", ["\tpath = /tmp/l.plist"]),
+    ("path", ["\tpath = ", "\tprogram = /tmp/p"]),
+    ("path", ["\tpath = /tmp/a.plist", "\tpath = /tmp/b.plist", "\tprogram = /tmp/p"]),
+  ])
+  func test_loadedJob_anAnswerThatCannotBeRead_isAnErrorAndNotNoJob(
+    key: String, lines: [String]
+  ) {
+    let runner = ScriptedRunner(output: printed(lines))
+
+    do {
+      let job = try SystemLaunchd(runner: runner).loadedJob(label: "l", userID: 501)
+      Issue.record("expected an error, got \(String(describing: job))")
+    } catch {
+      let text = "\(error)"
+      #expect(text.contains("the \(key) line of"), "it names what could not be read: \(text)")
+      #expect(text.contains("launchctl bootout gui/501/l"), "and the manual way out: \(text)")
     }
   }
 

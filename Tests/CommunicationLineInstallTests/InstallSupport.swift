@@ -29,30 +29,52 @@ final class TemporaryHome {
 final class RecordingLaunchd: LaunchdControl, @unchecked Sendable {
   private let lock = NSLock()
   private var recorded: [String] = []
-  private var isLoadedFlag = false
+  private var job: LoadedJob?
+  private var printFailure: InstallError?
   private let observe: @Sendable () -> String
 
   var calls: [String] { lock.withLock { recorded } }
-  var loaded: Bool { lock.withLock { isLoadedFlag } }
+  var loaded: Bool { lock.withLock { job != nil } }
 
   init(observe: @escaping @Sendable () -> String = { "" }) { self.observe = observe }
 
-  func isLoaded(label: String, userID: UInt32) throws -> Bool {
-    lock.withLock { isLoadedFlag }
+  /// A job that is already loaded when the test begins, for example one of another home.
+  func holds(_ loadedJob: LoadedJob) { lock.withLock { job = loadedJob } }
+
+  /// From now on the question which job is loaded gets no readable answer.
+  func failsToAnswer(_ failure: InstallError) { lock.withLock { printFailure = failure } }
+
+  func loadedJob(label: String, userID: UInt32) throws -> LoadedJob? {
+    try lock.withLock {
+      if let printFailure { throw printFailure }
+      return job
+    }
   }
 
   func bootstrap(plist: URL, userID: UInt32) throws {
+    let loadedJob = try LoadedJob(plist: plist)
     lock.withLock {
       recorded.append("bootstrap uid=\(userID) \(plist.lastPathComponent) \(observe())")
-      isLoadedFlag = true
+      job = loadedJob
     }
   }
 
   func bootout(label: String, userID: UInt32) throws {
     lock.withLock {
       recorded.append("bootout uid=\(userID) \(label)")
-      isLoadedFlag = false
+      job = nil
     }
+  }
+}
+
+extension LoadedJob {
+  /// The job launchd would hold after loading `plist`.
+  init(plist: URL) throws {
+    let contents = try PropertyListSerialization.propertyList(
+      from: Data(contentsOf: plist), format: nil)
+    let fields = try #require(contents as? [String: Any], "the plist is a dictionary")
+    let arguments = try #require(fields["ProgramArguments"] as? [String], "it names a program")
+    self.init(plistPath: plist.path, programPath: try #require(arguments.first, "a program"))
   }
 }
 

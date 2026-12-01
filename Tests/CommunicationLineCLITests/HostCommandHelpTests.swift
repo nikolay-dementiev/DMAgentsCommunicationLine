@@ -101,9 +101,9 @@ private final class CountingLaunchd: LaunchdControl, @unchecked Sendable {
 
   private func record(_ call: String) { lock.withLock { recorded.append(call) } }
 
-  func isLoaded(label: String, userID: UInt32) throws -> Bool {
+  func loadedJob(label: String, userID: UInt32) throws -> LoadedJob? {
     record("print")
-    return false
+    return nil
   }
 
   func bootstrap(plist: URL, userID: UInt32) throws { record("bootstrap") }
