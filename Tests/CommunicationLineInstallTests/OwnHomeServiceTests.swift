@@ -113,7 +113,31 @@ struct OwnHomeServiceTests {
       naming: [
         world.otherJob.plistPath, world.otherJob.programPath, world.layout.home.path,
         "launchctl bootout gui/501/\(HostLayout.launchAgentLabel)",
+        "launchctl bootstrap gui/501 '\(world.otherJob.plistPath)'",
       ])
+  }
+
+  @Test func test_theCommandThatLoadsTheOtherServiceAgain_isQuotedForAShell() throws {
+    let world = try World()
+    world.launchd.holds(LoadedJob(plistPath: "/tmp/it's here/l.plist", programPath: "/tmp/p"))
+
+    try world.expectRefusal(
+      of: .install, naming: [#"launchctl bootstrap gui/501 '/tmp/it'\''s here/l.plist'"#])
+  }
+
+  /// Someone who was refused must not read the message as "run it for the other home instead":
+  /// that would remove or change the other installation.
+  @Test func test_theRefusal_doesNotSendTheUserToTheOtherHome() throws {
+    let world = try World()
+    try world.run(.install)
+    world.launchd.holds(world.otherJob)
+
+    let error = #expect(throws: OtherHomeService.self, "refused as another home's service") {
+      try world.run(.uninstall)
+    }
+
+    #expect(
+      !"\(String(describing: error))".contains("Run the command for the home"), "\(error as Any)")
   }
 
   @Test(arguments: Command.allCases)
@@ -193,7 +217,7 @@ struct OwnHomeServiceTests {
     let before = try world.files()
     let calls = world.launchd.calls
 
-    #expect(throws: (any Error).self, "the job changed while the mail was counted") {
+    #expect(throws: OtherHomeService.self, "the job changed while the mail was counted") {
       try world.run(.uninstall)
     }
 
