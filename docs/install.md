@@ -28,7 +28,7 @@ In this order:
 5. Writes the LaunchAgent plist.
 6. Writes the manifest.
 7. Loads the plist with `launchctl bootstrap gui/<uid>`. The install never unloads the service of another
-   home to make room for its own: step 2 stops it instead.
+   home to make room for its own: in that case it has already failed at step 2.
 8. Waits up to 15 seconds for the service to answer a request on its socket. A listener that only accepts
    a connection, or answers with something that is not a response, does not count. The probe is a request
    without a token, which the service refuses and records in its activity log. A service that never starts
@@ -84,12 +84,22 @@ and its `program` line with the `commline-service` of this home. Symbolic links 
   does not show exactly one `path` line and one `program` line: the command fails in the same way, with an
   error that says what failed. macOS does not promise the format of this output.
 
-To act on another home, run the command with `--home` for that home. If the loaded service may be stopped,
-stop it yourself and run the command again:
+A command only ever acts on the home it was given, so running it with another `--home` changes or removes
+that other installation. If the loaded service may be stopped, stop it yourself and run the command again:
 
 ```
 launchctl bootout gui/<uid>/com.commline.service
 ```
+
+That service stays stopped until it is loaded again with its plist, the one the error named:
+
+```
+launchctl bootstrap gui/<uid> '<plist>'
+```
+
+A path is compared as it is written when its file no longer exists. A home that is reached through a link,
+and has lost its plist or its program while its service is loaded, is therefore refused as another home; the
+same two commands apply.
 
 ## Uninstall
 

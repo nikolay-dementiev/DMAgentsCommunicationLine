@@ -176,3 +176,13 @@ the error codes, the wire, the schema and the settings keys. Required options an
 lacks one exits 2 where an unreadable token used to exit 10 first. A usage error that used to print a hand-written usage
 line for a host command now says which option does not apply and prints the usage line generated from the catalog.
 Contracts stay open until the 0.2 release.
+
+## Host commands and their own home
+
+The launchd label is one for the whole account. `install`, `uninstall` and `owner recover` now stop the loaded
+service only when launchd reports the plist and the program of the home they work in. A loaded service of another
+home, or an answer of launchd that cannot be read, makes the command fail with exit status 1 before it writes,
+removes or stops anything; before this change the command stopped whatever was loaded. The error says how to stop
+the service by hand. See [install](install.md#which-service-is-stopped).
+
+No new exit status, setting, wire operation or schema change. Contracts stay open until the 0.2 release.
