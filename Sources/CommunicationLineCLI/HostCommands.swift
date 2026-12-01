@@ -57,12 +57,16 @@ public struct SystemHostCommands: HostCommands {
     self.pendingMail = pendingMail
   }
 
+  /// The one place that decides which home a command works in. `defaultHome` is injected, so a
+  /// test never has to reach the home of the account that runs it.
+  private func layout(for home: String?) -> HostLayout {
+    HostLayout(home: home.map { URL(fileURLWithPath: $0, isDirectory: true) } ?? defaultHome)
+  }
+
   public func install(home: String?) throws -> [String] {
-    let layout = HostLayout(
-      home: home.map { URL(fileURLWithPath: $0, isDirectory: true) } ?? defaultHome)
     let report = try Installer(
-      layout: layout, executableFolder: executableFolder, userID: userID, launchd: launchd,
-      readiness: readiness, connect: connect
+      layout: layout(for: home), executableFolder: executableFolder, userID: userID,
+      launchd: launchd, readiness: readiness, connect: connect
     ).install()
     return [
       report.upgraded ? "upgraded" : "installed",
@@ -75,10 +79,8 @@ public struct SystemHostCommands: HostCommands {
   }
 
   public func uninstall(home: String?, deleteData: Bool) throws -> [String] {
-    let layout = HostLayout(
-      home: home.map { URL(fileURLWithPath: $0, isDirectory: true) } ?? defaultHome)
     let report = try Uninstaller(
-      layout: layout, userID: userID, launchd: launchd, pendingMail: pendingMail
+      layout: layout(for: home), userID: userID, launchd: launchd, pendingMail: pendingMail
     ).uninstall(deleteData: deleteData)
     return [
       "uninstalled",
@@ -88,10 +90,8 @@ public struct SystemHostCommands: HostCommands {
   }
 
   public func recoverOwner(home: String?) throws -> [String] {
-    let layout = HostLayout(
-      home: home.map { URL(fileURLWithPath: $0, isDirectory: true) } ?? defaultHome)
     let report = try OwnerRecovery(
-      layout: layout, userID: userID, launchd: launchd, readiness: readiness
+      layout: layout(for: home), userID: userID, launchd: launchd, readiness: readiness
     ).recover()
     return "\(report)".split(separator: "\n").map(String.init)
   }
@@ -101,8 +101,7 @@ public struct SystemHostCommands: HostCommands {
   )
     throws -> [String]
   {
-    let layout = HostLayout(
-      home: home.map { URL(fileURLWithPath: $0, isDirectory: true) } ?? defaultHome)
+    let layout = layout(for: home)
     let report = try AgentSetup(
       layout: layout, storeFolder: URL(fileURLWithPath: storeFolder, isDirectory: true),
       manifest: FileManifestListing(manifestURL: layout.manifestURL), connect: connect
@@ -118,8 +117,7 @@ public struct SystemHostCommands: HostCommands {
     asJSON: Bool
   ) throws -> [String] {
     let plan = try FamilyPlan.load(from: planFile)
-    let layout = HostLayout(
-      home: home.map { URL(fileURLWithPath: $0, isDirectory: true) } ?? defaultHome)
+    let layout = layout(for: home)
     let migration = FamilyMigration(
       layout: layout, storeFolder: URL(fileURLWithPath: storeFolder, isDirectory: true),
       manifest: FileManifestListing(manifestURL: layout.manifestURL), connect: connect)
