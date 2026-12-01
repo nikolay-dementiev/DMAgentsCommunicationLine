@@ -138,7 +138,9 @@ commline owner recover [--home <folder>]
 It needs no token and no network. It ends by loading the LaunchAgent plist of this home, so it reads that
 file first: it must start this home's `commline-service` with this home's store, otherwise, or if it cannot be
 read, the command exits 1 before it changes anything, and `commline install --home <folder>` rewrites the plist
-(with the token file missing, that install ends by asking for `commline owner recover`, which then works).
+(with the token file missing, that install ends by asking for `commline owner recover`; run it with the same
+`--home`). If launchd already runs what the old plist named, install first fails and names the `launchctl bootout`
+command to run before installing again.
 It stops the service of this home if it is loaded (a loaded service of
 another home makes it fail before it changes anything), revokes every live owner credential in the
 database, issues a new one, writes it to `owner.token` at mode 0600 (replacing the file) and starts the

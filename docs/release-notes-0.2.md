@@ -189,7 +189,7 @@ the service by hand. See [install](install.md#which-service-is-stopped).
 file does not start this home's service on this home's store, or cannot be read; before this change it loaded
 whatever the file named. See [install](install.md#recovering-the-owner-token).
 
-An empty `--home`, or one of spaces only, is now a usage error (exit status 2) for every command that takes the
+An empty `--home`, or one of whitespace only, is now a usage error (exit status 2) for every command that takes the
 option; before this change it was accepted as a path.
 
 No new exit status, setting, wire operation or schema change. Contracts stay open until the 0.2 release.
