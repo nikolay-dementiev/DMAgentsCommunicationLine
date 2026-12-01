@@ -1,6 +1,6 @@
 # Service and socket protocol
 
-Status: open until the v0.1 release. The names `commline-service` and `commline` are working names.
+Status: open until the v0.2 release. The names `commline-service` and `commline` are working names.
 
 One service process, running as the owner's user, is the only opener of the database. Agents and the
 owner reach it through a Unix-domain socket, usually with the `commline` command ([CLI](cli.md)).

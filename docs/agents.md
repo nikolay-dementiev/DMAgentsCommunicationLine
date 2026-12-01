@@ -1,6 +1,6 @@
 # Agents: setup, instructions, mail command and waiter
 
-Status: open until the v0.1 release. The file names are working names.
+Status: open until the v0.2 release. The file names are working names.
 
 ```
 commline agent add --store <folder> --family <f> --role head|agent --name <n>

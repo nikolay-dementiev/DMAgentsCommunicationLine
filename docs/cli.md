@@ -1,6 +1,6 @@
 # The `commline` command
 
-Status: open until the v0.1 release. The name is a working name.
+Status: open until the v0.2 release. The name is a working name.
 
 ```
 commline (--store <folder> | --socket <path>) [--token-file <path>] [--json] <command> [options]

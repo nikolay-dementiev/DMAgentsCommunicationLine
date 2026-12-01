@@ -1,6 +1,6 @@
 # Install, upgrade and uninstall
 
-Status: open until the v0.1 release. The label and the paths below are working names.
+Status: open until the v0.2 release. The label and the paths below are working names.
 
 ```
 commline install   [--home <folder>]
