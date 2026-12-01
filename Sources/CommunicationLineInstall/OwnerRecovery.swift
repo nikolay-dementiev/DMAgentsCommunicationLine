@@ -43,6 +43,8 @@ public struct OwnerRecovery {
     guard FileManager.default.fileExists(atPath: layout.manifestURL.path) else {
       throw InstallError.notInstalled
     }
+    // Before the first change: recovery ends by loading this file, also when it fails half way.
+    try HomePlist(layout: layout).requireStartsThisHome()
     let wasLoaded = try HomeService(layout: layout, userID: userID, launchd: launchd)
       .unloadIfLoaded()
     do {

@@ -18,8 +18,8 @@ public struct OtherHomeService: Error, Equatable, CustomStringConvertible {
       + "`launchctl bootstrap \(domain) \(Self.shellQuoted(job.plistPath))`"
   }
 
-  /// The path is printed inside a command the user may paste into a shell.
-  private static func shellQuoted(_ path: String) -> String {
+  /// For a path that is printed inside a command the user may paste into a shell.
+  static func shellQuoted(_ path: String) -> String {
     "'" + path.replacingOccurrences(of: "'", with: #"'\''"#) + "'"
   }
 }
@@ -52,9 +52,9 @@ struct HomeService {
     return true
   }
 
-  /// launchd may spell a path through a link that the home was not named with. A file that is gone
-  /// cannot be resolved and is compared as written, so a doubt refuses.
-  private static func isSameFile(_ reported: String, _ own: URL) -> Bool {
+  /// launchd, or a plist, may spell a path through a link that the home was not named with. A file
+  /// that is gone cannot be resolved and is compared as written, so a doubt refuses.
+  static func isSameFile(_ reported: String, _ own: URL) -> Bool {
     resolved(reported) == resolved(own.path)
   }
 
