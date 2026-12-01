@@ -33,7 +33,8 @@ struct FailurePath {
     let line = text.last { !$0.hasPrefix("commline: see ") } ?? ""
     let sentence = line.dropFirst("commline: ".count)
     let named = "\(code): "
-    return String(sentence.hasPrefix(named) ? sentence.dropFirst(named.count) : sentence)
+    let refusal = WireErrorCode(rawValue: code) != nil
+    return String(refusal && sentence.hasPrefix(named) ? sentence.dropFirst(named.count) : sentence)
   }
 
   func harness(
