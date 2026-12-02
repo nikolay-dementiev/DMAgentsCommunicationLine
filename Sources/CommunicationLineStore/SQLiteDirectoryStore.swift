@@ -11,15 +11,26 @@ public final class SQLiteDirectoryStore: PrincipalDirectoryStore {
   }
 
   public func principals(family: String?) throws -> [PrincipalSummary] {
+    try summaries(where: "?1 IS NULL OR p.family = ?1", [family.map { .text($0) } ?? .null])
+  }
+
+  public func summary(of id: PrincipalID) throws -> PrincipalSummary? {
+    try summaries(where: "p.id = ?1", [.text(id.rawValue)]).first
+  }
+
+  /// The one statement behind both reads, so a principal's count is the same whichever asks.
+  private func summaries(where condition: String, _ values: [SQLiteValue]) throws
+    -> [PrincipalSummary]
+  {
     try store.database.rows(
       """
       SELECT p.id, p.family, p.role, p.display_name, p.enabled,
              (SELECT COUNT(*) FROM deliveries d WHERE d.recipient = p.id AND d.state = 'pending')
       FROM principals p
-      WHERE ?1 IS NULL OR p.family = ?1
+      WHERE \(condition)
       ORDER BY p.family, p.role, p.display_name, p.id
       """,
-      [family.map { .text($0) } ?? .null]
+      values
     ).map { row in
       guard case .text(let id) = row[0], case .text(let family) = row[1],
         case .text(let roleName) = row[2], let role = RoleKind(rawValue: roleName),

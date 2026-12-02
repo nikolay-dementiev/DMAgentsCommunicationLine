@@ -30,6 +30,9 @@ public protocol PrincipalDirectoryStore {
   /// The principals of `family`, or of every family, sorted by family, role and name, each with its
   /// pending deliveries counted in the same read.
   func principals(family: String?) throws -> [PrincipalSummary]
+  /// One principal with its pending deliveries, counted the way ``principals(family:)`` counts
+  /// them, or nil when there is no such principal.
+  func summary(of id: PrincipalID) throws -> PrincipalSummary?
 }
 
 /// Who exists and who listens. Only the owner may ask.

@@ -114,7 +114,7 @@ struct CallerServiceTests {
     let world = try MessagingFixture()
     let owner = world.owner
     let future = Date(timeIntervalSince1970: 1_900_000_000)
-    let past = Date(timeIntervalSince1970: 1_700_000_000)
+    let soon = Date(timeIntervalSince1970: 1_800_000_500)
     _ = try world.rights.addReadGrant(
       reader: .family("A"), target: .family("B"), expiresAt: nil, ownerToken: owner)
     _ = try world.rights.addReadGrant(
@@ -123,9 +123,11 @@ struct CallerServiceTests {
       reader: .family("A"), target: .principal(world.beta.id), expiresAt: nil, ownerToken: owner)
     try world.rights.revokeReadGrant(id: revoked, ownerToken: owner)
     _ = try world.rights.addReadGrant(
-      reader: .family("A"), target: .family("C"), expiresAt: past, ownerToken: owner)
+      reader: .family("A"), target: .family("C"), expiresAt: soon, ownerToken: owner)
     _ = try world.rights.addReadGrant(
       reader: .family("B"), target: .global, expiresAt: nil, ownerToken: owner)
+
+    world.clock.instant = Date(timeIntervalSince1970: 1_800_001_000)
 
     let rights = try #require(try caller(world).describe(token: world.alphaToken).rights)
 
@@ -152,9 +154,9 @@ struct CallerServiceTests {
   @Test func test_anUnknownRevokedOrDisabledToken_isRefusedAsElsewhere() throws {
     let world = try MessagingFixture()
     let service = world.identity.service
+    try service.disablePrincipal(world.alphaPeer.id, ownerToken: world.owner)
     let replaced = world.owner
     _ = try service.issueOwnerCredential(replacing: replaced)
-    try service.disablePrincipal(world.alphaPeer.id, ownerToken: world.owner)
 
     #expect(throws: IdentityError.unknownToken) {
       _ = try caller(world).describe(
@@ -168,6 +170,7 @@ struct CallerServiceTests {
 
   @Test func test_summaryOf_isTheEntryOfTheListing_andNilForAnUnknownPrincipal() throws {
     let world = try MessagingFixture()
+    try world.rights.allowSending(from: "A", to: "B", ownerToken: world.owner)
     try world.mail(from: world.alphaToken, to: world.beta, "x")
     let directory = SQLiteDirectoryStore(store: world.identity.store)
 
