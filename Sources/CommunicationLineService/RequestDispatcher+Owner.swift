@@ -61,6 +61,8 @@ extension RequestDispatcher {
       ])
     case .grantAdd, .grantRevoke, .grantList:
       return try performGrant(operation, token: token, arguments: arguments)
+    case .settingList:
+      return WireMapping.settingList(try settings.listing(token: token))
     case .settingGet, .settingSet:
       return try performSetting(operation, token: token, arguments: arguments)
     default:

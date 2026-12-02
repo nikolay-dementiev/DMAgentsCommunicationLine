@@ -141,6 +141,34 @@ enum WireMapping {
     .object(["from": .string(rule.fromFamily), "to": .string(rule.toFamily)])
   }
 
+  /// The document of `setting.list`, version 1. See docs/settings.md.
+  static func settingList(_ entries: [SettingListEntry]) -> WireValue {
+    .object(["version": .integer(1), "settings": .array(entries.map(settingEntry))])
+  }
+
+  private static func settingEntry(_ entry: SettingListEntry) -> WireValue {
+    let definition = entry.definition
+    return .object([
+      "key": .string(definition.key), "type": .string(definition.type.rawValue),
+      "unit": definition.unit.map { .string($0) } ?? .null,
+      "default": settingValue(definition.defaultValue),
+      "minimum": definition.range?.minimum.map { .integer($0) } ?? .null,
+      "maximum": definition.range?.maximum.map { .integer($0) } ?? .null,
+      "allowed_values": definition.allowedValues.map { .array($0.map { .string($0) }) } ?? .null,
+      "scopes": .array(definition.scopes.map(\.rawValue).sorted().map { .string($0) }),
+      "description": .string(definition.description),
+      "value": settingValue(entry.value), "source": .string(entry.source.rawValue),
+      "stored": entry.stored.map { .array($0.map(storedRow)) } ?? .null,
+    ])
+  }
+
+  private static func storedRow(_ row: StoredSettingRow) -> WireValue {
+    .object([
+      "scope": .string(row.scope.rawValue), "subject": row.subject.map { .string($0) } ?? .null,
+      "value": settingValue(row.value),
+    ])
+  }
+
   static func settingValue(_ value: SettingValue) -> WireValue {
     switch value {
     case .integer(let number): return .integer(number)

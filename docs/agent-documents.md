@@ -115,8 +115,8 @@ operations of each kind:
 
 | Kind | Operations |
 |---|---|
-| kind `principal` | `acknowledge`, `inbox`, `read`, `send`, `setting.get`, `wait`, `whoami` |
-| kind `owner` | `activity.list`, `credential.issue`, `grant.add`, `grant.list`, `grant.revoke`, `health`, `health.cleanup`, `observer.issue`, `observer.revoke`, `owner.credential`, `principal.create`, `principal.disable`, `principal.enable`, `principal.list`, `rule.add`, `rule.list`, `rule.remove`, `setting.get`, `setting.set`, `whoami` |
+| kind `principal` | `acknowledge`, `inbox`, `read`, `send`, `setting.get`, `setting.list`, `wait`, `whoami` |
+| kind `owner` | `activity.list`, `credential.issue`, `grant.add`, `grant.list`, `grant.revoke`, `health`, `health.cleanup`, `observer.issue`, `observer.revoke`, `owner.credential`, `principal.create`, `principal.disable`, `principal.enable`, `principal.list`, `rule.add`, `rule.list`, `rule.remove`, `setting.get`, `setting.list`, `setting.set`, `whoami` |
 | kind `observer` | `health`, `principal.list`, `whoami` |
 
 A token the service does not know, or one that was revoked, or one of a disabled principal, is refused as for every operation (`token_required`, `unknown_token`, `token_revoked`, `principal_disabled`), and no document is printed.

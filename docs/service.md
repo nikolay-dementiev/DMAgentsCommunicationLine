@@ -111,6 +111,7 @@ observer is refused every operation that is not marked so, with a permission err
 | `rule.add`, `rule.remove` | owner | `from`, `to` (families) | empty |
 | `rule.list` | owner | `family` optional: only the rules that send from it or into it | `rules` (list of `from`, `to`) |
 | `setting.get` | any, or owner | `key` | `key`, `value` (the value that applies to the caller) |
+| `setting.list` | any, or owner | none | `version` (1) and `settings`, one entry per catalog key: the [settings list document](settings.md) |
 | `setting.set` | owner | `key`, `value`, `scope` optional (default `global`), `subject` for `family` and `principal` | `key` |
 | `activity.list` | owner | `after` optional cursor (the id of the last record seen), `limit` optional, 1 to `messaging.page_size` | `records` (list of `id`, `at_ms`, `actor`, `operation`, `outcome`, `targets`), `next` (cursor, absent on the last page) |
 | `health` | owner or observer | `family` optional: `pending`, `overdue`, `not_listening_with_pending` and `principals` keep only that family's recipients; `unknown_family` when it has no principal | The [health document](health.md), a stable contract |

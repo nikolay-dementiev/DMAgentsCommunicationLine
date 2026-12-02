@@ -22,6 +22,7 @@ enum Operation: String, CaseIterable {
   case ruleList = "rule.list"
   case settingGet = "setting.get"
   case settingSet = "setting.set"
+  case settingList = "setting.list"
   case activityList = "activity.list"
   case health
   case healthCleanup = "health.cleanup"
@@ -35,7 +36,7 @@ extension Operation {
   var callers: Set<CallerKind> {
     switch self {
     case .send, .inbox, .read, .acknowledge, .wait: return [.principal]
-    case .settingGet: return [.owner, .principal]
+    case .settingGet, .settingList: return [.owner, .principal]
     case .health, .principalList: return [.owner, .observer]
     case .whoami: return [.owner, .observer, .principal]
     case .ownerCredential, .principalCreate, .principalDisable, .principalEnable,
