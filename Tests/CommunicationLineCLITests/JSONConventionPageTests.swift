@@ -81,4 +81,67 @@ struct JSONConventionPageTests {
       !page.contains("Not covered by this page: `acknowledge`, `wait --until-mail`"),
       "wait --until-mail is covered by this page")
   }
+
+  // MARK: - Host commands
+
+  /// The field names of the table under `### <command>` of the section `## Host commands`.
+  private static func documentedFields(of command: String) throws -> Set<String> {
+    let text = try page("json.md")
+    let section = try #require(
+      text.components(separatedBy: "\n## ").first { $0.hasPrefix("Host commands") },
+      "json.md has a section Host commands")
+    let part = try #require(
+      section.components(separatedBy: "\n### ").first { $0.hasPrefix("`\(command)`") },
+      "the section has a part for \(command)")
+    var names: Set<String> = []
+    for line in part.split(separator: "\n") where line.hasPrefix("| `") {
+      let cell = line.split(separator: "|", omittingEmptySubsequences: false)[1]
+      names.insert(cell.trimmingCharacters(in: CharacterSet(charactersIn: " `")))
+    }
+    return names
+  }
+
+  @Test func test_everyHostDocument_listsItsFields() throws {
+    let expected: [String: Set<String>] = [
+      "install": [
+        "home", "owner_token_file", "owner_token_issued", "programs", "socket", "store",
+        "upgraded", "version",
+      ],
+      "uninstall": ["home", "removed", "store", "store_deleted", "version"],
+      "owner recover": ["home", "owner_token_file", "version"],
+      "agent add": [
+        "principal_id", "name", "role", "token_file", "instruction_file", "command_file",
+        "family", "version",
+      ],
+    ]
+
+    for (command, fields) in expected {
+      #expect(
+        try Self.documentedFields(of: command) == fields,
+        "the page lists exactly the fields of the \(command) document")
+    }
+  }
+
+  @Test func test_theConventionPage_saysTheHostCommandsTakeJSON() throws {
+    let page = try Self.page("json.md").split(whereSeparator: \.isWhitespace).joined(separator: " ")
+
+    #expect(
+      !page.contains("take no `--json`"), "the four host commands take --json now")
+    #expect(
+      !page.contains("`wait --until-mail --json` prints the `wait` document of the service"),
+      "the waiter is not an exception: its document is the convention's")
+    #expect(
+      page.contains("control characters or backticks"),
+      "the invalid_name row names the rule the service applies")
+    #expect(
+      page.contains("10 times in a row"), "the bound of the waiter is on the page")
+  }
+
+  @Test func test_theCommandPage_givesTheStatusesOfAgentAddAndTheWaiterBound() throws {
+    let cli = try Self.page("cli.md").split(whereSeparator: \.isWhitespace).joined(separator: " ")
+
+    #expect(cli.contains("### Exit statuses of agent add"), "agent add has its status table")
+    #expect(
+      cli.contains("ten answers in a row"), "the waiter's bound is on the command page")
+  }
 }
