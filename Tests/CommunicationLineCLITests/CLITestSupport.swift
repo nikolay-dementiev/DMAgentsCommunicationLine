@@ -28,7 +28,33 @@ final class FakeHost: HostCommands, @unchecked Sendable {
   private var installRecords: [String?] = []
   private let result: Result<[String], any Error>
 
-  init(result: Result<[String], any Error> = .success(["installed"])) { self.result = result }
+  private let checkedAllSame: Bool
+
+  init(result: Result<[String], any Error> = .success(["installed"]), allSame: Bool = true) {
+    self.result = result
+    checkedAllSame = allSame
+  }
+
+  struct CheckCall: Equatable {
+    let store: String
+    let home: String?
+    let agentToken: String
+    let client: AgentClient?
+    let asJSON: Bool
+  }
+  private var checkRecords: [CheckCall] = []
+  var checks: [CheckCall] { lock.withLock { checkRecords } }
+
+  func checkAgent(
+    storeFolder: String, home: String?, agentToken: String, client: AgentClient?, asJSON: Bool
+  ) throws -> AgentCheckOutput {
+    lock.withLock {
+      checkRecords.append(
+        CheckCall(
+          store: storeFolder, home: home, agentToken: agentToken, client: client, asJSON: asJSON))
+    }
+    return AgentCheckOutput(lines: try result.get(), allSame: checkedAllSame)
+  }
 
   struct AgentCall: Equatable {
     let store: String
