@@ -31,7 +31,8 @@ struct WhoAmIPageTests {
   }
 
   @Test func test_theReleaseNotes_describeWhoamiInboxAllAndTheVersionPairing() throws {
-    let text = try Self.page("docs/release-notes-0.2.md")
+    let text = try Self.page("docs/release-notes-0.2.md").split(whereSeparator: \.isWhitespace)
+      .joined(separator: " ")
 
     #expect(text.contains("commline whoami"), "the notes name the command")
     #expect(text.contains("commline inbox --all"), "the notes name the option")

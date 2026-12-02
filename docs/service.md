@@ -98,6 +98,7 @@ observer is refused every operation that is not marked so, with a permission err
 | `read` | any | `id` | `version`, `id`, `mail_id`, `sender`, `family`, `recipients`, `subject`, `body`, `created_at_ms`: the [read document](agent-documents.md) |
 | `acknowledge` | any | `id` | empty |
 | `wait` | any | `timeout` optional, seconds, at least 0 | `version`, `outcome` (`mail` or `timeout`): the [wait document](agent-documents.md) |
+| `whoami` | any token | none | The [whoami document](agent-documents.md#whoami): the kind of the caller, its identity, pending count, listening state and rights. A principal's token, the owner's and the observer's are all accepted. Recorded in the activity log with no targets |
 | `owner.credential` | none or owner | none | `token`. Without a token it issues the first owner credential; with the current owner token it replaces it |
 | `principal.create` | owner | `family`, `role` (`head` or `agent`), `name` | `id`, `family`, `role`, `name`, `enabled` |
 | `principal.list` | owner or observer | `family` optional | `principals` (list of `id`, `family`, `role`, `name`, `enabled`, `pending`, `listening_since_ms`, which is `null` when no `wait` of the principal is parked). Sorted by family, role, name. `unknown_family` when `family` has no principal |

@@ -1,7 +1,7 @@
 # The agent documents, version 1
 
-`send`, `inbox`, `read` and `wait` (wire operations of the same names, commands `commline send`,
-`inbox`, `read` and `wait` with `--json`) each return one document that an agent, or a program that
+`send`, `inbox`, `read`, `wait` and `whoami` (wire operations of the same names, commands `commline send`,
+`inbox`, `read`, `wait` and `whoami` with `--json`) each return one document that an agent, or a program that
 drives agents, can read. This page is the only list of their fields. A test compares the documents
 the service produces with the tables below, so a field that is removed, renamed or retyped in the
 code, or in this page alone, fails the build. `commline ... --json` prints the document the service
@@ -84,6 +84,42 @@ A path with `[]` names a field of every element of an array. A type with `or nul
 |---|---|---|
 | `version` | integer | The version of this document: `1` |
 | `outcome` | string | `mail` when mail is pending, `timeout` when the time given ran out first |
+
+### whoami
+
+`commline whoami --json`, wire operation `whoami`, for any token the service knows: a principal's, the owner's
+or the observer's. One shape for every kind of caller; a part that does not apply to the kind is `null`.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `version` | integer | The version of this document: `1` |
+| `kind` | string | `principal`, `owner` or `observer` |
+| `principal_id` | string or null | The id of the principal; `null` for the owner and the observer |
+| `family` | string or null | Its family |
+| `role` | string or null | Its role, `head` or `agent` |
+| `name` | string or null | Its display name |
+| `listening_since_ms` | integer or null | The start of its oldest parked `wait`, in milliseconds since 1970-01-01 UTC; `null` when it is not listening |
+| `pending` | integer or null | How many messages wait in its inbox: the same count `inbox` lists and `principal list` shows |
+| `rights` | object | What the caller may do |
+| `rights.operations` | array | The wire operations the kind may call, sorted |
+| `rights.operations[]` | string | The name of an operation |
+| `rights.send_to_families` | array or null | The families the principal may send to, its own included, sorted; `null` for the owner and the observer |
+| `rights.send_to_families[]` | string | A family name |
+| `rights.read_grants` | array or null | The read grants that apply to the principal now: not revoked, not expired, held by the principal or by its family; `null` for the owner and the observer |
+| `rights.read_grants[].target_kind` | string | `principal`, `family` or `global`: what the grant opens |
+| `rights.read_grants[].target` | string or null | The id of the principal or the name of the family; `null` for `global` |
+| `rights.read_grants[].expires_at_ms` | integer or null | When the grant ends; `null` when it does not |
+
+The document never names another principal's token, inbox or settings, and never says who holds a grant. The
+operations of each kind:
+
+| Kind | Operations |
+|---|---|
+| kind `principal` | `acknowledge`, `inbox`, `read`, `send`, `setting.get`, `wait`, `whoami` |
+| kind `owner` | `activity.list`, `credential.issue`, `grant.add`, `grant.list`, `grant.revoke`, `health`, `health.cleanup`, `observer.issue`, `observer.revoke`, `owner.credential`, `principal.create`, `principal.disable`, `principal.enable`, `principal.list`, `rule.add`, `rule.list`, `rule.remove`, `setting.get`, `setting.set`, `whoami` |
+| kind `observer` | `health`, `principal.list`, `whoami` |
+
+A token the service does not know, or one that was revoked, or one of a disabled principal, is refused as for every operation (`token_required`, `unknown_token`, `token_revoked`, `principal_disabled`), and no document is printed.
 
 ## Example
 

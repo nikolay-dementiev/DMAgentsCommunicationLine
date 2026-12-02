@@ -3,7 +3,7 @@
 `commline ... --json` prints JSON for a program to read. This page is the one place that says what that
 JSON looks like, what a failure under `--json` looks like, and which outcomes are exceptions. The documents of
 single commands have their own pages: [agent documents](agent-documents.md) for `send`, `inbox`, `read` and
-`wait`, [health](health.md) for `health`, [the command page](cli.md#family-migrate) for the report of
+`wait`, the [whoami document](agent-documents.md#whoami) for `whoami`, [health](health.md) for `health`, [the command page](cli.md#family-migrate) for the report of
 `family migrate`, and the [host commands](#host-commands) below for `install`, `uninstall`, `owner recover` and
 `agent add`.
 

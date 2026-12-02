@@ -242,3 +242,26 @@ the refusal of control characters and backticks by the service, the bound of the
 token-file failure and of the host failures above. Unchanged: the wire, the schema, the instruction and command
 file templates, every existing success document and text of the service commands, and the codes and statuses of
 [the JSON convention](json.md) except the rows that were widened. Contracts stay open until the 0.2 release.
+
+## CLI-6: whoami, inbox --all, and the owner check of family migrate
+
+- `commline whoami [--json]` tells any token what it is: for a principal its id, family, role, name, whether it is
+  listening, how many messages wait for it, the operations it may call, the families it may send to and the read
+  grants that apply to it now; for the owner and the observer their kind and the operations they may call. It
+  answers for every kind of token, and a token that is refused is refused as for any other command. The document
+  is version 1: [whoami document](agent-documents.md#whoami). Wire: the operation `whoami`, with no arguments;
+  it is recorded in the activity log like any other operation. Schema: unchanged.
+- `commline inbox --all` follows the cursor itself and prints every message once, with no `next:` line, instead
+  of one page. Nothing is printed when a later page fails, a service whose cursor does not advance ends the
+  command with exit status 8 (`invalid_response`), and `--all` with `--after` is a usage error (exit status 2).
+  With `--json` it prints the inbox document with every entry and `"next": null`. `commline inbox` without
+  `--all` is unchanged, except that its usage line now shows `--all`.
+- `family migrate` checks the owner token with `whoami` instead of an owner-only read. The refusals, their text,
+  causes and exit statuses are the same as before. `commline` and `commline-service` are installed together; a
+  newer `commline` cannot run the `family migrate` preflight against an older service, which does not know
+  `whoami`.
+
+Contracts added in CLI-6: the operation and document `whoami`, `commline whoami`, the option `--all` of
+`commline inbox`, and the usage line of `inbox`. Unchanged: the schema, every other operation, document and text,
+the instruction and command file templates, and the exit statuses and codes of `family migrate`. Contracts stay
+open until the 0.2 release.

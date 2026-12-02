@@ -35,6 +35,11 @@ chooses. Settings reads use the family and id of the token's principal; the owne
 defaults. Changing a setting and reading its audit trail need the owner's token, and the audit actor of a
 change is `owner`.
 
+`whoami` answers for any token: a principal learns its own identity, pending count, listening state and
+rights (the families it may send to and the read grants that apply to it now); the owner and the observer
+learn their kind and the operations they may call. The answer never names another principal, and a grant is
+shown by what it opens, never by who holds it. See the [whoami document](agent-documents.md#whoami).
+
 ## Principals
 
 A principal has an immutable id, an immutable family, a role (`head` or `agent`), a display name and an
