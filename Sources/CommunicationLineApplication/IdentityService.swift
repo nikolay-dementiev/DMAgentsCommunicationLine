@@ -107,6 +107,12 @@ public struct IdentityService: Authenticating {
     let trimmedName = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !trimmedFamily.isEmpty else { throw IdentityError.invalidName(field: "family") }
     guard !trimmedName.isEmpty else { throw IdentityError.invalidName(field: "displayName") }
+    guard DisplayNameRule.isAccepted(trimmedFamily) else {
+      throw IdentityError.invalidCharacters(field: "family")
+    }
+    guard DisplayNameRule.isAccepted(trimmedName) else {
+      throw IdentityError.invalidCharacters(field: "name")
+    }
     let principal = Principal(
       id: identifiers.newPrincipalID(), family: trimmedFamily, role: role,
       displayName: trimmedName, isEnabled: true)

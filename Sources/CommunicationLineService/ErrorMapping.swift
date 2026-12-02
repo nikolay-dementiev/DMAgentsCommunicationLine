@@ -51,6 +51,8 @@ public enum ErrorMapping {
     case .unknownPrincipal(let id): return (.unknownPrincipal, "no principal \(id.rawValue)")
     case .unknownFamily(let family): return (.unknownFamily, "no principal in family \(family)")
     case .invalidName(let field): return (.invalidName, "\(field) must not be blank")
+    case .invalidCharacters(let field):
+      return (.invalidName, "\(field) \(DisplayNameRule.description)")
     case .invalidRandomOutput: return nil
     }
   }

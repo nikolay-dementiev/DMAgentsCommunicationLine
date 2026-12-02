@@ -1,3 +1,4 @@
+import CommunicationLineDomain
 import CommunicationLineWire
 import Foundation
 
@@ -24,8 +25,7 @@ extension AgentRequest {
   /// they end up in files and in instructions that agents read, so no control character and no
   /// backtick.
   public static func isAcceptedText(_ text: String) -> Bool {
-    !text.contains("`")
-      && !text.unicodeScalars.contains { $0.properties.generalCategory == .control }
+    DisplayNameRule.isAccepted(text)
   }
 }
 
