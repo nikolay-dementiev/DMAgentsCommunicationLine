@@ -14,13 +14,19 @@ struct AgentSetupCauseTests {
     func exchange(_ request: WireRequest) throws -> WireResponse { try answer(request) }
   }
 
-  private func add(_ answer: @escaping @Sendable (WireRequest) throws -> WireResponse) throws
-    -> AgentSetupError?
-  {
+  private func add(
+    blockingTheAgentsFolder: Bool = false,
+    _ answer: @escaping @Sendable (WireRequest) throws -> WireResponse
+  ) throws -> AgentSetupError? {
     let home = try TemporaryHome()
     let layout = HostLayout(home: home.url)
     try FileManager.default.createDirectory(
       at: layout.storeFolder, withIntermediateDirectories: true)
+    if blockingTheAgentsFolder {
+      // A file where the folder of the token files must go, so that writing them fails.
+      FileManager.default.createFile(
+        atPath: layout.storeFolder.appendingPathComponent("agents").path, contents: Data())
+    }
     let setup = AgentSetup(
       layout: layout, storeFolder: layout.storeFolder,
       manifest: FileManifestListing(manifestURL: layout.manifestURL),
@@ -86,9 +92,9 @@ struct AgentSetupCauseTests {
   }
 
   @Test func test_add_aFileFailureAfterTheCredential_staysAFileError() throws {
-    let error = try add { request in
+    let error = try add(blockingTheAgentsFolder: true) { request in
       switch request.operation {
-      case "principal.create": return .success(.object(["id": .string("../../x")]))
+      case "principal.create": return .success(.object(["id": .string("p-1")]))
       case "credential.issue": return .success(.object(["token": .string("t")]))
       default: return .success()
       }
