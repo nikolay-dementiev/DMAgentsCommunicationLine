@@ -27,6 +27,7 @@ enum Renderer {
     case .principals: return array(fields["principals"]).map(listedPrincipal)
     case .inbox: return inbox(fields)
     case .caller: return caller(fields)
+    case .settingList: return settingList(fields)
     case .message: return message(fields)
     case .rules:
       return array(fields["rules"]).map {
@@ -96,6 +97,69 @@ enum Renderer {
       }
     }
     return nil
+  }
+
+  /// What is wrong with a `setting list` document, or nil when the text form can show it as it is.
+  static func settingListProblem(_ result: WireValue) -> String? {
+    guard case .object(let fields) = result else { return "the answer is not an object" }
+    guard fields["version"] == .integer(1) else { return "the version is not 1" }
+    guard case .array(let entries)? = fields["settings"] else { return "settings is not a list" }
+    for item in entries {
+      guard case .object(let entry) = item else { return "a setting is not an object" }
+      for key in ["key", "type"] {
+        guard case .string? = entry[key] else { return "a setting has no \(key)" }
+      }
+      switch entry["unit"] {
+      case .string?, .null?: break
+      default: return "a unit is not a string or null"
+      }
+      guard isScalar(entry["value"]) else { return "a value is not an integer, bool or string" }
+      guard case .string(let source)? = entry["source"],
+        ["principal", "family", "global", "default"].contains(source)
+      else { return "a source is missing or unknown" }
+      switch entry["stored"] {
+      case .null?: break
+      case .array(let rows)?:
+        for row in rows {
+          guard case .object(let stored) = row, case .string? = stored["scope"] else {
+            return "a stored row has no scope"
+          }
+          switch stored["subject"] {
+          case .string?, .null?: break
+          default: return "a stored subject is not a string or null"
+          }
+          guard isScalar(stored["value"]) else { return "a stored value is not a scalar" }
+        }
+      default: return "stored is not a list or null"
+      }
+    }
+    return nil
+  }
+
+  private static func isScalar(_ value: WireValue?) -> Bool {
+    switch value {
+    case .integer?, .bool?, .string?: return true
+    default: return false
+    }
+  }
+
+  private static func settingList(_ fields: [String: WireValue]) -> [String] {
+    let entries = array(fields["settings"])
+    var lines = entries.map {
+      [$0["key"], $0["value"], $0["source"], $0["type"], $0["unit"]].map(scalarOrEmpty)
+        .joined(separator: "\t")
+    }
+    for entry in entries {
+      guard case .array(let rows)? = entry["stored"] else { continue }
+      for case .object(let row) in rows {
+        lines.append(
+          [
+            "stored", string(entry["key"]), string(row["scope"]), scalarOrEmpty(row["subject"]),
+            scalarOrEmpty(row["value"]),
+          ].joined(separator: "\t"))
+      }
+    }
+    return lines
   }
 
   private static func isString(_ value: WireValue) -> Bool {

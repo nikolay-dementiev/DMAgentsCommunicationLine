@@ -159,6 +159,10 @@ extension CommandCatalog {
       operation: "setting.get", needsToken: true, presentation: .setting,
       arguments: { _, positionals in ["key": .string(positionals[0])] }),
     Command(
+      spec: .service(["setting", "list"], .agent, "list every setting that applies to the caller"),
+      operation: "setting.list", needsToken: true, presentation: .settingList,
+      arguments: { _, _ in [:] }),
+    Command(
       spec: .service(
         ["setting", "set"], .owner, "change a setting",
         positionals: [

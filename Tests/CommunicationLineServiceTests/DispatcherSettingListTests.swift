@@ -144,3 +144,59 @@ struct DispatcherSettingListTests {
     #expect(text.contains("setting.list"), "the operation is recorded")
   }
 }
+
+/// The page that documents the settings list is the document the service answers.
+struct SettingListPageTests {
+  private static let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+    .deletingLastPathComponent().deletingLastPathComponent()
+
+  /// The field names of the table under the heading, as `a`, `a[].b`, `a[].b[].c`.
+  private func documentedFields() throws -> Set<String> {
+    let text = try String(
+      contentsOf: Self.root.appendingPathComponent("docs/settings.md"), encoding: .utf8)
+    let section = try #require(
+      text.components(separatedBy: "## The settings list document").dropFirst().first?
+        .components(separatedBy: "\n## ").first, "the section exists")
+    return Set(
+      section.split(separator: "\n").compactMap { line -> String? in
+        guard line.hasPrefix("| `"), let end = line.dropFirst(3).firstIndex(of: "`") else {
+          return nil
+        }
+        return String(line.dropFirst(3)[..<end])
+      })
+  }
+
+  private func fields(of value: WireValue, prefix: String, into found: inout Set<String>) {
+    switch value {
+    case .object(let object):
+      for (key, inner) in object {
+        let name = prefix.isEmpty ? key : "\(prefix).\(key)"
+        found.insert(name)
+        fields(of: inner, prefix: name, into: &found)
+      }
+    case .array(let items):
+      for item in items { fields(of: item, prefix: prefix + "[]", into: &found) }
+    default: break
+    }
+  }
+
+  @Test func test_theDocumentAndItsTable_nameTheSameFields_inBothDirections() throws {
+    let fixture = try ServiceFixture()
+    let owner = try fixture.bootstrapOwner()
+    _ = fixture.call(
+      "setting.set", token: owner,
+      ["key": .string("health.threshold"), "value": .integer(900)])
+    var found: Set<String> = []
+    fields(
+      of: try #require(fixture.call("setting.list", token: owner).result), prefix: "",
+      into: &found)
+    let documented = try documentedFields()
+
+    #expect(
+      found.subtracting(documented).isEmpty,
+      "every field of the document is in the table: \(found.subtracting(documented))")
+    #expect(
+      documented.subtracting(found).isEmpty,
+      "every field of the table is in the document: \(documented.subtracting(found))")
+  }
+}

@@ -52,6 +52,9 @@ commline wait --until-mail --store <store folder> --token-file <token file> --js
 
 commline setting get <setting key> --store <store folder> --token-file <token file>
 commline setting get <setting key> --store <store folder> --token-file <token file> --json
+
+commline setting list --store <store folder> --token-file <token file>
+commline setting list --store <store folder> --token-file <token file> --json
 ```
 
 **For the owner (the owner token)**

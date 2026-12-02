@@ -27,6 +27,37 @@ or scope, a duplicate key, and a default that is not valid for its own definitio
 The value that applies to a caller is the first of: the stored principal value, the stored family value, the
 stored global value, the default. A stored value in a scope that the key does not allow is ignored.
 
+## The settings list document
+
+`commline setting list --json` prints this document, and the operation `setting.list` answers it. It is version
+1 of the convention of [json.md](json.md). One entry per catalog key, sorted by key. The value and its source
+come from the same function as `setting get`, so the two never disagree. The owner and the principals may ask;
+the observer is refused with `owner_required`.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `version` | integer | 1 |
+| `settings` | array | one entry per catalog key, sorted by key |
+| `settings[].key` | string | the key |
+| `settings[].type` | string | `integer`, `duration`, `bytes`, `boolean` or `enum` |
+| `settings[].unit` | string or null | the unit of a number, null when the key has none |
+| `settings[].default` | integer, boolean or string | the catalog default |
+| `settings[].minimum` | integer or null | the lower bound, null when open |
+| `settings[].maximum` | integer or null | the upper bound, null when open |
+| `settings[].allowed_values` | array or null | the allowed strings of an `enum`, else null |
+| `settings[].scopes` | array | the scopes the key allows, sorted |
+| `settings[].description` | string | what the setting controls |
+| `settings[].value` | integer, boolean or string | the value that applies to the caller |
+| `settings[].source` | string | `principal`, `family`, `global` or `default`: the scope the value came from |
+| `settings[].stored` | array or null | the owner only: every stored value of the key, sorted by scope and subject; null for a principal |
+| `settings[].stored[].scope` | string | `global`, `family` or `principal` |
+| `settings[].stored[].subject` | string or null | the family or the principal id; null for `global` |
+| `settings[].stored[].value` | integer, boolean or string | the stored value |
+
+A principal's answer is built from its own principal row, its own family row and the global row only; a value
+stored for another family or another principal never appears in it. The owner's `value` is the global value or
+the default, as for `setting get`.
+
 ## Changes
 
 A change names an address (key, scope and, for family and principal, the subject), a value and an actor. The

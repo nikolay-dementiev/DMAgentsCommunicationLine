@@ -352,10 +352,16 @@ public struct CommandRunner {
     reservation: (any ReservedTokenFile)?
   ) throws -> Int32 {
     let result = try exchange(request, socket: socket)
-    if command.presentation == .caller, let problem = Renderer.callerProblem(result) {
+    let checked: (name: String, problem: String?)?
+    switch command.presentation {
+    case .caller: checked = ("whoami", Renderer.callerProblem(result))
+    case .settingList: checked = ("setting list", Renderer.settingListProblem(result))
+    default: checked = nil
+    }
+    if let checked, let problem = checked.problem {
       throw CommandFailure(
         .invalidResponse,
-        "the service answered a whoami document that is not understood: \(problem)")
+        "the service answered a \(checked.name) document that is not understood: \(problem)")
     }
     if let refusal = Self.unhonouredMailID(request: request, result: result) {
       throw CommandFailure(.mailIDNotHonoured, refusal)
