@@ -90,4 +90,17 @@ struct OwnerToolingEndToEndTests {
     #expect(result.status == 6, "exit status 6, not found")
     #expect(result.err.contains("no principal in family Nobody"), "the message names the family")
   }
+
+  @Test func test_principalCreate_backtickInTheName_isRefusedWithTheInvalidInputStatus() throws {
+    let world = try EndToEndWorld()
+
+    let refused = try world.asOwner(
+      ["principal", "create", "--family", "ops", "--role", "agent", "--name", "a`b"])
+
+    #expect(refused.status == 7, "invalid input is status 7: \(refused.status)")
+    #expect(
+      refused.err.contains("invalid_name: name must not contain control characters or backticks"),
+      "the wire code and the rule are named: \(refused.err)")
+    #expect(try lines(world).isEmpty, "nothing was created")
+  }
 }
