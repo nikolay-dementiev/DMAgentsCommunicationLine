@@ -85,7 +85,8 @@ struct SystemLaunchdTests {
       let runner = ScriptedRunner(status: status, output: "no domain")
 
       #expect(
-        throws: InstallError.launchd("print failed (\(status)): no domain"),
+        throws: InstallError.launchdAnswerUnreadable(
+          target: "gui/501/l", reason: "print failed (\(status)): no domain"),
         "status \(status) is not a not-found answer, so it is an error"
       ) {
         _ = try SystemLaunchd(runner: runner).loadedJob(label: "l", userID: 501)

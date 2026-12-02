@@ -31,6 +31,7 @@ final class RecordingLaunchd: LaunchdControl, @unchecked Sendable {
   private var recorded: [String] = []
   private var job: LoadedJob?
   private var printFailure: InstallError?
+  private var bootstrapFailures: [InstallError] = []
   private let observe: @Sendable () -> String
 
   var calls: [String] { lock.withLock { recorded } }
@@ -44,6 +45,11 @@ final class RecordingLaunchd: LaunchdControl, @unchecked Sendable {
   /// From now on the question which job is loaded gets no readable answer.
   func failsToAnswer(_ failure: InstallError) { lock.withLock { printFailure = failure } }
 
+  /// The next calls of `bootstrap` fail with these errors, one each, in this order; later ones work.
+  func failsToBootstrap(_ failures: [InstallError]) {
+    lock.withLock { bootstrapFailures = failures }
+  }
+
   func loadedJob(label: String, userID: UInt32) throws -> LoadedJob? {
     try lock.withLock {
       if let printFailure { throw printFailure }
@@ -52,6 +58,10 @@ final class RecordingLaunchd: LaunchdControl, @unchecked Sendable {
   }
 
   func bootstrap(plist: URL, userID: UInt32) throws {
+    let failure = lock.withLock {
+      bootstrapFailures.isEmpty ? nil : bootstrapFailures.removeFirst()
+    }
+    if let failure { throw failure }
     let loadedJob = try LoadedJob(plist: plist)
     lock.withLock {
       recorded.append("bootstrap uid=\(userID) \(plist.lastPathComponent) \(observe())")
