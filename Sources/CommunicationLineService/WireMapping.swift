@@ -146,6 +146,26 @@ enum WireMapping {
     .object(["version": .integer(1), "settings": .array(entries.map(settingEntry))])
   }
 
+  /// The document of `setting.audit`, version 1. `next` is always present: a cursor or null.
+  static func settingAuditPage(_ page: SettingAuditPage) -> WireValue {
+    .object([
+      "version": .integer(1),
+      "records": .array(
+        page.entries.map { entry in
+          let record = entry.record
+          return .object([
+            "id": .integer(entry.id), "at_ms": milliseconds(record.at),
+            "actor": .string(record.actor), "key": .string(record.address.key),
+            "scope": .string(record.address.scope.rawValue),
+            "subject": record.address.subject.map { .string($0) } ?? .null,
+            "old_value": record.oldValue.map(settingValue) ?? .null,
+            "new_value": settingValue(record.newValue),
+          ])
+        }),
+      "next": page.next.map { .integer($0) } ?? .null,
+    ])
+  }
+
   private static func settingEntry(_ entry: SettingListEntry) -> WireValue {
     let definition = entry.definition
     return .object([

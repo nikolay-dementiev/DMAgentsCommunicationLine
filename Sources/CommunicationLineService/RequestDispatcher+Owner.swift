@@ -63,6 +63,12 @@ extension RequestDispatcher {
       return try performGrant(operation, token: token, arguments: arguments)
     case .settingList:
       return WireMapping.settingList(try settings.listing(token: token))
+    case .settingAudit:
+      return WireMapping.settingAuditPage(
+        try settings.auditPage(
+          key: try arguments.optionalString("key"), after: try arguments.optionalInteger("after"),
+          limit: try arguments.optionalInteger("limit").map { Int(clamping: $0) },
+          ownerToken: token))
     case .settingGet, .settingSet:
       return try performSetting(operation, token: token, arguments: arguments)
     default:

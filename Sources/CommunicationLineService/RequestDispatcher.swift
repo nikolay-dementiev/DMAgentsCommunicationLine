@@ -23,6 +23,7 @@ enum Operation: String, CaseIterable {
   case settingGet = "setting.get"
   case settingSet = "setting.set"
   case settingList = "setting.list"
+  case settingAudit = "setting.audit"
   case activityList = "activity.list"
   case health
   case healthCleanup = "health.cleanup"
@@ -41,7 +42,7 @@ extension Operation {
     case .whoami: return [.owner, .observer, .principal]
     case .ownerCredential, .principalCreate, .principalDisable, .principalEnable,
       .credentialIssue, .observerIssue, .observerRevoke, .grantAdd, .grantRevoke, .grantList,
-      .ruleAdd, .ruleRemove, .ruleList, .settingSet, .activityList, .healthCleanup:
+      .ruleAdd, .ruleRemove, .ruleList, .settingSet, .settingAudit, .activityList, .healthCleanup:
       return [.owner]
     }
   }
