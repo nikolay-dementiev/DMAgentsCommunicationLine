@@ -25,6 +25,7 @@ enum HostFailure {
   private static func serviceCause(of error: any Error) -> ServiceCause? {
     switch error {
     case let setup as AgentSetupError: return setup.serviceCause
+    case let check as AgentCheckError: return check.serviceCause
     case let migration as FamilyMigrationError: return migration.serviceCause
     default: return nil
     }

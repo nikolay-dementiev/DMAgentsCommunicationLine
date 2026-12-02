@@ -138,7 +138,7 @@ struct AgentCheckCommandTests {
       CommandSpecs.all.first { $0.words == ["agent", "check"] }, "in the catalog")
 
     #expect(spec.audience == .agent, "an agent with its own token runs it")
-    #expect(spec.document?.name == "agent check", "it prints a document")
+    #expect(spec.document == "agent check", "it prints a document")
     #expect(
       spec.options.map(\.name).sorted() == ["client", "home", "json", "store", "token-file"],
       "its own options")

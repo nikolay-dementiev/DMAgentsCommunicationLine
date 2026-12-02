@@ -2,6 +2,17 @@ import CommunicationLineInstall
 import CommunicationLineWire
 import Foundation
 
+/// What `agent check` found: the lines to print and whether every checked file is the same.
+public struct AgentCheckOutput: Equatable, Sendable {
+  public let lines: [String]
+  public let allSame: Bool
+
+  public init(lines: [String], allSame: Bool) {
+    self.lines = lines
+    self.allSame = allSame
+  }
+}
+
 /// The commands that act on the host instead of asking the service: install, uninstall and the
 /// setup of an agent.
 /// Each returns the lines to print.
@@ -20,6 +31,12 @@ public protocol HostCommands {
   func addAgent(
     storeFolder: String, home: String?, ownerToken: String, request: AgentRequest, asJSON: Bool
   ) throws -> [String]
+  /// Compares the files of the agent that owns `agentToken` with what the current templates
+  /// produce. It reads files and asks the service one question, and writes nothing. Returns the
+  /// report as text lines, or as one JSON line when `asJSON`.
+  func checkAgent(
+    storeFolder: String, home: String?, agentToken: String, client: AgentClient?, asJSON: Bool
+  ) throws -> AgentCheckOutput
   /// Moves one family to commline as its plan file says: checks, creates its agents, proves their
   /// mail and returns the report, as one JSON line when `asJSON`. With `dryRun` it returns what it
   /// would create and creates nothing.
@@ -114,6 +131,18 @@ public struct SystemHostCommands: HostCommands {
       "agent: \(report.principalID)", "token file: \(report.tokenFile)",
       "instructions: \(report.instructionFile)",
     ] + (report.commandFile.map { ["command: \($0)"] } ?? [])
+  }
+
+  public func checkAgent(
+    storeFolder: String, home: String?, agentToken: String, client: AgentClient?, asJSON: Bool
+  ) throws -> AgentCheckOutput {
+    let report = try AgentCheck(
+      layout: layout(for: home), storeFolder: URL(fileURLWithPath: storeFolder, isDirectory: true),
+      connect: connect
+    ).check(token: agentToken, client: client)
+    return AgentCheckOutput(
+      lines: asJSON ? [try Self.line(report.jsonValue)] : report.textLines,
+      allSame: report.allSame)
   }
 
   public func migrateFamily(

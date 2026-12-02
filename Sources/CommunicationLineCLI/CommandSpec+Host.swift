@@ -10,6 +10,13 @@ extension CommandSpecs {
     "token-file", "path",
     "the file that holds the owner token; without it the token is read from standard input")
 
+  private static let agentStore = OptionSpec.value(
+    "store", "folder", "the store folder; the agent's files are inside it", required: true)
+
+  private static let agentTokenFile = OptionSpec.value(
+    "token-file", "path",
+    "the file that holds the agent's own token; without it the token is read from standard input")
+
   private static let jsonFlag = OptionSpec.flag("json", "print the result as one JSON object")
 
   /// The commands that run on the machine without the service.
@@ -36,6 +43,15 @@ extension CommandSpecs {
         .value("role", "head|agent", "its role", required: true),
         .value("name", "name", "its name", required: true),
         .value("client", "claude-code", "also write the mail command of this client"),
+        home, jsonFlag,
+      ]),
+    .local(
+      ["agent", "check"], .agent,
+      "compare the instruction file and the mail command of this agent with the current templates; "
+        + "read-only, exit 12 when a file differs, is missing or cannot be read",
+      options: [
+        agentStore, agentTokenFile,
+        .value("client", "claude-code", "also check the mail command of this client"),
         home, jsonFlag,
       ]),
     .local(

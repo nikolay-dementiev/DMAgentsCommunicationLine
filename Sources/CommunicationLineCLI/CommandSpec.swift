@@ -155,7 +155,7 @@ public enum CommandSpecs {
   static let documentNames: [String: String] = Dictionary(
     uniqueKeysWithValues: [
       "send", "inbox", "read", "wait", "whoami", "health", "setting list", "setting audit",
-      "install", "uninstall", "owner recover", "agent add", "family migrate",
+      "install", "uninstall", "owner recover", "agent add", "agent check", "family migrate",
     ].map { ($0, $0) })
 
   /// The options every service command takes.

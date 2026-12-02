@@ -23,6 +23,9 @@ public enum CommandExitStatus: Int32, Sendable, CaseIterable {
   case tokenInput = 10
   /// `wait --until-mail` found no store folder: commline is not installed here, or was removed.
   case notInstalled = 11
+  /// `agent check` found a file that differs, is missing or cannot be read. An outcome, like the
+  /// timeout of `wait`: the report is on standard output and nothing is on standard error.
+  case filesDiffer = 12
 
   /// The status of a failure of the given class. Never `success`.
   public init(failureClass: WireErrorClass) {
@@ -54,6 +57,7 @@ extension CommandExitStatus {
     case .timedOut: return "wait ended without mail"
     case .tokenInput: return "the token could not be read from the file or standard input"
     case .notInstalled: return "wait --until-mail found no store folder: not installed here"
+    case .filesDiffer: return "agent check found a file that differs, is missing or cannot be read"
     }
   }
 }
@@ -75,6 +79,7 @@ extension CommandExitStatus {
     case .timedOut: return "timed_out"
     case .tokenInput: return "token_input"
     case .notInstalled: return "not_installed"
+    case .filesDiffer: return "files_differ"
     }
   }
 }

@@ -135,6 +135,7 @@ public struct CommandRunner {
   /// `install`, `uninstall`, `owner recover`, `agent add` and `family migrate` work on the host.
   /// Returns nil for every other command.
   private func runHostCommand(_ invocation: Invocation) throws -> Int32? {
+    if invocation.words == ["agent", "check"] { return try runAgentCheck(invocation) }
     let lines: () throws -> [String]
     switch invocation.words {
     case ["install"]:
@@ -193,6 +194,32 @@ public struct CommandRunner {
       throw HostFailure.command(invocation.words, error)
     }
     return CommandExitStatus.success.rawValue
+  }
+
+  /// `agent check` ends with 12 when a file is not the same. The report is the output of either
+  /// ending, so a script reads one place and the exit status says which.
+  private func runAgentCheck(_ invocation: Invocation) throws -> Int32 {
+    try check(invocation, positionals: [])
+    let store = try CommandCatalog.required(invocation, "store")
+    var client: AgentClient?
+    if let name = invocation.single("client") {
+      guard let known = AgentClient(rawValue: name) else {
+        throw UsageError("--client must be claude-code")
+      }
+      client = known
+    }
+    let agentToken = try readToken(invocation)
+    let output: AgentCheckOutput
+    do {
+      output = try host.checkAgent(
+        storeFolder: store, home: invocation.single("home"), agentToken: agentToken,
+        client: client, asJSON: invocation.flags.contains("json"))
+    } catch {
+      throw HostFailure.command(invocation.words, error)
+    }
+    output.lines.forEach(standardOutput)
+    return output.allSame
+      ? CommandExitStatus.success.rawValue : CommandExitStatus.filesDiffer.rawValue
   }
 
   private func agentRequest(_ invocation: Invocation) throws -> (store: String, AgentRequest) {

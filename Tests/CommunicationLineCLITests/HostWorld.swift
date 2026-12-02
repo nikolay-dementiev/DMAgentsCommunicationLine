@@ -110,6 +110,14 @@ final class RecordingHost: HostCommands {
       asJSON: asJSON)
   }
 
+  func checkAgent(
+    storeFolder: String, home: String?, agentToken: String, client: AgentClient?, asJSON: Bool
+  ) throws -> AgentCheckOutput {
+    calls.append("agent check")
+    return try host.checkAgent(
+      storeFolder: storeFolder, home: home, agentToken: agentToken, client: client, asJSON: asJSON)
+  }
+
   func migrateFamily(
     storeFolder: String, home: String?, ownerToken: String, planFile: String, dryRun: Bool,
     asJSON: Bool
