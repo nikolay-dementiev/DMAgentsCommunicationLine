@@ -64,6 +64,25 @@ struct CommandReferenceTests {
     }
   }
 
+  /// Every option a row names belongs to a command of that row, or is a global option. A row that
+  /// carries the text of another command's option fails here.
+  @Test func test_everyOptionARowNames_belongsToACommandOfTheRow() throws {
+    let rows = try commandRows()
+    let global = Set(CommandSpecs.globalOptions.map(\.name))
+    let named = try Regex("--[a-z][a-z0-9-]*")
+
+    for row in rows {
+      let own = Set(
+        CommandSpecs.all.filter { row.commands.contains($0.words) }.flatMap(\.options).map(\.name))
+      for match in row.text.matches(of: named) {
+        let option = String(row.text[match.range].dropFirst(2))
+        #expect(
+          own.contains(option) || global.contains(option),
+          "the row \(row.commands) names --\(option), which none of its commands takes")
+      }
+    }
+  }
+
   /// The case name as words. `protocolError` carries a suffix only because `protocol` is a
   /// keyword.
   private func name(of status: CommandExitStatus) -> String {
