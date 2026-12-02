@@ -7,7 +7,9 @@ extension CommandRunner {
 
   /// Repeats `wait` until mail is waiting. A timeout only starts the next cycle; a service that is
   /// restarting is tried again; a refusal ends the wait, and so does a store folder that is gone.
-  func waitUntilMail(_ request: WireRequest, socket: String, report: FailureReport) -> Int32 {
+  func waitUntilMail(
+    _ request: WireRequest, socket: String, asJSON: Bool, report: FailureReport
+  ) -> Int32 {
     let folder = (socket as NSString).deletingLastPathComponent
     while true {
       do {
@@ -15,7 +17,16 @@ extension CommandRunner {
         let response = try connect(socket).exchange(request)
         if let failure = response.failure { return report.report(CommandFailure(failure)) }
         if case .object(let fields)? = response.result, fields["outcome"] == .string("mail") {
-          standardOutput("mail")
+          guard asJSON else {
+            standardOutput("mail")
+            return CommandExitStatus.success.rawValue
+          }
+          do {
+            standardOutput(try Renderer.json(.object(fields), encode: report.encode))
+          } catch {
+            return report.report(
+              CommandFailure(.commlineFailed, "cannot encode the answer: \(error)"))
+          }
           return CommandExitStatus.success.rawValue
         }
         if case .object(let fields)? = response.result, fields["outcome"] == .string("timeout") {

@@ -74,7 +74,8 @@ public struct CommandRunner {
       let token = try command.needsToken ? readToken(invocation) : nil
       let request = WireRequest(token: token, operation: command.operation, arguments: arguments)
       if command.words == ["wait"], invocation.flags.contains("until-mail") {
-        return waitUntilMail(request, socket: socket, report: report)
+        return waitUntilMail(
+          request, socket: socket, asJSON: invocation.flags.contains("json"), report: report)
       }
       let reservation = try reserveTokenFile(for: command, invocation)
       defer { reservation?.discard() }
