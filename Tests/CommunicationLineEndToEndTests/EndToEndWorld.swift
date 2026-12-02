@@ -102,6 +102,11 @@ final class EndToEndWorld: @unchecked Sendable {
     return try String(contentsOfFile: path, encoding: .utf8).trimmingCharacters(in: .newlines)
   }
 
+  /// A token issued by the owner, as the command prints it into a file.
+  func issuedAsOwner(_ arguments: [String]) throws -> String {
+    try issuedToken(arguments, token: ownerToken)
+  }
+
   func asOwner(_ arguments: [String]) throws -> (status: Int32, out: String, err: String) {
     try run(arguments, token: ownerToken)
   }
