@@ -10,7 +10,9 @@ struct AgentSetupCauseTests {
 
   private final class Service: ServiceConnection, @unchecked Sendable {
     let answer: @Sendable (WireRequest) throws -> WireResponse
-    init(_ answer: @escaping @Sendable (WireRequest) throws -> WireResponse) { self.answer = answer }
+    init(_ answer: @escaping @Sendable (WireRequest) throws -> WireResponse) {
+      self.answer = answer
+    }
     func exchange(_ request: WireRequest) throws -> WireResponse { try answer(request) }
   }
 

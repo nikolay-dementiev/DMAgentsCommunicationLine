@@ -35,12 +35,15 @@ struct HostFailureClassTests {
     Row(
       name: "internal", cause: .refused(code: "internal", message: "m"), code: "internal",
       status: 1),
-    Row(name: "unreachable", cause: .unreachable("no socket"), code: "service_unreachable", status: 3),
+    Row(
+      name: "unreachable", cause: .unreachable("no socket"), code: "service_unreachable",
+      status: 3),
     Row(
       name: "path too long", cause: .pathTooLong("/long"), code: "socket_path_too_long", status: 1),
     Row(name: "invalid reply", cause: .invalidReply("junk"), code: "invalid_response", status: 8),
     Row(
-      name: "a code this version does not know", cause: .refused(code: "from_the_future", message: "m"),
+      name: "a code this version does not know",
+      cause: .refused(code: "from_the_future", message: "m"),
       code: "invalid_response", status: 8),
   ]
 
@@ -96,7 +99,8 @@ struct HostFailureClassTests {
     }
 
     let result = run(
-      Self.agentAdd, failing: AgentSetupError.afterCreating(inner, outcome: "principal p was disabled"))
+      Self.agentAdd,
+      failing: AgentSetupError.afterCreating(inner, outcome: "principal p was disabled"))
 
     #expect(result.status == row.status, "\(row.name): status \(result.status)")
     #expect(
@@ -115,7 +119,8 @@ struct HostFailureClassTests {
   @Test(arguments: rows)
   func test_familyMigrate_aPreflightCause_endsWithItsClassAndCode(row: Row) {
     let failure = FamilyMigrationError.preflightFailed([
-      PreflightFailure("the manifest is missing"), PreflightFailure("the check failed", cause: row.cause),
+      PreflightFailure("the manifest is missing"),
+      PreflightFailure("the check failed", cause: row.cause),
     ])
 
     let result = run(Self.migrate + ["--json"], failing: failure)
@@ -135,7 +140,8 @@ struct HostFailureClassTests {
 
     #expect(result.status == row.status, "\(row.name): status \(result.status)")
     #expect(code(of: result.err) == row.code, "\(row.name): \(result.err)")
-    #expect(result.err.contains("p disabled"), "the undo list is in the one document: \(result.err)")
+    #expect(
+      result.err.contains("p disabled"), "the undo list is in the one document: \(result.err)")
   }
 
   @Test(arguments: rows)
