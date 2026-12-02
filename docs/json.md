@@ -1,0 +1,124 @@
+# The JSON convention, version 1
+
+`commline ... --json` prints JSON for a program to read. This page is the one place that says what that
+JSON looks like, what a failure under `--json` looks like, and which outcomes are exceptions. The documents of
+single commands have their own pages: [agent documents](agent-documents.md) for `send`, `inbox`, `read` and
+`wait`, [health](health.md) for `health`, and [the command page](cli.md#family-migrate) for the report of
+`family migrate`.
+
+## Stability rule
+
+A document that a command prints has a version, the integer field `version`. This page describes convention
+version 1, and the stability rule is the one of the [health document](health.md#stability-rule):
+
+- Within version 1 fields are only added. A reader ignores a field it does not know.
+- Renaming or removing a field, or changing its type or its meaning, needs version 2.
+- The error codes below are names that scripts test. Within version 1 a code is added, never renamed or removed.
+  The text of a message is for a person and is not a contract.
+
+The error document is the one document without a `version`: it is told apart by its only key, `error`.
+
+## Conventions
+
+- Field names are `snake_case`.
+- An instant is an integer number of milliseconds since 1970-01-01 UTC, in a field whose name ends in `_ms`.
+- An id is a string, the same string the text form prints.
+- A document is printed as one line of JSON followed by a line break.
+
+## A failure under `--json`
+
+When a command that was given `--json` fails, it prints exactly one document on standard error and nothing on
+standard output, and exits with the same status as it does without `--json` (see
+[exit statuses](cli.md#exit-statuses)):
+
+```json
+{"error":{"code":"service_unreachable","message":"the service is not reachable: ..."}}
+```
+
+- `code` is one of the codes in the table below: a code of the command line, or the code of a request the service
+  refused (see [service](service.md)).
+- `message` is a sentence for a person.
+- This holds for every failure, usage errors included: a command line that is wrong and also asks for `--json`
+  answers with a document and exit status 2. `--json=1` counts as asking for it, because the command line is then
+  wrong about `--json` itself. `--json` taken as the value of another option (`--token-file --json`) is not the
+  flag.
+- A line about something the command goes on after, such as the one `wait --until-mail` prints each time it tries
+  the service again, is not printed under `--json`: one run prints one document.
+- Without `--json` a failure is the text lines of [the command page](cli.md#output), unchanged.
+
+`install`, `uninstall`, `owner recover` and `agent add` take no `--json`; asking for it is a usage error, which is
+itself a document. `family migrate` takes it for its report.
+
+## Error codes
+
+The table is stable. The status is the exit status of the command. The first part lists the codes of the command
+line, the second the codes of the service, with the status of their class.
+
+| Code | Status | Meaning |
+|---|---|---|
+| `usage` | 2 | The command line is wrong. Nothing was sent |
+| `plan_refused` | 2 | `family migrate` refused its plan file |
+| `token_input` | 10 | The token file is missing, unreadable, not private or empty, or no token was supplied |
+| `token_file_not_created` | 1 | The file named by `--token-out` could not be created |
+| `token_not_saved` | 1 | The credential was issued and its token could not be saved |
+| `service_unreachable` | 3 | Nothing is listening on the socket |
+| `invalid_response` | 8 | The answer was not a response, or a credential answer carried no token |
+| `mail_id_not_honoured` | 8 | A service that does not know Mail-Ids stored the message without the one that was asked for |
+| `socket_path_too_long` | 1 | The socket path is longer than the system allows |
+| `not_installed` | 11 | `wait --until-mail` found no store folder |
+| `host_command_failed` | 1 | A command that works on the machine failed |
+| `commline_failed` | 1 | `commline` failed in a way that has no code of its own, such as an answer it could not encode |
+| `bad_request` | 8 | Unknown operation, missing or mistyped argument, not a request |
+| `frame_too_large` | 8 | The frame is larger than `service.frame_max` |
+| `token_required` | 4 | The request carries no token |
+| `unknown_token` | 4 | The token is not known or is malformed |
+| `token_revoked` | 4 | The credential was revoked |
+| `principal_disabled` | 4 | The principal is disabled |
+| `owner_required` | 5 | The operation needs the owner token |
+| `agent_required` | 5 | The operation needs a principal token |
+| `recipient_refused` | 5 | The send policy refuses a recipient |
+| `unknown_principal` | 6 | No such principal |
+| `unknown_family` | 6 | The family named has no principal |
+| `unknown_recipient` | 6 | A recipient does not exist |
+| `message_unavailable` | 6 | No such message, or it may not be read by the caller |
+| `unknown_grant` | 6 | No such grant |
+| `unknown_key` | 6 | No such setting |
+| `invalid_name` | 7 | A blank family or name |
+| `invalid_rule` | 7 | A blank rule or grant field |
+| `invalid_page_limit` | 7 | A messaging limit the catalog cannot supply |
+| `invalid_setting` | 7 | A messaging limit the catalog cannot supply |
+| `no_recipients` | 7 | The message limits of [messaging](messaging.md) |
+| `too_many_recipients` | 7 | A message with more distinct recipients than `wire.recipients` |
+| `recipient_inbox_full` | 8 | A recipient already has the most pending deliveries it may have |
+| `too_many_waiters` | 8 | The caller or the service already has the most parked waits allowed |
+| `too_many_connections` | 8 | The service has no free place for the request; try again shortly |
+| `storage_full` | 8 | The storage budget is reached, so `send` is refused |
+| `subject_too_large` | 7 | The message limits of [messaging](messaging.md) |
+| `body_too_large` | 7 | The message limits of [messaging](messaging.md) |
+| `expiry_in_the_past` | 7 | A grant that has already expired |
+| `scope_not_allowed` | 7 | A setting change the catalog refuses |
+| `subject_required` | 7 | A setting change the catalog refuses |
+| `subject_not_allowed` | 7 | A setting change the catalog refuses |
+| `invalid_value` | 7 | A setting change the catalog refuses |
+| `duplicate_mail_id` | 7 | The sender already used this Mail-Id for a message that is still stored |
+| `invalid_mail_id` | 7 | The Mail-Id is not a UUID in the `8-4-4-4-12` form |
+| `internal` | 1 | Anything unexpected |
+
+No code of the command line is spelled like a code of the service, so a script can tell them apart by the name.
+
+## Exceptions
+
+These are the places where `--json` does not follow the rules above. They are part of the contract.
+
+- `principal list --json` prints a bare array of objects, not an object with a `version`. It is the one document
+  that is not an object.
+- `wait --json` that ends without mail exits 9 and prints the `wait` document, `{"outcome":"timeout","version":1}`,
+  on standard output and nothing on standard error. A wait that timed out is a non-zero exit that is an outcome,
+  not a failure, so there is no error document.
+- `wait --until-mail --json` prints the `wait` document of the service, `{"outcome":"mail","version":1}`, and exits
+  0 when mail is pending. It has no time limit, so it never prints the timeout document. Its failures are error
+  documents, for example exit 11 with `not_installed` when the store folder is gone.
+- `--version --json` prints `{"program_version":"0.1.0","version":1}` and exits 0. It is recognised only as exactly
+  those two arguments, in either order. `--version` alone still prints the bare version string.
+- `--help`, `-h` and `help` print text and exit 0, with or without `--json`. Help is not a document.
+- A process that is killed by a signal has no status of its own and prints nothing: no document can be promised.
