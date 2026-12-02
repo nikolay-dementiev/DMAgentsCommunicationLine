@@ -13,6 +13,8 @@ final class SpySettingsStore: SettingsStore {
   private(set) var lookups: [(key: String, family: String?, principal: String?)] = []
   var rows: [StoredSettingRow] = []
   private(set) var rowReads = 0
+  var auditResult = SettingAuditPage(entries: [], next: nil)
+  private(set) var auditReads: [(key: String?, after: Int64?, limit: Int)] = []
   private(set) var applied:
     [(address: SettingAddress, value: SettingValue, actor: String, at: Date)] =
       []
@@ -32,6 +34,11 @@ final class SpySettingsStore: SettingsStore {
   }
 
   func auditRecords(key: String) throws -> [SettingAuditRecord] { [] }
+
+  func auditPage(key: String?, after: Int64?, limit: Int) throws -> SettingAuditPage {
+    auditReads.append((key, after, limit))
+    return auditResult
+  }
 
   func storedRows() throws -> [StoredSettingRow] {
     rowReads += 1

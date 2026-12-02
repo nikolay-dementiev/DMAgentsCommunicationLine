@@ -259,3 +259,82 @@ import Testing
     }
   }
 }
+
+@Suite struct SettingsAuditPageTests {
+  private static let catalog = Data(
+    #"""
+    {"settings":[
+      {"key":"demo.limit","type":"integer","default":5,"range":{"min":1,"max":10},
+       "scopes":["global","family","principal"],"description":"A demo limit."},
+      {"key":"messaging.page_size","type":"integer","default":3,"range":{"min":1,"max":100},
+       "scopes":["global"],"description":"The page size."}
+    ]}
+    """#.utf8)
+
+  private func makeSUT() throws -> (
+    service: SettingsService, store: SpySettingsStore, authenticator: StubAuthenticator
+  ) {
+    let store = SpySettingsStore()
+    let authenticator = StubAuthenticator()
+    let service = SettingsService(
+      catalog: try SettingsCatalog.decode(from: Self.catalog), store: store,
+      clock: FixedClock(instant: Date(timeIntervalSince1970: 1_700_000_000)),
+      authenticator: authenticator)
+    return (service, store, authenticator)
+  }
+
+  @Test func test_auditPage_asTheOwner_asksTheStoreForTheConfiguredPageSize() throws {
+    let (service, store, _) = try makeSUT()
+    let entry = SettingAuditEntry(
+      id: 4,
+      record: SettingAuditRecord(
+        at: Date(timeIntervalSince1970: 1), actor: "owner",
+        address: SettingAddress(key: "demo.limit", scope: .global, subject: nil), oldValue: nil,
+        newValue: .integer(7)))
+    store.auditResult = SettingAuditPage(entries: [entry], next: 4)
+
+    let page = try service.auditPage(
+      key: "demo.limit", after: 2, limit: nil, ownerToken: sampleToken)
+
+    #expect(page == store.auditResult, "the page of the store is returned as it is")
+    #expect(store.auditReads.count == 1, "one read")
+    #expect(store.auditReads.first?.key == "demo.limit", "the key filter reaches the store")
+    #expect(store.auditReads.first?.after == 2, "the cursor reaches the store")
+    #expect(store.auditReads.first?.limit == 3, "no limit given: the page size setting applies")
+  }
+
+  @Test func test_auditPage_aSmallerLimit_isPassedOn_andAnyOtherIsRefused() throws {
+    let (service, store, _) = try makeSUT()
+
+    _ = try service.auditPage(key: nil, after: nil, limit: 2, ownerToken: sampleToken)
+
+    #expect(store.auditReads.last?.limit == 2, "a smaller limit is honoured")
+    for bad in [0, -1, 4] {
+      #expect(throws: MessagingError.invalidPageLimit(bad)) {
+        _ = try service.auditPage(key: nil, after: nil, limit: bad, ownerToken: sampleToken)
+      }
+    }
+    #expect(store.auditReads.count == 1, "a refused limit reads nothing")
+  }
+
+  @Test func test_auditPage_unknownKey_isRefusedBeforeAnyRead() throws {
+    let (service, store, _) = try makeSUT()
+
+    #expect(throws: SettingsServiceError.unknownKey("no.such")) {
+      _ = try service.auditPage(key: "no.such", after: nil, limit: nil, ownerToken: sampleToken)
+    }
+    #expect(store.auditReads.isEmpty, "nothing is read for an unknown key")
+  }
+
+  @Test func test_auditPage_anyoneButTheOwner_isRefused_andReadsNothing() throws {
+    let (service, store, authenticator) = try makeSUT()
+
+    for actor in [AuthenticatedActor.observer, .principal(agentPrincipal)] {
+      authenticator.result = .success(actor)
+      #expect(throws: IdentityError.ownerCredentialRequired) {
+        _ = try service.auditPage(key: nil, after: nil, limit: nil, ownerToken: sampleToken)
+      }
+    }
+    #expect(store.auditReads.isEmpty, "the trail is not read for them")
+  }
+}
