@@ -31,14 +31,15 @@ struct VersionJSONTests {
 
     #expect(status == 0, "the text version succeeds")
     #expect(
-      !harness.standardOutput.contains("{"), "no document without --json: \(harness.standardOutput)")
+      !harness.standardOutput.contains("{"), "no document without --json: \(harness.standardOutput)"
+    )
     #expect(harness.standardOutput.hasSuffix("\n"), "one line")
   }
 
   /// Anything but exactly the two arguments is a usage error, and under `--json` a document.
   @Test(arguments: [
     ["--version", "--json", "--json"], ["--version", "--json", "x"], ["--version", "--json=1"],
-    ["inbox", "--version", "--json"], ["--version", "--help", "--json"],
+    ["inbox", "--version", "--json"], ["--version", "inbox", "--json"],
   ])
   func test_anythingElse_isAUsageDocument_notTheVersion(_ arguments: [String]) {
     let harness = CLIHarness()

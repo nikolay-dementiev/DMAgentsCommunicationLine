@@ -72,9 +72,16 @@ struct Invocation: Sendable {
     if let problem { throw problem }
   }
 
-  /// An empty home, as a path, would be the folder the command happens to run in.
+  /// An empty home, as a path, would be the folder the command happens to run in, and so would a
+  /// relative one. `~` is not expanded here: it is a relative path as far as the program can tell.
   private mutating func take(_ value: String, for name: String) {
-    if name == "home" && value.allSatisfy(\.isWhitespace) { refuse("--home must not be empty") }
+    if name == "home" {
+      if value.allSatisfy(\.isWhitespace) {
+        refuse("--home must not be empty")
+      } else if !value.hasPrefix("/") {
+        refuse("--home must be an absolute path")
+      }
+    }
     values[name, default: []].append(value)
   }
 

@@ -35,6 +35,9 @@ public struct CommandRunner {
       standardOutput(ProductVersion.current)
       return CommandExitStatus.success.rawValue
     }
+    if arguments.count == 2, Set(arguments) == ["--version", "--json"] {
+      return printVersionDocument()
+    }
     let invocation = Invocation(arguments: arguments)
     let report = FailureReport(asJSON: invocation.jsonAsked, write: standardError, encode: encode)
     do {
@@ -56,6 +59,20 @@ public struct CommandRunner {
         CommandFailure(.tokenFileNotCreated, "cannot create the token file \(path): \(reason)"))
     } catch {
       return report.report(CommandFailure(.commlineFailed, "\(error)"))
+    }
+  }
+
+  /// `--version --json`: the program's version as one document of convention 1.
+  private func printVersionDocument() -> Int32 {
+    let body = WireValue.object([
+      "program_version": .string(ProductVersion.current), "version": .integer(1),
+    ])
+    do {
+      standardOutput(try Renderer.json(body, encode: encode))
+      return CommandExitStatus.success.rawValue
+    } catch {
+      return FailureReport(asJSON: true, write: standardError, encode: encode).report(
+        CommandFailure(.commlineFailed, "cannot encode the version: \(error)"))
     }
   }
 
