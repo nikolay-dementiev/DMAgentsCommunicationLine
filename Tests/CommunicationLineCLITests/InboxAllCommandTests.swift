@@ -77,16 +77,63 @@ struct InboxAllCommandTests {
     #expect(outcome.harness.standardError.contains("the token was revoked"), "the message")
   }
 
-  @Test func test_all_aCursorThatDoesNotAdvance_stopsWithTheProtocolStatus() {
-    let outcome = run(["inbox", "--all"]) { _ in .success(Self.page(["a"], next: 7)) }
+  /// A service that answers the cursors in `nexts` one per request, and then ends the list. A guard
+  /// that lets a bad cursor through therefore ends with success and output, never with a hang.
+  private static func scripted(
+    _ pages: [(entries: [String], next: Int64?)]
+  ) -> @Sendable (WireRequest) throws -> WireResponse {
+    let counter = RequestCounter()
+    return { _ in
+      let index = counter.next()
+      guard index < pages.count else { return .success(page([], next: nil)) }
+      return .success(page(pages[index].entries, next: pages[index].next))
+    }
+  }
+
+  private final class RequestCounter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var count = 0
+    func next() -> Int {
+      lock.withLock {
+        defer { count += 1 }
+        return count
+      }
+    }
+  }
+
+  private func expectRefused(
+    _ arguments: [String], _ pages: [(entries: [String], next: Int64?)], reason: String,
+    requests: Int, _ what: String
+  ) {
+    let outcome = run(arguments, answer: Self.scripted(pages))
 
     #expect(
       outcome.status == CommandExitStatus.protocolError.rawValue,
-      "a service that loops is a protocol error")
-    #expect(outcome.harness.standardOutput.isEmpty, "nothing printed")
-    #expect(
-      outcome.harness.standardError.contains("did not advance the inbox cursor"), "the reason")
-    #expect(outcome.harness.connection.requests.count == 2, "it stops at the repeated cursor")
+      "\(what): the protocol status")
+    #expect(outcome.harness.standardOutput.isEmpty, "\(what): nothing on standard output")
+    #expect(outcome.harness.standardError.contains(reason), "\(what): the reason is named")
+    #expect(outcome.harness.connection.requests.count == requests, "\(what): where it stops")
+  }
+
+  @Test func test_all_aCursorEqualToTheOneSent_stopsWithTheProtocolStatus() {
+    expectRefused(
+      ["inbox", "--all"], [(["a"], 7), (["b"], 7), (["c"], 9)],
+      reason: "did not advance the inbox cursor", requests: 2, "equal cursor")
+  }
+
+  @Test func test_all_aCursorThatGoesBack_stopsWithTheProtocolStatus() {
+    expectRefused(
+      ["inbox", "--all"], [(["a"], 7), (["b"], 5), (["c"], 9)],
+      reason: "did not advance the inbox cursor", requests: 2, "cursor that goes back")
+  }
+
+  @Test func test_all_anEmptyPageThatStillHasACursor_stopsWithTheProtocolStatus() {
+    expectRefused(
+      ["inbox", "--all"], [(["a"], 7), ([], 9), (["c"], 11)],
+      reason: "an empty inbox page with a cursor", requests: 2, "empty page with a cursor")
+    expectRefused(
+      ["inbox", "--all"], [([], 3), (["c"], 5)],
+      reason: "an empty inbox page with a cursor", requests: 1, "empty first page with a cursor")
   }
 
   @Test func test_all_withAfter_isAUsageError_andAsksNothing() {
