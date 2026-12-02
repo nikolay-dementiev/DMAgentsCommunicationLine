@@ -98,6 +98,9 @@ public final class ServiceRuntime {
     let dispatcher = RequestDispatcher(
       identity: identity, rights: rights, settings: settings, messages: messages,
       activity: activity, cleanup: cleanup, health: health, directory: directory,
+      caller: CallerService(
+        identity: identity, rights: rights, directory: SQLiteDirectoryStore(store: store),
+        listening: waitQuota),
       transactions: transactions, reporter: reporter)
     return ServiceRuntime(
       dispatcher: dispatcher, frameMaximum: frameMaximum,

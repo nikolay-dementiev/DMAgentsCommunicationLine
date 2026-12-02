@@ -4,7 +4,7 @@ import CommunicationLineWire
 import Foundation
 
 /// The operations of the protocol. The raw values are the names on the wire.
-enum Operation: String {
+enum Operation: String, CaseIterable {
   case send, inbox, read, acknowledge, wait
   case ownerCredential = "owner.credential"
   case principalCreate = "principal.create"
@@ -25,6 +25,30 @@ enum Operation: String {
   case activityList = "activity.list"
   case health
   case healthCleanup = "health.cleanup"
+  case whoami
+}
+
+extension Operation {
+  /// Who may call the operation, once. `whoami` lists these for the caller, and a test checks the
+  /// table against what the service really refuses. The switch is exhaustive, so a new operation
+  /// cannot be added without saying who may call it.
+  var callers: Set<CallerKind> {
+    switch self {
+    case .send, .inbox, .read, .acknowledge, .wait: return [.principal]
+    case .settingGet: return [.owner, .principal]
+    case .health, .principalList: return [.owner, .observer]
+    case .whoami: return [.owner, .observer, .principal]
+    case .ownerCredential, .principalCreate, .principalDisable, .principalEnable,
+      .credentialIssue, .observerIssue, .observerRevoke, .grantAdd, .grantRevoke, .grantList,
+      .ruleAdd, .ruleRemove, .ruleList, .settingSet, .activityList, .healthCleanup:
+      return [.owner]
+    }
+  }
+
+  /// The names of the operations `kind` may call, sorted.
+  static func names(for kind: CallerKind) -> [String] {
+    allCases.filter { $0.callers.contains(kind) }.map(\.rawValue).sorted()
+  }
 }
 
 /// Serves one request at a time against the services. It never throws: every failure is a typed
@@ -40,16 +64,18 @@ public struct RequestDispatcher: @unchecked Sendable {
   let cleanup: CleanupRunner
   let health: HealthService
   let directory: DirectoryService
+  let caller: CallerService
   private let transactions: any TransactionRunner
   let reporter: any FailureReporter
 
   init(
     identity: IdentityService, rights: RightsService, settings: SettingsService,
     messages: MessageService, activity: ActivityService, cleanup: CleanupRunner,
-    health: HealthService, directory: DirectoryService, transactions: any TransactionRunner,
-    reporter: any FailureReporter
+    health: HealthService, directory: DirectoryService, caller: CallerService,
+    transactions: any TransactionRunner, reporter: any FailureReporter
   ) {
     self.directory = directory
+    self.caller = caller
     self.identity = identity
     self.rights = rights
     self.settings = settings
@@ -153,6 +179,8 @@ public struct RequestDispatcher: @unchecked Sendable {
         operation, token: try token(of: request), arguments: arguments, cancellation: cancellation)
     case .ownerCredential:
       return try issueOwnerCredential(replacing: try optionalToken(of: request))
+    case .whoami:
+      return WireMapping.caller(try caller.describe(token: try token(of: request)))
     case .activityList:
       return try performActivity(token: try token(of: request), arguments: arguments)
     case .health:

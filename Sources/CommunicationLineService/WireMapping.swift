@@ -17,6 +17,55 @@ enum WireMapping {
     ])
   }
 
+  /// The document of `whoami`, version 1: one shape for every kind of caller, with null where a
+  /// part does not apply. See docs/agent-documents.md.
+  static func caller(_ described: CallerDescription) -> WireValue {
+    let principal = described.principal
+    var rights: [String: WireValue] = [
+      "operations": .array(Operation.names(for: described.kind).map { .string($0) }),
+      "send_to_families": .null, "read_grants": .null,
+    ]
+    if let effective = described.rights {
+      rights["send_to_families"] = .array(effective.canSendToFamilies.sorted().map { .string($0) })
+      rights["read_grants"] = .array(
+        effective.readGrants.sorted { sortKey($0) < sortKey($1) }.map(readGrant))
+    }
+    return .object([
+      "version": .integer(1), "kind": .string(described.kind.rawValue),
+      "principal_id": principal.map { .string($0.id.rawValue) } ?? .null,
+      "family": principal.map { .string($0.family) } ?? .null,
+      "role": principal.map { .string($0.role.rawValue) } ?? .null,
+      "name": principal.map { .string($0.displayName) } ?? .null,
+      "listening_since_ms": described.listeningSince.map(milliseconds) ?? .null,
+      "pending": described.pending.map { .integer(Int64($0)) } ?? .null,
+      "rights": .object(rights),
+    ])
+  }
+
+  /// Orders grants by what they open, then by expiry, so the document is the same on every read.
+  private static func sortKey(_ grant: ReadGrant) -> String {
+    let expiry = grant.expiresAt.map { String(Int64(($0.timeIntervalSince1970 * 1000).rounded())) }
+    switch grant.target {
+    case .principal(let id): return "principal|\(id.rawValue)|\(expiry ?? "")"
+    case .family(let name): return "family|\(name)|\(expiry ?? "")"
+    case .global: return "global||\(expiry ?? "")"
+    }
+  }
+
+  /// A grant as the caller it names sees it: what it opens and until when, never who holds it.
+  private static func readGrant(_ grant: ReadGrant) -> WireValue {
+    let target: (String, WireValue)
+    switch grant.target {
+    case .principal(let id): target = ("principal", .string(id.rawValue))
+    case .family(let name): target = ("family", .string(name))
+    case .global: target = ("global", .null)
+    }
+    return .object([
+      "target_kind": .string(target.0), "target": target.1,
+      "expires_at_ms": grant.expiresAt.map(milliseconds) ?? .null,
+    ])
+  }
+
   static func listing(_ listing: PrincipalListing) -> WireValue {
     let principal = listing.principal
     return .object([
