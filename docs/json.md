@@ -63,7 +63,7 @@ line, the second the codes of the service, with the status of their class.
 | `token_file_not_created` | 1 | The file named by `--token-out` could not be created |
 | `token_not_saved` | 1 | The credential was issued and its token could not be saved |
 | `service_unreachable` | 3 | Nothing is listening on the socket |
-| `invalid_response` | 8 | The answer was not a response, a credential answer carried no token, or `wait --until-mail` got 10 answers in a row that were neither mail nor a timeout |
+| `invalid_response` | 8 | The answer was not a response, a credential answer carried no token, or `wait --until-mail` was answered 10 times in a row with something that is neither mail nor a timeout |
 | `mail_id_not_honoured` | 8 | A service that does not know Mail-Ids stored the message without the one that was asked for |
 | `socket_path_too_long` | 1 | The socket path is longer than the system allows |
 | `not_installed` | 11 | `wait --until-mail` found no store folder |
