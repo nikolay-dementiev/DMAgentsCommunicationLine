@@ -35,6 +35,35 @@ struct WaiterTests {
     #expect(outcome.harness.standardOutput == "mail\n", "and says so")
   }
 
+  @Test func test_untilMail_json_printsTheWaitDocumentOfTheService() {
+    let document = Step.success(
+      .success(.object(["outcome": .string("mail"), "version": .integer(1)])))
+
+    let outcome = waiter([Self.timeout, document], extra: ["--json"])
+
+    #expect(outcome.status == 0, "mail ends the wait")
+    #expect(
+      outcome.harness.standardOutput == "{\"outcome\":\"mail\",\"version\":1}\n",
+      "the document of the service, once, and no timeout document on the way")
+    #expect(outcome.harness.standardError.isEmpty, "nothing is said on standard error")
+  }
+
+  @Test func test_untilMail_json_aDocumentThatCannotBeEncoded_isOneErrorDocument() {
+    let file = TokenFileFixture()
+    defer { file.remove() }
+    let harness = CLIHarness(
+      encode: { _ in throw CocoaError(.coderInvalidValue) },
+      answer: { _ in .success(.object(["outcome": .string("mail")])) })
+
+    let status = harness.run(
+      ["--store", "/tmp/cl-store", "--token-file", file.path, "wait", "--until-mail", "--json"])
+
+    #expect(status == CommandExitStatus.failure.rawValue, "the wait failed")
+    #expect(harness.standardOutput.isEmpty, "nothing on standard output")
+    #expect(
+      harness.standardError.contains("\"code\":\"commline_failed\""), "one error document")
+  }
+
   @Test func test_untilMail_doesNotStopAtTheEndOfATimeoutCycle() {
     let outcome = waiter([Self.timeout, Self.timeout, Self.timeout, Self.mail])
 
