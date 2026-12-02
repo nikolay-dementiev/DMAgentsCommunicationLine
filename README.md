@@ -123,6 +123,9 @@ commline setting audit --all --store <store folder> --token-file <token file> --
 commline agent add --store <store folder> --token-file <owner token file> --family <family> --role agent --name <name>
 commline agent add --store <store folder> --token-file <owner token file> --family <family> --role agent --name <name> --json
 
+commline agent check --store <store folder> --token-file <agent token file>
+commline agent check --store <store folder> --token-file <agent token file> --json
+
 commline family migrate --store <store folder> --token-file <owner token file> --plan <plan file>
 commline family migrate --store <store folder> --token-file <owner token file> --plan <plan file> --json
 ```

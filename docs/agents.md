@@ -30,6 +30,76 @@ To set up a whole family at once (a head and its agents) and prove that their ma
 `commline family migrate` with a plan file instead of one `agent add` per agent. It creates the same files for
 each agent and checks them. See [migration](migration.md) and [the command](cli.md#family-migrate).
 
+## Checking the files: `agent check`
+
+```
+commline agent check --store <folder> --token-file <agent token file>
+                     [--client claude-code] [--home <folder>] [--json]
+```
+
+`agent add` and `family migrate` write the instruction file and the mail command once and never refresh them,
+so a file written by an older template, or edited by hand, goes unnoticed. `agent check` is the read-only look at
+them. It compares each file with what the current templates produce for that agent and reports one state per
+file. It never writes a file, never changes the manifest and never follows a link. The one thing it asks the
+service is `whoami`, so no operation that changes anything is called.
+
+- **Who the agent is** comes from the service: `whoami` with the token of `--token-file`, which must be the
+  agent's own. The text of a file never decides the identity that fills the templates. The owner token and the
+  observer token are refused with `agent_required` (exit 5). The token is read as every command reads it and is
+  never printed.
+- **Which files.** The instruction file is `<store>/agents/<principal id>.md`. The mail command is
+  `<home>/.claude/commands/commline-<name>.md`, and only with `--client claude-code`; without it no command file
+  is looked at and `command` is `null`. The templates are those of `agent add`, filled in with the installed
+  `commline`, the store and the token file as `agent add` writes them.
+- **States.**
+
+| State | Meaning |
+|---|---|
+| `same` | The file holds exactly what the template produces |
+| `differs` | The bytes differ; `first_difference_line` is the line of the first byte that does |
+| `missing` | There is no such file |
+| `unreadable` | It is not read: a symbolic link (not followed), something that is not a regular file, a file larger than 1048576 bytes, or a read error; `reason` says which |
+
+- **Output.** Text, one state line and the path under it for each file, and for a difference its line:
+
+```
+instruction: differs
+  <store>/agents/<id>.md
+  first difference at line 3
+command: same
+  <home>/.claude/commands/commline-<name>.md
+```
+
+  A line of a file is never printed, so a token or any other content of a file cannot reach the output.
+- **Exit status.** 0 when every checked file is `same`. 12 (`files_differ`) when one is `differs`, `missing` or
+  `unreadable`: the report is on standard output and nothing is on standard error, because a difference is an
+  outcome and not a failure, as the timeout of `wait` is (exit 9). A failure keeps its class: a service that is not
+  running is 3, a refused token is 4 or 5, an unreadable token file is 10, a wrong command line is 2.
+
+### The agent check document
+
+With `--json` the report is one document, version 1 of [the JSON convention](json.md). A failure is the error
+document of that page, and exit 12 prints this document on standard output.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `version` | integer | `1` |
+| `principal_id` | string | The id of the agent, from `whoami` |
+| `family` | string | Its family |
+| `role` | string | `head` or `agent` |
+| `name` | string | Its name |
+| `ok` | boolean | `true` when every checked file is `same` |
+| `instruction` | object | The instruction file |
+| `instruction.path` | string | Where it is |
+| `instruction.state` | string | `same`, `differs`, `missing` or `unreadable` |
+| `instruction.first_difference_line` | integer or null | The line of the first difference; `null` unless `differs` |
+| `instruction.reason` | string or null | Why it was not read; `null` unless `unreadable` |
+| `command` | object or null | The mail command; `null` without `--client` |
+| `command.path` | string | Where it is |
+| `command.state` | string | As for the instruction file |
+| `command.first_difference_line` | integer or null | As for the instruction file |
+| `command.reason` | string or null | As for the instruction file |
+
 ## The instruction file
 
 It says who the agent is (name, role, family, principal id), where its token file is, and lists the commands

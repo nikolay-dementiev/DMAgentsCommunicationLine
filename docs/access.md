@@ -79,6 +79,18 @@ must build it from the stored message, never from a request.
 Limit of v0.1: a `head` sees messages whose sender is in its family. A message sent into its family from
 another family is visible to that head only as a recipient or through a grant.
 
+## Which settings a caller sees
+
+`setting get` and `setting list` answer with the value that applies to the caller, found by one rule: its own
+value, else its family's, else the global one, else the default. A principal sees only values stored for itself,
+for its own family and the global one; it never sees a value stored for another family or another principal, and
+`stored` is `null` for it. The owner sees every stored row of every scope with its subject. The observer token is
+refused (`owner_required`). `setting audit`, the trail of changes, is the owner's alone.
+
+`agent check` reads the instruction file and the mail command of one agent and a token file the caller names.
+It needs the agent's own token, never the owner's or the observer's (`agent_required`), and it prints states and
+line numbers, never the content of a file.
+
 ## Owner-only data
 
 Send rules and read grants are read and changed only with the owner's token. A principal can ask only for

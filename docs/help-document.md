@@ -74,6 +74,7 @@ Without `--json` the help is the text of [cli.md](cli.md), unchanged.
 | `uninstall` | [host commands](json.md#host-commands) |
 | `owner recover` | [host commands](json.md#host-commands) |
 | `agent add` | [host commands](json.md#host-commands) |
+| `agent check` | [the agent check document](agents.md#the-agent-check-document) |
 | `family migrate` | [family migrate](cli.md#family-migrate) |
 
 Every other command prints a plain result of the service, with no `version`, or only `ok`.

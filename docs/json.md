@@ -4,7 +4,7 @@
 JSON looks like, what a failure under `--json` looks like, and which outcomes are exceptions. The documents of
 single commands have their own pages: [agent documents](agent-documents.md) for `send`, `inbox`, `read` and
 `wait`, the [whoami document](agent-documents.md#whoami) for `whoami`, [health](health.md) for `health`, [the command page](cli.md#family-migrate) for the report of
-`family migrate`, and the [host commands](#host-commands) below for `install`, `uninstall`, `owner recover` and
+`family migrate`, the [agent check document](agents.md#the-agent-check-document) for `agent check`, and the [host commands](#host-commands) below for `install`, `uninstall`, `owner recover` and
 `agent add`. The catalog of commands, their options and the exit statuses is the [help document](help-document.md).
 
 ## Stability rule
@@ -168,6 +168,9 @@ These are the places where `--json` does not follow the rules above. They are pa
 - `wait --json` that ends without mail exits 9 and prints the `wait` document, `{"outcome":"timeout","version":1}`,
   on standard output and nothing on standard error. A wait that timed out is a non-zero exit that is an outcome,
   not a failure, so there is no error document.
+- `agent check --json` that finds a file that is not `same` exits 12 and prints the `agent check` document, with
+  `"ok":false`, on standard output and nothing on standard error. Like the timeout of `wait`, a difference is an
+  outcome, not a failure, so there is no error document. When every file is `same` it exits 0 with `"ok":true`.
 - `wait --until-mail --json` has no time limit, so it never prints the timeout document. It prints the `wait`
   document, `{"outcome":"mail","version":1}`, once when mail is pending. It gives up after 10 answers in a row
   that are neither mail nor a timeout, with one `invalid_response` document and exit 8. A timeout, or a

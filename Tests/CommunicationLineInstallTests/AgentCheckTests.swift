@@ -384,4 +384,63 @@ struct AgentCheckTests {
     #expect(document["ok"] == .bool(true), "ok when the one file is the same")
     #expect(report.textLines.count == 2, "one file, two lines")
   }
+
+  // MARK: - The page
+
+  private static let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+    .deletingLastPathComponent().deletingLastPathComponent()
+
+  /// The field names of the table under the heading, as `a`, `a.b`.
+  private func documentedFields() throws -> Set<String> {
+    let text = try String(
+      contentsOf: Self.root.appendingPathComponent("docs/agents.md"), encoding: .utf8)
+    let section = try #require(
+      text.components(separatedBy: "### The agent check document").dropFirst().first?
+        .components(separatedBy: "\n## ").first, "the section exists")
+    return Set(
+      section.split(separator: "\n").compactMap { line -> String? in
+        guard line.hasPrefix("| `"), let end = line.dropFirst(3).firstIndex(of: "`") else {
+          return nil
+        }
+        return String(line.dropFirst(3)[..<end])
+      })
+  }
+
+  private func fields(of value: WireValue, prefix: String, into found: inout Set<String>) {
+    guard case .object(let object) = value else { return }
+    for (key, inner) in object {
+      let name = prefix.isEmpty ? key : "\(prefix).\(key)"
+      found.insert(name)
+      fields(of: inner, prefix: name, into: &found)
+    }
+  }
+
+  @Test func test_theDocumentAndItsTable_nameTheSameFields_inBothDirections() throws {
+    let world = try World()
+    var found: Set<String> = []
+    fields(of: try world.check().jsonValue, prefix: "", into: &found)
+    let documented = try documentedFields()
+
+    #expect(
+      found.subtracting(documented).isEmpty,
+      "every field of the document is in the table: \(found.subtracting(documented))")
+    #expect(
+      documented.subtracting(found).isEmpty,
+      "every field of the table is in the document: \(documented.subtracting(found))")
+  }
+
+  @Test func test_theStatesOfThePage_areTheStatesTheCodeNames() throws {
+    let text = try String(
+      contentsOf: Self.root.appendingPathComponent("docs/agents.md"), encoding: .utf8)
+    let states = ["same", "differs", "missing", "unreadable"]
+
+    for state in states {
+      #expect(text.contains("| `\(state)` |"), "the page has a row for the state \(state)")
+    }
+    #expect(
+      Set(
+        [
+          CheckedFileState.same, .differs(line: 1), .missing, .unreadable("r"),
+        ].map(\.name)) == Set(states), "the code names exactly these four")
+  }
 }

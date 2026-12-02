@@ -59,6 +59,7 @@ when the service fails or answers without a token. Standard output carries only 
 | `read <message-id>` | any | Prints `From:`, `To:`, `Subject:`, `Mail-Id:`, an empty line and the body. Does not acknowledge |
 | `acknowledge <message-id>` | any | |
 | `agent add` | owner | `--store`, `--token-file <path>` (the owner token; without it, standard input), `--family`, `--role head\|agent`, `--name`, `--client claude-code`, `--home` (not empty), `--json`. Prints the principal id and the files written, or with `--json` the [document](json.md#host-commands) |
+| `agent check` | any token | `--store`, `--token-file <path>` (the agent's own token; without it, standard input), `--client claude-code`, `--home` (not empty), `--json`. Compares the instruction file and the mail command of that agent with what the current templates produce, and prints `same`, `differs` (with the line), `missing` or `unreadable` for each. Read-only. Exits 12 when a file is not `same`, with the report on standard output. See [agents](agents.md#checking-the-files-agent-check) |
 | `family migrate` | owner | `--store`, `--token-file <path>` (the owner token; without it, standard input), `--plan <file>`, `--dry-run` or `--json`, `--home` (not empty). Creates the agents of a plan and proves their mail, see [Family migrate](#family-migrate) |
 | `observer issue` | owner | `--token-out <path>`. Issues the read-only observer token, which can call `health` and `principal list` only; replaces the one issued before |
 | `observer revoke` | owner | Revokes the observer token. Succeeds when none exists |
@@ -83,6 +84,10 @@ folder and, for a client, under `--home`.
 
 `family migrate` (see [Family migrate](#family-migrate) and [migration](migration.md)) also needs `--store` and the
 owner token, and writes the same kinds of files for every agent of a plan.
+
+`agent check` (see [agents](agents.md#checking-the-files-agent-check)) needs `--store` and the agent's own token,
+reads files under the store folder and, for a client, under `--home`, and writes nothing. It ends with 12 when a
+checked file is not `same`; its other failures take the class of what the service did, as for `agent add`.
 
 ### Exit statuses of agent add
 
@@ -280,3 +285,4 @@ The table is stable. A failure is never 0.
 | 9 | timed out | `wait` ended without mail |
 | 10 | token input | The token file is missing, unreadable, not private, or empty, or no token was supplied |
 | 11 | not installed | `wait --until-mail` found no store folder: commline is not installed here, or was removed |
+| 12 | files differ | `agent check` found a file that differs, is missing or cannot be read. An outcome: the report is on standard output and standard error is empty |

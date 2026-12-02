@@ -265,3 +265,33 @@ Contracts added in CLI-6: the operation and document `whoami`, `commline whoami`
 `commline inbox`, and the usage line of `inbox`. Unchanged: the schema, every other operation, document and text,
 the instruction and command file templates, and the exit statuses and codes of `family migrate`. Contracts stay
 open until the 0.2 release.
+
+## CLI-7: setting list, setting audit, help --json, agent check
+
+- `commline setting list [--json]` lists every key of the settings catalog with its type, unit, default, range or
+  values and scopes, and the value that applies to the caller with where it comes from (`principal`, `family`,
+  `global` or `default`). It uses the same rule as `setting get`, so the two never disagree. A principal sees only
+  what applies to itself; the owner also gets every stored value of every scope with its subject. The observer
+  is refused, as for `setting get`. Wire: the operation `setting.list`, with no arguments. Document:
+  [the settings list document](settings.md#the-settings-list-document).
+- `commline setting audit [--key <setting>] [--after <cursor>] [--limit <n>] [--all]` prints the trail of changes
+  of settings, oldest first, paged like `activity` and followed with `--all` like `inbox --all`. Owner only. Wire:
+  the operation `setting.audit`. Document: [the settings audit document](settings.md#the-settings-audit-document).
+- `commline help --json`, `commline --help --json`, `commline <command> --help --json` and
+  `commline help <command> --json` print the command catalog as one document: every command with its audience,
+  the token it needs, its options and the document it prints, the global options and the table of exit statuses.
+  Nothing is read or connected. Up to 0.1 a `--json` beside `--help` was ignored and the text was printed; since
+  this release it prints the document. Document: [the help document](help-document.md).
+- `commline agent check --store <folder> --token-file <agent token file> [--client claude-code] [--home <folder>]
+  [--json]` compares the instruction file and the mail command of one agent with what the current templates
+  produce and reports `same`, `differs` (with the line of the first difference), `missing` or `unreadable` for
+  each. It is read-only: it writes no file, does not touch the manifest, follows no link, prints no content of a
+  file, and asks the service only `whoami`. New exit status 12 (`files_differ`) when a file is not `same`; the
+  report is on standard output and standard error is empty, as for the timeout of `wait`. Document:
+  [the agent check document](agents.md#the-agent-check-document).
+
+Contracts added in CLI-7: the wire operations `setting.list` and `setting.audit` (the operation lists of
+`whoami` gain them), the commands `setting list`, `setting audit` and `agent check`, the form `--json` of `help`,
+four documents (version 1), and the exit status 12. Unchanged: the schema, every other operation, document and
+text, the instruction and command file templates, and the exit statuses 0 to 11. Contracts stay open until the
+0.2 release.
