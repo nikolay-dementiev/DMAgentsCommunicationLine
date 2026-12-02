@@ -84,6 +84,11 @@ public struct CreatedAgent: Equatable, Sendable {
 /// Moves one family of agents to commline: its checks, its dry run, and the creation of its
 /// agents. It builds on `AgentSetup` for each agent and adds nothing to the files it writes.
 public struct FamilyMigration {
+  /// What the service says to a token that is not the owner's, for an operation of the owner. The
+  /// preflight words a `whoami` answer of another kind the same way; the end-to-end tests of the
+  /// owner check compare this sentence with a real service.
+  static let ownerRequiredMessage = "the owner token is required"
+
   private let layout: HostLayout
   private let storeFolder: URL
   private let manifest: any ManifestListing
@@ -224,14 +229,31 @@ public struct FamilyMigration {
   private func serviceFailures(_ plan: FamilyPlan, ownerToken: String) -> [PreflightFailure] {
     let service = connect(storeFolder.appendingPathComponent(ServiceFiles.socketName).path)
     do {
-      // An owner-only read: an agent or observer token that can list principals is refused here.
+      // `whoami` answers for every kind of token, so the kind in the answer is what decides: a token
+      // that is not the owner's is refused here in the words the service uses for an owner-only
+      // operation.
       let owner = try service.exchange(
-        WireRequest(token: ownerToken, operation: "rule.list", arguments: [:]))
+        WireRequest(token: ownerToken, operation: "whoami", arguments: [:]))
       if let failure = owner.failure {
         return [
           PreflightFailure(
             "the owner token was refused: \(failure.code.rawValue): \(failure.message)",
             cause: .refused(code: failure.code.rawValue, message: failure.message))
+        ]
+      }
+      guard case .object(let who)? = owner.result, case .string(let kind)? = who["kind"] else {
+        return [
+          PreflightFailure(
+            "the service answered with something unexpected: the whoami answer has no kind",
+            cause: .invalidReply("the whoami answer has no kind"))
+        ]
+      }
+      if kind != "owner" {
+        return [
+          PreflightFailure(
+            "the owner token was refused: \(WireErrorCode.ownerRequired.rawValue): \(Self.ownerRequiredMessage)",
+            cause: .refused(
+              code: WireErrorCode.ownerRequired.rawValue, message: Self.ownerRequiredMessage))
         ]
       }
       let listed = try service.exchange(
