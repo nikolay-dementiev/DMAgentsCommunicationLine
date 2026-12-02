@@ -194,3 +194,75 @@ import Testing
     #expect(rows.map(\.value) == [.integer(2), .integer(1), .integer(4), .integer(3)], "values")
   }
 }
+
+@Suite struct StoreSettingsAuditPageTests {
+  private func makeSUT() throws -> (settings: SQLiteSettingsStore, scratch: TemporaryDirectory) {
+    let scratch = try TemporaryDirectory()
+    let store = try SQLiteStore.open(
+      at: scratch.storePath, busyTimeoutMilliseconds: 1000, migrations: SchemaMigrations.all)
+    let settings = SQLiteSettingsStore(store: store)
+    let instant = Date(timeIntervalSince1970: 1_700_000_000)
+    for (offset, change) in [
+      ("demo.a", SettingScope.global, String?.none, Int64(1)),
+      ("demo.b", .family, "ops", 2), ("demo.a", .global, nil, 3), ("demo.b", .principal, "p1", 4),
+      ("demo.a", .family, "ops", 5),
+    ].enumerated() {
+      _ = try settings.apply(
+        .integer(change.3),
+        to: SettingAddress(key: change.0, scope: change.1, subject: change.2), actor: "owner",
+        at: instant + TimeInterval(offset))
+    }
+    return (settings, scratch)
+  }
+
+  @Test func test_auditPage_oldestFirst_withIdsAndAFollowingCursor() throws {
+    let (settings, scratch) = try makeSUT()
+    defer { withExtendedLifetime(scratch) {} }
+
+    let first = try settings.auditPage(key: nil, after: nil, limit: 2)
+    let second = try settings.auditPage(key: nil, after: first.next, limit: 2)
+    let last = try settings.auditPage(key: nil, after: second.next, limit: 2)
+
+    #expect(first.entries.map(\.record.newValue) == [.integer(1), .integer(2)], "oldest first")
+    #expect(first.next == first.entries.last?.id, "the cursor is the id of the last entry")
+    #expect(second.entries.map(\.record.newValue) == [.integer(3), .integer(4)], "second page")
+    #expect(last.entries.map(\.record.newValue) == [.integer(5)], "the last page is short")
+    #expect(last.next == nil, "no cursor after the last page")
+  }
+
+  @Test func test_auditPage_aFullLastPage_hasNoCursor() throws {
+    let (settings, scratch) = try makeSUT()
+    defer { withExtendedLifetime(scratch) {} }
+
+    let page = try settings.auditPage(key: nil, after: nil, limit: 5)
+
+    #expect(page.entries.count == 5, "all five records")
+    #expect(page.next == nil, "exactly a page: nothing follows")
+  }
+
+  @Test func test_auditPage_filtersByKey_andKeepsTheFieldsOfEachRecord() throws {
+    let (settings, scratch) = try makeSUT()
+    defer { withExtendedLifetime(scratch) {} }
+
+    let page = try settings.auditPage(key: "demo.b", after: nil, limit: 10)
+
+    #expect(page.entries.map(\.record.address.key) == ["demo.b", "demo.b"], "only demo.b")
+    #expect(page.entries[0].record.address.scope == .family, "scope")
+    #expect(page.entries[0].record.address.subject == "ops", "subject")
+    #expect(page.entries[1].record.address.subject == "p1", "second subject")
+    #expect(page.entries.map(\.record.actor) == ["owner", "owner"], "actor")
+    let afterFirst = try settings.auditPage(key: "demo.a", after: page.entries[0].id, limit: 10)
+    #expect(
+      afterFirst.entries.map(\.record.newValue) == [.integer(3), .integer(5)],
+      "the cursor and the key filter combine")
+  }
+
+  @Test func test_auditPage_theChangeOfAnAddress_namesTheOldValue() throws {
+    let (settings, scratch) = try makeSUT()
+    defer { withExtendedLifetime(scratch) {} }
+
+    let page = try settings.auditPage(key: "demo.a", after: nil, limit: 10)
+
+    #expect(page.entries.map(\.record.oldValue) == [nil, .integer(1), nil], "old values")
+  }
+}

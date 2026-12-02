@@ -90,6 +90,39 @@ public final class SQLiteSettingsStore: SettingsStore {
     }
   }
 
+  public func auditPage(key: String?, after: Int64?, limit: Int) throws -> SettingAuditPage {
+    guard limit > 0 else { return SettingAuditPage(entries: [], next: nil) }
+    let columns = "SELECT id, at_ms, actor, key, scope, subject, old_value, new_value"
+    let rows: [[SQLiteValue]]
+    if let key {
+      rows = try store.database.rows(
+        columns + " FROM settings_audit WHERE id > ?1 AND key = ?3 ORDER BY id LIMIT ?2",
+        [.integer(after ?? 0), .integer(Int64(limit) + 1), .text(key)])
+    } else {
+      rows = try store.database.rows(
+        columns + " FROM settings_audit WHERE id > ?1 ORDER BY id LIMIT ?2",
+        [.integer(after ?? 0), .integer(Int64(limit) + 1)])
+    }
+    let entries = try rows.prefix(limit).map(Self.entry)
+    return SettingAuditPage(entries: entries, next: rows.count > limit ? entries.last?.id : nil)
+  }
+
+  private static func entry(_ row: [SQLiteValue]) throws -> SettingAuditEntry {
+    guard case .integer(let id) = row[0], case .integer(let ms) = row[1],
+      case .text(let actor) = row[2], case .text(let key) = row[3],
+      case .text(let scopeName) = row[4], let scope = SettingScope(rawValue: scopeName),
+      case .text(let subject) = row[5], case .text(let newJSON) = row[7]
+    else { throw StoreError.invalidStoredValue(key: "settings_audit") }
+    var oldValue: SettingValue?
+    if case .text(let oldJSON) = row[6] { oldValue = try decode(oldJSON, key: key) }
+    return SettingAuditEntry(
+      id: id,
+      record: SettingAuditRecord(
+        at: Date(timeIntervalSince1970: Double(ms) / 1000), actor: actor,
+        address: SettingAddress(key: key, scope: scope, subject: subject.isEmpty ? nil : subject),
+        oldValue: oldValue, newValue: try decode(newJSON, key: key)))
+  }
+
   public func storedRows() throws -> [StoredSettingRow] {
     let rows = try store.database.rows(
       "SELECT key, scope, subject, value FROM settings_values ORDER BY key, scope, subject", [])

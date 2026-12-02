@@ -131,6 +131,23 @@ public struct SettingsService {
       principal: stored.principal, family: stored.family, global: stored.global)
   }
 
+  /// One page of the audit trail, oldest first. Owner only. The page size is `messaging.page_size`
+  /// unless the caller asks for fewer. A key, when given, must be in the catalog.
+  public func auditPage(key: String?, after: Int64?, limit: Int?, ownerToken: CredentialToken)
+    throws
+    -> SettingAuditPage
+  {
+    try requireOwner(ownerToken)
+    if let key { _ = try definition(for: key) }
+    guard
+      case .integer(let configured) = try effectiveValue(
+        of: "messaging.page_size", token: ownerToken), let maximum = Int(exactly: configured)
+    else { throw MessagingError.invalidSetting(key: "messaging.page_size") }
+    let size = limit ?? maximum
+    guard size >= 1, size <= maximum else { throw MessagingError.invalidPageLimit(size) }
+    return try store.auditPage(key: key, after: after, limit: size)
+  }
+
   private func requireOwner(_ token: CredentialToken) throws {
     guard case .owner = try authenticator.authenticate(token) else {
       throw IdentityError.ownerCredentialRequired
