@@ -13,13 +13,11 @@ extension FailurePath {
       text: ["commline: \(message)", "commline: see \(pointer)"])
   }
 
-  /// A wrong `agent add`, which takes no `--json`.
+  /// A wrong `agent add`.
   private static func wrongAgent(_ name: String, _ arguments: [String], _ message: String)
     -> FailurePath
   {
-    var path = wrong(name, arguments, message, see: "agent add")
-    path.takesJSON = false
-    return path
+    wrong(name, arguments, message, see: "agent add")
   }
 
   private static var parsing: [FailurePath] {

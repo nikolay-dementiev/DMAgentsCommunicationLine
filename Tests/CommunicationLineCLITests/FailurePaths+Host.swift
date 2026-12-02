@@ -53,7 +53,6 @@ extension FailurePath {
       var path = FailurePath(
         name: "\(name) fails", arguments: command + extra, status: .failure,
         code: "host_command_failed", text: ["commline: \(name) failed: refused for a reason"])
-      path.takesJSON = name == "family migrate"
       path.host = { FakeHost(result: .failure(Refused())) }
       return path
     }

@@ -86,27 +86,28 @@ final class RecordingHost: HostCommands {
 
   init(forwardingTo host: any HostCommands) { self.host = host }
 
-  func install(home: String?) throws -> [String] {
+  func install(home: String?, asJSON: Bool) throws -> [String] {
     calls.append("install")
-    return try host.install(home: home)
+    return try host.install(home: home, asJSON: asJSON)
   }
 
-  func uninstall(home: String?, deleteData: Bool) throws -> [String] {
+  func uninstall(home: String?, deleteData: Bool, asJSON: Bool) throws -> [String] {
     calls.append("uninstall")
-    return try host.uninstall(home: home, deleteData: deleteData)
+    return try host.uninstall(home: home, deleteData: deleteData, asJSON: asJSON)
   }
 
-  func recoverOwner(home: String?) throws -> [String] {
+  func recoverOwner(home: String?, asJSON: Bool) throws -> [String] {
     calls.append("owner recover")
-    return try host.recoverOwner(home: home)
+    return try host.recoverOwner(home: home, asJSON: asJSON)
   }
 
-  func addAgent(storeFolder: String, home: String?, ownerToken: String, request: AgentRequest)
-    throws -> [String]
-  {
+  func addAgent(
+    storeFolder: String, home: String?, ownerToken: String, request: AgentRequest, asJSON: Bool
+  ) throws -> [String] {
     calls.append("agent add")
     return try host.addAgent(
-      storeFolder: storeFolder, home: home, ownerToken: ownerToken, request: request)
+      storeFolder: storeFolder, home: home, ownerToken: ownerToken, request: request,
+      asJSON: asJSON)
   }
 
   func migrateFamily(

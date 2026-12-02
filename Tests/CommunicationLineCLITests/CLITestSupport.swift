@@ -55,12 +55,15 @@ final class FakeHost: HostCommands, @unchecked Sendable {
   private var migrationRecords: [MigrationCall] = []
 
   private var recoveryRecords: [String?] = []
+  private var jsonRecords: [String: Bool] = [:]
 
   var installs: [String?] { lock.withLock { installRecords } }
   var agents: [AgentCall] { lock.withLock { agentRecords } }
   var uninstalls: [UninstallCall] { lock.withLock { uninstallRecords } }
   var recoveries: [String?] { lock.withLock { recoveryRecords } }
   var migrations: [MigrationCall] { lock.withLock { migrationRecords } }
+  /// Whether the last call of each host command asked for JSON, by command name.
+  var jsonAsked: [String: Bool] { lock.withLock { jsonRecords } }
 
   func migrateFamily(
     storeFolder: String, home: String?, ownerToken: String, planFile: String, dryRun: Bool,
@@ -75,27 +78,37 @@ final class FakeHost: HostCommands, @unchecked Sendable {
     return try result.get()
   }
 
-  func recoverOwner(home: String?) throws -> [String] {
-    lock.withLock { recoveryRecords.append(home) }
+  func recoverOwner(home: String?, asJSON: Bool) throws -> [String] {
+    lock.withLock {
+      recoveryRecords.append(home)
+      jsonRecords["owner recover"] = asJSON
+    }
     return try result.get()
   }
 
-  func uninstall(home: String?, deleteData: Bool) throws -> [String] {
-    lock.withLock { uninstallRecords.append(UninstallCall(home: home, deleteData: deleteData)) }
+  func uninstall(home: String?, deleteData: Bool, asJSON: Bool) throws -> [String] {
+    lock.withLock {
+      uninstallRecords.append(UninstallCall(home: home, deleteData: deleteData))
+      jsonRecords["uninstall"] = asJSON
+    }
     return try result.get()
   }
 
-  func install(home: String?) throws -> [String] {
-    lock.withLock { installRecords.append(home) }
+  func install(home: String?, asJSON: Bool) throws -> [String] {
+    lock.withLock {
+      installRecords.append(home)
+      jsonRecords["install"] = asJSON
+    }
     return try result.get()
   }
 
-  func addAgent(storeFolder: String, home: String?, ownerToken: String, request: AgentRequest)
-    throws -> [String]
-  {
+  func addAgent(
+    storeFolder: String, home: String?, ownerToken: String, request: AgentRequest, asJSON: Bool
+  ) throws -> [String] {
     lock.withLock {
       agentRecords.append(
         AgentCall(store: storeFolder, home: home, ownerToken: ownerToken, request: request))
+      jsonRecords["agent add"] = asJSON
     }
     return try result.get()
   }
