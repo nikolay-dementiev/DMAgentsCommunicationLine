@@ -55,7 +55,7 @@ when the service fails or answers without a token. Standard output carries only 
 | `inbox` | any | `--after <cursor>`. Prints one `id`, `sender`, `created_at_ms`, `subject`, `mail_id` line per message (tab separated; control characters in the subject are escaped, so the line has five columns) and `next: <cursor>` when more follow |
 | `read <message-id>` | any | Prints `From:`, `To:`, `Subject:`, `Mail-Id:`, an empty line and the body. Does not acknowledge |
 | `acknowledge <message-id>` | any | |
-| `agent add` | owner | `--store`, `--token-file <path>` (the owner token; without it, standard input), `--family`, `--role head\|agent`, `--name`, `--client claude-code`, `--home` (not empty). Prints the principal id and the files written |
+| `agent add` | owner | `--store`, `--token-file <path>` (the owner token; without it, standard input), `--family`, `--role head\|agent`, `--name`, `--client claude-code`, `--home` (not empty), `--json`. Prints the principal id and the files written, or with `--json` the [document](json.md#host-commands) |
 | `family migrate` | owner | `--store`, `--token-file <path>` (the owner token; without it, standard input), `--plan <file>`, `--dry-run` or `--json`, `--home` (not empty). Creates the agents of a plan and proves their mail, see [Family migrate](#family-migrate) |
 | `observer issue` | owner | `--token-out <path>`. Issues the read-only observer token, which can call `health` and `principal list` only; replaces the one issued before |
 | `observer revoke` | owner | Revokes the observer token. Succeeds when none exists |
@@ -68,9 +68,9 @@ These act on the machine, not on the service, and need no `--store`, `--socket` 
 
 | Command | Options | What it does |
 |---|---|---|
-| `install` | `--home <folder>` (not empty) | Installs the service for the caller. See [install](install.md) |
-| `uninstall` | `--home <folder>` (not empty), `--delete-data` | Removes what the install wrote; keeps the store unless `--delete-data` and no mail is pending |
-| `owner recover` | `--home <folder>` (not empty) | Gives the owner a new token when the token file is lost or was never written. See [install](install.md) |
+| `install` | `--home <folder>` (not empty), `--json` | Installs the service for the caller. See [install](install.md) |
+| `uninstall` | `--home <folder>` (not empty), `--delete-data`, `--json` | Removes what the install wrote; keeps the store unless `--delete-data` and no mail is pending |
+| `owner recover` | `--home <folder>` (not empty), `--json` | Gives the owner a new token when the token file is lost or was never written. See [install](install.md) |
 
 A `--home` that is empty, holds only whitespace, or is not an absolute path (it must start with `/`; `~` is not
 expanded) is a usage error (exit status 2) for each command that takes it.

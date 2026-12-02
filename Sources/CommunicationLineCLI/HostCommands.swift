@@ -6,18 +6,20 @@ import Foundation
 /// setup of an agent.
 /// Each returns the lines to print.
 public protocol HostCommands {
-  /// Installs under `home`, or under the home folder of the caller when nil.
-  func install(home: String?) throws -> [String]
+  /// Installs under `home`, or under the home folder of the caller when nil. Returns the one JSON
+  /// line of the document when `asJSON`.
+  func install(home: String?, asJSON: Bool) throws -> [String]
   /// Removes what the install wrote under `home`, or under the home folder of the caller when nil.
   /// The store stays unless `deleteData` is set and no mail is pending.
-  func uninstall(home: String?, deleteData: Bool) throws -> [String]
+  func uninstall(home: String?, deleteData: Bool, asJSON: Bool) throws -> [String]
   /// Gives the owner a new token without the old one, for a lost or never written token file. It
   /// stops the service while the database changes and starts it again.
-  func recoverOwner(home: String?) throws -> [String]
+  func recoverOwner(home: String?, asJSON: Bool) throws -> [String]
   /// Creates an agent with the owner's token. Its files go inside `storeFolder`; a mail command for
   /// a client goes under `home`, or under the home folder of the caller when nil.
-  func addAgent(storeFolder: String, home: String?, ownerToken: String, request: AgentRequest)
-    throws -> [String]
+  func addAgent(
+    storeFolder: String, home: String?, ownerToken: String, request: AgentRequest, asJSON: Bool
+  ) throws -> [String]
   /// Moves one family to commline as its plan file says: checks, creates its agents, proves their
   /// mail and returns the report, as one JSON line when `asJSON`. With `dryRun` it returns what it
   /// would create and creates nothing.
@@ -63,11 +65,12 @@ public struct SystemHostCommands: HostCommands {
     HostLayout(home: home.map { URL(fileURLWithPath: $0, isDirectory: true) } ?? defaultHome)
   }
 
-  public func install(home: String?) throws -> [String] {
+  public func install(home: String?, asJSON: Bool) throws -> [String] {
     let report = try Installer(
       layout: layout(for: home), executableFolder: executableFolder, userID: userID,
       launchd: launchd, readiness: readiness, connect: connect
     ).install()
+    if asJSON { return [try Self.line(report.jsonValue)] }
     return [
       report.upgraded ? "upgraded" : "installed",
       "programs: \(report.binFolder)",
@@ -78,10 +81,11 @@ public struct SystemHostCommands: HostCommands {
     ]
   }
 
-  public func uninstall(home: String?, deleteData: Bool) throws -> [String] {
+  public func uninstall(home: String?, deleteData: Bool, asJSON: Bool) throws -> [String] {
     let report = try Uninstaller(
       layout: layout(for: home), userID: userID, launchd: launchd, pendingMail: pendingMail
     ).uninstall(deleteData: deleteData)
+    if asJSON { return [try Self.line(report.jsonValue)] }
     return [
       "uninstalled",
       report.storeDeleted
@@ -89,23 +93,23 @@ public struct SystemHostCommands: HostCommands {
     ]
   }
 
-  public func recoverOwner(home: String?) throws -> [String] {
+  public func recoverOwner(home: String?, asJSON: Bool) throws -> [String] {
     let report = try OwnerRecovery(
       layout: layout(for: home), userID: userID, launchd: launchd, readiness: readiness
     ).recover()
+    if asJSON { return [try Self.line(report.jsonValue)] }
     return "\(report)".split(separator: "\n").map(String.init)
   }
 
   public func addAgent(
-    storeFolder: String, home: String?, ownerToken: String, request: AgentRequest
-  )
-    throws -> [String]
-  {
+    storeFolder: String, home: String?, ownerToken: String, request: AgentRequest, asJSON: Bool
+  ) throws -> [String] {
     let layout = layout(for: home)
     let report = try AgentSetup(
       layout: layout, storeFolder: URL(fileURLWithPath: storeFolder, isDirectory: true),
       manifest: FileManifestListing(manifestURL: layout.manifestURL), connect: connect
     ).add(request, ownerToken: ownerToken)
+    if asJSON { return [try Self.line(report.jsonValue)] }
     return [
       "agent: \(report.principalID)", "token file: \(report.tokenFile)",
       "instructions: \(report.instructionFile)",
@@ -124,6 +128,10 @@ public struct SystemHostCommands: HostCommands {
     if dryRun { return try migration.dryRun(plan, ownerToken: ownerToken) }
     let report = try migration.migrate(plan, ownerToken: ownerToken)
     guard asJSON else { return report.textLines }
-    return [String(decoding: try WireCoding.encode(report.jsonValue), as: UTF8.self)]
+    return [try Self.line(report.jsonValue)]
+  }
+
+  private static func line(_ document: WireValue) throws -> String {
+    String(decoding: try WireCoding.encode(document), as: UTF8.self)
   }
 }

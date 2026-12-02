@@ -44,14 +44,7 @@ public struct FamilyMigrationReport: Equatable, Sendable {
       "version": .integer(Self.documentVersion),
       "family": .string(family),
       "agents": .array(
-        agents.map { agent in
-          .object([
-            "name": .string(agent.name), "role": .string(agent.role),
-            "principal_id": .string(agent.principalID), "token_file": .string(agent.tokenFile),
-            "instruction_file": .string(agent.instructionFile),
-            "command_file": agent.commandFile.map { .string($0) } ?? .null,
-          ])
-        }),
+        agents.map { .object($0.documentFields) }),
       "counts": .object([
         "agents_planned": .integer(Int64(counts.agentsPlanned)),
         "agents_created": .integer(Int64(counts.agentsCreated)),

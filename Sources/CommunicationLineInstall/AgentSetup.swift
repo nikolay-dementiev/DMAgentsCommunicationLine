@@ -30,6 +30,9 @@ extension AgentRequest {
 }
 
 public struct AgentSetupReport: Equatable, Sendable, CustomStringConvertible {
+  public let family: String
+  public let role: String
+  public let name: String
   public let principalID: String
   public let tokenFile: String
   public let instructionFile: String
@@ -189,7 +192,8 @@ public struct AgentSetup {
       try writeCommand(commandFile, request: request, id: id, invocation: invocation)
     }
     return AgentSetupReport(
-      principalID: id, tokenFile: tokenFile.path, instructionFile: instructionFile.path,
+      family: request.family, role: request.role, name: request.name, principalID: id,
+      tokenFile: tokenFile.path, instructionFile: instructionFile.path,
       commandFile: commandFile?.path)
   }
 

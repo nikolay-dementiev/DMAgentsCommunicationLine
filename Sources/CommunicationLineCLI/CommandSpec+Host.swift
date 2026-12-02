@@ -10,19 +10,23 @@ extension CommandSpecs {
     "token-file", "path",
     "the file that holds the owner token; without it the token is read from standard input")
 
+  private static let jsonFlag = OptionSpec.flag("json", "print the result as one JSON object")
+
   /// The commands that run on the machine without the service.
   static let hostSpecs: [CommandSpec] = [
     .local(
       ["install"], .host, "install the service and the commands, and start the service",
-      options: [home]),
+      options: [home, jsonFlag]),
     .local(
       ["uninstall"], .host,
       "remove what install wrote; the store stays unless --delete-data is given",
-      options: [home, .flag("delete-data", "also delete the store, when no mail is pending")]),
+      options: [
+        home, .flag("delete-data", "also delete the store, when no mail is pending"), jsonFlag,
+      ]),
     .local(
       ["owner", "recover"], .host,
       "give the owner a new token when the token file is lost; the service is stopped meanwhile",
-      options: [home]),
+      options: [home, jsonFlag]),
     .local(
       ["agent", "add"], .owner,
       "create an agent with its token file, instruction file and mail command",
@@ -32,7 +36,7 @@ extension CommandSpecs {
         .value("role", "head|agent", "its role", required: true),
         .value("name", "name", "its name", required: true),
         .value("client", "claude-code", "also write the mail command of this client"),
-        home,
+        home, jsonFlag,
       ]),
     .local(
       ["family", "migrate"], .owner,

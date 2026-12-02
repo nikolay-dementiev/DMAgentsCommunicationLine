@@ -5,6 +5,7 @@ import Foundation
 
 public struct OwnerRecoveryReport: Equatable, Sendable, CustomStringConvertible {
   public let ownerTokenPath: String
+  public let home: String
 
   public var description: String {
     "owner token file: \(ownerTokenPath)\nthe previous owner token no longer works"
@@ -65,7 +66,7 @@ public struct OwnerRecovery {
     } catch {
       throw InstallError.serviceNotReady("\(error); see \(layout.logURL.path)")
     }
-    return OwnerRecoveryReport(ownerTokenPath: layout.ownerTokenURL.path)
+    return OwnerRecoveryReport(ownerTokenPath: layout.ownerTokenURL.path, home: layout.home.path)
   }
 
   /// The service ran before the recovery began, so a failed recovery must not leave it stopped.

@@ -111,7 +111,7 @@ commline setting set <setting key> <value> --scope global --store <store folder>
 commline setting set <setting key> <value> --scope global --store <store folder> --token-file <token file> --json
 
 commline agent add --store <store folder> --token-file <owner token file> --family <family> --role agent --name <name>
-# no JSON form yet
+commline agent add --store <store folder> --token-file <owner token file> --family <family> --role agent --name <name> --json
 
 commline family migrate --store <store folder> --token-file <owner token file> --plan <plan file>
 commline family migrate --store <store folder> --token-file <owner token file> --plan <plan file> --json
@@ -121,13 +121,13 @@ commline family migrate --store <store folder> --token-file <owner token file> -
 
 ```
 commline install
-# no JSON form yet
+commline install --json
 
 commline uninstall
-# no JSON form yet
+commline uninstall --json
 
 commline owner recover
-# no JSON form yet
+commline owner recover --json
 ```
 
 

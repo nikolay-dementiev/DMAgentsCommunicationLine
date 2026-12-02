@@ -45,6 +45,8 @@ public struct InstallReport: Equatable, Sendable, CustomStringConvertible {
   public let ownerTokenPath: String
   public let storeFolder: String
   public let binFolder: String
+  public let home: String
+  public let socketPath: String
 
   public var description: String {
     "installed in \(binFolder); store \(storeFolder); owner token file \(ownerTokenPath)"
@@ -102,7 +104,8 @@ public struct Installer {
       let issued = try provideOwnerToken()
       return InstallReport(
         upgraded: upgraded, ownerTokenIssued: issued, ownerTokenPath: layout.ownerTokenURL.path,
-        storeFolder: layout.storeFolder.path, binFolder: layout.binFolder.path)
+        storeFolder: layout.storeFolder.path, binFolder: layout.binFolder.path,
+        home: layout.home.path, socketPath: layout.socketURL.path)
     } catch let error as InstallError {
       throw error
     } catch let error as OtherHomeService {

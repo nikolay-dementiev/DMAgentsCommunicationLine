@@ -62,6 +62,7 @@ public struct UninstallReport: Equatable, Sendable {
   public let removed: [String]
   public let storeFolder: String
   public let storeDeleted: Bool
+  public let home: String
 }
 
 /// Removes what the install wrote, as the manifest lists it, and nothing else. The store folder
@@ -104,7 +105,8 @@ public struct Uninstaller {
     // Best effort, as for the program folder: it stays when something else lives in it.
     if deleteData { rmdir(layout.supportFolder.path) }
     return UninstallReport(
-      removed: removed, storeFolder: manifest.storeFolder, storeDeleted: deleteData)
+      removed: removed, storeFolder: manifest.storeFolder, storeDeleted: deleteData,
+      home: layout.home.path)
   }
 
   // MARK: - Steps

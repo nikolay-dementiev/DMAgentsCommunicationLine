@@ -122,23 +122,28 @@ public struct CommandRunner {
     switch invocation.words {
     case ["install"]:
       try check(invocation, positionals: [])
-      lines = { try host.install(home: invocation.single("home")) }
+      let asJSON = invocation.flags.contains("json")
+      lines = { try host.install(home: invocation.single("home"), asJSON: asJSON) }
     case ["uninstall"]:
       try check(invocation, positionals: [])
+      let asJSON = invocation.flags.contains("json")
       lines = {
         try host.uninstall(
-          home: invocation.single("home"), deleteData: invocation.flags.contains("delete-data"))
+          home: invocation.single("home"), deleteData: invocation.flags.contains("delete-data"),
+          asJSON: asJSON)
       }
     case ["owner", "recover"]:
       try check(invocation, positionals: [])
-      lines = { try host.recoverOwner(home: invocation.single("home")) }
+      let asJSON = invocation.flags.contains("json")
+      lines = { try host.recoverOwner(home: invocation.single("home"), asJSON: asJSON) }
     case ["agent", "add"]:
       let (store, request) = try agentRequest(invocation)
       let ownerToken = try readToken(invocation)
+      let asJSON = invocation.flags.contains("json")
       lines = {
         try host.addAgent(
           storeFolder: store, home: invocation.single("home"), ownerToken: ownerToken,
-          request: request)
+          request: request, asJSON: asJSON)
       }
     case ["family", "migrate"]:
       try check(invocation, positionals: [])
