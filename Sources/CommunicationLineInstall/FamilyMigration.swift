@@ -1,27 +1,52 @@
 import CommunicationLineWire
 import Foundation
 
+/// One failed check of the preflight: what it says, and what the service did when the check was
+/// a call to it.
+public struct PreflightFailure: Equatable, Sendable {
+  public let text: String
+  public let cause: ServiceCause?
+
+  public init(_ text: String, cause: ServiceCause? = nil) {
+    self.text = text
+    self.cause = cause
+  }
+}
+
 public enum FamilyMigrationError: Error, Equatable {
   /// A check failed before anything was created. Every failed check is listed.
-  case preflightFailed([String])
+  case preflightFailed([PreflightFailure])
   /// An agent could not be made. `rolledBack` says what happened to every principal this run had
   /// created before it, with the files each one left.
-  case createFailed(agent: String, cause: String, rolledBack: [String])
+  case createFailed(
+    agent: String, cause: String, rolledBack: [String], serviceCause: ServiceCause?)
   /// A step of the proof did not hold. The principals were created and are left as they are; `agents` lists them with their files.
-  case proofFailed(step: String, reason: String, agents: [CreatedAgent])
+  case proofFailed(
+    step: String, reason: String, agents: [CreatedAgent], serviceCause: ServiceCause?)
+}
+
+extension FamilyMigrationError {
+  /// What the service did, when a call to it caused the failure. With several failed checks the
+  /// first one that was caused by the service decides, in the order the checks ran.
+  public var serviceCause: ServiceCause? {
+    switch self {
+    case .preflightFailed(let failures): return failures.lazy.compactMap(\.cause).first
+    case .createFailed(_, _, _, let cause), .proofFailed(_, _, _, let cause): return cause
+    }
+  }
 }
 
 extension FamilyMigrationError: CustomStringConvertible {
   public var description: String {
     switch self {
     case .preflightFailed(let failures):
-      return "nothing was created: " + failures.joined(separator: "; ")
-    case .createFailed(let agent, let cause, let rolledBack):
+      return "nothing was created: " + failures.map(\.text).joined(separator: "; ")
+    case .createFailed(let agent, let cause, let rolledBack, _):
       return "agent \(agent) was not created: \(cause); "
         + (rolledBack.isEmpty
           ? "no other principal was created in this run"
           : "undone: " + rolledBack.joined(separator: "; "))
-    case .proofFailed(let step, let reason, let agents):
+    case .proofFailed(let step, let reason, let agents, _):
       let left = agents.map {
         "\($0.name) principal \($0.principalID) (files: " + $0.files.joined(separator: ", ") + ")"
       }
@@ -79,9 +104,9 @@ public struct FamilyMigration {
   /// Every check that can run before the first principal exists. All failed checks are reported,
   /// so the owner fixes them in one round.
   public func preflight(_ plan: FamilyPlan, ownerToken: String) throws {
-    var failures: [String] = []
+    var failures: [PreflightFailure] = []
     if !FileManager.default.fileExists(atPath: layout.manifestURL.path) {
-      failures.append("\(AgentSetupError.notInstalled(layout.manifestURL.path))")
+      failures.append(PreflightFailure("\(AgentSetupError.notInstalled(layout.manifestURL.path))"))
     }
     failures += serviceFailures(plan, ownerToken: ownerToken)
     // Every agent, with or without a client: the proof refuses a file at the mail command of an
@@ -89,10 +114,11 @@ public struct FamilyMigration {
     failures += plan.agents.compactMap { agent in
       let file = AgentSetup.commandFile(named: agent.name, in: layout)
       guard AgentSetup.isTaken(file) else { return nil }
-      return agent.client != nil
-        ? "\(file.path) already exists: remove it or choose another name"
-        : "\(file.path) already exists and would be taken for the mail command of \(agent.name): "
-          + "move it aside or choose another name"
+      return PreflightFailure(
+        agent.client != nil
+          ? "\(file.path) already exists: remove it or choose another name"
+          : "\(file.path) already exists and would be taken for the mail command of "
+            + "\(agent.name): move it aside or choose another name")
     }
     guard failures.isEmpty else { throw FamilyMigrationError.preflightFailed(failures) }
   }
@@ -132,7 +158,7 @@ public struct FamilyMigration {
       return FamilyMigrationReport(family: plan.family, agents: created, counts: counts)
     } catch let failure as ProofFailure {
       throw FamilyMigrationError.proofFailed(
-        step: failure.step, reason: failure.reason, agents: created)
+        step: failure.step, reason: failure.reason, agents: created, serviceCause: failure.cause)
     }
   }
 
@@ -161,7 +187,8 @@ public struct FamilyMigration {
       } catch {
         throw FamilyMigrationError.createFailed(
           agent: planned.name, cause: "\(error)",
-          rolledBack: disable(created, ownerToken: ownerToken))
+          rolledBack: disable(created, ownerToken: ownerToken),
+          serviceCause: (error as? AgentSetupError)?.serviceCause)
       }
     }
     return created
@@ -194,14 +221,18 @@ public struct FamilyMigration {
   /// The service answers, the token is the owner's, and no enabled principal of the family has a
   /// name of the plan. A disabled one does not block, so a run that was rolled back can be run
   /// again.
-  private func serviceFailures(_ plan: FamilyPlan, ownerToken: String) -> [String] {
+  private func serviceFailures(_ plan: FamilyPlan, ownerToken: String) -> [PreflightFailure] {
     let service = connect(storeFolder.appendingPathComponent(ServiceFiles.socketName).path)
     do {
       // An owner-only read: an agent or observer token that can list principals is refused here.
       let owner = try service.exchange(
         WireRequest(token: ownerToken, operation: "rule.list", arguments: [:]))
       if let failure = owner.failure {
-        return ["the owner token was refused: \(failure.code.rawValue): \(failure.message)"]
+        return [
+          PreflightFailure(
+            "the owner token was refused: \(failure.code.rawValue): \(failure.message)",
+            cause: .refused(code: failure.code.rawValue, message: failure.message))
+        ]
       }
       let listed = try service.exchange(
         WireRequest(
@@ -211,26 +242,47 @@ public struct FamilyMigration {
       // normal state, and nothing can clash.
       if listed.failure?.code == .unknownFamily { return [] }
       if let failure = listed.failure {
-        return ["the principals could not be listed: \(failure.code.rawValue): \(failure.message)"]
+        return [
+          PreflightFailure(
+            "the principals could not be listed: \(failure.code.rawValue): \(failure.message)",
+            cause: .refused(code: failure.code.rawValue, message: failure.message))
+        ]
       }
       return enabledNameClashes(in: listed.result, plan: plan)
     } catch ServiceConnectionError.unreachable(let reason) {
-      return ["the service is not reachable: \(reason)"]
+      return [
+        PreflightFailure("the service is not reachable: \(reason)", cause: .unreachable(reason))
+      ]
+    } catch ServiceConnectionError.pathTooLong(let path) {
+      return [
+        PreflightFailure(
+          "the socket path is too long and no retry can help: \(path)",
+          cause: .pathTooLong(path))
+      ]
     } catch {
-      return ["the service answered with something unexpected: \(error)"]
+      return [
+        PreflightFailure(
+          "the service answered with something unexpected: \(error)",
+          cause: .invalidReply("\(error)"))
+      ]
     }
   }
 
-  private func enabledNameClashes(in result: WireValue?, plan: FamilyPlan) -> [String] {
+  private func enabledNameClashes(in result: WireValue?, plan: FamilyPlan) -> [PreflightFailure] {
     guard case .object(let fields)? = result, case .array(let items)? = fields["principals"] else {
-      return ["the principal list has an unexpected shape"]
+      return [
+        PreflightFailure(
+          "the principal list has an unexpected shape",
+          cause: .invalidReply("the principal list has an unexpected shape"))
+      ]
     }
     let planned = Set(plan.agents.map(\.name))
     return items.compactMap { item in
       guard case .object(let entry) = item, case .string(let name)? = entry["name"],
         entry["enabled"] == .bool(true), planned.contains(name)
       else { return nil }
-      return "an enabled principal named \(name) already exists in family \(plan.family)"
+      return PreflightFailure(
+        "an enabled principal named \(name) already exists in family \(plan.family)")
     }
   }
 }

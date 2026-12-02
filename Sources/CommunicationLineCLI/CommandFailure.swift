@@ -21,6 +21,13 @@ struct CommandFailure: Error {
     self.text = text ?? ["commline: \(message)"]
   }
 
+  /// A failure with the wire code of what the service did, and a sentence of the command's own.
+  init(wire code: WireErrorCode, _ message: String) {
+    self.code = .wire(code)
+    self.message = message
+    text = ["commline: \(message)"]
+  }
+
   /// A refusal by the service: its wire code and its message.
   init(_ failure: WireFailure) {
     code = .wire(failure.code)

@@ -160,7 +160,7 @@ struct FamilyMigrateProofTests {
       failure = error
     }
 
-    guard case .proofFailed(let step, _, let agents)? = failure else {
+    guard case .proofFailed(let step, _, let agents, _)? = failure else {
       Issue.record("not a proof failure: \(String(describing: failure))")
       return
     }
@@ -185,7 +185,7 @@ struct FamilyMigrateProofTests {
       Issue.record("the second run was not refused")
     } catch FamilyMigrationError.preflightFailed(let failures) {
       #expect(
-        failures.contains { $0.contains("enabled principal named example-head") },
+        failures.contains { $0.text.contains("enabled principal named example-head") },
         "the enabled principals are named: \(failures)")
     }
   }
@@ -215,7 +215,7 @@ struct FamilyMigrateProofTests {
     do {
       try run()
       Issue.record("the migration did not fail")
-    } catch FamilyMigrationError.proofFailed(let step, let reason, _) {
+    } catch FamilyMigrationError.proofFailed(let step, let reason, _, _) {
       return (step, reason)
     } catch {
       Issue.record("another error: \(error)")

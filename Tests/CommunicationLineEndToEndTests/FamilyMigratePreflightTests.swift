@@ -12,7 +12,7 @@ struct FamilyMigratePreflightTests {
       try work()
       Issue.record("the checks passed")
     } catch FamilyMigrationError.preflightFailed(let failures) {
-      return failures
+      return failures.map(\.text)
     } catch {
       Issue.record("another error: \(error)")
     }

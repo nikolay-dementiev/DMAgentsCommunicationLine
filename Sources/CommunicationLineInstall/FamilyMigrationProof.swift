@@ -6,6 +6,14 @@ import Foundation
 struct ProofFailure: Error {
   let step: String
   let reason: String
+  /// What the service did, when the step failed because of a call to it.
+  let cause: ServiceCause?
+
+  init(step: String, reason: String, cause: ServiceCause? = nil) {
+    self.step = step
+    self.reason = reason
+    self.cause = cause
+  }
 }
 
 /// The proof of a migration: every agent sends one message to the head and the head sends one to
@@ -259,12 +267,15 @@ struct MigrationProof {
       response = try service.exchange(
         WireRequest(token: token, operation: operation, arguments: arguments))
     } catch {
-      throw ProofFailure(step: step, reason: "\(operation) failed: \(error)")
+      throw ProofFailure(
+        step: step, reason: "\(operation) failed: \(error)",
+        cause: ServiceCause.of(connectionError: error))
     }
     if let failure = response.failure {
       throw ProofFailure(
         step: step,
-        reason: "\(operation) was refused: \(failure.code.rawValue): \(failure.message)")
+        reason: "\(operation) was refused: \(failure.code.rawValue): \(failure.message)",
+        cause: .refused(code: failure.code.rawValue, message: failure.message))
     }
     return response.result ?? .object([:])
   }

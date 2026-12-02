@@ -168,8 +168,7 @@ public struct CommandRunner {
           "commline: see \(Self.helpPointer(for: invocation.words))",
         ])
     } catch {
-      throw CommandFailure(
-        .hostCommandFailed, "\(invocation.words.joined(separator: " ")) failed: \(error)")
+      throw HostFailure.command(invocation.words, error)
     }
     return CommandExitStatus.success.rawValue
   }

@@ -46,8 +46,27 @@ public enum AgentSetupError: Error, Equatable {
   case notInstalled(String)
   case commandFileExists(String)
   case serviceRefused(code: String, message: String)
+  case unreachable(String)
+  case pathTooLong(String)
   case invalidReply(String)
   case filesystem(String)
+  /// The principal was created and a later step failed. `outcome` says what became of the
+  /// principal; the cause stays a value so that its class is not lost.
+  indirect case afterCreating(AgentSetupError, outcome: String)
+}
+
+extension AgentSetupError {
+  /// What the service did, when the failure came from the service and not from this machine.
+  public var serviceCause: ServiceCause? {
+    switch self {
+    case .serviceRefused(let code, let message): return .refused(code: code, message: message)
+    case .unreachable(let reason): return .unreachable(reason)
+    case .pathTooLong(let path): return .pathTooLong(path)
+    case .invalidReply(let what): return .invalidReply(what)
+    case .afterCreating(let cause, _): return cause.serviceCause
+    case .notInstalled, .commandFileExists, .filesystem: return nil
+    }
+  }
 }
 
 extension AgentSetupError: CustomStringConvertible {
@@ -58,8 +77,12 @@ extension AgentSetupError: CustomStringConvertible {
     case .commandFileExists(let path):
       return "\(path) already exists and was not overwritten; remove it or choose another name"
     case .serviceRefused(let code, let message): return "the service refused: \(code): \(message)"
+    case .unreachable(let reason): return "the service is not reachable: \(reason)"
+    case .pathTooLong(let path):
+      return "the socket path is too long and no retry can help: \(path)"
     case .invalidReply(let what): return "the service answered with something unexpected: \(what)"
     case .filesystem(let reason): return "a file could not be written: \(reason)"
+    case .afterCreating(let cause, let outcome): return "\(cause); \(outcome)"
     }
   }
 }
@@ -115,7 +138,8 @@ public struct AgentSetup {
     } catch {
       outcome = "principal \(id) was created and is still enabled (disabling it failed: \(error))"
     }
-    return .filesystem("\(cause); \(outcome)")
+    let kept = (cause as? AgentSetupError) ?? .filesystem("\(cause)")
+    return .afterCreating(kept, outcome: outcome)
   }
 
   // MARK: - Steps
@@ -189,12 +213,21 @@ public struct AgentSetup {
       response = try service.exchange(
         WireRequest(token: token, operation: operation, arguments: arguments))
     } catch {
-      throw AgentSetupError.invalidReply("\(error)")
+      throw Self.error(of: ServiceCause.of(connectionError: error))
     }
     if let failure = response.failure {
       throw AgentSetupError.serviceRefused(code: failure.code.rawValue, message: failure.message)
     }
     return response.result ?? .object([:])
+  }
+
+  private static func error(of cause: ServiceCause) -> AgentSetupError {
+    switch cause {
+    case .refused(let code, let message): return .serviceRefused(code: code, message: message)
+    case .unreachable(let reason): return .unreachable(reason)
+    case .pathTooLong(let path): return .pathTooLong(path)
+    case .invalidReply(let what): return .invalidReply(what)
+    }
   }
 
   private func text(_ key: String, in value: WireValue) throws -> String {

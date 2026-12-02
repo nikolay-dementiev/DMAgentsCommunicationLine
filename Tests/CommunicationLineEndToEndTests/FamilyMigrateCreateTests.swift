@@ -35,7 +35,7 @@ struct FamilyMigrateCreateTests {
       try run()
       Issue.record("the run did not fail")
     } catch let error as FamilyMigrationError {
-      if case .createFailed(let agent, _, _) = error { return (agent, "\(error)") }
+      if case .createFailed(let agent, _, _, _) = error { return (agent, "\(error)") }
       Issue.record("another migration error: \(error)")
     } catch {
       Issue.record("another error: \(error)")
