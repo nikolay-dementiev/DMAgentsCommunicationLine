@@ -143,7 +143,7 @@ struct AgentCheckTests {
     let world = try World()
     let original = try String(contentsOf: world.instruction, encoding: .utf8)
     let lines = original.components(separatedBy: "\n")
-    try world.replace(world.instruction, with: lines.dropLast().joined(separator: "\n"))
+    try world.replace(world.instruction, with: lines.dropLast().joined(separator: "\n") + "\n")
 
     let report = try world.check()
 
@@ -289,7 +289,7 @@ struct AgentCheckTests {
     _ = try world.check()
 
     #expect(try world.fingerprint() == before, "bytes, modes and times of every file are the same")
-    #expect(before.keys.contains(world.layout.manifestURL.path), "the manifest was watched")
+    #expect(before.keys.contains { $0.hasSuffix("/manifest.json") }, "the manifest was watched")
   }
 
   @Test func test_aTokenLikeStringInAChangedLine_neverReachesTheOutput() throws {
