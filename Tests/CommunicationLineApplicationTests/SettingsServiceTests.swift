@@ -179,3 +179,83 @@ import Testing
     }
   }
 }
+
+@Suite struct SettingsListingTests {
+  private func makeSUT() throws -> (
+    service: SettingsService, store: SpySettingsStore, authenticator: StubAuthenticator
+  ) {
+    let store = SpySettingsStore()
+    let authenticator = StubAuthenticator()
+    let service = SettingsService(
+      catalog: try SettingsCatalog.decode(from: demoCatalogJSON), store: store,
+      clock: FixedClock(instant: Date(timeIntervalSince1970: 1_700_000_000)),
+      authenticator: authenticator)
+    return (service, store, authenticator)
+  }
+
+  @Test func test_listing_asAPrincipal_resolvesEveryKeyFromItsOwnSubjectsOnly() throws {
+    let (service, store, authenticator) = try makeSUT()
+    authenticator.result = .success(.principal(agentPrincipal))
+    store.stored = StoredSettingValues(principal: nil, family: .integer(2), global: .integer(3))
+    store.rows = [
+      StoredSettingRow(key: "demo.limit", scope: .family, subject: "other", value: .integer(9))
+    ]
+
+    let entries = try service.listing(token: sampleToken)
+
+    #expect(entries.map(\.definition.key) == ["demo.limit", "demo.budget"], "catalog order")
+    #expect(entries[0].value == .integer(2), "the family value wins over global")
+    #expect(entries[0].source == .family, "the source is named")
+    #expect(entries.allSatisfy { $0.stored == nil }, "a principal gets no stored rows")
+    #expect(store.rowReads == 0, "a principal's request never reads the rows of everyone")
+    #expect(
+      store.lookups.allSatisfy { $0.family == "f" && $0.principal == "p" },
+      "every lookup is for the caller's own family and id")
+  }
+
+  @Test func test_listing_asTheOwner_carriesEveryStoredRow() throws {
+    let (service, store, _) = try makeSUT()
+    let row = StoredSettingRow(
+      key: "demo.limit", scope: .family, subject: "ops", value: .integer(9))
+    store.rows = [row]
+
+    let entries = try service.listing(token: sampleToken)
+
+    #expect(entries[0].stored == [row], "the owner sees the row of the key")
+    #expect(entries[1].stored == [], "a key with no row has an empty list, not nil")
+    #expect(entries[0].value == .integer(5), "the owner's value ignores family rows")
+    #expect(entries[0].source == .default, "and says default")
+  }
+
+  @Test func test_listing_asAnObserver_isRefused() throws {
+    let (service, store, authenticator) = try makeSUT()
+    authenticator.result = .success(.observer)
+
+    #expect(throws: IdentityError.ownerCredentialRequired) {
+      _ = try service.listing(token: sampleToken)
+    }
+    #expect(store.lookups.isEmpty && store.rowReads == 0, "nothing is read for an observer")
+  }
+
+  @Test func test_listing_rejectedToken_readsNothing() throws {
+    let (service, store, authenticator) = try makeSUT()
+    authenticator.result = .failure(.unknownToken)
+
+    #expect(throws: IdentityError.unknownToken) { _ = try service.listing(token: sampleToken) }
+    #expect(store.lookups.isEmpty && store.rowReads == 0, "an unauthenticated caller reads nothing")
+  }
+
+  @Test func test_listing_valueEqualsEffectiveValue_forEveryKeyAndCaller() throws {
+    let (service, store, authenticator) = try makeSUT()
+    store.stored = StoredSettingValues(
+      principal: .integer(1), family: .integer(2), global: .integer(3))
+    for actor in [AuthenticatedActor.owner, .principal(agentPrincipal)] {
+      authenticator.result = .success(actor)
+      for entry in try service.listing(token: sampleToken) {
+        #expect(
+          entry.value == (try service.effectiveValue(of: entry.definition.key, token: sampleToken)),
+          "list and get agree for \(entry.definition.key)")
+      }
+    }
+  }
+}

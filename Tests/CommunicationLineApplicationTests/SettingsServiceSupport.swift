@@ -11,6 +11,8 @@ struct FixedClock: WallClock {
 final class SpySettingsStore: SettingsStore {
   var stored = StoredSettingValues(principal: nil, family: nil, global: nil)
   private(set) var lookups: [(key: String, family: String?, principal: String?)] = []
+  var rows: [StoredSettingRow] = []
+  private(set) var rowReads = 0
   private(set) var applied:
     [(address: SettingAddress, value: SettingValue, actor: String, at: Date)] =
       []
@@ -30,6 +32,11 @@ final class SpySettingsStore: SettingsStore {
   }
 
   func auditRecords(key: String) throws -> [SettingAuditRecord] { [] }
+
+  func storedRows() throws -> [StoredSettingRow] {
+    rowReads += 1
+    return rows
+  }
 }
 
 /// Answers every authentication with a canned result and remembers what was presented.

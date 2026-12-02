@@ -34,3 +34,51 @@ import Testing
         == .integer(3), "a stored principal or family value is ignored for a global-only key")
   }
 }
+
+@Suite struct SettingSourceTests {
+  private func limit(scopes: String = #"["global","family","principal"]"#) throws
+    -> SettingDefinition
+  {
+    let catalog = try SettingsCatalog.decode(from: catalogData(integerSetting(scopes: scopes)))
+    return try #require(catalog.definitions.first)
+  }
+
+  @Test func test_resolve_namesTheScopeTheValueCameFrom() throws {
+    let definition = try limit()
+
+    let principal = definition.resolve(
+      principal: .integer(1), family: .integer(2), global: .integer(3))
+    let family = definition.resolve(principal: nil, family: .integer(2), global: .integer(3))
+    let global = definition.resolve(principal: nil, family: nil, global: .integer(3))
+    let fallback = definition.resolve(principal: nil, family: nil, global: nil)
+
+    #expect(principal == ResolvedSetting(value: .integer(1), source: .principal), "principal row")
+    #expect(family == ResolvedSetting(value: .integer(2), source: .family), "family row")
+    #expect(global == ResolvedSetting(value: .integer(3), source: .global), "global row")
+    #expect(fallback == ResolvedSetting(value: .integer(5), source: .default), "the default")
+  }
+
+  @Test func test_resolve_ignoresScopesTheKeyDoesNotAllow_andSaysGlobal() throws {
+    let definition = try limit(scopes: #"["global"]"#)
+
+    let resolved = definition.resolve(
+      principal: .integer(1), family: .integer(2), global: .integer(3))
+
+    #expect(resolved == ResolvedSetting(value: .integer(3), source: .global), "only global counts")
+  }
+
+  @Test func test_effectiveValue_isTheValueOfResolve() throws {
+    let definition = try limit()
+
+    for (principal, family, global) in [
+      (SettingValue?.some(.integer(1)), .some(.integer(2)), .some(.integer(3))),
+      (nil, .some(.integer(2)), .some(.integer(3))), (nil, nil, .some(.integer(3))),
+      (nil, nil, nil),
+    ] {
+      #expect(
+        definition.effectiveValue(principal: principal, family: family, global: global)
+          == definition.resolve(principal: principal, family: family, global: global).value,
+        "effectiveValue and resolve agree")
+    }
+  }
+}
