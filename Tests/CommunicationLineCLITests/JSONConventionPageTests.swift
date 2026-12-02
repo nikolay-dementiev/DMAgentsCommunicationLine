@@ -85,7 +85,7 @@ struct JSONConventionPageTests {
   // MARK: - Host commands
 
   /// The field names of the table under `### <command>` of the section `## Host commands`.
-  private static func documentedFields(of command: String) throws -> Set<String> {
+  static func documentedFields(of command: String) throws -> Set<String> {
     let text = try page("json.md")
     let section = try #require(
       text.components(separatedBy: "\n## ").first { $0.hasPrefix("Host commands") },
@@ -99,27 +99,6 @@ struct JSONConventionPageTests {
       names.insert(cell.trimmingCharacters(in: CharacterSet(charactersIn: " `")))
     }
     return names
-  }
-
-  @Test func test_everyHostDocument_listsItsFields() throws {
-    let expected: [String: Set<String>] = [
-      "install": [
-        "home", "owner_token_file", "owner_token_issued", "programs", "socket", "store",
-        "upgraded", "version",
-      ],
-      "uninstall": ["home", "removed", "store", "store_deleted", "version"],
-      "owner recover": ["home", "owner_token_file", "version"],
-      "agent add": [
-        "principal_id", "name", "role", "token_file", "instruction_file", "command_file",
-        "family", "version",
-      ],
-    ]
-
-    for (command, fields) in expected {
-      #expect(
-        try Self.documentedFields(of: command) == fields,
-        "the page lists exactly the fields of the \(command) document")
-    }
   }
 
   @Test func test_theConventionPage_saysTheHostCommandsTakeJSON() throws {

@@ -93,10 +93,8 @@ struct HostJSONDocumentTests {
     #expect(status == 0, "the install finished: \(world.errors)")
     let document = try world.document()
     #expect(
-      Set(document.keys) == [
-        "version", "upgraded", "home", "programs", "store", "socket", "owner_token_file",
-        "owner_token_issued",
-      ], "exactly the fields of the page: \(document.keys.sorted())")
+      Set(document.keys) == (try JSONConventionPageTests.documentedFields(of: "install")),
+      "exactly the fields of the page: \(document.keys.sorted())")
     #expect(document["version"] as? Int == 1, "version 1")
     #expect(document["upgraded"] as? Bool == false, "a first install is not an upgrade")
     #expect(document["home"] as? String == world.home, "the home")
@@ -147,7 +145,7 @@ struct HostJSONDocumentTests {
     #expect(status == 0, "the uninstall finished: \(world.errors)")
     let document = try world.document()
     #expect(
-      Set(document.keys) == ["version", "home", "removed", "store", "store_deleted"],
+      Set(document.keys) == (try JSONConventionPageTests.documentedFields(of: "uninstall")),
       "exactly the fields of the page: \(document.keys.sorted())")
     #expect(document["store_deleted"] as? Bool == false, "the store stays")
     #expect(document["store"] as? String == world.layout.storeFolder.path, "the store folder")
@@ -176,7 +174,7 @@ struct HostJSONDocumentTests {
     #expect(status == 0, "the recovery finished: \(world.errors)")
     let document = try world.document()
     #expect(
-      Set(document.keys) == ["version", "home", "owner_token_file"],
+      Set(document.keys) == (try JSONConventionPageTests.documentedFields(of: "owner recover")),
       "exactly the fields of the page: \(document.keys.sorted())")
     #expect(
       document["owner_token_file"] as? String == world.layout.ownerTokenURL.path, "the file")
@@ -197,10 +195,8 @@ struct HostJSONDocumentTests {
     #expect(status == 0, "the agent was added: \(world.errors)")
     let document = try world.document()
     #expect(
-      Set(document.keys) == [
-        "version", "family", "principal_id", "name", "role", "token_file", "instruction_file",
-        "command_file",
-      ], "the fields of a migration agent, plus family and version: \(document.keys.sorted())")
+      Set(document.keys) == (try JSONConventionPageTests.documentedFields(of: "agent add")),
+      "exactly the fields of the page: \(document.keys.sorted())")
     #expect(document["principal_id"] as? String == "p-0001", "the principal")
     #expect(document["family"] as? String == "ops", "the family")
     #expect(document["name"] as? String == "alice", "the name")
