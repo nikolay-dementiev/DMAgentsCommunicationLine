@@ -28,6 +28,7 @@ enum Renderer {
     case .inbox: return inbox(fields)
     case .caller: return caller(fields)
     case .settingList: return settingList(fields)
+    case .settingAudit: return settingAudit(fields)
     case .message: return message(fields)
     case .rules:
       return array(fields["rules"]).map {
@@ -134,6 +135,46 @@ enum Renderer {
       }
     }
     return nil
+  }
+
+  /// What is wrong with a `setting audit` document, or nil when the text form can show it as it is.
+  static func settingAuditProblem(_ result: WireValue) -> String? {
+    guard case .object(let fields) = result else { return "the answer is not an object" }
+    guard fields["version"] == .integer(1) else { return "the version is not 1" }
+    guard case .array(let records)? = fields["records"] else { return "records is not a list" }
+    for item in records {
+      guard case .object(let record) = item else { return "a record is not an object" }
+      for key in ["id", "at_ms"] {
+        guard case .integer? = record[key] else { return "a record has no integer \(key)" }
+      }
+      for key in ["actor", "key", "scope"] {
+        guard case .string? = record[key] else { return "a record has no \(key)" }
+      }
+      switch record["subject"] {
+      case .string?, .null?: break
+      default: return "a subject is not a string or null"
+      }
+      if case .null? = record["old_value"] {
+      } else if !isScalar(record["old_value"]) {
+        return "an old value is not a scalar or null"
+      }
+      guard isScalar(record["new_value"]) else { return "a new value is not a scalar" }
+    }
+    switch fields["next"] {
+    case .integer?, .null?: return nil
+    default: return "next is not an integer or null"
+    }
+  }
+
+  private static func settingAudit(_ fields: [String: WireValue]) -> [String] {
+    var lines = array(fields["records"]).map { record in
+      [
+        record["id"], record["at_ms"], record["actor"], record["key"], record["scope"],
+        record["subject"], record["old_value"], record["new_value"],
+      ].map(scalarOrEmpty).joined(separator: "\t")
+    }
+    if case .integer(let next)? = fields["next"] { lines.append("next: \(next)") }
+    return lines
   }
 
   private static func isScalar(_ value: WireValue?) -> Bool {

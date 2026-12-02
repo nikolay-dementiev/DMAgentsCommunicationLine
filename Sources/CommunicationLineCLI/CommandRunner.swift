@@ -93,9 +93,10 @@ public struct CommandRunner {
       return waitUntilMail(
         request, socket: socket, asJSON: invocation.flags.contains("json"), report: report)
     }
-    if command.words == ["inbox"], invocation.flags.contains("all") {
-      return try inboxAll(
-        request, socket: socket, asJSON: invocation.flags.contains("json"), command: command)
+    if invocation.flags.contains("all"), let paging = Paging.of(command) {
+      return try followAll(
+        request, socket: socket, asJSON: invocation.flags.contains("json"), command: command,
+        paging: paging)
     }
     let reservation = try reserveTokenFile(for: command, invocation)
     defer { reservation?.discard() }
@@ -288,13 +289,37 @@ public struct CommandRunner {
     return result
   }
 
-  /// `inbox --all`: asks page after page and prints once, when every page has come. A failure on
-  /// a later page therefore prints nothing, and a service whose cursor does not move cannot keep
-  /// the command running.
-  private func inboxAll(
-    _ request: WireRequest, socket: String, asJSON: Bool, command: Command
+  /// The commands that follow a cursor with `--all`: the key of their list and how their messages
+  /// name them.
+  private struct Paging {
+    let listKey: String
+    /// "an inbox" or "a setting audit"
+    let article: String
+    let noun: String
+    /// "an inbox entry" or "a setting audit record"
+    let item: String
+
+    static func of(_ command: Command) -> Paging? {
+      switch command.words {
+      case ["inbox"]:
+        return Paging(
+          listKey: "entries", article: "an inbox", noun: "inbox", item: "an inbox entry")
+      case ["setting", "audit"]:
+        return Paging(
+          listKey: "records", article: "a setting audit", noun: "setting audit",
+          item: "a setting audit record")
+      default: return nil
+      }
+    }
+  }
+
+  /// `--all`: asks page after page and prints once, when every page has come. A failure on a later
+  /// page therefore prints nothing, and a service whose cursor does not move cannot keep the
+  /// command running.
+  private func followAll(
+    _ request: WireRequest, socket: String, asJSON: Bool, command: Command, paging: Paging
   ) throws -> Int32 {
-    var entries: [WireValue] = []
+    var collected: [WireValue] = []
     var version = WireValue.integer(1)
     var cursor: Int64?
     while true {
@@ -303,37 +328,46 @@ public struct CommandRunner {
       let page = try exchange(
         WireRequest(token: request.token, operation: request.operation, arguments: arguments),
         socket: socket)
-      guard case .object(let fields) = page, case .array(let items)? = fields["entries"] else {
-        throw CommandFailure(.invalidResponse, "the service answered an inbox without entries")
+      guard case .object(let fields) = page, case .array(let items)? = fields[paging.listKey]
+      else {
+        throw CommandFailure(
+          .invalidResponse, "the service answered \(paging.article) without \(paging.listKey)")
       }
       if items.contains(where: { if case .object = $0 { return false } else { return true } }) {
         throw CommandFailure(
-          .invalidResponse, "the service listed an inbox entry that is not an object")
+          .invalidResponse, "the service listed \(paging.item) that is not an object")
       }
-      entries += items
+      if command.presentation == .settingAudit, let problem = Renderer.settingAuditProblem(page) {
+        throw CommandFailure(
+          .invalidResponse,
+          "the service answered a setting audit document that is not understood: \(problem)")
+      }
+      collected += items
       if let answered = fields["version"] { version = answered }
       if items.isEmpty, case .integer? = fields["next"] {
         throw CommandFailure(
-          .invalidResponse, "the service sent an empty inbox page with a cursor")
+          .invalidResponse, "the service sent an empty \(paging.noun) page with a cursor")
       }
       let next: Int64
       switch fields["next"] {
-      case nil, .null?: return try finishInboxAll(entries, version, asJSON, command)
+      case nil, .null?: return try finishAll(collected, version, asJSON, command, paging)
       case .integer(let value)?: next = value
-      default: throw CommandFailure(.invalidResponse, "the inbox cursor is not an integer")
+      default: throw CommandFailure(.invalidResponse, "the \(paging.noun) cursor is not an integer")
       }
       if let cursor, next <= cursor {
-        throw CommandFailure(.invalidResponse, "the service did not advance the inbox cursor")
+        throw CommandFailure(
+          .invalidResponse, "the service did not advance the \(paging.noun) cursor")
       }
       cursor = next
     }
   }
 
-  private func finishInboxAll(
-    _ entries: [WireValue], _ version: WireValue, _ asJSON: Bool, _ command: Command
+  private func finishAll(
+    _ collected: [WireValue], _ version: WireValue, _ asJSON: Bool, _ command: Command,
+    _ paging: Paging
   ) throws -> Int32 {
     let result = WireValue.object([
-      "version": version, "entries": .array(entries), "next": .null,
+      "version": version, paging.listKey: .array(collected), "next": .null,
     ])
     if asJSON {
       do {
@@ -356,6 +390,7 @@ public struct CommandRunner {
     switch command.presentation {
     case .caller: checked = ("whoami", Renderer.callerProblem(result))
     case .settingList: checked = ("setting list", Renderer.settingListProblem(result))
+    case .settingAudit: checked = ("setting audit", Renderer.settingAuditProblem(result))
     default: checked = nil
     }
     if let checked, let problem = checked.problem {

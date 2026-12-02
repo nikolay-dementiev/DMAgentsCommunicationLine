@@ -117,6 +117,9 @@ commline grant list --store <store folder> --token-file <token file> --json
 commline setting set <setting key> <value> --scope global --store <store folder> --token-file <token file>
 commline setting set <setting key> <value> --scope global --store <store folder> --token-file <token file> --json
 
+commline setting audit --store <store folder> --token-file <token file>
+commline setting audit --all --store <store folder> --token-file <token file> --json
+
 commline agent add --store <store folder> --token-file <owner token file> --family <family> --role agent --name <name>
 commline agent add --store <store folder> --token-file <owner token file> --family <family> --role agent --name <name> --json
 

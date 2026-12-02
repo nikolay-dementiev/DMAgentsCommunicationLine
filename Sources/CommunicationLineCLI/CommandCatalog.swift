@@ -20,6 +20,7 @@ enum Presentation: Sendable {
   case cleanup
   case caller
   case settingList
+  case settingAudit
 }
 
 /// One command: its words, positionals, options and the request it makes.

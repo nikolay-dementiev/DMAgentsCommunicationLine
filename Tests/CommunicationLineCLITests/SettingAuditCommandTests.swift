@@ -240,6 +240,25 @@ struct SettingAuditCommandTests {
     #expect(outcome.harness.standardOutput.isEmpty, "nothing printed")
   }
 
+  @Test func test_all_aRecordWithAnIdThatIsAString_isAProtocolError_notABlankColumn() {
+    let outcome = run(["setting", "audit", "--all"]) { _ in
+      .success(
+        .object([
+          "version": .integer(1),
+          "records": .array([
+            .object([
+              "id": .string("1"), "at_ms": .integer(1), "actor": .string("owner"),
+              "key": .string("k"), "scope": .string("global"), "subject": .null,
+              "old_value": .null, "new_value": .integer(1),
+            ])
+          ]), "next": .null,
+        ]))
+    }
+
+    #expect(outcome.status == CommandExitStatus.protocolError.rawValue, "refused")
+    #expect(outcome.harness.standardOutput.isEmpty, "nothing printed")
+  }
+
   @Test func test_aMalformedDocument_isAProtocolError_forOnePageToo() {
     let documents: [(String, WireValue)] = [
       ("version 2", .object(["version": .integer(2), "records": .array([]), "next": .null])),

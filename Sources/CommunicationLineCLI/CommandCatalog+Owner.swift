@@ -164,6 +164,30 @@ extension CommandCatalog {
       arguments: { _, _ in [:] }),
     Command(
       spec: .service(
+        ["setting", "audit"], .owner, "list the changes made to settings",
+        options: [
+          .value("key", "setting", "list only the changes of this setting"),
+          .value("after", "cursor", "list only the records after this cursor"),
+          .value("limit", "n", "at most this many records per page"),
+          .flag("all", "follow the cursor and list every record, not one page"),
+        ], atMostOneOf: [["after", "all"]]),
+      operation: "setting.audit", needsToken: true, presentation: .settingAudit,
+      arguments: { invocation, _ in
+        if invocation.flags.contains("all") && invocation.has("after") {
+          throw UsageError("--all cannot be combined with --after: it starts at the beginning")
+        }
+        var arguments: [String: WireValue] = [:]
+        if let key = invocation.single("key") { arguments["key"] = .string(key) }
+        if let after = invocation.single("after") {
+          arguments["after"] = .integer(try integer(after, "--after"))
+        }
+        if let limit = invocation.single("limit") {
+          arguments["limit"] = .integer(try integer(limit, "--limit", minimum: 1))
+        }
+        return arguments
+      }),
+    Command(
+      spec: .service(
         ["setting", "set"], .owner, "change a setting",
         positionals: [
           .named("key", "the setting"),
