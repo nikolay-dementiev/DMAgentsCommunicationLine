@@ -177,6 +177,30 @@ lacks one exits 2 where an unreadable token used to exit 10 first. A usage error
 line for a host command now says which option does not apply and prints the usage line generated from the catalog.
 Contracts stay open until the 0.2 release.
 
+## CLI-3: the JSON convention
+
+Every command line that asks for `--json` now ends in exactly one document: its result, or one error document on
+standard error. [The JSON convention](json.md) lists the conventions, every error code with its exit status, and the
+exceptions.
+
+- Under `--json` every non-zero exit prints `{"error":{"code","message"}}` on standard error, with nothing on
+  standard output and the same exit status as the text form. This includes usage errors and `family migrate --json`;
+  the retry notices of `wait --until-mail` are not printed. The codes of the command line are new: `usage`,
+  `plan_refused`, `token_input`, `token_file_not_created`, `token_not_saved`, `service_unreachable`,
+  `invalid_response`, `mail_id_not_honoured`, `socket_path_too_long`, `not_installed`, `host_command_failed` and
+  `commline_failed`; none is spelled like a code of the service.
+- `wait --until-mail --json` prints the `wait` document, `{"outcome":"mail","version":1}`, and exits 0.
+- `--version --json` prints `{"program_version":"0.1.0","version":1}`, only as exactly those two arguments, in
+  either order. `--version` alone is unchanged.
+- `--home` must be an absolute path, as a usage error (exit status 2): `--home rel`, `--home ./x` and `--home=~/x`
+  are refused, in both forms of the option.
+- Documented exceptions: `principal list --json` is a bare array; a `wait --json` timeout exits 9 with the `wait`
+  document and no error document; help prints text.
+
+Contracts added in CLI-3: the error document and its codes, the document of `wait --until-mail --json`, the
+document of `--version --json`, and the rule for `--home`. Unchanged: the text of every command, the exit status
+numbers, every success document, the wire codes, the wire and the schema. Contracts stay open until the 0.2 release.
+
 ## Host commands and their own home
 
 The launchd label is one for the whole account. `install`, `uninstall` and `owner recover` now stop the loaded

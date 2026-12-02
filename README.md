@@ -22,7 +22,8 @@ connects to nothing and works on a machine where commline is not installed. Its 
 script uses `--json`. The reference is [docs/cli.md](docs/cli.md).
 
 One line for every command, with placeholders for what is yours. Each is followed by its `--json` form, or by the
-words "no JSON form yet". `commline --version` prints the version and has no JSON form yet.
+words "no JSON form yet". `commline --version` prints the version, and `commline --version --json` prints it as a
+document. A failure under `--json` is one error document, see [docs/json.md](docs/json.md).
 
 **For any principal (its own token)**
 
@@ -43,7 +44,7 @@ commline wait --timeout 30 --store <store folder> --token-file <token file>
 commline wait --timeout 30 --store <store folder> --token-file <token file> --json
 
 commline wait --until-mail --store <store folder> --token-file <token file>
-# --until-mail prints mail and nothing else: no JSON form
+commline wait --until-mail --store <store folder> --token-file <token file> --json
 
 commline setting get <setting key> --store <store folder> --token-file <token file>
 commline setting get <setting key> --store <store folder> --token-file <token file> --json

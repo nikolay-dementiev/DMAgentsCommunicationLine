@@ -16,8 +16,9 @@ Each document has a version, the integer field `version`. This page describes ve
 - The wire operations and the command line keep their other contracts (see [service](service.md)
   and [cli](cli.md)).
 
-Not covered by this page: `acknowledge`, `wait --until-mail`, and the documents of the owner
-commands. The health document has [its own page](health.md).
+`commline wait --until-mail --json` prints the `wait` document below, with `outcome` `mail`; it has no
+time limit, so it never prints `timeout`. Not covered by this page: `acknowledge` and the documents
+of the owner commands. A failure under `--json` is the error document of [the JSON convention](json.md). The health document has [its own page](health.md).
 
 ## The Mail-Id
 

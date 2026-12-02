@@ -18,7 +18,8 @@ could read it. `--token <value>` and `--token=<value>` are a usage error and not
 A token file must be a regular file (not a link) owned by the caller, and must not be readable or
 writable by group or others (mode 0600). Otherwise the command stops before it connects, with status 10.
 
-`owner init` is the only command that needs no token.
+`owner init` is the only service command that needs no token. The host commands `install`, `uninstall` and
+`owner recover` read none either; `agent add` and `family migrate` read the owner token.
 
 ### Commands that issue a token
 
@@ -59,7 +60,7 @@ when the service fails or answers without a token. Standard output carries only 
 | `observer issue` | owner | `--token-out <path>`. Issues the read-only observer token, which can call `health` and `principal list` only; replaces the one issued before |
 | `observer revoke` | owner | Revokes the observer token. Succeeds when none exists |
 | `wait` | any | `--timeout <seconds>`. Prints `mail` or `timeout` |
-| `wait --until-mail` | any | No time limit: repeats the cycles and reconnects after a service restart. Prints `mail` and exits 0 only when mail is pending. Not combinable with `--timeout` |
+| `wait --until-mail` | any | No time limit: repeats the cycles and reconnects after a service restart. Prints `mail` (with `--json`, the `wait` document) and exits 0 only when mail is pending. Not combinable with `--timeout` |
 
 ## Host commands
 
@@ -71,7 +72,8 @@ These act on the machine, not on the service, and need no `--store`, `--socket` 
 | `uninstall` | `--home <folder>` (not empty), `--delete-data` | Removes what the install wrote; keeps the store unless `--delete-data` and no mail is pending |
 | `owner recover` | `--home <folder>` (not empty) | Gives the owner a new token when the token file is lost or was never written. See [install](install.md) |
 
-A `--home` that is empty, or holds only whitespace, is a usage error (exit status 2) for each command that takes it.
+A `--home` that is empty, holds only whitespace, or is not an absolute path (it must start with `/`; `~` is not
+expanded) is a usage error (exit status 2) for each command that takes it.
 
 `agent add` (see [agents](agents.md)) needs `--store` and the owner token, and writes files under the store
 folder and, for a client, under `--home`.
@@ -128,10 +130,11 @@ Standard output carries the result only; every diagnostic goes to standard error
 `commline: <code>: <message>`. A command with nothing to show prints `ok`.
 
 With `--json` a result is printed as the JSON document of the [response](service.md) `result`, and a
-failure as `{"error":{"code":"...","message":"..."}}` on standard error. The exit status is the same in
-both modes.
+failure as `{"error":{"code":"...","message":"..."}}` on standard error, one document per run and nothing on
+standard output. The exit status is the same in both modes. The convention, every code and the exceptions are on
+[the JSON convention page](json.md).
 
-With `--json`, `send`, `inbox` and `read` print the [agent documents](agent-documents.md), a stable contract: the same object the service put on the wire, with `version` and `mail_id`. `wait --json` prints its document too, but not `wait --until-mail`, which prints `mail`.
+With `--json`, `send`, `inbox`, `read` and `wait` print the [agent documents](agent-documents.md), a stable contract: the same object the service put on the wire, with `version` and `mail_id`. `wait --until-mail --json` prints the `wait` document too, `{"outcome":"mail","version":1}`, once, when mail is pending. `--version --json` prints `{"program_version":"0.1.0","version":1}`; it is recognised only as exactly those two arguments.
 
 In text mode, text chosen by an agent (subject, names, body) is printed with control characters, bidirectional
 controls (U+202A to U+202E, U+2066 to U+2069) and the line and paragraph separators (U+2028, U+2029) written as
@@ -237,8 +240,8 @@ does not know. Renaming or removing a field, or changing its type or meaning, ne
 | `counts.messages_acknowledged` | integer | Messages the proof acknowledged |
 | `counts.pending_at_end` | integer | Deliveries to the principals created by this run still pending when the proof ends; `0` when the proof held. A disabled principal of an earlier run is not counted |
 
-There is no `--json` output when the run fails: a failure prints its reason on standard error and exits 1, as for
-every other command.
+When the run fails under `--json`, the failure is one error document on standard error, as for every other command
+(see [the JSON convention](json.md)).
 
 ## Exit statuses
 
