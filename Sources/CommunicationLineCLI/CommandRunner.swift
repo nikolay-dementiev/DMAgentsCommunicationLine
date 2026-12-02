@@ -93,6 +93,10 @@ public struct CommandRunner {
       return waitUntilMail(
         request, socket: socket, asJSON: invocation.flags.contains("json"), report: report)
     }
+    if command.words == ["inbox"], invocation.flags.contains("all") {
+      return try inboxAll(
+        request, socket: socket, asJSON: invocation.flags.contains("json"), command: command)
+    }
     let reservation = try reserveTokenFile(for: command, invocation)
     defer { reservation?.discard() }
     return try perform(
@@ -262,10 +266,8 @@ public struct CommandRunner {
     return try environment.reserveTokenFile(path)
   }
 
-  private func perform(
-    _ request: WireRequest, command: Command, asJSON: Bool, socket: String,
-    reservation: (any ReservedTokenFile)?
-  ) throws -> Int32 {
+  /// Sends one request and returns its result; a refusal or a broken answer is a failure.
+  private func exchange(_ request: WireRequest, socket: String) throws -> WireValue {
     let response: WireResponse
     do {
       response = try connect(socket).exchange(request)
@@ -283,6 +285,55 @@ public struct CommandRunner {
     }
     if let failure = response.failure { throw CommandFailure(failure) }
     let result = response.result ?? .object([:])
+    return result
+  }
+
+  /// `inbox --all`: asks page after page and prints once, when every page has come. A failure on
+  /// a later page therefore prints nothing, and a service whose cursor does not move cannot keep
+  /// the command running.
+  private func inboxAll(
+    _ request: WireRequest, socket: String, asJSON: Bool, command: Command
+  ) throws -> Int32 {
+    var entries: [WireValue] = []
+    var version = WireValue.integer(1)
+    var cursor: Int64?
+    while true {
+      var arguments = request.arguments
+      if let cursor { arguments["after"] = .integer(cursor) }
+      let page = try exchange(
+        WireRequest(token: request.token, operation: request.operation, arguments: arguments),
+        socket: socket)
+      guard case .object(let fields) = page, case .array(let items)? = fields["entries"] else {
+        throw CommandFailure(.invalidResponse, "the service answered an inbox without entries")
+      }
+      entries += items
+      if let answered = fields["version"] { version = answered }
+      guard case .integer(let next)? = fields["next"] else { break }
+      if let cursor, next <= cursor {
+        throw CommandFailure(.invalidResponse, "the service did not advance the inbox cursor")
+      }
+      cursor = next
+    }
+    let result = WireValue.object([
+      "version": version, "entries": .array(entries), "next": .null,
+    ])
+    if asJSON {
+      do {
+        standardOutput(try Renderer.json(result, encode: encode))
+      } catch {
+        throw CommandFailure(.commlineFailed, "cannot encode the answer: \(error)")
+      }
+    } else {
+      Renderer.text(result, as: command.presentation).forEach(standardOutput)
+    }
+    return CommandExitStatus.success.rawValue
+  }
+
+  private func perform(
+    _ request: WireRequest, command: Command, asJSON: Bool, socket: String,
+    reservation: (any ReservedTokenFile)?
+  ) throws -> Int32 {
+    let result = try exchange(request, socket: socket)
     if let refusal = Self.unhonouredMailID(request: request, result: result) {
       throw CommandFailure(.mailIDNotHonoured, refusal)
     }

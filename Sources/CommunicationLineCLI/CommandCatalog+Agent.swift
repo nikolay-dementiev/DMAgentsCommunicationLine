@@ -43,9 +43,15 @@ extension CommandCatalog {
     Command(
       spec: .service(
         ["inbox"], .agent, "list the messages waiting for the caller",
-        options: [.value("after", "cursor", "list only the entries after this cursor")]),
+        options: [
+          .value("after", "cursor", "list only the entries after this cursor"),
+          .flag("all", "follow the cursor and list every entry, not one page"),
+        ], atMostOneOf: [["after", "all"]]),
       operation: "inbox", needsToken: true, presentation: .inbox,
       arguments: { invocation, _ in
+        if invocation.flags.contains("all") && invocation.has("after") {
+          throw UsageError("--all cannot be combined with --after: it starts at the beginning")
+        }
         guard let after = invocation.single("after") else { return [:] }
         return ["after": .integer(try integer(after, "--after"))]
       }),

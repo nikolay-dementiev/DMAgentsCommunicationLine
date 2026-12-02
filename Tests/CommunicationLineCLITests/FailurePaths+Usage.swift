@@ -43,7 +43,7 @@ extension FailurePath {
       wrong("positional missing", ["read"], "usage: commline read <message-id>", see: "read"),
       wrong(
         "option of another command", ["inbox", "--family", "x"],
-        "--family does not apply to inbox; usage: commline inbox [--after <cursor>]", see: "inbox"),
+        "--family does not apply to inbox; usage: commline inbox [--after <cursor> | --all]", see: "inbox"),
       wrong(
         "required option missing", ["send", "--subject", "s", "--body", "b"],
         "--to <principal id> is required: a recipient; repeat it for several", see: "send"),
