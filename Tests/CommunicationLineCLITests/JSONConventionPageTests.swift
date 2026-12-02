@@ -123,4 +123,42 @@ struct JSONConventionPageTests {
     #expect(
       cli.contains("ten answers in a row"), "the waiter's bound is on the command page")
   }
+
+  /// The page and section each document is described in, from the table of the help document page.
+  private static func documentTargets() throws -> [String: String] {
+    var targets: [String: String] = [:]
+    for line in try page("help-document.md").split(separator: "\n") where line.hasPrefix("| `") {
+      let cells = line.split(separator: "|", omittingEmptySubsequences: false).map {
+        $0.trimmingCharacters(in: .whitespaces)
+      }
+      guard cells.count >= 3, let open = cells[2].range(of: "]("),
+        let close = cells[2].range(of: ")", range: open.upperBound..<cells[2].endIndex)
+      else { continue }
+      targets[cells[1].trimmingCharacters(in: CharacterSet(charactersIn: "`"))] = String(
+        cells[2][open.upperBound..<close.lowerBound])
+    }
+    return targets
+  }
+
+  @Test func test_theOpeningParagraph_linksTheDocumentOfEveryCommandThatPrintsOne() throws {
+    let text = try Self.page("json.md")
+    let paragraph = try #require(
+      text.components(separatedBy: "\n## ").first, "json.md has an opening paragraph")
+    let targets = try Self.documentTargets()
+    var missing: [String] = []
+
+    for spec in CommandSpecs.all {
+      guard let document = spec.document else { continue }
+      guard let target = targets[document] else {
+        missing.append("\(document) (no target on the help document page)")
+        continue
+      }
+      let local = target.hasPrefix("json.md#") ? String(target.dropFirst("json.md".count)) : target
+      if !paragraph.contains("(\(local))") { missing.append("\(document) -> \(local)") }
+    }
+
+    #expect(
+      missing.isEmpty,
+      "docs/json.md links the page of each document a command prints; not linked: \(missing)")
+  }
 }
