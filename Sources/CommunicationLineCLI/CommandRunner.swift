@@ -312,6 +312,10 @@ public struct CommandRunner {
       }
       entries += items
       if let answered = fields["version"] { version = answered }
+      if items.isEmpty, case .integer? = fields["next"] {
+        throw CommandFailure(
+          .invalidResponse, "the service sent an empty inbox page with a cursor")
+      }
       let next: Int64
       switch fields["next"] {
       case nil, .null?: return try finishInboxAll(entries, version, asJSON, command)

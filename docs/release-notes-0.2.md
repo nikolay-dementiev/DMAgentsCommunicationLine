@@ -252,8 +252,8 @@ file templates, every existing success document and text of the service commands
   is version 1: [whoami document](agent-documents.md#whoami). Wire: the operation `whoami`, with no arguments;
   it is recorded in the activity log like any other operation. Schema: unchanged.
 - `commline inbox --all` follows the cursor itself and prints every message once, with no `next:` line, instead
-  of one page. Nothing is printed when a later page fails, a service whose cursor does not advance ends the
-  command with exit status 8 (`invalid_response`), and `--all` with `--after` is a usage error (exit status 2).
+  of one page. Nothing is printed when a later page fails, a service whose cursor does not advance (equal to the one sent, lower,
+  or an empty page that still has a cursor) ends the command with exit status 8 (`invalid_response`), and `--all` with `--after` is a usage error (exit status 2).
   With `--json` it prints the inbox document with every entry and `"next": null`. `commline inbox` without
   `--all` is unchanged, except that its usage line now shows `--all`.
 - `family migrate` checks the owner token with `whoami` instead of an owner-only read. The refusals, their text,
