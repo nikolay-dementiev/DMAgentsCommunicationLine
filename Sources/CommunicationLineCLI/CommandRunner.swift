@@ -10,7 +10,7 @@ public struct CommandRunner {
   let connect: (String) -> any ServiceConnection
   private let tokenReader: TokenReader
   let standardOutput: (String) -> Void
-  let standardError: (String) -> Void
+  private let standardError: (String) -> Void
   private let encode: (WireValue) throws -> Data
   private let host: any HostCommands
   let environment: RunnerEnvironment
@@ -77,29 +77,27 @@ public struct CommandRunner {
   }
 
   private func execute(_ invocation: Invocation, report: FailureReport) throws -> Int32 {
-    do {
-      if invocation.tokenGiven { try invocation.requireValidOptions() }
-      if invocation.helpRequested || invocation.words.first == "help" {
-        try answerHelp(invocation)
-        return CommandExitStatus.success.rawValue
-      }
-      try invocation.requireValidOptions()
-      if let status = try runHostCommand(invocation) { return status }
-      let (command, positionals) = try resolve(invocation)
-      let socket = try socketPath(of: invocation)
-      let arguments = try command.arguments(invocation, positionals)
-      let token = try command.needsToken ? readToken(invocation) : nil
-      let request = WireRequest(token: token, operation: command.operation, arguments: arguments)
-      if command.words == ["wait"], invocation.flags.contains("until-mail") {
-        return waitUntilMail(
-          request, socket: socket, asJSON: invocation.flags.contains("json"), report: report)
-      }
-      let reservation = try reserveTokenFile(for: command, invocation)
-      defer { reservation?.discard() }
-      return try perform(
-        request, command: command, asJSON: invocation.flags.contains("json"), socket: socket,
-        reservation: reservation)
+    if invocation.tokenGiven { try invocation.requireValidOptions() }
+    if invocation.helpRequested || invocation.words.first == "help" {
+      try answerHelp(invocation)
+      return CommandExitStatus.success.rawValue
     }
+    try invocation.requireValidOptions()
+    if let status = try runHostCommand(invocation) { return status }
+    let (command, positionals) = try resolve(invocation)
+    let socket = try socketPath(of: invocation)
+    let arguments = try command.arguments(invocation, positionals)
+    let token = try command.needsToken ? readToken(invocation) : nil
+    let request = WireRequest(token: token, operation: command.operation, arguments: arguments)
+    if command.words == ["wait"], invocation.flags.contains("until-mail") {
+      return waitUntilMail(
+        request, socket: socket, asJSON: invocation.flags.contains("json"), report: report)
+    }
+    let reservation = try reserveTokenFile(for: command, invocation)
+    defer { reservation?.discard() }
+    return try perform(
+      request, command: command, asJSON: invocation.flags.contains("json"), socket: socket,
+      reservation: reservation)
   }
 
   // MARK: - Help
