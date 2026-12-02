@@ -21,9 +21,8 @@ command takes and the exit statuses. `commline <command> --help` shows what one 
 connects to nothing and works on a machine where commline is not installed. Its text is not a stable format; a
 script uses `--json`. The reference is [docs/cli.md](docs/cli.md).
 
-One line for every command, with placeholders for what is yours. Each is followed by its `--json` form, or by the
-words "no JSON form yet". `commline --version` prints the version, and `commline --version --json` prints it as a
-document. A failure under `--json` is one error document, see [docs/json.md](docs/json.md).
+One line for every command, with placeholders for what is yours. Each is followed by its `--json` form.
+`commline --version` prints the version, and `commline --version --json` prints it as a document. A failure under `--json` is one error document, see [docs/json.md](docs/json.md).
 
 **For any principal (its own token)**
 

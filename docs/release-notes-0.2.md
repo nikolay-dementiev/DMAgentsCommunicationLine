@@ -217,3 +217,28 @@ An empty `--home`, or one of whitespace only, is now a usage error (exit status 
 option; before this change it was accepted as a path.
 
 No new exit status, setting, wire operation or schema change. Contracts stay open until the 0.2 release.
+
+## CLI-5: JSON for the host commands, exit statuses by class, bounded waiter
+
+- `install`, `uninstall`, `owner recover` and `agent add` take `--json` and print one document on success (version 1,
+  no token in it). The fields are in [the JSON convention](json.md#host-commands). The text form is unchanged.
+- `agent add` and `family migrate` exit with the class of the failure when the service caused it: 3 when nothing
+  listens, 4 to 8 for a refusal, as the service commands do. A failure on the machine is still 1. Before this
+  both exited 1 for everything. Under `--json` the error document carries the matching code.
+- The service refuses a family or name with a control character or a backtick, with `invalid_name` (exit 7), in
+  every client of the service and not only in `commline`. The same rule was already applied by the command line.
+- Host command failures say what launchd did and whether the service runs: a failure after the service was
+  stopped, a start that failed (with launchd's reason), an `owner recover` that replaced the token and could not
+  start the service, and an answer of launchd that cannot be read. A failed `uninstall` after the stop says that
+  the service is stopped. See [install](install.md#exit-statuses).
+- `wait --until-mail` gives up after 10 answers in a row that are neither mail nor a timeout, with
+  `invalid_response` and exit 8, instead of waiting for ever. A timeout, a refusal, or a service that was
+  unreachable in between starts the count again.
+- A token file that cannot be read names the reason of the system (for example `Permission denied`) in the text
+  of exit 10 and in its error document.
+
+Contracts added in CLI-5: the four host documents, the exit statuses of `agent add` and `family migrate` by class,
+the refusal of control characters and backticks by the service, the bound of the waiter, and the text of the
+token-file failure and of the host failures above. Unchanged: the wire, the schema, the instruction and command
+file templates, every existing success document and text of the service commands, and the codes and statuses of
+[the JSON convention](json.md) except the rows that were widened. Contracts stay open until the 0.2 release.

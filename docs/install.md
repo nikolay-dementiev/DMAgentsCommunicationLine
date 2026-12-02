@@ -161,3 +161,17 @@ other accounts out, not other agents of the same account.
 
 `install` and `uninstall` exit 0 on success and 1 on any failure, with the reason on standard error. Usage
 errors exit 2.
+
+With `--json`, `install`, `uninstall` and `owner recover` print one document on success, and one error document
+on standard error on failure, see [the JSON convention](json.md#host-commands).
+
+When launchd is involved, the message says what launchd did and whether the service runs:
+
+- After the service was stopped and a later step failed, the message ends by saying that the service of this home
+  was stopped and is not running, and that `commline install` starts it again. This holds for `install`,
+  `uninstall` and `owner recover`.
+- When launchd could not start the service, the message names the service, the plist and launchd's own reason, and
+  says that the programs and the plist are written and the service is not running.
+- When `owner recover` has replaced the token and then cannot start the service, the message says that the new
+  owner token is in its file, so nothing is lost, and that `commline install` starts the service.
+- When launchd cannot be run, or its answer cannot be read, the command says so and that nothing was changed.

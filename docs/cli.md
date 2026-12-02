@@ -60,7 +60,7 @@ when the service fails or answers without a token. Standard output carries only 
 | `observer issue` | owner | `--token-out <path>`. Issues the read-only observer token, which can call `health` and `principal list` only; replaces the one issued before |
 | `observer revoke` | owner | Revokes the observer token. Succeeds when none exists |
 | `wait` | any | `--timeout <seconds>`. Prints `mail` or `timeout` |
-| `wait --until-mail` | any | No time limit: repeats the cycles and reconnects after a service restart. Prints `mail` (with `--json`, the `wait` document) and exits 0 only when mail is pending. Not combinable with `--timeout` |
+| `wait --until-mail` | any | No time limit: repeats the cycles and reconnects after a service restart. Prints `mail` (with `--json`, the `wait` document) and exits 0 only when mail is pending. Not combinable with `--timeout`. It gives up after ten answers in a row that are neither mail nor a timeout, with exit status 8 |
 
 ## Host commands
 
@@ -80,6 +80,22 @@ folder and, for a client, under `--home`.
 
 `family migrate` (see [Family migrate](#family-migrate) and [migration](migration.md)) also needs `--store` and the
 owner token, and writes the same kinds of files for every agent of a plan.
+
+### Exit statuses of agent add
+
+`agent add` takes the exit status of the failure it meets, the same classes as the service commands:
+
+| Status | When |
+|---|---|
+| 0 | The agent was created and its files written |
+| 1 | A file or launchd step failed (the principal made so far is disabled, and the error says so), or the failure has no class of its own |
+| 2 | The command line is wrong |
+| 3 | Nothing is listening on the socket |
+| 4, 5, 6, 7, 8 | The service refused the request, with the status of the class of its code (an agent token is 5, `owner_required`; a name with a control character or a backtick is 7, `invalid_name`) |
+| 10 | The owner token cannot be read |
+
+`family migrate` uses the same classes for a failure caused by the service; a failed check, or a creation or proof
+step that the service did not cause, stays 1.
 
 ## Help
 
