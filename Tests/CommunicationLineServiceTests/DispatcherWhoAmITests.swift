@@ -25,14 +25,14 @@ struct DispatcherWhoAmITests {
   }
 
   private static let principalOperations = [
-    "acknowledge", "inbox", "read", "send", "setting.get", "wait", "whoami",
+    "acknowledge", "inbox", "read", "send", "setting.get", "setting.list", "wait", "whoami",
   ]
   private static let observerOperations = ["health", "principal.list", "whoami"]
   private static let ownerOperations = [
     "activity.list", "credential.issue", "grant.add", "grant.list", "grant.revoke", "health",
     "health.cleanup", "observer.issue", "observer.revoke", "owner.credential", "principal.create",
     "principal.disable", "principal.enable", "principal.list", "rule.add", "rule.list",
-    "rule.remove", "setting.get", "setting.set", "whoami",
+    "rule.remove", "setting.audit", "setting.get", "setting.list", "setting.set", "whoami",
   ]
 
   private func names(_ values: [String]) -> WireValue { .array(values.map { .string($0) }) }
