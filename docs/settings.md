@@ -58,6 +58,29 @@ A principal's answer is built from its own principal row, its own family row and
 stored for another family or another principal never appears in it. The owner's `value` is the global value or
 the default, as for `setting get`.
 
+## The settings audit document
+
+`commline setting audit --json` prints this document, and the operation `setting.audit` answers it. It is
+version 1 of the convention of [json.md](json.md). Only the owner may ask; any other token is refused with
+`owner_required`. The records are the append-only trail of every change made with `setting set`, oldest first,
+paged like `activity`: `after` is the id of the last record seen, and a page holds at most `messaging.page_size`
+records. It differs from `activity` in one thing: `next` is always present, a cursor or null on the last page,
+so a reader has one shape.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `version` | integer | 1 |
+| `records` | array | the records of this page, oldest first |
+| `records[].id` | integer | the id of the record; it orders the trail and is the cursor |
+| `records[].at_ms` | integer | when the change was made, in milliseconds since 1970 |
+| `records[].actor` | string | who made it: `owner` |
+| `records[].key` | string | the setting that changed |
+| `records[].scope` | string | `global`, `family` or `principal` |
+| `records[].subject` | string or null | the family or the principal id; null for `global` |
+| `records[].old_value` | integer, boolean, string or null | the value stored at exactly this address before the change; null when the address held none and the default applied |
+| `records[].new_value` | integer, boolean or string | the value stored by the change |
+| `next` | integer or null | pass it as `after` for the next page; null after the last page |
+
 ## Changes
 
 A change names an address (key, scope and, for family and principal, the subject), a value and an actor. The

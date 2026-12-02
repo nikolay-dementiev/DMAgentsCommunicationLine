@@ -131,3 +131,46 @@ struct DispatcherSettingAuditTests {
     #expect(text.contains("health.threshold"), "the key is the target")
   }
 }
+
+/// The page that documents the audit trail is the document the service answers.
+struct SettingAuditPageTests {
+  private static let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+    .deletingLastPathComponent().deletingLastPathComponent()
+
+  private func documentedFields() throws -> Set<String> {
+    let text = try String(
+      contentsOf: Self.root.appendingPathComponent("docs/settings.md"), encoding: .utf8)
+    let section = try #require(
+      text.components(separatedBy: "## The settings audit document").dropFirst().first?
+        .components(separatedBy: "\n## ").first, "the section exists")
+    return Set(
+      section.split(separator: "\n").compactMap { line -> String? in
+        guard line.hasPrefix("| `"), let end = line.dropFirst(3).firstIndex(of: "`") else {
+          return nil
+        }
+        return String(line.dropFirst(3)[..<end])
+      })
+  }
+
+  @Test func test_theDocumentAndItsTable_nameTheSameFields_inBothDirections() throws {
+    let fixture = try ServiceFixture()
+    let owner = try fixture.bootstrapOwner()
+    _ = fixture.call(
+      "setting.set", token: owner, ["key": .string("health.threshold"), "value": .integer(900)])
+    guard case .object(let document)? = fixture.call("setting.audit", token: owner).result,
+      case .array(let records)? = document["records"], case .object(let record)? = records.first
+    else { throw DocumentFailure.shape }
+    let found = Set(document.keys).union(record.keys.map { "records[].\($0)" })
+
+    let documented = try documentedFields()
+
+    #expect(
+      found.subtracting(documented).isEmpty,
+      "every field of the document is in the table: \(found.subtracting(documented))")
+    #expect(
+      documented.subtracting(found).isEmpty,
+      "every field of the table is in the document: \(documented.subtracting(found))")
+  }
+
+  private enum DocumentFailure: Error { case shape }
+}
