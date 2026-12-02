@@ -45,8 +45,7 @@ extension CommandRunner {
         // An answer that is neither: do not spin on it, and do not wait on it for ever.
         badAnswers += 1
         if badAnswers >= Self.badAnswerLimit {
-          return tooManyBadAnswers(
-            last: "\(response.result.map { "\($0)" } ?? "no result")", report)
+          return tooManyBadAnswers(last: Self.shortened(response.result), report)
         }
         environment.pause(Self.reconnectPause)
       } catch ServiceConnectionError.unreachable(let reason) {
@@ -70,6 +69,14 @@ extension CommandRunner {
         return report.report(CommandFailure(.commlineFailed, "\(error)"))
       }
     }
+  }
+
+  /// The answer as one bounded line, so that an odd answer cannot flood the message.
+  private static func shortened(_ result: WireValue?) -> String {
+    let text = result.map { "\($0)" } ?? "no result"
+    let line = text.unicodeScalars
+      .map { $0.properties.generalCategory == .control ? " " : String($0) }.joined()
+    return line.count > 200 ? String(line.prefix(200)) + "..." : line
   }
 
   private func tooManyBadAnswers(last: String, _ report: FailureReport) -> Int32 {

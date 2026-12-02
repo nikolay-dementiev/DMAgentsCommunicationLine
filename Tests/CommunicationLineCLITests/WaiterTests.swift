@@ -149,6 +149,19 @@ struct WaiterTests {
       outcome.harness.standardError.filter { $0 == "\n" }.count == 1, "and it is one line")
   }
 
+  @Test func test_untilMail_theLastAnswerInTheBoundMessage_isShortAndOnOneLine() {
+    let long = String(repeating: "x\n", count: 500)
+    let step = Step.success(.success(.object(["outcome": .string(long)])))
+
+    let outcome = waiter(Self.bad(10, step))
+
+    #expect(outcome.status == CommandExitStatus.protocolError.rawValue, "exit 8")
+    #expect(outcome.harness.standardError.count < 400, "the answer is cut")
+    #expect(
+      outcome.harness.standardError.filter { $0 == "\n" }.count == 1,
+      "and a line break in the answer does not make a second line")
+  }
+
   @Test func test_untilMail_json_theBoundIsOneErrorDocument() {
     let outcome = waiter(Self.bad(10), extra: ["--json"])
 

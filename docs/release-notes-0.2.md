@@ -232,8 +232,8 @@ No new exit status, setting, wire operation or schema change. Contracts stay ope
   start the service, and an answer of launchd that cannot be read. A failed `uninstall` after the stop says that
   the service is stopped. See [install](install.md#exit-statuses).
 - `wait --until-mail` gives up after 10 answers in a row that are neither mail nor a timeout, with
-  `invalid_response` and exit 8, instead of waiting for ever. A timeout, a refusal, or a service that was
-  unreachable in between starts the count again.
+  `invalid_response` and exit 8, instead of waiting for ever. A timeout, or a service that was
+  unreachable in between, starts the count again.
 - A token file that cannot be read names the reason of the system (for example `Permission denied`) in the text
   of exit 10 and in its error document.
 
