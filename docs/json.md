@@ -85,21 +85,21 @@ line, the second the codes of the service, with the status of their class.
 | `unknown_key` | 6 | No such setting |
 | `invalid_name` | 7 | A blank family or name |
 | `invalid_rule` | 7 | A blank rule or grant field |
-| `invalid_page_limit` | 7 | A messaging limit the catalog cannot supply |
-| `invalid_setting` | 7 | A messaging limit the catalog cannot supply |
-| `no_recipients` | 7 | The message limits of [messaging](messaging.md) |
+| `invalid_page_limit` | 7 | The page size asked for is outside what is allowed |
+| `invalid_setting` | 7 | A messaging limit the settings catalog cannot supply |
+| `no_recipients` | 7 | The message has no recipient (see [messaging](messaging.md)) |
 | `too_many_recipients` | 7 | A message with more distinct recipients than `wire.recipients` |
 | `recipient_inbox_full` | 8 | A recipient already has the most pending deliveries it may have |
 | `too_many_waiters` | 8 | The caller or the service already has the most parked waits allowed |
 | `too_many_connections` | 8 | The service has no free place for the request; try again shortly |
 | `storage_full` | 8 | The storage budget is reached, so `send` is refused |
-| `subject_too_large` | 7 | The message limits of [messaging](messaging.md) |
-| `body_too_large` | 7 | The message limits of [messaging](messaging.md) |
+| `subject_too_large` | 7 | The subject is longer than `messaging.subject_max` bytes |
+| `body_too_large` | 7 | The body is longer than `messaging.body_max` bytes |
 | `expiry_in_the_past` | 7 | A grant that has already expired |
-| `scope_not_allowed` | 7 | A setting change the catalog refuses |
-| `subject_required` | 7 | A setting change the catalog refuses |
-| `subject_not_allowed` | 7 | A setting change the catalog refuses |
-| `invalid_value` | 7 | A setting change the catalog refuses |
+| `scope_not_allowed` | 7 | The setting cannot be set in the scope given |
+| `subject_required` | 7 | The scope given needs a subject and none was given |
+| `subject_not_allowed` | 7 | The scope given takes no subject and one was given |
+| `invalid_value` | 7 | The value is not valid for that setting |
 | `duplicate_mail_id` | 7 | The sender already used this Mail-Id for a message that is still stored |
 | `invalid_mail_id` | 7 | The Mail-Id is not a UUID in the `8-4-4-4-12` form |
 | `internal` | 1 | Anything unexpected |
