@@ -13,7 +13,19 @@ public enum InstallError: Error, Equatable {
   case ownerCredentialUnavailable
   case ownerTokenNotWritten(String)
   case launchd(String)
+  /// `launchctl print` failed in a way that does not mean "no such service", so it is not known
+  /// whether the service is loaded.
+  case launchdAnswerUnreadable(target: String, reason: String)
+  /// `launchctl` could not be started at all.
+  case launchdNotRun(String)
+  /// The programs and the plist are written, and launchd did not start the service.
+  case serviceNotStarted(target: String, plist: String, reason: String)
   case filesystem(String)
+  /// The failure came after this run stopped the service of this home and before it started it
+  /// again, so the service is not running.
+  indirect case serviceStopped(InstallError)
+  /// The failure came after the owner token was replaced, so the new token is in `file`.
+  indirect case afterTokenReplaced(file: String, InstallError)
 }
 
 extension InstallError: CustomStringConvertible {
@@ -34,7 +46,24 @@ extension InstallError: CustomStringConvertible {
     case .ownerTokenNotWritten(let reason):
       return "the owner token could not be written: \(reason); run `commline owner recover` again"
     case .launchd(let reason): return "launchd refused the request: \(reason)"
+    case .launchdAnswerUnreadable(let target, let reason):
+      return "launchd could not say whether the service \(target) is loaded: \(reason); "
+        + "nothing was changed; fix the graphical session of this account and run the command again"
+    case .launchdNotRun(let reason): return "launchd could not be run: \(reason)"
+    case .serviceNotStarted(let target, let plist, let reason):
+      return "launchd could not start the service \(target) from \(plist): \(reason); "
+        + "the programs and the plist are written and the service is not running; "
+        + "run commline install again"
     case .filesystem(let reason): return "a file could not be written: \(reason)"
+    case .serviceStopped(let cause):
+      return "\(cause); the service of this home was stopped and is not running: "
+        + "run commline install again to start it"
+    case .afterTokenReplaced(let file, let cause):
+      if case .serviceNotReady = cause {
+        return "the owner token was replaced and is in \(file); \(cause)"
+      }
+      return "the owner token was replaced and is in \(file), but the service could not be "
+        + "started: \(cause); run commline install to start it"
     }
   }
 }
@@ -87,12 +116,14 @@ public struct Installer {
   public func install() throws -> InstallReport {
     guard userID != 0 else { throw InstallError.refusedAsRoot }
     let programs = try sourcePrograms()
+    var stopped = false
+    var started = false
     do {
       let commandFiles = try keptCommandFiles()
       let upgraded = FileManager.default.fileExists(atPath: layout.manifestURL.path)
       let bundles = try resourceBundles()
       // Before the first write: another home's service refuses the install.
-      try HomeService(layout: layout, userID: userID, launchd: launchd).unloadIfLoaded()
+      stopped = try HomeService(layout: layout, userID: userID, launchd: launchd).unloadIfLoaded()
       try prepareProgramFolders()
       // Listed before anything is copied, so that an install which fails half way can be undone.
       try writeManifest(folders: bundles.map(\.target.path), commandFiles: commandFiles)
@@ -100,18 +131,30 @@ public struct Installer {
       try placeResourceBundles(bundles)
       try place(programs)
       try writePlist()
-      try launchd.bootstrap(plist: layout.plistURL, userID: userID)
+      try startService()
+      started = true
       let issued = try provideOwnerToken()
       return InstallReport(
         upgraded: upgraded, ownerTokenIssued: issued, ownerTokenPath: layout.ownerTokenURL.path,
         storeFolder: layout.storeFolder.path, binFolder: layout.binFolder.path,
         home: layout.home.path, socketPath: layout.socketURL.path)
-    } catch let error as InstallError {
-      throw error
     } catch let error as OtherHomeService {
       throw error
     } catch {
-      throw InstallError.filesystem("\(error)")
+      let failure = (error as? InstallError) ?? InstallError.filesystem("\(error)")
+      // Once the service answers, or once its own message says it is not running, nothing is added.
+      if case .serviceNotStarted = failure { throw failure }
+      throw stopped && !started ? InstallError.serviceStopped(failure) : failure
+    }
+  }
+
+  private func startService() throws {
+    do {
+      try launchd.bootstrap(plist: layout.plistURL, userID: userID)
+    } catch InstallError.launchd(let reason) {
+      throw InstallError.serviceNotStarted(
+        target: "gui/\(userID)/\(HostLayout.launchAgentLabel)", plist: layout.plistURL.path,
+        reason: reason)
     }
   }
 

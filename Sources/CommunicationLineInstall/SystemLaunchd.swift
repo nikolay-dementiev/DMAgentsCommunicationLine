@@ -51,9 +51,12 @@ public struct SystemLaunchd: LaunchdControl {
 
   public func loadedJob(label: String, userID: UInt32) throws -> LoadedJob? {
     let target = "gui/\(userID)/\(label)"
-    let result = try runner.run(Self.launchctl, ["print", target])
+    let result = try run(["print", target])
     if result.status == Self.serviceNotFound { return nil }
-    try require(result, "print")
+    guard result.status == 0 else {
+      throw InstallError.launchdAnswerUnreadable(
+        target: target, reason: "print failed (\(result.status)): \(result.output)")
+    }
     return LoadedJob(
       plistPath: try line("path", of: result.output, target: target),
       programPath: try line("program", of: result.output, target: target))
@@ -76,12 +79,20 @@ public struct SystemLaunchd: LaunchdControl {
   }
 
   public func bootstrap(plist: URL, userID: UInt32) throws {
-    try require(
-      runner.run(Self.launchctl, ["bootstrap", "gui/\(userID)", plist.path]), "bootstrap")
+    try require(try run(["bootstrap", "gui/\(userID)", plist.path]), "bootstrap")
   }
 
   public func bootout(label: String, userID: UInt32) throws {
-    try require(runner.run(Self.launchctl, ["bootout", "gui/\(userID)/\(label)"]), "bootout")
+    try require(try run(["bootout", "gui/\(userID)/\(label)"]), "bootout")
+  }
+
+  /// A `launchctl` that cannot be started is a launchd failure, not a file error.
+  private func run(_ arguments: [String]) throws -> CommandResult {
+    do {
+      return try runner.run(Self.launchctl, arguments)
+    } catch {
+      throw InstallError.launchdNotRun("\(error)")
+    }
   }
 
   private func require(_ result: CommandResult, _ action: String) throws {

@@ -60,11 +60,19 @@ public struct OwnerRecovery {
       if wasLoaded { try restartAfterFailure(of: error) }
       throw error
     }
-    try launchd.bootstrap(plist: layout.plistURL, userID: userID)
+    do {
+      try launchd.bootstrap(plist: layout.plistURL, userID: userID)
+    } catch {
+      throw InstallError.afterTokenReplaced(
+        file: layout.ownerTokenURL.path,
+        (error as? InstallError) ?? InstallError.launchd("\(error)"))
+    }
     do {
       try readiness.waitUntilAnswering(socket: layout.socketURL, within: readinessSeconds)
     } catch {
-      throw InstallError.serviceNotReady("\(error); see \(layout.logURL.path)")
+      throw InstallError.afterTokenReplaced(
+        file: layout.ownerTokenURL.path,
+        .serviceNotReady("\(error); see \(layout.logURL.path)"))
     }
     return OwnerRecoveryReport(ownerTokenPath: layout.ownerTokenURL.path, home: layout.home.path)
   }

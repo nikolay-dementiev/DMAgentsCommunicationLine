@@ -30,6 +30,8 @@ public enum UninstallError: Error, Equatable {
   /// A service still holds the store: launchd did not own it, or started it again.
   case serviceRunning(storeFolder: String)
   case launchd(String)
+  /// launchd failed in a way that has its own sentence: it could not be run, or it did not say.
+  case launchdUnavailable(String)
   case filesystem(String)
 }
 
@@ -53,6 +55,7 @@ extension UninstallError: CustomStringConvertible {
         + "stop it and run the command again. The launchd job was stopped: "
         + "run commline install to start it again"
     case .launchd(let reason): return "launchd refused the request: \(reason)"
+    case .launchdUnavailable(let sentence): return sentence
     case .filesystem(let reason): return "a file could not be removed: \(reason)"
     }
   }
@@ -92,7 +95,16 @@ public struct Uninstaller {
     // Asked before the count: counting opens the database, which is a write when a migration is due.
     if !manifest.registrations.isEmpty { try throughLaunchd { _ = try service.isLoaded() } }
     if deleteData { try requireNoPendingMail(manifest) }
-    try unregister(manifest)
+    let stopped = try unregister(manifest)
+    do {
+      return try removeEverything(manifest, deleteData: deleteData)
+    } catch UninstallError.filesystem(let reason) where stopped {
+      throw UninstallError.filesystem(
+        reason + "; the service of this home was stopped: run commline install to start it again")
+    }
+  }
+
+  private func removeEverything(_ manifest: Manifest, deleteData: Bool) throws -> UninstallReport {
     // The lock is taken before the last count and kept until the store is gone: no service can
     // start in between and take mail the count did not see.
     let holding = deleteData ? try acquireStore(manifest) : nil
@@ -160,9 +172,11 @@ public struct Uninstaller {
 
   /// A manifest that passed `requireRecognised` can register nothing but this product's own launch
   /// agent for this user, so a registration means: stop the service of this home.
-  private func unregister(_ manifest: Manifest) throws {
-    guard !manifest.registrations.isEmpty else { return }
-    try throughLaunchd { try service.unloadIfLoaded() }
+  private func unregister(_ manifest: Manifest) throws -> Bool {
+    guard !manifest.registrations.isEmpty else { return false }
+    var stopped = false
+    try throughLaunchd { stopped = try service.unloadIfLoaded() }
+    return stopped
   }
 
   private var service: HomeService {
@@ -177,6 +191,8 @@ public struct Uninstaller {
       throw error
     } catch InstallError.launchd(let reason) {
       throw UninstallError.launchd(reason)
+    } catch let error as InstallError {
+      throw UninstallError.launchdUnavailable("\(error)")
     } catch {
       throw UninstallError.launchd("\(error)")
     }
