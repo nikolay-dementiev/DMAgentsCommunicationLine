@@ -19,7 +19,7 @@ struct CommandSpecTests {
       "the host commands, which need no service")
     #expect(
       Self.specs.filter { !$0.takesGlobalOptions }.map(words).sorted()
-        == ["agent add", "family migrate", "install", "owner recover", "uninstall"],
+        == ["agent add", "agent check", "family migrate", "install", "owner recover", "uninstall"],
       "the six commands that declare their own options")
   }
 
