@@ -110,7 +110,7 @@ or the observer's. One shape for every kind of caller; a part that does not appl
 | `rights.read_grants[].target` | string or null | The id of the principal or the name of the family; `null` for `global` |
 | `rights.read_grants[].expires_at_ms` | integer or null | When the grant ends; `null` when it does not |
 
-The document never names another principal's token, inbox or settings, and never says who holds a grant. The
+`rights.read_grants` lists the grants the owner made; it does not list the right of a `head` to read the mail its own family sent, which comes with the role. The document never names another principal's token, inbox or settings, and never says who holds a grant. The
 operations of each kind:
 
 | Kind | Operations |

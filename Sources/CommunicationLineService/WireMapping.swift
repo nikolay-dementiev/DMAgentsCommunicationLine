@@ -42,13 +42,14 @@ enum WireMapping {
     ])
   }
 
-  /// Orders grants by what they open, then by expiry, so the document is the same on every read.
-  private static func sortKey(_ grant: ReadGrant) -> String {
-    let expiry = grant.expiresAt.map { String(Int64(($0.timeIntervalSince1970 * 1000).rounded())) }
+  /// Orders grants by what they open, then by expiry (no expiry last), so the document is the same on
+  /// every read.
+  private static func sortKey(_ grant: ReadGrant) -> (String, String, Int64) {
+    let expiry = grant.expiresAt.map { Int64(($0.timeIntervalSince1970 * 1000).rounded()) }
     switch grant.target {
-    case .principal(let id): return "principal|\(id.rawValue)|\(expiry ?? "")"
-    case .family(let name): return "family|\(name)|\(expiry ?? "")"
-    case .global: return "global||\(expiry ?? "")"
+    case .principal(let id): return ("principal", id.rawValue, expiry ?? .max)
+    case .family(let name): return ("family", name, expiry ?? .max)
+    case .global: return ("global", "", expiry ?? .max)
     }
   }
 

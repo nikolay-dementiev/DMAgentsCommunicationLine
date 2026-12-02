@@ -61,6 +61,48 @@ enum Renderer {
     ].joined(separator: "\t")
   }
 
+  /// What is wrong with a `whoami` document, or nil when the text form can show it as it is. The
+  /// text form never guesses: a field of the wrong type is a problem, not an empty line.
+  static func callerProblem(_ result: WireValue) -> String? {
+    guard case .object(let fields) = result else { return "the answer is not an object" }
+    guard fields["version"] == .integer(1) else { return "the version is not 1" }
+    guard case .string(let kind)? = fields["kind"],
+      ["principal", "owner", "observer"].contains(kind)
+    else { return "the kind is missing or unknown" }
+    guard case .object(let rights)? = fields["rights"] else { return "there are no rights" }
+    guard case .array(let operations)? = rights["operations"], operations.allSatisfy(isString)
+    else { return "the operations are not a list of names" }
+    guard kind == "principal" else { return nil }
+    for key in ["principal_id", "family", "role", "name"] {
+      guard case .string? = fields[key] else { return "\(key) is not a string" }
+    }
+    guard case .integer? = fields["pending"] else { return "pending is not an integer" }
+    switch fields["listening_since_ms"] {
+    case .integer?, .null?: break
+    default: return "listening_since_ms is not an integer or null"
+    }
+    guard case .array(let families)? = rights["send_to_families"], families.allSatisfy(isString)
+    else { return "send_to_families is not a list of names" }
+    guard case .array(let grants)? = rights["read_grants"] else {
+      return "read_grants is not a list"
+    }
+    for grant in grants {
+      guard case .object(let entry) = grant, case .string? = entry["target_kind"] else {
+        return "a read grant has no target_kind"
+      }
+      switch entry["expires_at_ms"] {
+      case .integer?, .null?: break
+      default: return "a read grant has an expiry that is not an integer or null"
+      }
+    }
+    return nil
+  }
+
+  private static func isString(_ value: WireValue) -> Bool {
+    if case .string = value { return true }
+    return false
+  }
+
   private static func caller(_ fields: [String: WireValue]) -> [String] {
     var lines = ["kind: \(string(fields["kind"]))"]
     if case .string = fields["principal_id"] {

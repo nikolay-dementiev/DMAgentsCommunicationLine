@@ -234,6 +234,14 @@ public struct FamilyMigration {
       // operation.
       let owner = try service.exchange(
         WireRequest(token: ownerToken, operation: "whoami", arguments: [:]))
+      if let failure = owner.failure, failure.code == .badRequest {
+        return [
+          PreflightFailure(
+            "the service does not know whoami: it is older than this commline; restart it "
+              + "with the version that was installed with this commline",
+            cause: .refused(code: failure.code.rawValue, message: failure.message))
+        ]
+      }
       if let failure = owner.failure {
         return [
           PreflightFailure(
@@ -246,6 +254,13 @@ public struct FamilyMigration {
           PreflightFailure(
             "the service answered with something unexpected: the whoami answer has no kind",
             cause: .invalidReply("the whoami answer has no kind"))
+        ]
+      }
+      guard ["owner", "observer", "principal"].contains(kind) else {
+        return [
+          PreflightFailure(
+            "the service answered with something unexpected: the whoami answer has an unknown kind: \(kind)",
+            cause: .invalidReply("the whoami answer has an unknown kind: \(kind)"))
         ]
       }
       if kind != "owner" {

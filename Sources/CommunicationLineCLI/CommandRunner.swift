@@ -306,14 +306,28 @@ public struct CommandRunner {
       guard case .object(let fields) = page, case .array(let items)? = fields["entries"] else {
         throw CommandFailure(.invalidResponse, "the service answered an inbox without entries")
       }
+      if items.contains(where: { if case .object = $0 { return false } else { return true } }) {
+        throw CommandFailure(
+          .invalidResponse, "the service listed an inbox entry that is not an object")
+      }
       entries += items
       if let answered = fields["version"] { version = answered }
-      guard case .integer(let next)? = fields["next"] else { break }
+      let next: Int64
+      switch fields["next"] {
+      case nil, .null?: return try finishInboxAll(entries, version, asJSON, command)
+      case .integer(let value)?: next = value
+      default: throw CommandFailure(.invalidResponse, "the inbox cursor is not an integer")
+      }
       if let cursor, next <= cursor {
         throw CommandFailure(.invalidResponse, "the service did not advance the inbox cursor")
       }
       cursor = next
     }
+  }
+
+  private func finishInboxAll(
+    _ entries: [WireValue], _ version: WireValue, _ asJSON: Bool, _ command: Command
+  ) throws -> Int32 {
     let result = WireValue.object([
       "version": version, "entries": .array(entries), "next": .null,
     ])
@@ -334,6 +348,11 @@ public struct CommandRunner {
     reservation: (any ReservedTokenFile)?
   ) throws -> Int32 {
     let result = try exchange(request, socket: socket)
+    if command.presentation == .caller, let problem = Renderer.callerProblem(result) {
+      throw CommandFailure(
+        .invalidResponse,
+        "the service answered a whoami document that is not understood: \(problem)")
+    }
     if let refusal = Self.unhonouredMailID(request: request, result: result) {
       throw CommandFailure(.mailIDNotHonoured, refusal)
     }
