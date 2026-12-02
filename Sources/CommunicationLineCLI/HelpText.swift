@@ -100,6 +100,9 @@ enum HelpText {
     case .host: text = "runs on this machine; the service is not needed"
     }
     if spec.token == .observerAccepted { text += "; the observer token is accepted too" }
+    if spec.token == .anyToken {
+      text = "any token: a principal's, the owner's or the observer's"
+    }
     return text
   }
 

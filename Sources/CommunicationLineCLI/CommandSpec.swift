@@ -16,6 +16,8 @@ public enum TokenRequirement: Sendable {
   case none
   /// The token of its audience, or the read-only observer token.
   case observerAccepted
+  /// Any token the service knows: a principal's, the owner's or the observer's.
+  case anyToken
 }
 
 /// One option of a command line: `--name <placeholder>` or the flag `--name`.

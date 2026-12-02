@@ -51,6 +51,12 @@ extension CommandCatalog {
       }),
     Command(
       spec: .service(
+        ["whoami"], .agent, "show who the token belongs to, what it may do and what waits for it",
+        token: .anyToken),
+      operation: "whoami", needsToken: true, presentation: .caller,
+      arguments: { _, _ in [:] }),
+    Command(
+      spec: .service(
         ["read"], .agent, "show one message",
         positionals: [.named("message-id", "the message to show")]),
       operation: "read", needsToken: true, presentation: .message,

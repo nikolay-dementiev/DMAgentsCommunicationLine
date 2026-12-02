@@ -33,6 +33,9 @@ commline send --to <principal id> --subject "<subject>" --body "<text>" --mail-i
 commline inbox --store <store folder> --token-file <token file>
 commline inbox --store <store folder> --token-file <token file> --json
 
+commline whoami --store <store folder> --token-file <token file>
+commline whoami --store <store folder> --token-file <token file> --json
+
 commline read <message id> --store <store folder> --token-file <token file>
 commline read <message id> --store <store folder> --token-file <token file> --json
 

@@ -26,6 +26,7 @@ enum Renderer {
       ]
     case .principals: return array(fields["principals"]).map(listedPrincipal)
     case .inbox: return inbox(fields)
+    case .caller: return caller(fields)
     case .message: return message(fields)
     case .rules:
       return array(fields["rules"]).map {
@@ -58,6 +59,38 @@ enum Renderer {
       entry["enabled"] == .bool(true) ? "enabled" : "disabled",
       "pending \(scalar(entry["pending"]))", listening,
     ].joined(separator: "\t")
+  }
+
+  private static func caller(_ fields: [String: WireValue]) -> [String] {
+    var lines = ["kind: \(string(fields["kind"]))"]
+    if case .string = fields["principal_id"] {
+      lines.append("id: \(string(fields["principal_id"]))")
+      lines.append("family: \(string(fields["family"]))")
+      lines.append("role: \(string(fields["role"]))")
+      lines.append("name: \(string(fields["name"]))")
+      if case .integer(let since)? = fields["listening_since_ms"] {
+        lines.append("listening: since \(since)")
+      } else {
+        lines.append("listening: no")
+      }
+      lines.append("pending: \(scalar(fields["pending"]))")
+    }
+    guard case .object(let rights)? = fields["rights"] else { return lines }
+    if case .array(let names)? = rights["operations"] {
+      lines.append("operations: " + names.map(string).joined(separator: ", "))
+    }
+    if case .array(let families)? = rights["send_to_families"] {
+      lines.append("send to: " + families.map(string).joined(separator: ", "))
+    }
+    for grant in array(rights["read_grants"]) {
+      let target =
+        string(grant["target_kind"]) == "global"
+        ? "global" : "\(string(grant["target_kind"])) \(string(grant["target"]))"
+      var until = "never"
+      if case .integer(let at)? = grant["expires_at_ms"] { until = String(at) }
+      lines.append("read grant: \(target) until \(until)")
+    }
+    return lines
   }
 
   private static func inbox(_ fields: [String: WireValue]) -> [String] {
