@@ -144,4 +144,42 @@ struct WhoAmICommandTests {
       help.harness.standardOutput.contains("any token"),
       "the help says any token works: a principal's, the owner's or the observer's")
   }
+
+  private static func broken(_ change: (inout [String: WireValue]) -> Void) -> WireValue {
+    guard case .object(var fields) = principal else { return principal }
+    change(&fields)
+    return .object(fields)
+  }
+
+  @Test func test_whoami_aMalformedDocument_isAProtocolError_andPrintsNothing() {
+    let documents: [(String, WireValue)] = [
+      ("version 2", Self.broken { $0["version"] = .integer(2) }),
+      ("no kind", Self.broken { $0["kind"] = nil }),
+      ("unknown kind", Self.broken { $0["kind"] = .string("robot") }),
+      ("listening is a string", Self.broken { $0["listening_since_ms"] = .string("1") }),
+      ("pending is a string", Self.broken { $0["pending"] = .string("2") }),
+      ("no rights", Self.broken { $0["rights"] = nil }),
+      (
+        "expiry is a string",
+        Self.broken {
+          $0["rights"] = Self.rights(
+            operations: ["whoami"], sendTo: ["A"],
+            grants: [
+              .object([
+                "target_kind": .string("global"), "target": .null,
+                "expires_at_ms": .string("1"),
+              ])
+            ])
+        }
+      ),
+    ]
+
+    for (name, document) in documents {
+      let outcome = run(["whoami"]) { _ in .success(document) }
+      #expect(
+        outcome.status == CommandExitStatus.protocolError.rawValue,
+        "\(name) is a protocol error")
+      #expect(outcome.harness.standardOutput.isEmpty, "\(name) prints nothing")
+    }
+  }
 }

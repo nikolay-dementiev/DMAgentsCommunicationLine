@@ -116,4 +116,32 @@ struct InboxAllCommandTests {
     #expect(outcome.harness.connection.requests.count == 1, "one request")
     #expect(outcome.harness.standardOutput.hasSuffix("next: 2\n"), "the cursor line stays")
   }
+
+  @Test func test_all_aCursorThatIsNotAnInteger_isAProtocolError_notTheEndOfTheList() {
+    let outcome = run(["inbox", "--all"]) { _ in
+      .success(
+        .object([
+          "version": .integer(1), "entries": .array([Self.entry("a")]), "next": .string("42"),
+        ]))
+    }
+
+    #expect(
+      outcome.status == CommandExitStatus.protocolError.rawValue,
+      "a malformed cursor is not the last page")
+    #expect(outcome.harness.standardOutput.isEmpty, "nothing printed")
+  }
+
+  @Test func test_all_anEntryThatIsNotAnObject_isAProtocolError() {
+    let outcome = run(["inbox", "--all"]) { _ in
+      .success(
+        .object([
+          "version": .integer(1), "entries": .array([Self.entry("a"), .integer(7)]),
+          "next": .null,
+        ]))
+    }
+
+    #expect(
+      outcome.status == CommandExitStatus.protocolError.rawValue, "a bad entry is not dropped")
+    #expect(outcome.harness.standardOutput.isEmpty, "nothing printed")
+  }
 }

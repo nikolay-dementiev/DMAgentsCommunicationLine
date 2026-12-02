@@ -130,4 +130,38 @@ struct FamilyMigrateOwnerCheckTests {
       reported.map(\.text) == ["the service answered with something unexpected: invalidResponse"],
       "\(reported)")
   }
+
+  private struct Canned: ServiceConnection {
+    let response: WireResponse
+    func exchange(_ request: WireRequest) throws -> WireResponse { response }
+  }
+
+  @Test func test_aServiceThatDoesNotKnowWhoami_isNamedAsOlder_notAsARefusedToken() throws {
+    let world = try FamilyMigrateWorld()
+
+    let reported = try preflight(world, token: world.ownerToken) { _ in
+      Canned(response: .failure(code: .badRequest, message: "unknown operation whoami"))
+    }
+
+    #expect(
+      reported
+        == [
+          PreflightFailure(
+            "the service does not know whoami: it is older than this commline; restart it "
+              + "with the version that was installed with this commline",
+            cause: .refused(code: "bad_request", message: "unknown operation whoami"))
+        ], "the version mismatch is named: \(reported)")
+  }
+
+  @Test func test_aWhoamiAnswerOfAnUnknownKind_isAnUnexpectedAnswer_notARefusal() throws {
+    let world = try FamilyMigrateWorld()
+
+    let reported = try preflight(world, token: world.ownerToken) { _ in
+      Canned(response: .success(.object(["kind": .string("robot")])))
+    }
+
+    #expect(
+      reported.first?.cause == .invalidReply("the whoami answer has an unknown kind: robot"),
+      "an unknown kind is an invalid reply: \(reported)")
+  }
 }
