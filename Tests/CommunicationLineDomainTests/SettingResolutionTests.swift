@@ -70,11 +70,11 @@ import Testing
   @Test func test_effectiveValue_isTheValueOfResolve() throws {
     let definition = try limit()
 
-    for (principal, family, global) in [
-      (SettingValue?.some(.integer(1)), .some(.integer(2)), .some(.integer(3))),
-      (nil, .some(.integer(2)), .some(.integer(3))), (nil, nil, .some(.integer(3))),
-      (nil, nil, nil),
-    ] {
+    let cases: [(SettingValue?, SettingValue?, SettingValue?)] = [
+      (.integer(1), .integer(2), .integer(3)), (nil, .integer(2), .integer(3)),
+      (nil, nil, .integer(3)), (nil, nil, nil),
+    ]
+    for (principal, family, global) in cases {
       #expect(
         definition.effectiveValue(principal: principal, family: family, global: global)
           == definition.resolve(principal: principal, family: family, global: global).value,

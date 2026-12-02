@@ -90,6 +90,20 @@ public final class SQLiteSettingsStore: SettingsStore {
     }
   }
 
+  public func storedRows() throws -> [StoredSettingRow] {
+    let rows = try store.database.rows(
+      "SELECT key, scope, subject, value FROM settings_values ORDER BY key, scope, subject", [])
+    return try rows.map { row in
+      guard case .text(let key) = row[0], case .text(let scopeName) = row[1],
+        let scope = SettingScope(rawValue: scopeName), case .text(let subject) = row[2],
+        case .text(let json) = row[3]
+      else { throw StoreError.invalidStoredValue(key: "settings_values") }
+      return StoredSettingRow(
+        key: key, scope: scope, subject: subject.isEmpty ? nil : subject,
+        value: try Self.decode(json, key: key))
+    }
+  }
+
   private static func encode(_ value: SettingValue) throws -> String {
     String(decoding: try JSONEncoder().encode(value), as: UTF8.self)
   }

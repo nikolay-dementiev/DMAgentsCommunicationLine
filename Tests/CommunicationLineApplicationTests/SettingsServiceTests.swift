@@ -203,9 +203,9 @@ import Testing
 
     let entries = try service.listing(token: sampleToken)
 
-    #expect(entries.map(\.definition.key) == ["demo.limit", "demo.budget"], "catalog order")
-    #expect(entries[0].value == .integer(2), "the family value wins over global")
-    #expect(entries[0].source == .family, "the source is named")
+    #expect(entries.map(\.definition.key) == ["demo.budget", "demo.limit"], "sorted by key")
+    #expect(entries[1].value == .integer(2), "the family value wins over global")
+    #expect(entries[1].source == .family, "the source is named")
     #expect(entries.allSatisfy { $0.stored == nil }, "a principal gets no stored rows")
     #expect(store.rowReads == 0, "a principal's request never reads the rows of everyone")
     #expect(
@@ -221,10 +221,10 @@ import Testing
 
     let entries = try service.listing(token: sampleToken)
 
-    #expect(entries[0].stored == [row], "the owner sees the row of the key")
-    #expect(entries[1].stored == [], "a key with no row has an empty list, not nil")
-    #expect(entries[0].value == .integer(5), "the owner's value ignores family rows")
-    #expect(entries[0].source == .default, "and says default")
+    #expect(entries[1].stored == [row], "the owner sees the row of the key")
+    #expect(entries[0].stored == [], "a key with no row has an empty list, not nil")
+    #expect(entries[1].value == .integer(5), "the owner's value ignores family rows")
+    #expect(entries[1].source == .default, "and says default")
   }
 
   @Test func test_listing_asAnObserver_isRefused() throws {

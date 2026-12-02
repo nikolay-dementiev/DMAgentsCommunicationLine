@@ -40,19 +40,22 @@ public struct SettingsService {
   /// The value that applies to the caller the token belongs to: that principal, its family, global,
   /// then the default. The owner sees global values and defaults.
   public func effectiveValue(of key: String, token: CredentialToken) throws -> SettingValue {
-    let actor = try authenticator.authenticate(token)
-    // Settings are the owner's and the agents' to read; an observer reads health and nothing else.
-    if case .observer = actor { throw IdentityError.ownerCredentialRequired }
-    let definition = try definition(for: key)
-    var family: String?
-    var principal: String?
-    if case .principal(let caller) = actor {
-      family = caller.family
-      principal = caller.id.rawValue
+    let reader = try reader(for: token)
+    return try resolved(definition(for: key), reader: reader).value
+  }
+
+  /// Every catalog key with the value that applies to the caller and where it comes from, in
+  /// catalog order. It resolves through the same function as `effectiveValue`. A principal's
+  /// answer is built from its own rows only; the owner also gets every stored row of every scope.
+  public func listing(token: CredentialToken) throws -> [SettingListEntry] {
+    let reader = try reader(for: token)
+    let rows = reader.isOwner ? try store.storedRows() : nil
+    return try catalog.definitions.map { definition in
+      let resolved = try resolved(definition, reader: reader)
+      return SettingListEntry(
+        definition: definition, value: resolved.value, source: resolved.source,
+        stored: rows.map { $0.filter { $0.key == definition.key } })
     }
-    let stored = try store.storedValues(key: key, family: family, principal: principal)
-    return definition.effectiveValue(
-      principal: stored.principal, family: stored.family, global: stored.global)
   }
 
   /// The value that applies to one principal: its own row, its family's, global, then the default.
@@ -105,6 +108,29 @@ public struct SettingsService {
     return try store.auditRecords(key: key)
   }
 
+  private struct Reader {
+    let family: String?
+    let principal: String?
+    let isOwner: Bool
+  }
+
+  /// Settings are the owner's and the agents' to read; an observer reads health and nothing else.
+  private func reader(for token: CredentialToken) throws -> Reader {
+    switch try authenticator.authenticate(token) {
+    case .observer: throw IdentityError.ownerCredentialRequired
+    case .owner: return Reader(family: nil, principal: nil, isOwner: true)
+    case .principal(let caller):
+      return Reader(family: caller.family, principal: caller.id.rawValue, isOwner: false)
+    }
+  }
+
+  private func resolved(_ definition: SettingDefinition, reader: Reader) throws -> ResolvedSetting {
+    let stored = try store.storedValues(
+      key: definition.key, family: reader.family, principal: reader.principal)
+    return definition.resolve(
+      principal: stored.principal, family: stored.family, global: stored.global)
+  }
+
   private func requireOwner(_ token: CredentialToken) throws {
     guard case .owner = try authenticator.authenticate(token) else {
       throw IdentityError.ownerCredentialRequired
@@ -116,5 +142,24 @@ public struct SettingsService {
       throw SettingsServiceError.unknownKey(key)
     }
     return definition
+  }
+}
+
+/// One key of the catalog as the caller sees it. `stored` is the owner's list of stored rows of
+/// the key and is nil for a principal.
+public struct SettingListEntry: Equatable, Sendable {
+  public let definition: SettingDefinition
+  public let value: SettingValue
+  public let source: SettingSource
+  public let stored: [StoredSettingRow]?
+
+  public init(
+    definition: SettingDefinition, value: SettingValue, source: SettingSource,
+    stored: [StoredSettingRow]?
+  ) {
+    self.definition = definition
+    self.value = value
+    self.source = source
+    self.stored = stored
   }
 }

@@ -68,9 +68,42 @@ public struct SettingDefinition: Equatable, Sendable {
   public func effectiveValue(
     principal: SettingValue?, family: SettingValue?, global: SettingValue?
   ) -> SettingValue {
-    if scopes.contains(.principal), let value = principal { return value }
-    if scopes.contains(.family), let value = family { return value }
-    if scopes.contains(.global), let value = global { return value }
-    return defaultValue
+    resolve(principal: principal, family: family, global: global).value
+  }
+
+  /// The same resolution as `effectiveValue`, with the scope the value came from. Every reader of
+  /// settings goes through this one function, so a value and its source never disagree.
+  public func resolve(
+    principal: SettingValue?, family: SettingValue?, global: SettingValue?
+  ) -> ResolvedSetting {
+    if scopes.contains(.principal), let value = principal {
+      return ResolvedSetting(value: value, source: .principal)
+    }
+    if scopes.contains(.family), let value = family {
+      return ResolvedSetting(value: value, source: .family)
+    }
+    if scopes.contains(.global), let value = global {
+      return ResolvedSetting(value: value, source: .global)
+    }
+    return ResolvedSetting(value: defaultValue, source: .default)
+  }
+}
+
+/// Where the value that applies came from.
+public enum SettingSource: String, Sendable {
+  case principal
+  case family
+  case global
+  case `default`
+}
+
+/// A value that applies, with the scope it came from.
+public struct ResolvedSetting: Equatable, Sendable {
+  public let value: SettingValue
+  public let source: SettingSource
+
+  public init(value: SettingValue, source: SettingSource) {
+    self.value = value
+    self.source = source
   }
 }

@@ -167,3 +167,30 @@ import Testing
     #expect(records.map(\.newValue) == [.text("a"), .boolean(true)], "the new values are kept")
   }
 }
+
+@Suite struct StoreSettingsRowsTests {
+  @Test func test_storedRows_returnsEveryScopeOrderedByKeyScopeAndSubject() throws {
+    let scratch = try TemporaryDirectory()
+    defer { withExtendedLifetime(scratch) {} }
+    let store = try SQLiteStore.open(
+      at: scratch.storePath, busyTimeoutMilliseconds: 1000, migrations: SchemaMigrations.all)
+    let settings = SQLiteSettingsStore(store: store)
+    let instant = Date(timeIntervalSince1970: 1_700_000_000)
+    for (key, scope, subject, value) in [
+      ("demo.b", SettingScope.principal, "p2", 3), ("demo.b", .global, nil, 1),
+      ("demo.a", .family, "ops", 2), ("demo.b", .principal, "p1", 4),
+    ] as [(String, SettingScope, String?, Int64)] {
+      _ = try settings.apply(
+        .integer(value), to: SettingAddress(key: key, scope: scope, subject: subject),
+        actor: "owner", at: instant)
+    }
+
+    let rows = try settings.storedRows()
+
+    #expect(
+      rows.map { "\($0.key)/\($0.scope.rawValue)/\($0.subject ?? "-")" } == [
+        "demo.a/family/ops", "demo.b/global/-", "demo.b/principal/p1", "demo.b/principal/p2",
+      ], "ordered by key, scope, subject; the global subject reads back as nil")
+    #expect(rows.map(\.value) == [.integer(2), .integer(1), .integer(4), .integer(3)], "values")
+  }
+}
