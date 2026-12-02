@@ -2,7 +2,8 @@ import Darwin
 import Foundation
 
 public enum TokenInputError: Error, Equatable {
-  case unreadable(String)
+  /// `reason` is the text of the system for the failure, so that the cause is not lost.
+  case unreadable(path: String, reason: String)
   case notRegularFile(String)
   case notOwnedByUser(String)
   /// Others can read or write the file: `mode` is its permission bits.
@@ -46,18 +47,25 @@ public struct TokenReader {
     // O_NOFOLLOW: a link could point at a file that is private only by accident.
     // O_NONBLOCK: opening a pipe with no writer would otherwise wait for one before the type is checked.
     let descriptor = open(path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK)
-    guard descriptor >= 0 else { throw TokenInputError.unreadable(path) }
+    guard descriptor >= 0 else { throw Self.unreadable(path, errno) }
     defer { close(descriptor) }
     var info = stat()
-    guard fstat(descriptor, &info) == 0 else { throw TokenInputError.unreadable(path) }
+    guard fstat(descriptor, &info) == 0 else { throw Self.unreadable(path, errno) }
     guard (info.st_mode & S_IFMT) == S_IFREG else { throw TokenInputError.notRegularFile(path) }
     guard info.st_uid == userID else { throw TokenInputError.notOwnedByUser(path) }
     let permissions = Int(info.st_mode & 0o7777)
     guard permissions & 0o077 == 0 else {
       throw TokenInputError.insecureMode(path: path, mode: permissions)
     }
-    guard let data = try? FileHandle(fileDescriptor: descriptor, closeOnDealloc: false).readToEnd()
-    else { throw TokenInputError.unreadable(path) }
-    return String(decoding: data, as: UTF8.self)
+    do {
+      let data = try FileHandle(fileDescriptor: descriptor, closeOnDealloc: false).readToEnd()
+      return String(decoding: data ?? Data(), as: UTF8.self)
+    } catch {
+      throw TokenInputError.unreadable(path: path, reason: error.localizedDescription)
+    }
+  }
+
+  private static func unreadable(_ path: String, _ code: Int32) -> TokenInputError {
+    .unreadable(path: path, reason: String(cString: strerror(code)))
   }
 }

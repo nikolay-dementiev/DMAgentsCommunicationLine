@@ -362,7 +362,7 @@ public struct CommandRunner {
 
   private func describe(_ error: TokenInputError) -> String {
     switch error {
-    case .unreadable(let path): return "cannot read the token file \(path)"
+    case .unreadable(let path, let reason): return "cannot read the token file \(path): \(reason)"
     case .notRegularFile(let path): return "the token file \(path) is not a regular file"
     case .notOwnedByUser(let path): return "the token file \(path) belongs to another user"
     case .insecureMode(let path, let mode):

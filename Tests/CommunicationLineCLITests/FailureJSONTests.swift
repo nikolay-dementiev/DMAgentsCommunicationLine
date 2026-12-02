@@ -133,7 +133,8 @@ struct FailureJSONTests {
 
     #expect(status == CommandExitStatus.tokenInput.rawValue, "the exit status of text mode")
     #expect(
-      harness.standardError == "commline: cannot read the token file --json: No such file or directory\n",
+      harness.standardError
+        == "commline: cannot read the token file --json: No such file or directory\n",
       "text, because --json named the token file")
   }
 }
