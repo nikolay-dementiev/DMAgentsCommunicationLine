@@ -40,7 +40,7 @@ public enum CommandExitStatus: Int32, Sendable, CaseIterable {
 extension CommandExitStatus {
   /// What the status means, as `commline --help` prints it. The switch has no default, so a status
   /// added to the enum cannot be left out of the help.
-  var meaning: String {
+  public var meaning: String {
     switch self {
     case .success: return "success"
     case .failure: return "failed, or the service failed in a way it did not name"
@@ -54,6 +54,27 @@ extension CommandExitStatus {
     case .timedOut: return "wait ended without mail"
     case .tokenInput: return "the token could not be read from the file or standard input"
     case .notInstalled: return "wait --until-mail found no store folder: not installed here"
+    }
+  }
+}
+
+extension CommandExitStatus {
+  /// The name of the status in `help --json`: stable, lower case, with underscores. The switch has
+  /// no default, so a status added to the enum cannot be left out.
+  public var name: String {
+    switch self {
+    case .success: return "success"
+    case .failure: return "failure"
+    case .usage: return "usage"
+    case .unreachable: return "unreachable"
+    case .authentication: return "authentication"
+    case .permission: return "permission"
+    case .notFound: return "not_found"
+    case .invalidInput: return "invalid_input"
+    case .protocolError: return "protocol_error"
+    case .timedOut: return "timed_out"
+    case .tokenInput: return "token_input"
+    case .notInstalled: return "not_installed"
     }
   }
 }

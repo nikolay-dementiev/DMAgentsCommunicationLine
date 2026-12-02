@@ -106,7 +106,7 @@ struct HelpJSONCommandTests {
   @Test func test_helpJSON_tokenOperationAndDocument_ofSomeCommands() throws {
     let listed = try commands(document(["help", "--json"]))
     func entry(_ name: String) throws -> [String: Any] {
-      try #require(listed.first { $0["name"] as? String == name }, name)
+      try #require(listed.first { $0["name"] as? String == name }, Comment(rawValue: name))
     }
 
     #expect(try entry("whoami")["token"] as? String == "any", "whoami takes any token")
@@ -126,7 +126,8 @@ struct HelpJSONCommandTests {
   @Test func test_everyCommandOfTheCatalog_namesItsDocument_orIsOnTheListOfThoseWithout() {
     let withoutDocument = [
       "acknowledge", "activity", "credential issue", "grant add", "grant list", "grant revoke",
-      "health cleanup", "observer issue", "observer revoke", "owner init", "principal create",
+      "health cleanup", "observer issue", "observer revoke", "owner init", "owner rotate",
+      "principal create",
       "principal disable", "principal enable", "principal list", "rule add", "rule list",
       "rule remove", "setting get", "setting set",
     ]

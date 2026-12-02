@@ -112,6 +112,18 @@ public struct CommandRunner {
   private func answerHelp(_ invocation: Invocation) throws {
     let words =
       invocation.words.first == "help" ? Array(invocation.words.dropFirst()) : invocation.words
+    if invocation.flags.contains("json") {
+      guard let document = HelpDocument.value(for: words) else {
+        throw UsageError(
+          "no command or group of commands named \"\(words.joined(separator: " "))\"")
+      }
+      do {
+        standardOutput(try Renderer.json(document, encode: encode))
+      } catch {
+        throw CommandFailure(.commlineFailed, "cannot encode the answer: \(error)")
+      }
+      return
+    }
     guard let lines = HelpText.lines(for: words) else {
       throw UsageError("no command or group of commands named \"\(words.joined(separator: " "))\"")
     }

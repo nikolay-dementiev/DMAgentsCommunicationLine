@@ -114,6 +114,11 @@ public struct CommandSpec: Sendable, Equatable {
 
   var name: String { words.joined(separator: " ") }
 
+  /// The name of the document the command prints under `--json`, version 1, or nil when its
+  /// success output is not a versioned document. The names are listed once, in
+  /// `CommandSpecs.documentNames`.
+  public var document: String? { CommandSpecs.documentNames[name] }
+
   /// The command line in one line: the words, the positionals and the options of the command.
   /// A group of which exactly one is needed is written once, as `(--a | --b)`.
   public var usageLine: String {
@@ -144,6 +149,15 @@ extension OptionSpec {
 
 /// The catalog of every command `commline` runs, service commands and host commands alike.
 public enum CommandSpecs {
+  /// The commands whose `--json` output is a versioned document, by the name of the document.
+  /// Every document is version 1 in this release. A command that is not here prints a plain result
+  /// of the service without a version.
+  static let documentNames: [String: String] = Dictionary(
+    uniqueKeysWithValues: [
+      "send", "inbox", "read", "wait", "whoami", "health", "setting list", "setting audit",
+      "install", "uninstall", "owner recover", "agent add", "family migrate",
+    ].map { ($0, $0) })
+
   /// The options every service command takes.
   public static let globalOptions: [OptionSpec] = [
     .value("store", "folder", "the store folder; the socket of the service is inside it"),
