@@ -23,7 +23,7 @@ extension FailurePath {
       "the token file \(files.token) belongs to another user")
     otherOwner.userID += 1
     return [
-      unread("token file missing", files.missing, "cannot read the token file \(files.missing)"),
+      unread("token file missing", files.missing, "cannot read the token file \(files.missing): No such file or directory"),
       unread(
         "token file is a folder", files.folder,
         "the token file \(files.folder) is not a regular file"),

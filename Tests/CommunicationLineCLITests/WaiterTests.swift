@@ -126,6 +126,69 @@ struct WaiterTests {
     #expect(outcome.harness.standardError.contains("/tmp/cl-store"), "it names the folder")
   }
 
+  // MARK: - The bound on answers that are not mail
+
+  private static let odd = Step.success(.success(.object(["outcome": .string("sideways")])))
+
+  private static func bad(_ count: Int, _ step: Step = odd) -> [Step] {
+    Array(repeating: step, count: count)
+  }
+
+  @Test func test_untilMail_theTenthAnswerInARowThatIsNotMailOrATimeout_endsTheWait() {
+    let outcome = waiter(Self.bad(12))
+
+    #expect(outcome.status == CommandExitStatus.protocolError.rawValue, "exit 8")
+    #expect(outcome.requests() == 10, "it asked ten times and stopped")
+    #expect(outcome.harness.standardOutput.isEmpty, "nothing on standard output")
+    #expect(
+      outcome.harness.standardError.hasPrefix(
+        "commline: the service answered 10 times in a row with something that is not mail "
+          + "or a timeout; the last answer was: "),
+      "one line that says what happened")
+    #expect(
+      outcome.harness.standardError.filter { $0 == "\n" }.count == 1, "and it is one line")
+  }
+
+  @Test func test_untilMail_json_theBoundIsOneErrorDocument() {
+    let outcome = waiter(Self.bad(10), extra: ["--json"])
+
+    #expect(outcome.status == CommandExitStatus.protocolError.rawValue, "exit 8")
+    #expect(outcome.harness.standardOutput.isEmpty, "nothing on standard output")
+    #expect(
+      outcome.harness.standardError.contains("\"code\":\"invalid_response\""),
+      "the code of the document")
+    #expect(
+      outcome.harness.standardError.filter { $0 == "\n" }.count == 1, "exactly one document")
+  }
+
+  @Test func test_untilMail_nineBadAnswersThenMail_stillWaits() {
+    let outcome = waiter(Self.bad(9) + [Self.mail])
+
+    #expect(outcome.status == 0, "one short of the bound the wait goes on")
+    #expect(outcome.requests() == 10, "mail came on the tenth request")
+  }
+
+  @Test func test_untilMail_aTimeoutBetweenBadAnswers_startsTheCountAgain() {
+    let outcome = waiter(Self.bad(9) + [Self.timeout] + Self.bad(9) + [Self.mail])
+
+    #expect(outcome.status == 0, "the count began again after the timeout")
+    #expect(outcome.requests() == 20, "every request was answered")
+  }
+
+  @Test func test_untilMail_anUnreachableServiceBetweenBadAnswers_startsTheCountAgain() {
+    let outcome = waiter(Self.bad(9) + [Self.down] + Self.bad(9) + [Self.mail])
+
+    #expect(outcome.status == 0, "the count began again after the restart")
+    #expect(outcome.requests() == 20, "every request was answered")
+  }
+
+  @Test func test_untilMail_unreadableAndOddAnswersCountTogether() {
+    let outcome = waiter(Self.bad(5) + Self.bad(5, Self.garbled) + [Self.mail])
+
+    #expect(outcome.status == CommandExitStatus.protocolError.rawValue, "exit 8")
+    #expect(outcome.requests() == 10, "the tenth, of either kind, ended it")
+  }
+
   @Test func test_untilMail_takesNoTimeout() {
     let outcome = waiter([Self.mail], extra: ["--timeout", "5"])
 

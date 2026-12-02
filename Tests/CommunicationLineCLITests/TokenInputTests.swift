@@ -43,6 +43,18 @@ struct TokenInputTests {
     TokenReader(standardInput: { stdin })
   }
 
+  @Test func test_aTokenFileThatCannotBeOpened_keepsTheReasonOfTheSystem() throws {
+    let path = try tokenFile(mode: 0o000)
+    defer { unlink(path) }
+
+    #expect(
+      throws: TokenInputError.unreadable(path: path, reason: "Permission denied"),
+      "the open failed for permission, and the error says so"
+    ) {
+      _ = try reader().read(tokenFile: path)
+    }
+  }
+
   @Test func test_aPrivateTokenFile_isRead_andTrimmed() throws {
     let path = try tokenFile(mode: 0o600, contents: "  tok-1234 \n")
     defer { unlink(path) }
@@ -62,7 +74,10 @@ struct TokenInputTests {
   }
 
   @Test func test_aTokenFileThatIsMissingEmptyOrNotAFile_isRefused() throws {
-    #expect(throws: TokenInputError.unreadable("/tmp/clt-no-such-file")) {
+    #expect(
+      throws: TokenInputError.unreadable(
+        path: "/tmp/clt-no-such-file", reason: "No such file or directory")
+    ) {
       _ = try reader().read(tokenFile: "/tmp/clt-no-such-file")
     }
     let empty = try tokenFile(mode: 0o600, contents: " \n")
