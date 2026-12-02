@@ -35,6 +35,9 @@ final class EndToEndWorld: @unchecked Sendable {
 
   var socketPath: String { store.path + "/commline.sock" }
 
+  /// The token of the owner, for a test that runs a command with it under another name.
+  var ownerTokenValue: String { ownerToken }
+
   // MARK: - Service
 
   func startService() throws {
