@@ -82,6 +82,8 @@ struct AgentDocumentContractTests {
     let inbox: WireValue
     let read: WireValue
     let wait: WireValue
+    /// The `whoami` answers: a principal with live grants of every kind, the owner and an observer.
+    let whoami: [WireValue]
     let mailID: String
   }
 
@@ -102,26 +104,43 @@ struct AgentDocumentContractTests {
       guard case .object? = response.result else { throw POSIXError(.EIO) }
       return response.result ?? .null
     }
+    _ = fixture.call(
+      "grant.add", token: owner,
+      [
+        "reader_kind": .string("principal"), "reader": .string(bob.id),
+        "target_kind": .string("family"), "target": .string("B"),
+        "expires_at_ms": .integer(4_000_000_000_000),
+      ])
+    _ = fixture.call(
+      "grant.add", token: owner,
+      [
+        "reader_kind": .string("family"), "reader": .string("A"), "target_kind": .string("global"),
+      ])
+    let observer = try fixture.string(fixture.call("observer.issue", token: owner), "token")
     return Documents(
       sent: try result(sent),
       inbox: try result(fixture.call("inbox", token: bob.token)),
       read: try result(fixture.call("read", token: bob.token, ["id": .string(id)])),
       wait: try result(fixture.call("wait", token: bob.token, ["timeout": .integer(0)])),
+      whoami: try [bob.token, owner, observer].map {
+        try result(fixture.call("whoami", token: $0))
+      },
       mailID: mailID)
   }
 
   @Test func test_theDocuments_andTheFieldTables_listTheSameFieldsWithTheSameTypes() throws {
     let tables = try Self.documented()
     let produced = try documents()
-    let byName: [String: WireValue] = [
-      "send": produced.sent, "inbox": produced.inbox, "read": produced.read, "wait": produced.wait,
+    let byName: [String: [WireValue]] = [
+      "send": [produced.sent], "inbox": [produced.inbox], "read": [produced.read],
+      "wait": [produced.wait], "whoami": produced.whoami,
     ]
 
     var problems: [String] = []
-    for (name, document) in byName.sorted(by: { $0.key < $1.key }) {
+    for (name, documents) in byName.sorted(by: { $0.key < $1.key }) {
       let table = tables[name] ?? [:]
       var found: [String: Set<String>] = [:]
-      Self.flatten(document, path: "", into: &found)
+      for document in documents { Self.flatten(document, path: "", into: &found) }
       for (path, types) in found.sorted(by: { $0.key < $1.key }) {
         guard let entry = table[path] else {
           problems.append("\(name): \(path) is in the document but not in the page")
@@ -164,6 +183,18 @@ struct AgentDocumentContractTests {
         "created_at_ms",
       ], "read fields")
     #expect(keys(produced.wait) == ["version", "outcome"], "wait fields")
+    for (index, document) in produced.whoami.enumerated() {
+      #expect(
+        keys(document) == [
+          "version", "kind", "principal_id", "family", "role", "name", "listening_since_ms",
+          "pending", "rights",
+        ], "whoami fields of caller \(index)")
+      guard case .object(let fields) = document, case .object(let rights)? = fields["rights"]
+      else { continue }
+      #expect(
+        Set(rights.keys) == ["operations", "send_to_families", "read_grants"],
+        "whoami rights fields of caller \(index)")
+    }
     for (name, document) in [
       ("send", produced.sent), ("inbox", produced.inbox), ("read", produced.read),
       ("wait", produced.wait),
@@ -171,6 +202,41 @@ struct AgentDocumentContractTests {
       guard case .object(let fields) = document else { continue }
       #expect(fields["version"] == .integer(1), "\(name) is version 1")
     }
+  }
+
+  @Test func test_theOperationsOfEachKind_areThoseTheWhoamiPageListsForIt() throws {
+    let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+      .deletingLastPathComponent().deletingLastPathComponent()
+    let text = try String(
+      contentsOf: root.appendingPathComponent("docs/agent-documents.md"), encoding: .utf8)
+    var listed: [String: [String]] = [:]
+    for line in text.split(separator: "\n") where line.hasPrefix("| kind `") {
+      let cells = line.split(separator: "|", omittingEmptySubsequences: false).map {
+        $0.trimmingCharacters(in: .whitespaces)
+      }
+      guard cells.count >= 3 else { continue }
+      let kind = cells[1].dropFirst("kind `".count).dropLast()
+      listed[String(kind)] = cells[2].split(separator: ",").map {
+        $0.trimmingCharacters(in: CharacterSet(charactersIn: "` "))
+      }
+    }
+    let produced = try documents().whoami
+
+    for document in produced {
+      guard case .object(let fields) = document, case .string(let kind)? = fields["kind"],
+        case .object(let rights)? = fields["rights"],
+        case .array(let operations)? = rights["operations"]
+      else {
+        Issue.record("a whoami document has a kind and operations")
+        continue
+      }
+      let names = operations.compactMap { value -> String? in
+        if case .string(let name) = value { return name }
+        return nil
+      }
+      #expect(listed[kind] == names, "the page lists the operations of \(kind) as the service does")
+    }
+    #expect(Set(listed.keys) == ["principal", "owner", "observer"], "a row for every kind")
   }
 
   @Test func test_theMailID_isTheSameInEveryDocument() throws {
