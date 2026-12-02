@@ -122,7 +122,7 @@ Words that start several commands (`commline principal --help`) list those comma
 - Options that cannot be combined are shown as `[--a | --b]` in the usage line and named in a line of the help
   (`--dry-run` and `--json` of `family migrate`; `--timeout` and `--until-mail` of `wait`). The command refuses the
   combination with its own message.
-- Help prints to standard output and exits 0.
+- Help prints to standard output and exits 0. With `--json` it prints the [help document](help-document.md): the catalog of commands, their options and the exit statuses, as one line of JSON.
 - Help has no side effects. It connects to nothing, reads no token (file or standard input), makes no host call and
   writes no file, so it works on a machine where commline is not installed and with no store.
 - `--help` and `-h` are a help request only where they are options. They are the value of an option that takes a

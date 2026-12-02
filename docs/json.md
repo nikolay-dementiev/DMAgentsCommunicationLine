@@ -5,7 +5,7 @@ JSON looks like, what a failure under `--json` looks like, and which outcomes ar
 single commands have their own pages: [agent documents](agent-documents.md) for `send`, `inbox`, `read` and
 `wait`, the [whoami document](agent-documents.md#whoami) for `whoami`, [health](health.md) for `health`, [the command page](cli.md#family-migrate) for the report of
 `family migrate`, and the [host commands](#host-commands) below for `install`, `uninstall`, `owner recover` and
-`agent add`.
+`agent add`. The catalog of commands, their options and the exit statuses is the [help document](help-document.md).
 
 ## Stability rule
 
@@ -175,5 +175,5 @@ These are the places where `--json` does not follow the rules above. They are pa
   exit 11 with `not_installed` when the store folder is gone.
 - `--version --json` prints `{"program_version":"0.1.0","version":1}` and exits 0. It is recognised only as exactly
   those two arguments, in either order. `--version` alone still prints the bare version string.
-- `--help`, `-h` and `help` print text and exit 0, with or without `--json`. Help is not a document.
+- `--help`, `-h` and `help` print text and exit 0 without `--json`. With `--json` they print the [help document](help-document.md) on one line and exit 0. Up to 0.1 a `--json` beside `--help` was ignored and the text was printed; since 0.2 it asks for the document. Words that name nothing are a usage error, the error document with exit 2.
 - A process that is killed by a signal has no status of its own and prints nothing: no document can be promised.
