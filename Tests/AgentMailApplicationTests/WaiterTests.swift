@@ -36,6 +36,7 @@ private final class FakeSource: MailWaitSource, @unchecked Sendable {
   private var waits = 0
   private var probes = 0
   private var sawCancel = false
+  let waitStarted = CallLatch()
   var onWait: @Sendable (Int) async throws -> WaitResult = { _ in
     try await Task.sleep(for: .seconds(60))
     return .timedOut
@@ -51,6 +52,7 @@ private final class FakeSource: MailWaitSource, @unchecked Sendable {
       waits += 1
       return waits
     }
+    waitStarted.signal()
     do {
       return try await onWait(call)
     } catch is CancellationError {
@@ -114,6 +116,7 @@ private struct Rig {
   let source = FakeSource()
   let state = MemoryState()
   let events = Events()
+  let clock = ManualWaiterTimekeeper()
   var lockFree = true
 
   func waiter(withSource: Bool = true) -> Waiter {
@@ -122,20 +125,13 @@ private struct Rig {
       clock: Clock0(), timeout: .seconds(2))
     return Waiter(
       set: set, source: withSource ? source : nil, lock: FakeLock(free: lockFree), state: state,
-      events: events, clock: Clock0(), timings: fast)
+      events: events, clock: Clock0(), timings: fast, timekeeper: clock)
   }
 }
 
-private func eventually(_ limit: Duration = .seconds(2), _ condition: () -> Bool) async -> Bool {
-  let end = ContinuousClock.now + limit
-  while ContinuousClock.now < end {
-    if condition() { return true }
-    try? await Task.sleep(for: .milliseconds(10))
-  }
-  return condition()
-}
-
-@Suite struct WaiterTests {
+/// The time of the waiter is the manual timekeeper's, so nothing here measures real time. The time
+/// limit only stops a hang.
+@Suite(.timeLimit(.minutes(1))) struct WaiterTests {
   @Test func mailAlreadyPendingWakesAtOnceWithoutStartingAChild() async throws {
     let rig = Rig()
     rig.file.put(copy(.file, idA))
@@ -152,18 +148,20 @@ private func eventually(_ limit: Duration = .seconds(2), _ condition: () -> Bool
     let rig = Rig()
     let waiter = rig.waiter()
     let run = Task { try await waiter.run() }
-    try await Task.sleep(for: .milliseconds(150))
+    await rig.source.waitStarted.wait()
+    await rig.clock.untilSleeping()
     rig.file.put(copy(.file, idA))
+    let drive = rig.clock.drive(step: .milliseconds(50))
+    defer { drive.cancel() }
     let outcome = try await run.value
     #expect(outcome.exitStatus == .ok, "file mail woke the waiter although the child was parked")
-    #expect(await eventually { rig.source.cancelled }, "the parked child was cancelled on exit")
+    #expect(rig.source.cancelled, "the parked child was cancelled on exit")
   }
 
   @Test func commlineMailWakesTheWaiter() async throws {
     let rig = Rig()
     let commline = rig.commline
     rig.source.onWait = { _ in
-      try await Task.sleep(for: .milliseconds(100))
       commline.put(copy(.commline, idA))
       return .mail
     }
@@ -196,7 +194,9 @@ private func eventually(_ limit: Duration = .seconds(2), _ condition: () -> Bool
     rig.source.onProbe = { _ in throw WaitFailure.terminal("still refused") }
     let waiter = rig.waiter()
     let run = Task { try await waiter.run() }
-    #expect(await eventually { rig.source.probeCalls >= 2 }, "it probes on its own interval")
+    let source = rig.source
+    let probed = await rig.clock.elapse(step: .milliseconds(50)) { source.probeCalls >= 2 }
+    #expect(probed, "it probes on its own interval")
     run.cancel()
     _ = try? await run.value
     #expect(rig.source.waitCalls == 0, "no child while the channel is marked")
@@ -220,10 +220,11 @@ private func eventually(_ limit: Duration = .seconds(2), _ condition: () -> Bool
   @Test func anUnreachableServiceIsRetriedAndWakesOnlyAfterTheLimit() async throws {
     let rig = Rig()
     rig.source.onWait = { _ in throw WaitFailure.unreachable("service unreachable (exit 3)") }
-    let started = ContinuousClock.now
+    let drive = rig.clock.drive(step: .milliseconds(20))
+    defer { drive.cancel() }
     let outcome = try await rig.waiter().run()
     #expect(outcome.exitStatus == .channelFailure, "after the limit it is a wake")
-    #expect(ContinuousClock.now - started >= .milliseconds(180), "not before the limit")
+    #expect(rig.clock.now() >= fast.unreachableLimit, "not before the limit")
     #expect(rig.source.waitCalls >= 3, "it retried meanwhile: \(rig.source.waitCalls)")
   }
 
@@ -235,6 +236,8 @@ private func eventually(_ limit: Duration = .seconds(2), _ condition: () -> Bool
       commline.put(copy(.commline, idA))
       return .mail
     }
+    let drive = rig.clock.drive(step: .milliseconds(20))
+    defer { drive.cancel() }
     let outcome = try await rig.waiter().run()
     #expect(outcome.exitStatus == .ok, "mail after the restart")
     #expect(try rig.state.health(of: .commline) == nil, "nothing was marked")
@@ -254,18 +257,23 @@ private func eventually(_ limit: Duration = .seconds(2), _ condition: () -> Bool
     rig.source.onWait = { _ in .mail }
     let waiter = rig.waiter()
     let run = Task { try await waiter.run() }
-    try await Task.sleep(for: .milliseconds(250))
+    await rig.clock.untilSleeping(for: fast.spinGuard)
+    #expect(rig.source.waitCalls == 1, "the spin guard holds the loop: \(rig.source.waitCalls)")
+    rig.clock.advance(by: fast.spinGuard)
+    await rig.clock.untilSleeping(for: fast.spinGuard)
+    #expect(rig.source.waitCalls == 2, "one more child after the guard: \(rig.source.waitCalls)")
     run.cancel()
     _ = try? await run.value
-    #expect(rig.source.waitCalls <= 2, "the spin guard holds the loop: \(rig.source.waitCalls)")
   }
 
   @Test func withoutACommlineSourceTheFileIsStillWatched() async throws {
     let rig = Rig()
     let waiter = rig.waiter(withSource: false)
     let run = Task { try await waiter.run() }
-    try await Task.sleep(for: .milliseconds(120))
+    await rig.clock.untilSleeping()
     rig.file.put(copy(.file, idA))
+    let drive = rig.clock.drive(step: .milliseconds(50))
+    defer { drive.cancel() }
     #expect(try await run.value.exitStatus == .ok, "file mail woke it")
   }
 
@@ -273,10 +281,10 @@ private func eventually(_ limit: Duration = .seconds(2), _ condition: () -> Bool
     let rig = Rig()
     let waiter = rig.waiter()
     let run = Task { try await waiter.run() }
-    #expect(await eventually { rig.source.waitCalls >= 1 }, "the child started")
+    await rig.source.waitStarted.wait()
     run.cancel()
     _ = try? await run.value
-    #expect(await eventually { rig.source.cancelled }, "the child saw the cancel")
+    #expect(rig.source.cancelled, "the child saw the cancel")
   }
 
   @Test func aChannelThatKeepsFailingWakesTheWaiterEvenWithoutACommlineChild() async throws {
@@ -284,17 +292,9 @@ private func eventually(_ limit: Duration = .seconds(2), _ condition: () -> Bool
     rig.file.fail(with: ChannelError.unavailable("mailbox unreadable"))
     let waiter = rig.waiter(withSource: false)
     let run = Task { try await waiter.run() }
-    let ended = Box()
-    Task {
-      _ = try? await run.value
-      ended.set()
-    }
-    #expect(await eventually(.seconds(3)) { ended.isSet }, "the waiter ends on its own")
-    run.cancel()
-    guard let outcome = try? await run.value else {
-      Issue.record("the waiter never reported the failing channel")
-      return
-    }
+    let drive = rig.clock.drive(step: .milliseconds(50))
+    defer { drive.cancel() }
+    let outcome = try await run.value
     guard case .channelFailure(let channel, let reason) = outcome else {
       Issue.record("expected a channel failure, got \(outcome)")
       return
@@ -312,7 +312,7 @@ private func eventually(_ limit: Duration = .seconds(2), _ condition: () -> Bool
       for: .file)
     let waiter = rig.waiter(withSource: false)
     let run = Task { try await waiter.run() }
-    try await Task.sleep(for: .milliseconds(700))
+    await rig.clock.elapse(.milliseconds(700), step: .milliseconds(50))
     run.cancel()
     do {
       let outcome = try await run.value
@@ -328,16 +328,11 @@ private func eventually(_ limit: Duration = .seconds(2), _ condition: () -> Bool
       for: .file)
     let waiter = rig.waiter(withSource: false)
     let run = Task { try await waiter.run() }
-    try await Task.sleep(for: .milliseconds(150))
+    await rig.clock.untilSleeping()
     rig.file.put(copy(.file, idA))
+    let drive = rig.clock.drive(step: .milliseconds(50))
+    defer { drive.cancel() }
     _ = try await run.value
     #expect(try rig.state.health(of: .file) == nil, "a healthy answer clears the old mark")
   }
-}
-
-private final class Box: @unchecked Sendable {
-  private let lock = NSLock()
-  private var value = false
-  var isSet: Bool { lock.withLock { value } }
-  func set() { lock.withLock { value = true } }
 }
