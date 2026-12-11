@@ -28,7 +28,12 @@ enum AgentActivity {
         runner: FoundationProcessRunner(), timeout: timeout, complain: complain
       ).build(settings: settings, events: NoEvents(), routeOverride: nil)
       let report = try await stack.set.inbox()
-      guard !report.unreachable else { return nil }
+      guard !report.unreachable else {
+        complain(
+          "the file channel of \(agent) did not answer: "
+            + report.degraded.map(\.reason).joined(separator: "; "))
+        return nil
+      }
       return report.items.filter { $0.channels.contains(.file) }.count
     } catch {
       complain("cannot count the file mail of \(agent): \(error)")

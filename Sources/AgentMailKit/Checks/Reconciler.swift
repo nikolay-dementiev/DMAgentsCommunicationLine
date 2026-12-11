@@ -139,17 +139,3 @@ public struct Reconciler: Sendable {
     .build(settings: settings, events: NoEvents(), routeOverride: nil)
   }
 }
-
-/// The remarks the channel builders make while a stack is built and used; they are the cause of a
-/// failure that the stack itself reports only in general terms.
-private final class Complaints: @unchecked Sendable {
-  private let lock = NSLock()
-  private var messages: [String] = []
-
-  func add(_ message: String) { lock.withLock { messages.append(message) } }
-
-  var suffix: String {
-    let all = lock.withLock { messages }
-    return all.isEmpty ? "" : " (" + all.joined(separator: "; ") + ")"
-  }
-}

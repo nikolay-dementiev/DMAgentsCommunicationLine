@@ -221,7 +221,8 @@ Needs a terminal. Lists every failing check at once: `not_on_commline`, `unhandl
 younger than the family's `quiet_window_s`), `activity_unreadable` (an outbox folder or a
 mailbox or outbox file exists but cannot be read; the detail names the path, and an absent
 outbox is no activity), `already_retired`, `no_terminal`, `declined`. The
-confirmation is the typed family name. One atomic write removes every file channel of the
+detail of `file_unreadable` and `commline_unreadable` ends with the remarks the channel made (for
+example the unreadable path). The confirmation is the typed family name. One atomic write removes every file channel of the
 family and sets `retired: true`; the read-back checks every agent's script. The mailboxes and
 cursors are not touched.
 

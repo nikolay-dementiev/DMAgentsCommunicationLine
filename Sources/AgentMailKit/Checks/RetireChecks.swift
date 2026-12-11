@@ -34,13 +34,16 @@ public struct RetireChecks: Sendable {
     }
 
     for agent in members where agent.file != nil {
+      let complaints = Complaints()
       let count = await AgentActivity.unhandledFileEntries(
-        master: master, agent: agent.name, timeout: timeout, complain: { _ in })
+        master: master, agent: agent.name, timeout: timeout, complain: { complaints.add($0) })
       guard let count else {
         found.append(
           RetireRefusal(
             code: "file_unreadable", agent: agent.name,
-            detail: "the file mail of \(agent.name) cannot be read, so it cannot be counted"))
+            detail:
+              "the file mail of \(agent.name) cannot be read, so it cannot be counted\(complaints.suffix)"
+          ))
         continue
       }
       if count > 0 {
@@ -99,8 +102,11 @@ public struct RetireChecks: Sendable {
         code: "commline_unreadable",
         message: "the settings of \(agent.name) cannot be built: \(error)")
     }
-    let stack = ChannelSetBuilder(runner: runner, timeout: timeout, complain: { _ in })
-      .build(settings: settings, events: NoEvents(), routeOverride: nil)
+    let complaints = Complaints()
+    let stack = ChannelSetBuilder(
+      runner: runner, timeout: timeout, complain: { complaints.add($0) }
+    )
+    .build(settings: settings, events: NoEvents(), routeOverride: nil)
     do {
       guard let channel = stack.commline else {
         throw KitFailure(code: "commline_unreadable", message: "no commline channel")
@@ -109,7 +115,8 @@ public struct RetireChecks: Sendable {
     } catch {
       throw KitFailure(
         code: "commline_unreachable",
-        message: "the commline copies of \(agent.name) cannot be counted: \(error)")
+        message:
+          "the commline copies of \(agent.name) cannot be counted: \(error)\(complaints.suffix)")
     }
   }
 

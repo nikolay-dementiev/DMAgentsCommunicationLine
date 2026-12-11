@@ -103,7 +103,7 @@ enum StatusTool {
       settings = nil
     }
     if let settings {
-      let complaints = StatusComplaints()
+      let complaints = Complaints()
       let stack = ChannelSetBuilder(
         runner: dependencies.runner, timeout: timeout, complain: { complaints.add($0) }
       )
@@ -210,19 +210,5 @@ enum StatusTool {
       out += "DEGRADED \(entry["agent"] as? String ?? "-"): \(entry["reason"] ?? "")\n"
     }
     return out
-  }
-}
-
-/// The remarks the channel builders make while a status check runs; they are kept as the cause
-/// of a degraded entry instead of being dropped.
-private final class StatusComplaints: @unchecked Sendable {
-  private let lock = NSLock()
-  private var messages: [String] = []
-
-  func add(_ message: String) { lock.withLock { messages.append(message) } }
-
-  var suffix: String {
-    let all = lock.withLock { messages }
-    return all.isEmpty ? "" : " (" + all.joined(separator: "; ") + ")"
   }
 }
