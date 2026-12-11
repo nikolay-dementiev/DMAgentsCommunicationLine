@@ -198,13 +198,14 @@ private final class BackgroundWait: @unchecked Sendable {
     let ticket = arrival.ticket(for: waiting)
 
     arrival.signal(recipients: [waiting])
-    let started = Date()
+    let (result, elapsed) = await offPool {
+      let started = Date()
+      let result = arrival.wait(for: waiting, since: ticket, timeout: 10)
+      return (result, Date().timeIntervalSince(started))
+    }
 
-    #expect(
-      await offPool { arrival.wait(for: waiting, since: ticket, timeout: 10) } == .signalled,
-      "a signal after the ticket is reported")
-    #expect(
-      Date().timeIntervalSince(started) < 1, "and it returns at once instead of parking")
+    #expect(result == .signalled, "a signal after the ticket is reported")
+    #expect(elapsed < 1, "and it returns at once instead of parking")
   }
 
   // MARK: - A wake that finds nothing
