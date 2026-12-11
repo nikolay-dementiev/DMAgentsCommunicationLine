@@ -96,5 +96,10 @@ let package = Package(
         "CommunicationLineStore", "CommunicationLineApplication", "CommunicationLineDomain",
       ]
     ),
+    .target(name: "AgentMailDomain"),
+    .testTarget(
+      name: "AgentMailDomainTests",
+      dependencies: ["AgentMailDomain"]
+    ),
   ]
 )
