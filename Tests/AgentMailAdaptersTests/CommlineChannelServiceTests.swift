@@ -12,10 +12,10 @@ private struct Pair {
   let alice: CommlineTestService.Agent
   let bob: CommlineTestService.Agent
 
-  init() throws {
-    service = try CommlineTestService.start()
-    alice = try service.addAgent(family: "fam", name: "alice")
-    bob = try service.addAgent(family: "fam", name: "bob")
+  init() async throws {
+    service = try await CommlineTestService.start()
+    alice = try await service.addAgent(family: "fam", name: "alice")
+    bob = try await service.addAgent(family: "fam", name: "bob")
   }
 
   var alicePeer: Peer {
@@ -38,7 +38,7 @@ private struct Pair {
     route: .commline)
 
   @Test func aMessageTravelsWithItsMailIDAndBodyAndIsAcknowledged() async throws {
-    let pair = try Pair()
+    let pair = try await Pair()
     let sender = pair.channel(for: pair.alice, peers: [pair.bobPeer])
     let receiver = pair.channel(for: pair.bob, peers: [pair.alicePeer])
 
@@ -56,12 +56,12 @@ private struct Pair {
     let acked = try await receiver.acknowledge(handled: LedgerSnapshot(handled: ["mid:\(mailID)"]))
     #expect(acked == [ItemKey(mailID: mailID)], "the copy was acknowledged")
     #expect(try await receiver.pending().isEmpty, "commline pending is 0 afterwards")
-    let raw = try pair.service.run(["inbox"], as: pair.bob)
+    let raw = try await pair.service.run(["inbox"], as: pair.bob)
     #expect(!raw.stdout.contains(mailID), "the service agrees")
   }
 
   @Test func aRepeatedSendOfTheSameMailIDIsRefusedByCommlineAndCountsAsDelivered() async throws {
-    let pair = try Pair()
+    let pair = try await Pair()
     let sender = pair.channel(for: pair.alice, peers: [pair.bobPeer])
     _ = try await sender.deliver(mail, to: pair.bobPeer)
     #expect(try await sender.deliver(mail, to: pair.bobPeer) == .alreadyThere, "duplicate_mail_id")
@@ -70,7 +70,7 @@ private struct Pair {
   }
 
   @Test func onlyHandledCopiesAreAcknowledged() async throws {
-    let pair = try Pair()
+    let pair = try await Pair()
     let sender = pair.channel(for: pair.alice, peers: [pair.bobPeer])
     let other = OutgoingMail(
       mailID: "88888888-8888-4888-8888-888888888888", tag: "T", subject: "second", body: "b",
@@ -85,8 +85,8 @@ private struct Pair {
   }
 
   @Test func aStoppedServiceIsAReadableChannelFault() async throws {
-    let pair = try Pair()
-    pair.service.stop()
+    let pair = try await Pair()
+    await pair.service.stop()
     let receiver = pair.channel(for: pair.bob, peers: [])
     do {
       _ = try await receiver.pending()
@@ -97,8 +97,8 @@ private struct Pair {
   }
 
   @Test func aRefusedTokenIsReportedAsAuthentication() async throws {
-    let pair = try Pair()
-    _ = try pair.service.run(["principal", "list", "--json"])
+    let pair = try await Pair()
+    _ = try await pair.service.run(["principal", "list", "--json"])
     let broken = CommlineChannel(
       config: AgentSettings.CommlineChannel(
         binary: pair.service.commlineBinary, store: pair.service.store,

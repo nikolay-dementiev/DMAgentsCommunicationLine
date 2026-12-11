@@ -24,10 +24,10 @@ private struct World {
   let bob: CommlineTestService.Agent
   let bobEvents = Events()
 
-  init() throws {
-    service = try CommlineTestService.start()
-    alice = try service.addAgent(family: "fam", name: "alice")
-    bob = try service.addAgent(family: "fam", name: "bob")
+  init() async throws {
+    service = try await CommlineTestService.start()
+    alice = try await service.addAgent(family: "fam", name: "alice")
+    bob = try await service.addAgent(family: "fam", name: "bob")
     folder.write("box/MAILBOX.md", "")  // creating a mailbox is a setup step, not the facade's
   }
 
@@ -74,12 +74,14 @@ private struct World {
   var bobLedger: JSONLLedger {
     JSONLLedger(path: folder.file("bob/ledger.jsonl"), lockPath: folder.file("bob/l.lock"))
   }
-  var bobCommlineInbox: String { (try? service.run(["inbox"], as: bob).stdout) ?? "" }
+  func bobCommlineInbox() async -> String {
+    (try? await service.run(["inbox"], as: bob).stdout) ?? ""
+  }
 }
 
 @Suite struct ChannelSetRealInboxTests {
   @Test func aCommlineMessageIsVisibleToAnAgentWhoseModeIsFile() async throws {
-    let world = try World()
+    let world = try await World()
     try await world.aliceSends(to: .commline)
     let report = try await world.bobSet().inbox()
     #expect(report.items.map(\.key.value) == [mailID], "the commline message is listed")
@@ -88,14 +90,14 @@ private struct World {
   }
 
   @Test func acknowledgingADualItemEmptiesCommlineAndMovesTheCursor() async throws {
-    let world = try World()
+    let world = try await World()
     try await world.aliceSends(to: .dual)
     let set = world.bobSet()
     let listed = try await set.inbox()
     #expect(listed.items.first?.channels == [.file, .commline], "one item with both copies")
     let ack = try await set.acknowledge(mailID)
     #expect(ack.exitStatus == .ok, "both copies acknowledged")
-    #expect(!world.bobCommlineInbox.contains(mailID), "commline pending is 0")
+    #expect(!(await world.bobCommlineInbox().contains(mailID)), "commline pending is 0")
     #expect(
       (world.folder.read("box/BETA.seen") ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         != "",
@@ -104,22 +106,23 @@ private struct World {
   }
 
   @Test func acknowledgingWhileCommlineIsDownIsPartialAndTheNextCallFinishesIt() async throws {
-    let world = try World()
+    let world = try await World()
     try await world.aliceSends(to: .dual)
     let set = world.bobSet()
-    world.service.stop()
+    await world.service.stop()
     let ack = try await set.acknowledge(mailID)
     #expect(ack.exitStatus == .partial, "exit 3: handled, commline copy not acknowledged")
     #expect(
       world.bobLedger.snapshot().contains(ItemKey(mailID: mailID)), "the ledger line is durable")
     #expect(world.bobEvents.kinds.contains("ack_copy_failed"), "the failed copy is an event")
-    try world.service.restart()
+    try await world.service.restart()
     #expect(try await set.inbox().items.isEmpty, "the handled item is not shown again")
-    #expect(!world.bobCommlineInbox.contains(mailID), "the leftover copy was acknowledged")
+    #expect(
+      !(await world.bobCommlineInbox().contains(mailID)), "the leftover copy was acknowledged")
   }
 
   @Test func readReturnsTheBodyFromBothChannels() async throws {
-    let world = try World()
+    let world = try await World()
     try await world.aliceSends(to: .dual)
     let report = try await world.bobSet().read(mailID)
     #expect(
@@ -131,12 +134,12 @@ private struct World {
   }
 
   @Test func theEventLogOfAFullScenarioHoldsNeitherABodyNorAToken() async throws {
-    let world = try World()
+    let world = try await World()
     try await world.aliceSends(to: .dual)
     let logPath = world.folder.file("bob/events.jsonl")
     let set = world.bobSet(
       events: JSONLEventLog(path: logPath, op: "scenario", complain: { _ in }))
-    world.service.stop()
+    await world.service.stop()
     _ = try await set.inbox()
     _ = try await set.acknowledge(mailID)
     let log = try String(contentsOfFile: logPath, encoding: .utf8)

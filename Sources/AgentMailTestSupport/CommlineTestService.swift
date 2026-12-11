@@ -43,7 +43,11 @@ public final class CommlineTestService: @unchecked Sendable {
 
   /// Finds the programs this package built, copies them, starts a service and makes the owner. A
   /// missing or unusable build is an error that names the fix, never a skip.
-  public static func start() throws -> CommlineTestService {
+  public static func start() async throws -> CommlineTestService {
+    try await OffPool.run { try startBlocking() }
+  }
+
+  private static func startBlocking() throws -> CommlineTestService {
     let directory = try builtProgramsDirectory()
     try checkBinaries(in: directory)
     sweepStaleServices()
@@ -125,12 +129,16 @@ public final class CommlineTestService: @unchecked Sendable {
   init(root: String) { self.root = root }
 
   deinit {
-    stop()
+    stopBlocking()
     try? FileManager.default.removeItem(atPath: root)
   }
 
-  public func addAgent(family: String, name: String) throws -> Agent {
-    let created = try run([
+  public func addAgent(family: String, name: String) async throws -> Agent {
+    try await OffPool.run { try self.addAgentBlocking(family: family, name: name) }
+  }
+
+  private func addAgentBlocking(family: String, name: String) throws -> Agent {
+    let created = try runBlocking([
       "principal", "create", "--family", family, "--role", "agent", "--name", name, "--json",
     ])
     guard created.status == 0, let id = Self.principalID(in: created.stdout) else {
@@ -138,7 +146,7 @@ public final class CommlineTestService: @unchecked Sendable {
         description: "principal create failed: \(created.stderr) \(created.stdout)")
     }
     let tokenFile = "\(root)/agents/\(name).token"
-    let issued = try run(["credential", "issue", id, "--token-out", tokenFile])
+    let issued = try runBlocking(["credential", "issue", id, "--token-out", tokenFile])
     guard issued.status == 0 else {
       throw HarnessError(description: "credential issue failed: \(issued.stderr)")
     }
@@ -146,23 +154,36 @@ public final class CommlineTestService: @unchecked Sendable {
   }
 
   /// Issues the read-only observer token. Only a test store ever gets one from the kit's tests.
-  public func issueObserverToken() throws -> String {
+  public func issueObserverToken() async throws -> String {
+    try await OffPool.run { try self.issueObserverTokenBlocking() }
+  }
+
+  private func issueObserverTokenBlocking() throws -> String {
     let path = "\(root)/observer.token"
-    let issued = try run(["observer", "issue", "--token-out", path])
+    let issued = try runBlocking(["observer", "issue", "--token-out", path])
     guard issued.status == 0 else {
       throw HarnessError(description: "observer issue failed: \(issued.stderr)")
     }
     return path
   }
 
-  public func disable(_ agent: Agent) throws {
-    let result = try run(["principal", "disable", agent.principalID])
+  public func disable(_ agent: Agent) async throws {
+    try await OffPool.run { try self.disableBlocking(agent) }
+  }
+
+  private func disableBlocking(_ agent: Agent) throws {
+    let result = try runBlocking(["principal", "disable", agent.principalID])
     guard result.status == 0 else {
       throw HarnessError(description: "principal disable failed: \(result.stderr)")
     }
   }
 
-  public func stop() {
+  public func stop() async {
+    // The work cannot fail, so the error of `run` is only the type system's.
+    _ = try? await OffPool.run { self.stopBlocking() }
+  }
+
+  private func stopBlocking() {
     guard let process, process.isRunning else { return }
     process.terminate()
     // A service that keeps a client open can ignore SIGTERM, and `waitUntilExit` has been seen
@@ -173,7 +194,11 @@ public final class CommlineTestService: @unchecked Sendable {
     }
   }
 
-  public func kill() {
+  public func kill() async {
+    _ = try? await OffPool.run { self.killBlocking() }
+  }
+
+  private func killBlocking() {
     guard let process, process.isRunning else { return }
     Foundation.kill(process.processIdentifier, SIGKILL)
     _ = waitForExit(process, seconds: 3)
@@ -185,14 +210,22 @@ public final class CommlineTestService: @unchecked Sendable {
     return !process.isRunning
   }
 
-  public func restart() throws {
-    stop()
-    try launch()
+  public func restart() async throws {
+    try await OffPool.run {
+      self.stopBlocking()
+      try self.launch()
+    }
   }
 
   /// Runs the copied `commline` with an agent's token (or the owner's) and returns the outcome.
   @discardableResult
-  public func run(_ arguments: [String], as agent: Agent? = nil) throws -> (
+  public func run(_ arguments: [String], as agent: Agent? = nil) async throws -> (
+    status: Int32, stdout: String, stderr: String
+  ) {
+    try await OffPool.run { try self.runBlocking(arguments, as: agent) }
+  }
+
+  private func runBlocking(_ arguments: [String], as agent: Agent? = nil) throws -> (
     status: Int32, stdout: String, stderr: String
   ) {
     let token = agent?.tokenFile ?? ownerToken

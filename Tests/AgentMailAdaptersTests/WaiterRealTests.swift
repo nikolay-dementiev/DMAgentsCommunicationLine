@@ -37,10 +37,10 @@ private struct World {
   /// bob's token as the waiter sees it: a copy the test can break and repair.
   let bobToken: String
 
-  init() throws {
-    service = try CommlineTestService.start()
-    alice = try service.addAgent(family: "fam", name: "alice")
-    bob = try service.addAgent(family: "fam", name: "bob")
+  init() async throws {
+    service = try await CommlineTestService.start()
+    alice = try await service.addAgent(family: "fam", name: "alice")
+    bob = try await service.addAgent(family: "fam", name: "bob")
     bobToken = folder.file("bob.token")
     folder.write("box/MAILBOX.md", "")  // creating a mailbox is a setup step, not the facade's
     try breakToken()
@@ -108,7 +108,7 @@ private struct World {
 
 @Suite struct WaiterRealTests {
   @Test func aRefusedTokenWakesOnceTheNextWaiterStaysQuietAndRepairRecovers() async throws {
-    let world = try World()
+    let world = try await World()
 
     let first = try await world.waiter().run()
     #expect(first.exitStatus == .channelFailure, "the refusal is the one wake (exit 5)")
@@ -136,7 +136,7 @@ private struct World {
   }
 
   @Test func stoppingTheWaiterLeavesNoWaitChildBehind() async throws {
-    let world = try World()
+    let world = try await World()
     try world.repairToken()
     let run = Task { try await world.waiter().run() }
     try await Task.sleep(for: .milliseconds(1200))
@@ -148,7 +148,7 @@ private struct World {
   }
 
   @Test func aSecondWaiterIsRefusedWhileTheFirstRuns() async throws {
-    let world = try World()
+    let world = try await World()
     try world.repairToken()
     let first = Task { try await world.waiter().run() }
     try await Task.sleep(for: .milliseconds(600))

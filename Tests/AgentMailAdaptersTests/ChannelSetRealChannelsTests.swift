@@ -23,10 +23,10 @@ private struct World {
   let bob: CommlineTestService.Agent
   let events = Events()
 
-  init() throws {
-    service = try CommlineTestService.start()
-    alice = try service.addAgent(family: "fam", name: "alice")
-    bob = try service.addAgent(family: "fam", name: "bob")
+  init() async throws {
+    service = try await CommlineTestService.start()
+    alice = try await service.addAgent(family: "fam", name: "alice")
+    bob = try await service.addAgent(family: "fam", name: "bob")
     folder.write("box/MAILBOX.md", "")  // creating a mailbox is a setup step, not the facade's
   }
 
@@ -59,29 +59,29 @@ private struct World {
   }
 
   var mailbox: String { folder.read("box/MAILBOX.md") ?? "" }
-  var bobInbox: String { (try? service.run(["inbox"], as: bob).stdout) ?? "" }
+  func bobInbox() async -> String { (try? await service.run(["inbox"], as: bob).stdout) ?? "" }
 }
 
 @Suite struct ChannelSetRealChannelsTests {
   @Test func aCommlinePeerReceivesOnlyACommlineCopy() async throws {
-    let world = try World()
+    let world = try await World()
     let report = try await world.send(world.senderSet(bobMode: .commline))
     #expect(report.exitStatus == .ok, "delivered on the route")
-    #expect(world.bobInbox.contains(mailID), "the commline copy is there")
+    #expect(await world.bobInbox().contains(mailID), "the commline copy is there")
     #expect(!world.mailbox.contains(mailID), "no file copy for a commline peer")
   }
 
   @Test func aFilePeerReceivesOnlyAFileCopy() async throws {
-    let world = try World()
+    let world = try await World()
     let report = try await world.send(world.senderSet(bobMode: .file))
     #expect(report.exitStatus == .ok, "delivered on the route")
     #expect(world.mailbox.contains("Mail-Id: \(mailID)"), "the file copy carries the Mail-Id")
-    #expect(!world.bobInbox.contains(mailID), "no commline copy for a file peer")
+    #expect(!(await world.bobInbox().contains(mailID)), "no commline copy for a file peer")
   }
 
   @Test func aDualPeerWithTheServiceDownGetsTheFileCopyAndExitThree() async throws {
-    let world = try World()
-    world.service.stop()
+    let world = try await World()
+    await world.service.stop()
     let report = try await world.send(world.senderSet(bobMode: .dual))
     #expect(report.exitStatus == .partial, "file delivered, commline failed")
     #expect(world.mailbox.contains("Mail-Id: \(mailID)"), "the file copy was written")
@@ -91,8 +91,8 @@ private struct World {
   }
 
   @Test func aCommlinePeerWithTheServiceDownFailsOverToFile() async throws {
-    let world = try World()
-    world.service.stop()
+    let world = try await World()
+    await world.service.stop()
     let report = try await world.send(world.senderSet(bobMode: .commline))
     #expect(report.exitStatus == .partial, "delivered only by failover")
     #expect(report.results.last?.role == .failover, "the file copy is the failover")
@@ -101,16 +101,16 @@ private struct World {
 
   @Test func resendAfterTheServiceReturnsDeliversTheCommlineCopyOnceAndNotTheFileOne() async throws
   {
-    let world = try World()
-    world.service.stop()
+    let world = try await World()
+    await world.service.stop()
     let set = world.senderSet(bobMode: .dual)
     _ = try await world.send(set)
-    try world.service.restart()
+    try await world.service.restart()
     let report = try await set.resend(mailID: mailID)
     #expect(report.exitStatus == .ok, "now delivered everywhere")
     #expect(
       world.mailbox.components(separatedBy: "Mail-Id: \(mailID)").count == 2,
       "exactly one file entry")
-    #expect(world.bobInbox.contains(mailID), "the commline copy arrived")
+    #expect(await world.bobInbox().contains(mailID), "the commline copy arrived")
   }
 }

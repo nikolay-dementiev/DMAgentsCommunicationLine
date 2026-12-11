@@ -115,10 +115,10 @@ private final class FlagBox: @unchecked Sendable {
     let alice: CommlineTestService.Agent
     let bob: CommlineTestService.Agent
 
-    init() throws {
-      service = try CommlineTestService.start()
-      alice = try service.addAgent(family: "fam", name: "alice")
-      bob = try service.addAgent(family: "fam", name: "bob")
+    init() async throws {
+      service = try await CommlineTestService.start()
+      alice = try await service.addAgent(family: "fam", name: "alice")
+      bob = try await service.addAgent(family: "fam", name: "bob")
     }
 
     func channel(_ agent: CommlineTestService.Agent, tokenFile: String? = nil) -> CommlineChannel {
@@ -159,14 +159,14 @@ private final class FlagBox: @unchecked Sendable {
   }
 
   @Test func pendingMailEndsTheWaitAtOnce() async throws {
-    let world = try World()
+    let world = try await World()
     try await world.sendToBob()
     let result = try await world.channel(world.bob).wait(timeout: .seconds(5))
     #expect(result == .mail, "mail was pending")
   }
 
   @Test func mailArrivingDuringTheWaitWakesIt() async throws {
-    let world = try World()
+    let world = try await World()
     let channel = world.channel(world.bob)
     let waiting = Task { try await channel.wait(timeout: .seconds(10)) }
     try await Task.sleep(for: .milliseconds(500))
@@ -175,13 +175,13 @@ private final class FlagBox: @unchecked Sendable {
   }
 
   @Test func noMailEndsInATimeout() async throws {
-    let world = try World()
+    let world = try await World()
     #expect(try await world.channel(world.bob).wait(timeout: .seconds(1)) == .timedOut, "exit 9")
   }
 
   @Test func aStoppedServiceIsUnreachable() async throws {
-    let world = try World()
-    world.service.stop()
+    let world = try await World()
+    await world.service.stop()
     await #expect(throws: WaitFailure.self, "exit 3 is the transient kind") {
       _ = try await world.channel(world.bob).wait(timeout: .seconds(1))
     }
@@ -196,7 +196,7 @@ private final class FlagBox: @unchecked Sendable {
   }
 
   @Test func aMissingTokenFileIsTerminal() async throws {
-    let world = try World()
+    let world = try await World()
     let channel = world.channel(world.bob, tokenFile: world.service.root + "/missing.token")
     do {
       _ = try await channel.wait(timeout: .seconds(1))
@@ -210,7 +210,7 @@ private final class FlagBox: @unchecked Sendable {
   }
 
   @Test func cancellingTheCallerLeavesNoWaitProcessBehind() async throws {
-    let world = try World()
+    let world = try await World()
     let channel = world.channel(world.bob)
     let waiting = Task { try await channel.wait(timeout: .seconds(30)) }
     try await Task.sleep(for: .milliseconds(700))

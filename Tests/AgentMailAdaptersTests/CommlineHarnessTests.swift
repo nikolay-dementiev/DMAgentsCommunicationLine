@@ -24,31 +24,31 @@ import Testing
     }
   }
 
-  @Test func theServiceStartsServesTwoAgentsSurvivesAStopAndRestart() throws {
-    let service = try CommlineTestService.start()
-    let alice = try service.addAgent(family: "fam", name: "alice")
-    let bob = try service.addAgent(family: "fam", name: "bob")
-    let sent = try service.run(
+  @Test func theServiceStartsServesTwoAgentsSurvivesAStopAndRestart() async throws {
+    let service = try await CommlineTestService.start()
+    let alice = try await service.addAgent(family: "fam", name: "alice")
+    let bob = try await service.addAgent(family: "fam", name: "bob")
+    let sent = try await service.run(
       [
         "send", "--to", bob.principalID, "--subject", "hi", "--body", "there", "--mail-id",
         "11111111-1111-4111-8111-111111111111",
       ], as: alice)
     #expect(sent.status == 0, "a send between two test agents works: \(sent.stderr)")
-    let inbox = try service.run(["inbox"], as: bob)
+    let inbox = try await service.run(["inbox"], as: bob)
     #expect(inbox.stdout.contains("11111111-1111-4111-8111-111111111111"), "bob sees the Mail-Id")
 
-    service.stop()
-    let down = try service.run(["inbox"], as: bob)
+    await service.stop()
+    let down = try await service.run(["inbox"], as: bob)
     #expect(down.status == 3, "a stopped service is unreachable (exit 3), got \(down.status)")
 
-    try service.restart()
-    let after = try service.run(["inbox"], as: bob)
+    try await service.restart()
+    let after = try await service.run(["inbox"], as: bob)
     #expect(
       after.stdout.contains("11111111-1111-4111-8111-111111111111"), "mail survives a restart")
   }
 
-  @Test func theHarnessNeverUsesTheInstalledStore() throws {
-    let service = try CommlineTestService.start()
+  @Test func theHarnessNeverUsesTheInstalledStore() async throws {
+    let service = try await CommlineTestService.start()
     #expect(service.store.hasPrefix("/tmp/am-"), "the store is a temporary folder")
     #expect(!service.store.contains("Application Support"), "never the installed store")
     #expect(service.commlineBinary.hasPrefix("/tmp/am-"), "a copied binary, not the installed one")
@@ -56,7 +56,7 @@ import Testing
 
   /// A run that was killed, or that ended before a test object was released, leaves its service
   /// and folder behind; the next run removes them and only them.
-  @Test func aServiceLeftByARunThatNoLongerExistsIsStoppedAndItsFolderRemoved() throws {
+  @Test func aServiceLeftByARunThatNoLongerExistsIsStoppedAndItsFolderRemoved() async throws {
     let stale = "/tmp/am-stale-\(UUID().uuidString.prefix(8).lowercased())"
     try FileManager.default.createDirectory(
       atPath: "\(stale)/bin", withIntermediateDirectories: true)
@@ -85,12 +85,12 @@ import Testing
     try? FileManager.default.removeItem(atPath: stale)
   }
 
-  @Test func aServiceOfARunThatIsStillAliveIsLeftAlone() throws {
-    let live = try CommlineTestService.start()
+  @Test func aServiceOfARunThatIsStillAliveIsLeftAlone() async throws {
+    let live = try await CommlineTestService.start()
     CommlineTestService.sweepStaleServices()
     #expect(
       FileManager.default.fileExists(atPath: live.root), "a running test's folder is not removed")
-    #expect(try live.run(["principal", "list"]).status == 0, "and its service still answers")
+    #expect(try await live.run(["principal", "list"]).status == 0, "and its service still answers")
   }
 
   @Test func aLinkNamedLikeATestFolderIsNeitherFollowedNorRemoved() throws {
