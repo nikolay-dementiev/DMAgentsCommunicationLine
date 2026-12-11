@@ -6,37 +6,20 @@ import Testing
 /// that blocks the pool: on a runner with few cores every timer in the process, and so every
 /// deadline a test measures, waits behind it.
 struct OffPoolTests {
-  /// The longest gap between two ticks of a 20 ms timer while `blockers` blocking jobs run.
-  private func longestGap(blockers: Int, blockFor microseconds: UInt32) async throws -> Duration {
-    let ticker = Task { () -> Duration in
-      var worst = Duration.zero
-      var last = ContinuousClock.now
-      while !Task.isCancelled {
-        try? await Task.sleep(for: .milliseconds(20))
-        let now = ContinuousClock.now
-        worst = max(worst, now - last)
-        last = now
-      }
-      return worst
-    }
-    try await Task.sleep(for: .milliseconds(100))
-    try await withThrowingTaskGroup(of: Void.self) { group in
-      for _ in 0..<blockers {
-        group.addTask { try await OffPool.run { usleep(microseconds) } }
-      }
-      try await group.waitForAll()
-    }
-    ticker.cancel()
-    return await ticker.value
+  private static func currentQueueLabel() -> String {
+    String(cString: __dispatch_queue_get_label(nil))
   }
 
-  @Test func test_blockingJobsRunOffThePool_aTimerKeepsTickingWhileMoreJobsThanCoresBlock()
-    async throws
-  {
-    let blockers = ProcessInfo.processInfo.activeProcessorCount + 2
-    let gap = try await longestGap(blockers: blockers, blockFor: 600_000)
+  @Test func test_blockingWork_runsOffTheConcurrencyPool() async throws {
+    let inCaller = Self.currentQueueLabel()
+    let inWork = try await OffPool.run { Self.currentQueueLabel() }
 
-    #expect(gap < .milliseconds(300), "the timer was starved for \(gap) by \(blockers) jobs")
+    #expect(
+      inCaller.contains("cooperative"),
+      "the control: a test body runs on the concurrency pool, queue \(inCaller)")
+    #expect(
+      !inWork.contains("cooperative"), "the blocking work must not run on the pool, queue \(inWork)"
+    )
   }
 
   @Test func test_offPoolRun_returnsTheValueOfTheWork() async throws {
