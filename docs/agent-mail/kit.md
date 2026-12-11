@@ -1,0 +1,247 @@
+# The switch kit
+
+Four tools change what an agent's mail does and report how it stands: `mail-settings`,
+`mail-flip`, `mail-status` and `mail-retire`. They change one file, the master file of the
+settings folder, and nothing else. To report on mail they read, the way the facade reads it:
+
+- commline: `principal list --family F --json` with the family's observer token, and `inbox` with
+  the token file of each agent of the family (the path comes from the master; the kit passes it
+  to commline and never reads, prints or logs the token). The kit never runs `acknowledge`,
+  `read`, `send` or any command that changes the store.
+- the file mailbox of each agent, read only, and the agent's state folder (ledger, outbox,
+  events), read only. A mailbox that does not exist counts as unreadable, as for the facade.
+
+This page is the contract of the master file, the view scripts, the log and the documents the
+tools print.
+
+## Exit statuses
+
+Every tool uses the same statuses. They are not the facade's: the facade's `3` means "delivered,
+but not on every channel of the route" and its `6` is a different fault; the kit's `3` means
+"refused, nothing changed".
+
+| Status | Meaning |
+|---|---|
+| `0` | Done (or already so: a flip to the mode the agent has is a no-op) |
+| `1` | Failed: an error, or a change that was written and then undone |
+| `2` | Usage error |
+| `3` | Refused, nothing changed (no terminal, a failed check, a declined question) |
+| `4` | `mail-status` only: something is degraded or a finding was made |
+
+With `--json` a failure is `{"error":{"code":...,"message":...}}` on standard error and nothing
+on standard output. A refusal that is an outcome prints its document on standard output.
+
+## The settings folder
+
+`~/.config/agent-mail/`, or the folder of `--settings-dir`, or `AGENT_MAIL_SETTINGS_DIR`. It holds:
+
+| Path | What it is |
+|---|---|
+| `agents_settings.json` | The master file (below). Mode 0600, owned by the caller |
+| `agents_settings_<name>.sh` | One view script per agent, written by `mail-settings generate` |
+| `history/agents_settings.<ms>.<sha8>.json` | Every previous version of the master. Nothing in it is ever deleted or renamed by the kit |
+| `flips.log`, `flips.lock` | The log of changes (below) and its lock |
+
+## The master file
+
+Version 1. Fields this version does not know are kept when a tool edits the file. A symlink as the file is
+refused.
+
+```json
+{
+  "version": 1,
+  "families": {
+    "demo": {
+      "observer_token_file": "/example/tokens/observer.token",
+      "quiet_window_s": 600,
+      "retired": false
+    }
+  },
+  "agents": {
+    "alice": {
+      "family": "demo",
+      "mode": "file",
+      "state_dir": "/example/state/alice",
+      "file": {
+        "format": "markdown-headers",
+        "arrow": "->",
+        "mailbox": "/example/box/MAILBOX.md",
+        "role": "ALPHA",
+        "seen": "/example/box/ALPHA.seen",
+        "lock": "/example/box/append.lock"
+      },
+      "commline": {
+        "binary": "/example/bin/commline",
+        "store": "/example/store",
+        "principal_id": "pid-alice",
+        "token_file": "/example/tokens/pid-alice.token"
+      }
+    },
+    "bob": {
+      "family": "demo",
+      "mode": "dual",
+      "state_dir": "/example/state/bob",
+      "file": {
+        "format": "markdown-headers",
+        "arrow": "->",
+        "mailbox": "/example/box/MAILBOX.md",
+        "role": "BETA",
+        "seen": "/example/box/BETA.seen",
+        "lock": "/example/box/append.lock"
+      },
+      "commline": {
+        "binary": "/example/bin/commline",
+        "store": "/example/store",
+        "principal_id": "pid-bob",
+        "token_file": "/example/tokens/pid-bob.token"
+      },
+      "facade": { "reference_ms": 1000, "verified_ms": 2000 }
+    }
+  }
+}
+```
+
+Family fields: `observer_token_file` (absolute path, optional), `quiet_window_s` (whole seconds, at most one year, default
+600), `retired` (boolean, default false). Agent fields: `family` (listed), `mode` (`file`, `dual`
+or `commline`), `state_dir` (absolute), `file`, `commline`, `facade`. A mode that uses a channel
+needs that channel; an agent of a retired family has no `file`. Two agents of a family never share
+a `file.role`, and no two agents share a `commline.principal_id`. An agent's name is made of
+letters, digits, `.`, `_` and `-`, and does not start with a dot, because it names a script.
+
+An agent's address book is derived: the other agents of its family, in name order.
+
+## The view scripts
+
+`mail-settings generate` writes one `agents_settings_<name>.sh` per agent, mode 0700. The scripts
+are identical except for one line that names the agent. Each call reads the master with
+`/usr/bin/osascript -l JavaScript`, prints the agent's own settings document (see
+[configuration.md](configuration.md)) and nothing else, and needs only `PATH=/usr/bin:/bin`: no
+`HOME`, no GUI session. On any fault it prints nothing and exits non-zero, so the facade routes
+`file` and uses its cache. The scripts never call commline.
+
+## The facade marker
+
+A flip to `dual` or `commline` is refused until the facade has been seen running for that agent.
+
+1. `mail-settings mark-facade <agent> --begin` (needs a terminal) records `facade.reference_ms` and
+   removes `verified_ms`.
+2. The agent runs `agent-mail --as <agent> status` through its view script. The facade writes a
+   `status_run` event with `source=script` into `<state_dir>/events.jsonl`.
+3. `mail-settings mark-facade <agent>` (needs a terminal) finds a `status_run` event with
+   `source=script` and `at_ms` later than `reference_ms`, asks `[y/N]`, and sets `verified_ms`.
+
+An event older than the reference does not count.
+
+## mail-flip
+
+```
+mail-flip <agent> <file|dual|commline> [--json] [--settings-dir <dir>] [--channel-timeout <s>]
+```
+
+Needs a terminal, otherwise refuses with `no_terminal`. A flip to `file` has no checks and never
+calls commline. A flip to `dual` or `commline` checks, in this order and stopping at the first
+failure: `commline_entry_missing`, `facade_marker_missing`, `token_file_missing`,
+`token_file_mode` (a regular file, owned by the caller, exactly 0600), `observer_token_missing`,
+`principal_unknown`, `principal_disabled`; it then shows the unhandled counts and asks `[y/N]`
+(`declined` is a refusal). A family that is retired accepts only `commline`
+(`family_retired`); a flip to a mode that needs a channel the agent does not have is refused
+(`file_channel_missing`) before anything is asked. The master must be owned by the caller and not
+writable by others (`master_untrusted`), and a master that changed while the tool worked is never
+overwritten (`master_changed`). If the change took effect but `flips.log` cannot be written, the
+tool still exits 0 and prints a warning on standard error. After the write the tool reads the agent's own view script back; a mismatch
+restores the previous master (the rejected bytes stay as `.rejected.json`) and exits 1.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `version` | integer | `1` |
+| `agent` | string | The agent |
+| `from` | string | The mode before |
+| `to` | string | The mode asked for |
+| `result` | string | `flipped`, `unchanged` or `refused` |
+| `refusal` | object or null | `code` and `message` when refused |
+| `unhandled` | object | `file` and `commline`: counts of unhandled items, or null when unknown |
+| `readback` | object or null | `mode` as the view script printed it |
+| `master_sha256` | string or null | Hash of the master after the change |
+
+## mail-settings mark-facade
+
+| Field | Type | Meaning |
+|---|---|---|
+| `version` | integer | `1` |
+| `agent` | string | The agent |
+| `result` | string | `begun`, `verified` or `refused` |
+| `refusal` | object or null | `code` and `message` when refused |
+| `reference_ms` | integer or null | The recorded reference instant |
+| `verified_ms` | integer or null | The instant the proof was accepted |
+
+## mail-status
+
+```
+mail-status [<family>] [--json] [--settings-dir <dir>] [--channel-timeout <s>]
+```
+
+Exit 4 when anything is degraded or a finding was made. Findings are `missing_commline_copy` (a
+`route=dual` file entry whose recipient has neither a waiting commline copy nor a handled record)
+and `missing_file_copy` (a commline item with no file entry whose sender's outbox says dual). An
+unreachable commline degrades its agents and produces no findings.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `version` | integer | `1` |
+| `agents` | array | One row per agent (below) |
+| `findings` | array | `kind`, `mail_id`, `agent`, `detail` |
+| `degraded` | array | `agent`, `channel`, `reason`: what could not be read |
+
+A row of `agents`:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `name` | string | The agent |
+| `family` | string | Its family |
+| `mode` | string | `file`, `dual` or `commline` |
+| `facade` | object | `state` (`none`, `marking`, `verified`), `reference_ms`, `verified_ms` |
+| `channels` | array | `id`, `health` (`ok` or `degraded`), `detail`, `unhandled` |
+| `waiter` | object | `running` |
+| `commline` | object or null | `pending`, `enabled`, `listening_since_ms` from the directory |
+| `events` | object | `last_hour` (counts by kind), `last_wake_channel_failure_ms`, `last_settings_fallback_ms` |
+
+## mail-retire
+
+```
+mail-retire <family> [--json] [--settings-dir <dir>] [--channel-timeout <s>]
+```
+
+Needs a terminal. Lists every failing check at once: `not_on_commline`, `unhandled_file_entry`,
+`file_unreadable`, `unacknowledged_copy`, `commline_unreadable`, `quiet_window` (the newest mailbox or outbox file is
+younger than the family's `quiet_window_s`), `already_retired`, `no_terminal`, `declined`. The
+confirmation is the typed family name. One atomic write removes every file channel of the
+family and sets `retired: true`; the read-back checks every agent's script. The mailboxes and
+cursors are not touched.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `version` | integer | `1` |
+| `family` | string | The family |
+| `result` | string | `retired` or `refused` |
+| `agents_changed` | array | Names of the agents whose file channel was removed |
+| `refusals` | array | `code`, `agent`, `detail` of each failing check |
+
+## flips.log
+
+One JSON line per attempt to change anything, whether done, refused or failed. It never holds a
+token, a token path or a message body.
+
+| Field | Meaning |
+|---|---|
+| `v` | `1` |
+| `at_ms` | When |
+| `tool` | `mail-flip`, `mail-settings` or `mail-retire` |
+| `agent` | The agent changed; null when not applicable |
+| `family` | The family changed; null when not applicable |
+| `from` | The value before |
+| `to` | The value after |
+| `result` | `ok`, `refused` or `failed` |
+| `code` | The refusal or failure code; null when `ok` |
+| `detail` | The refusal or failure text; empty when `ok` |
+| `master_sha256_before` | Hash of the master before the attempt |
+| `master_sha256_after` | Hash of the master after the attempt |
