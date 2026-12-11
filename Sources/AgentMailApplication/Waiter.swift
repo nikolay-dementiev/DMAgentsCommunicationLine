@@ -11,11 +11,12 @@ public struct Waiter: Sendable {
   private let events: any EventLog
   private let clock: any WallClock
   private let timings: WaiterTimings
+  private let timekeeper: any WaiterTimekeeper
 
   public init(
     set: ChannelSet, source: (any MailWaitSource)?, lock: any WaiterLock,
     state: any ChannelStateStore, events: any EventLog, clock: any WallClock,
-    timings: WaiterTimings
+    timings: WaiterTimings, timekeeper: any WaiterTimekeeper = SystemWaiterTimekeeper()
   ) {
     self.set = set
     self.source = source
@@ -24,6 +25,7 @@ public struct Waiter: Sendable {
     self.events = events
     self.clock = clock
     self.timings = timings
+    self.timekeeper = timekeeper
   }
 
   public func run() async throws -> WaitOutcome {
@@ -44,35 +46,34 @@ public struct Waiter: Sendable {
   // MARK: - Loop
 
   private func loop(child: inout Task<ChildResult, Never>?) async throws -> WaitOutcome {
-    let clockSource = ContinuousClock()
-    var unreachableSince: ContinuousClock.Instant?
-    var lastProbe: ContinuousClock.Instant?
+    var unreachableSince: Duration?
+    var lastProbe: Duration?
     var justWoken = false
-    var degradedSince: [ChannelID: ContinuousClock.Instant] = [:]
+    var degradedSince: [ChannelID: Duration] = [:]
 
     while true {
       try Task.checkCancellation()
       let report = try await set.inbox()
       if let item = report.items.first { return .mail(item) }
-      if let outcome = try observeDegraded(report, since: &degradedSince, clock: clockSource) {
+      if let outcome = try observeDegraded(report, since: &degradedSince) {
         return outcome
       }
       if justWoken {
         justWoken = false
-        try await Task.sleep(for: timings.spinGuard)
+        try await timekeeper.sleep(for: timings.spinGuard)
         continue
       }
       guard let source else {
-        try await Task.sleep(for: timings.pollInterval)
+        try await timekeeper.sleep(for: timings.pollInterval)
         continue
       }
       if let health = try state.health(of: source.channel), health.wakeReported {
-        let now = clockSource.now
+        let now = timekeeper.now()
         if lastProbe == nil || now - (lastProbe ?? now) >= timings.probeInterval {
           lastProbe = now
           if await probeSucceeds(source) { continue }
         }
-        try await Task.sleep(for: timings.pollInterval)
+        try await timekeeper.sleep(for: timings.pollInterval)
         continue
       }
 
@@ -87,7 +88,9 @@ public struct Waiter: Sendable {
       guard let running = child else { continue }
       let result: ChildResult
       do {
-        result = try await ChannelTimeout.run(within: timings.pollInterval) { await running.value }
+        result = try await ChannelTimeout.run(
+          within: timings.pollInterval, sleep: timekeeper.sleep(for:)
+        ) { await running.value }
       } catch is ChannelTimeout.TimedOut {
         continue
       }
@@ -101,13 +104,13 @@ public struct Waiter: Sendable {
       case .failure(let error as CancellationError):
         throw error
       case .failure(WaitFailure.unreachable(let reason)):
-        let since = unreachableSince ?? clockSource.now
+        let since = unreachableSince ?? timekeeper.now()
         unreachableSince = since
-        if clockSource.now - since >= timings.unreachableLimit {
+        if timekeeper.now() - since >= timings.unreachableLimit {
           return wake(
             source.channel, reason: "\(reason), unreachable for \(timings.unreachableLimit)")
         }
-        try await Task.sleep(for: timings.retryInterval)
+        try await timekeeper.sleep(for: timings.retryInterval)
       case .failure(WaitFailure.terminal(let reason)):
         return wake(source.channel, reason: reason)
       case .failure(let error):
@@ -122,14 +125,13 @@ public struct Waiter: Sendable {
   /// a terminal failure of the commline child is. A healthy answer drops an old mark again,
   /// except for the commline channel, whose mark belongs to the child and its probe.
   private func observeDegraded(
-    _ report: InboxReport, since: inout [ChannelID: ContinuousClock.Instant],
-    clock: ContinuousClock
+    _ report: InboxReport, since: inout [ChannelID: Duration]
   ) throws -> WaitOutcome? {
     var failing: [ChannelID: String] = [:]
     for entry in report.degraded {
       if let channel = entry.channel, failing[channel] == nil { failing[channel] = entry.reason }
     }
-    let now = clock.now
+    let now = timekeeper.now()
     for channel in ChannelID.allCases {
       guard let reason = failing[channel] else {
         since[channel] = nil

@@ -64,8 +64,11 @@ enum ChannelTimeout {
     }
   }
 
+  /// `sleep` times the limit; the waiter passes its own so a test can drive the limit by hand.
   static func run<Value: Sendable>(
-    within limit: Duration, _ operation: @escaping @Sendable () async throws -> Value
+    within limit: Duration,
+    sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
+    _ operation: @escaping @Sendable () async throws -> Value
   ) async throws -> Value {
     let once = Once<Value>()
     return try await withTaskCancellationHandler {
@@ -80,7 +83,7 @@ enum ChannelTimeout {
           once.cancelTasks()
         }
         let timer = Task {
-          do { try await Task.sleep(for: limit) } catch { return }
+          do { try await sleep(limit) } catch { return }
           if once.resume(.failure(TimedOut(limit: limit))) { once.cancelTasks() }
         }
         once.track(work)
