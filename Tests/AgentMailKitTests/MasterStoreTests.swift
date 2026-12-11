@@ -2,6 +2,7 @@ import AgentMailApplication
 import AgentMailDomain
 import AgentMailKit
 import AgentMailTestSupport
+import CryptoKit
 import Foundation
 import Testing
 
@@ -298,6 +299,47 @@ private struct InPlaceWriter: MasterWriter {
     try await store().commit(try flipTo(.dual), entry: entry()) { _ in }
     let text = folder.read("flips.log") ?? ""
     #expect(!text.contains("token"), "no token path or word in the log")
+  }
+
+  // MARK: - An unreadable master is recorded as unreadable
+
+  @Test func aMasterThatCannotBeReadAfterACommitIsLoggedAsUnreadableNotAsAHashOfNothing()
+    async throws
+  {
+    _ = try seed()
+    let new = try flipTo(.dual)
+    let path = masterPath
+
+    try await store().commit(new, entry: entry()) { _ in
+      try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: path)
+    }
+    defer { try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: path) }
+
+    let line = try #require(logLines().last, "the attempt is logged")
+    let emptyHash = SHA256.hash(data: Data()).map { String(format: "%02x", $0) }.joined()
+    #expect(line["master_sha256_after"] as? String == "unreadable", "the marker, not a hash")
+    #expect(line["master_sha256_after"] as? String != emptyHash, "never the hash of nothing")
+    #expect(
+      (line["master_sha256_before"] as? String)?.count == 64, "the version before is still hashed")
+  }
+
+  @Test func aFailedCheckOnAnUnreadableMasterRestoresItAndSaysItWasUnreadable() async throws {
+    let old = try seed()
+    let new = try flipTo(.dual)
+    let path = masterPath
+
+    do {
+      try await store().commit(new, entry: entry()) { _ in
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: path)
+        throw KitFailure(code: "readback_mismatch", message: "the view shows the old mode")
+      }
+      Issue.record("the failed check must throw")
+    } catch let failure as KitFailure {
+      #expect(failure.code == "readback_mismatch", "the cause keeps its code")
+      #expect(
+        failure.message.contains("unreadable"), "the unreadable master is said: \(failure.message)")
+    }
+    #expect(try Data(contentsOf: URL(fileURLWithPath: path)) == old, "the previous master is back")
   }
 }
 
