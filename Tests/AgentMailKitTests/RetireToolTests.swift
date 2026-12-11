@@ -55,6 +55,31 @@ import Testing
     #expect(try refusals(result).contains("not_on_commline"), "named by its code")
   }
 
+  @Test func anOutboxThatCannotBeListedBlocksTheRetirementAndNamesThePath() async throws {
+    let family = try await readyFamily()
+    let outbox = family.folder.file("state/alice/outbox")
+    try FileManager.default.createDirectory(atPath: outbox, withIntermediateDirectories: true)
+    family.folder.write("state/alice/outbox/\(RealFamily.id1).json", "{}")
+    try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: outbox)
+    defer {
+      try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: outbox)
+    }
+
+    let result = try await retire(family)
+
+    #expect(result.status == 3, "refused, not passed as quiet: \(result.stdout) \(result.stderr)")
+    #expect(try refusals(result).contains("activity_unreadable"), "named by its code")
+    #expect(result.stdout.contains("state/alice/outbox"), "the path is named: \(result.stdout)")
+  }
+
+  @Test func aFamilyWithNoOutboxFolderStillRetiresWhenQuiet() async throws {
+    let family = try await readyFamily()
+
+    let result = try await retire(family)
+
+    #expect(try refusals(result).isEmpty, "an absent outbox is no activity: \(result.stdout)")
+  }
+
   @Test func anUnhandledFileEntryBlocksTheRetirement() async throws {
     let family = try await readyFamily()
     family.folder.write(
