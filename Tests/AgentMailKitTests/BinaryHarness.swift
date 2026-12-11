@@ -1,3 +1,4 @@
+import AgentMailTestSupport
 import Foundation
 
 struct BinaryMissing: Error, CustomStringConvertible {
@@ -23,8 +24,17 @@ struct Ran {
   let stderr: String
 }
 
-/// Runs a built tool with pipes (no terminal), as a script would.
-func runPlain(_ name: String, _ arguments: [String], environment: [String: String]) throws -> Ran {
+/// Runs a built tool with pipes (no terminal), as a script would. The wait for the child runs off
+/// the concurrency pool so that it cannot hold up the timers of other tests.
+func runPlain(_ name: String, _ arguments: [String], environment: [String: String]) async throws
+  -> Ran
+{
+  try await OffPool.run { try runPlainBlocking(name, arguments, environment: environment) }
+}
+
+private func runPlainBlocking(
+  _ name: String, _ arguments: [String], environment: [String: String]
+) throws -> Ran {
   let process = Process()
   process.executableURL = URL(fileURLWithPath: try Binaries.path(name))
   process.arguments = arguments
