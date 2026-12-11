@@ -1,0 +1,119 @@
+import AgentMailTestSupport
+import Foundation
+import Testing
+
+@Suite struct CommlineHarnessTests {
+  @Test func aMissingBinaryFolderFailsWithAMessageThatNamesTheFix() {
+    do {
+      try CommlineTestService.checkBinaries(in: "/nonexistent/test-commline")
+      Issue.record("a missing folder must be an error, never a skip")
+    } catch {
+      let text = "\(error)"
+      #expect(text.contains("swift build"), "names the build that makes the programs: \(text)")
+      #expect(text.contains("/nonexistent/test-commline"), "names the folder it looked in: \(text)")
+    }
+  }
+
+  @Test func theProgramsBuiltByThisPackageAreFoundNextToTheTestBundle() throws {
+    let directory = try CommlineTestService.builtProgramsDirectory()
+
+    for name in ["commline", "commline-service"] {
+      #expect(
+        FileManager.default.isExecutableFile(atPath: "\(directory)/\(name)"),
+        "\(name) is built in \(directory)")
+    }
+  }
+
+  @Test func theServiceStartsServesTwoAgentsSurvivesAStopAndRestart() throws {
+    let service = try CommlineTestService.start()
+    let alice = try service.addAgent(family: "fam", name: "alice")
+    let bob = try service.addAgent(family: "fam", name: "bob")
+    let sent = try service.run(
+      [
+        "send", "--to", bob.principalID, "--subject", "hi", "--body", "there", "--mail-id",
+        "11111111-1111-4111-8111-111111111111",
+      ], as: alice)
+    #expect(sent.status == 0, "a send between two test agents works: \(sent.stderr)")
+    let inbox = try service.run(["inbox"], as: bob)
+    #expect(inbox.stdout.contains("11111111-1111-4111-8111-111111111111"), "bob sees the Mail-Id")
+
+    service.stop()
+    let down = try service.run(["inbox"], as: bob)
+    #expect(down.status == 3, "a stopped service is unreachable (exit 3), got \(down.status)")
+
+    try service.restart()
+    let after = try service.run(["inbox"], as: bob)
+    #expect(
+      after.stdout.contains("11111111-1111-4111-8111-111111111111"), "mail survives a restart")
+  }
+
+  @Test func theHarnessNeverUsesTheInstalledStore() throws {
+    let service = try CommlineTestService.start()
+    #expect(service.store.hasPrefix("/tmp/am-"), "the store is a temporary folder")
+    #expect(!service.store.contains("Application Support"), "never the installed store")
+    #expect(service.commlineBinary.hasPrefix("/tmp/am-"), "a copied binary, not the installed one")
+  }
+
+  /// A run that was killed, or that ended before a test object was released, leaves its service
+  /// and folder behind; the next run removes them and only them.
+  @Test func aServiceLeftByARunThatNoLongerExistsIsStoppedAndItsFolderRemoved() throws {
+    let stale = "/tmp/am-stale-\(UUID().uuidString.prefix(8).lowercased())"
+    try FileManager.default.createDirectory(
+      atPath: "\(stale)/bin", withIntermediateDirectories: true)
+    let script = "\(stale)/bin/commline-service"
+    try "#!/bin/sh\nsleep 60\n".write(toFile: script, atomically: true, encoding: .utf8)
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script)
+    let service = Process()
+    service.executableURL = URL(fileURLWithPath: script)
+    try service.run()
+    let owner = Process()
+    owner.executableURL = URL(fileURLWithPath: "/usr/bin/true")
+    try owner.run()
+    owner.waitUntilExit()  // a process id that is certainly gone
+    try "\(owner.processIdentifier)\n".write(
+      toFile: "\(stale)/owner.pid", atomically: true, encoding: .utf8)
+    try "\(service.processIdentifier)\n".write(
+      toFile: "\(stale)/service.pid", atomically: true, encoding: .utf8)
+
+    CommlineTestService.sweepStaleServices()
+
+    let deadline = Date().addingTimeInterval(5)
+    while service.isRunning && Date() < deadline { usleep(20_000) }
+    #expect(!service.isRunning, "the orphaned service was stopped")
+    #expect(!FileManager.default.fileExists(atPath: stale), "and its folder removed")
+    if service.isRunning { service.terminate() }
+    try? FileManager.default.removeItem(atPath: stale)
+  }
+
+  @Test func aServiceOfARunThatIsStillAliveIsLeftAlone() throws {
+    let live = try CommlineTestService.start()
+    CommlineTestService.sweepStaleServices()
+    #expect(
+      FileManager.default.fileExists(atPath: live.root), "a running test's folder is not removed")
+    #expect(try live.run(["principal", "list"]).status == 0, "and its service still answers")
+  }
+
+  @Test func aLinkNamedLikeATestFolderIsNeitherFollowedNorRemoved() throws {
+    let target = "/tmp/sweep-target-\(UUID().uuidString.prefix(8).lowercased())"
+    try FileManager.default.createDirectory(atPath: target, withIntermediateDirectories: true)
+    let owner = Process()
+    owner.executableURL = URL(fileURLWithPath: "/usr/bin/true")
+    try owner.run()
+    owner.waitUntilExit()
+    try "\(owner.processIdentifier)\n".write(
+      toFile: "\(target)/owner.pid", atomically: true, encoding: .utf8)
+    let link = "/tmp/am-link-\(UUID().uuidString.prefix(8).lowercased())"
+    try FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: target)
+    defer {
+      try? FileManager.default.removeItem(atPath: link)
+      try? FileManager.default.removeItem(atPath: target)
+    }
+
+    CommlineTestService.sweepStaleServices()
+
+    #expect(FileManager.default.fileExists(atPath: link), "the link was left alone")
+    #expect(
+      FileManager.default.fileExists(atPath: "\(target)/owner.pid"),
+      "and nothing behind it was touched")
+  }
+}
