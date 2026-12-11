@@ -99,8 +99,14 @@ public struct MasterStore: Sendable {
     self.clock = clock
   }
 
-  /// The master as it is on disk now; empty when it cannot be read.
-  func currentBytes() -> Data { (try? NoFollow.readData(masterPath)) ?? Data() }
+  /// The master as it is on disk now; `nil` when it cannot be read.
+  func currentBytes() -> Data? {
+    do {
+      return try NoFollow.readData(masterPath)
+    } catch {
+      return nil
+    }
+  }
 
   public var masterPath: String { "\(directory)/\(Self.masterName)" }
 
@@ -183,8 +189,12 @@ public struct MasterStore: Sendable {
   private func undo(_ entry: FlipEntry, previous: Data, cause: KitFailure) async -> KitFailure {
     var failure = cause
     // A master that cannot be read is the case that most needs the restore.
-    let current = try? NoFollow.readData(masterPath)
+    let current = currentBytes()
     if current != previous {
+      if current == nil {
+        failure = KitFailure(
+          code: cause.code, message: "\(cause.message); the master on disk was unreadable")
+      }
       do {
         // The restore never goes through the writer that just misbehaved.
         try AtomicMasterWriter().replace(master: masterPath, with: previous)
@@ -230,7 +240,7 @@ public struct MasterStore: Sendable {
   private func append(
     _ entry: FlipEntry, result: String, failure: KitFailure?, before: Data
   ) throws {
-    let after = (try? NoFollow.readData(masterPath)) ?? Data()
+    let after = currentBytes()
     try FlipsLog(directory: directory, clock: clock).append(
       entry, result: result, failure: failure, before: before, after: after)
   }

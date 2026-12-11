@@ -114,14 +114,14 @@ enum FlipTool {
 
   private static func flipped(
     _ name: String, from: Mode, to: Mode, result: String, unhandled: [String: Any?],
-    readback: Mode?, bytes: Data, _ options: KitArguments
+    readback: Mode?, bytes: Data?, _ options: KitArguments
   ) -> KitResult {
     if options.json {
       return KitRender.document([
         "agent": name, "from": from.rawValue, "to": to.rawValue, "result": result,
         "refusal": NSNull(), "unhandled": unhandledDocument(unhandled),
         "readback": readback.map { ["mode": $0.rawValue] as [String: Any] } ?? NSNull(),
-        "master_sha256": FlipsLog.sha256(bytes),
+        "master_sha256": FlipsLog.digest(bytes),
       ])
     }
     return KitRender.done(

@@ -251,5 +251,5 @@ token, a token path or a message body.
 | `result` | `ok`, `refused` or `failed` |
 | `code` | The refusal or failure code; null when `ok` |
 | `detail` | The refusal or failure text; empty when `ok` |
-| `master_sha256_before` | Hash of the master before the attempt |
-| `master_sha256_after` | Hash of the master after the attempt |
+| `master_sha256_before` | Hash of the master before the attempt, or `unreadable` |
+| `master_sha256_after` | Hash of the master after the attempt, or `unreadable` when it could not be read then |
