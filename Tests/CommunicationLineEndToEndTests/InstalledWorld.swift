@@ -74,37 +74,37 @@ final class InstalledWorld: @unchecked Sendable {
     SocketServiceConnection(socketPath: $0)
   }
 
-  func install() throws -> InstallReport {
+  private func installBlocking() throws -> InstallReport {
     try Installer(
       layout: layout, executableFolder: programs, userID: 501, launchd: launchd,
       readiness: SocketReadiness(), connect: connect, readinessSeconds: readinessSeconds
     ).install()
   }
 
-  func install() async throws -> InstallReport { try await offPool { try self.install() } }
+  func install() async throws -> InstallReport { try await offPool { try self.installBlocking() } }
 
   func recoverOwner() async throws -> OwnerRecoveryReport {
-    try await offPool { try self.recoverOwner() }
+    try await offPool { try self.recoverOwnerBlocking() }
   }
 
   func uninstall(deleteData: Bool) async throws -> UninstallReport {
-    try await offPool { try self.uninstall(deleteData: deleteData) }
+    try await offPool { try self.uninstallBlocking(deleteData: deleteData) }
   }
 
-  func recoverOwner() throws -> OwnerRecoveryReport {
+  private func recoverOwnerBlocking() throws -> OwnerRecoveryReport {
     try OwnerRecovery(
       layout: layout, userID: 501, launchd: launchd, readiness: SocketReadiness(),
       readinessSeconds: readinessSeconds
     ).recover()
   }
 
-  func uninstall(deleteData: Bool) throws -> UninstallReport {
+  private func uninstallBlocking(deleteData: Bool) throws -> UninstallReport {
     try Uninstaller(
       layout: layout, userID: 501, launchd: launchd, pendingMail: StorePendingMailCounter()
     ).uninstall(deleteData: deleteData)
   }
 
-  func addAgent(family: String, name: String, client: AgentClient? = nil) throws
+  private func addAgentBlocking(family: String, name: String, client: AgentClient? = nil) throws
     -> AgentSetupReport
   {
     let ownerToken = try String(contentsOf: layout.ownerTokenURL, encoding: .utf8)
@@ -120,17 +120,17 @@ final class InstalledWorld: @unchecked Sendable {
   func addAgent(family: String, name: String, client: AgentClient? = nil) async throws
     -> AgentSetupReport
   {
-    try await offPool { try self.addAgent(family: family, name: name, client: client) }
+    try await offPool { try self.addAgentBlocking(family: family, name: name, client: client) }
   }
 
   func run(_ arguments: [String], tokenFile: String) async throws
     -> (status: Int32, out: String, err: String)
   {
-    try await offPool { try self.run(arguments, tokenFile: tokenFile) }
+    try await offPool { try self.runBlocking(arguments, tokenFile: tokenFile) }
   }
 
   func inboxIDs(tokenFile: String) async throws -> [String] {
-    try await offPool { try self.inboxIDs(tokenFile: tokenFile) }
+    try await offPool { try self.inboxIDsBlocking(tokenFile: tokenFile) }
   }
 
   /// Starts the installed `commline` with a token file, and returns at once.
@@ -140,7 +140,7 @@ final class InstalledWorld: @unchecked Sendable {
       ["--store", layout.storeFolder.path, "--token-file", tokenFile] + arguments)
   }
 
-  func run(_ arguments: [String], tokenFile: String) throws
+  private func runBlocking(_ arguments: [String], tokenFile: String) throws
     -> (status: Int32, out: String, err: String)
   {
     let child = try spawn(arguments, tokenFile: tokenFile)
@@ -151,8 +151,8 @@ final class InstalledWorld: @unchecked Sendable {
     return (status, child.standardOutput.trimmingCharacters(in: .newlines), child.standardError)
   }
 
-  func inboxIDs(tokenFile: String) throws -> [String] {
-    let result = try run(["inbox"], tokenFile: tokenFile)
+  private func inboxIDsBlocking(tokenFile: String) throws -> [String] {
+    let result = try runBlocking(["inbox"], tokenFile: tokenFile)
     // A failed command prints nothing, which would read as an empty inbox.
     guard result.status == 0 else {
       throw ProcessError.didNotStart("inbox exited \(result.status): \(result.err)")

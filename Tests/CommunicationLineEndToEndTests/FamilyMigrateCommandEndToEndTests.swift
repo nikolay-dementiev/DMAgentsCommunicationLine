@@ -28,7 +28,7 @@ struct FamilyMigrateCommandEndToEndTests {
   }
 
   @Test func test_theJSONReport_isOneObject_withTheFieldsOfTheContract() async throws {
-    let world = try await FamilyMigrateWorld.make()
+    let world = try await FamilyMigrateWorld()
     let plan = try writePlan(in: world)
 
     let result = try await migrate(world, plan: plan, extra: ["--json"])
@@ -66,7 +66,7 @@ struct FamilyMigrateCommandEndToEndTests {
   }
 
   @Test func test_aDryRun_listsWhatItWouldCreate_andCreatesNothing() async throws {
-    let world = try await FamilyMigrateWorld.make()
+    let world = try await FamilyMigrateWorld()
     let plan = try writePlan(in: world)
 
     let result = try await migrate(world, plan: plan, extra: ["--dry-run"])
@@ -83,7 +83,7 @@ struct FamilyMigrateCommandEndToEndTests {
 
   @Test func test_aPlanThatIsRefused_exitsWithTheUsageStatus_namingTheFileAndTheField() async throws
   {
-    let world = try await FamilyMigrateWorld.make()
+    let world = try await FamilyMigrateWorld()
     let plan = try writePlan(
       """
       {"family": "example", "agents": [
@@ -104,7 +104,7 @@ struct FamilyMigrateCommandEndToEndTests {
   @Test func test_aNameWithASpaceAtTheEnd_isRefused_notCreatedAsASecondEnabledPrincipal()
     async throws
   {
-    let world = try await FamilyMigrateWorld.make()
+    let world = try await FamilyMigrateWorld()
     _ = try await world.installed.addAgent(family: "example", name: "example-head")
     let plan = try writePlan(
       """
@@ -123,7 +123,7 @@ struct FamilyMigrateCommandEndToEndTests {
   }
 
   @Test func test_aCommandFileThatExists_failsThePreflight_andNothingIsCreated() async throws {
-    let world = try await FamilyMigrateWorld.make()
+    let world = try await FamilyMigrateWorld()
     let plan = try writePlan(in: world)
     let taken = world.commandFile("example-builder")
     try FileManager.default.createDirectory(
@@ -141,7 +141,7 @@ struct FamilyMigrateCommandEndToEndTests {
   }
 
   @Test func test_standardError_neverHoldsATokenOfTheOwnerOrOfTheNewAgents() async throws {
-    let world = try await FamilyMigrateWorld.make()
+    let world = try await FamilyMigrateWorld()
     let broken = try writePlan("{", named: "broken.json", in: world)
     let plan = try writePlan(in: world)
 

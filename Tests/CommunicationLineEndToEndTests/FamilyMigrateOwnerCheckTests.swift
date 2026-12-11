@@ -58,7 +58,7 @@ struct FamilyMigrateOwnerCheckTests {
   }
 
   @Test func test_anAgentToken_isRefusedAsNotTheOwners() async throws {
-    let world = try await FamilyMigrateWorld.make()
+    let world = try await FamilyMigrateWorld()
 
     let reported = try preflight(world, token: try agentToken(world).token)
 
@@ -66,7 +66,7 @@ struct FamilyMigrateOwnerCheckTests {
   }
 
   @Test func test_anObserverToken_isRefusedAsNotTheOwners() async throws {
-    let world = try await FamilyMigrateWorld.make()
+    let world = try await FamilyMigrateWorld()
     let observer = try string(
       try call(world, "observer.issue", token: world.ownerToken), "token")
 
@@ -76,7 +76,7 @@ struct FamilyMigrateOwnerCheckTests {
   }
 
   @Test func test_aRevokedOwnerToken_isRefusedAsRevoked() async throws {
-    let world = try await FamilyMigrateWorld.make()
+    let world = try await FamilyMigrateWorld()
     _ = try call(world, "owner.credential", token: world.ownerToken)
 
     let reported = try preflight(world, token: world.ownerToken)
@@ -85,7 +85,7 @@ struct FamilyMigrateOwnerCheckTests {
   }
 
   @Test func test_aDisabledAgentToken_isRefusedAsDisabled() async throws {
-    let world = try await FamilyMigrateWorld.make()
+    let world = try await FamilyMigrateWorld()
     let agent = try agentToken(world)
     _ = try call(
       world, "principal.disable", token: world.ownerToken, ["principal": .string(agent.id)])
@@ -96,7 +96,7 @@ struct FamilyMigrateOwnerCheckTests {
   }
 
   @Test func test_aTokenTheServiceDoesNotKnow_isRefusedAsUnknown() async throws {
-    let world = try await FamilyMigrateWorld.make()
+    let world = try await FamilyMigrateWorld()
 
     let reported = try preflight(world, token: "not-a-token")
 
@@ -104,7 +104,7 @@ struct FamilyMigrateOwnerCheckTests {
   }
 
   @Test func test_aServiceThatIsNotReachable_isReportedAsUnreachable() async throws {
-    let world = try await FamilyMigrateWorld.make()
+    let world = try await FamilyMigrateWorld()
 
     let reported = try preflight(world, token: world.ownerToken) { _ in
       Throwing(error: ServiceConnectionError.unreachable("no socket"))
@@ -118,7 +118,7 @@ struct FamilyMigrateOwnerCheckTests {
   }
 
   @Test func test_anAnswerThatIsNotAResponse_isReportedAsInvalid() async throws {
-    let world = try await FamilyMigrateWorld.make()
+    let world = try await FamilyMigrateWorld()
 
     let reported = try preflight(world, token: world.ownerToken) { _ in
       Throwing(error: ServiceConnectionError.invalidResponse)
@@ -137,7 +137,7 @@ struct FamilyMigrateOwnerCheckTests {
   }
 
   @Test func test_aServiceThatDoesNotKnowWhoami_isNamedAsOlder_notAsARefusedToken() async throws {
-    let world = try await FamilyMigrateWorld.make()
+    let world = try await FamilyMigrateWorld()
 
     let reported = try preflight(world, token: world.ownerToken) { _ in
       Canned(response: .failure(code: .badRequest, message: "unknown operation whoami"))
@@ -154,7 +154,7 @@ struct FamilyMigrateOwnerCheckTests {
   }
 
   @Test func test_aWhoamiAnswerOfAnUnknownKind_isAnUnexpectedAnswer_notARefusal() async throws {
-    let world = try await FamilyMigrateWorld.make()
+    let world = try await FamilyMigrateWorld()
 
     let reported = try preflight(world, token: world.ownerToken) { _ in
       Canned(response: .success(.object(["kind": .string("robot")])))

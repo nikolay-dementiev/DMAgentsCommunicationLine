@@ -16,7 +16,7 @@ struct AgentAddJSONEndToEndTests {
   }
 
   @Test func test_agentAdd_json_printsOneDocument_andNothingElse() async throws {
-    let world = try await FamilyMigrateWorld.make()
+    let world = try await FamilyMigrateWorld()
 
     let result = try await add(world, tokenFile: world.layout.ownerTokenURL.path)
 
@@ -45,7 +45,7 @@ struct AgentAddJSONEndToEndTests {
   @Test func test_agentAdd_json_aRefusalOfTheService_isOneDocumentWithItsCodeAndClassStatus()
     async throws
   {
-    let world = try await FamilyMigrateWorld.make()
+    let world = try await FamilyMigrateWorld()
     let other = try await world.installed.addAgent(family: "ops", name: "someone")
 
     let result = try await add(world, tokenFile: other.tokenFile)

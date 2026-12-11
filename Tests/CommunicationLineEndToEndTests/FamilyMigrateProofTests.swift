@@ -42,7 +42,7 @@ struct FamilyMigrateProofTests {
   }
 
   @Test func test_aFamilyWithADisabledPrincipalOfAnEarlierRun_canBeMigratedAgain() async throws {
-    let world = try await FamilyMigrateWorld.make()
+    let world = try await FamilyMigrateWorld()
     let earlier = try await world.installed.addAgent(family: "example", name: "example-builder")
     let disabled = try SocketServiceConnection(socketPath: world.layout.socketURL.path).exchange(
       WireRequest(
@@ -60,7 +60,7 @@ struct FamilyMigrateProofTests {
   }
 
   @Test func test_aMigration_createsEveryAgent_andProvesMailBothWays() async throws {
-    let world = try await FamilyMigrateWorld.make()
+    let world = try await FamilyMigrateWorld()
 
     let report = try world.migration().migrate(world.plan(), ownerToken: world.ownerToken)
 
@@ -80,7 +80,7 @@ struct FamilyMigrateProofTests {
   }
 
   @Test func test_theProof_isRealMail_notAFileCheck() async throws {
-    let world = try await FamilyMigrateWorld.make()
+    let world = try await FamilyMigrateWorld()
 
     _ = try world.migration().migrate(world.plan(), ownerToken: world.ownerToken)
 
@@ -91,7 +91,7 @@ struct FamilyMigrateProofTests {
   }
 
   @Test func test_everyFileIsPrivate_theCommandsAreListed_andNoFileHoldsAToken() async throws {
-    let world = try await FamilyMigrateWorld.make()
+    let world = try await FamilyMigrateWorld()
 
     let report = try world.migration().migrate(world.plan(), ownerToken: world.ownerToken)
 
@@ -111,7 +111,7 @@ struct FamilyMigrateProofTests {
   }
 
   @Test func test_aPlanWithoutAClient_writesNothingUnderTheHome_andPassesTheProof() async throws {
-    let world = try await FamilyMigrateWorld.make()
+    let world = try await FamilyMigrateWorld()
     let before = world.installed.filesOutsideTheStore()
 
     let report = try world.migration().migrate(
@@ -123,7 +123,7 @@ struct FamilyMigrateProofTests {
   }
 
   @Test func test_anExistingMailCommandFile_meansNoPrincipalIsCreatedAtAll() async throws {
-    let world = try await FamilyMigrateWorld.make()
+    let world = try await FamilyMigrateWorld()
     let taken = world.commandFile("example-reviewer")
     try FileManager.default.createDirectory(
       at: taken.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -150,7 +150,7 @@ struct FamilyMigrateProofTests {
   }
 
   @Test func test_aFailedProofStep_isNamed_andLeavesThePrincipalsEnabled() async throws {
-    let world = try await FamilyMigrateWorld.make()
+    let world = try await FamilyMigrateWorld()
     var failure: FamilyMigrationError?
 
     do {
@@ -176,7 +176,7 @@ struct FamilyMigrateProofTests {
   }
 
   @Test func test_afterAFailedProof_aSecondRunIsRefusedWhileThePrincipalsAreEnabled() async throws {
-    let world = try await FamilyMigrateWorld.make()
+    let world = try await FamilyMigrateWorld()
     _ = try? world.migration(wrapping: refusingTheThirdSend()).migrate(
       world.plan(), ownerToken: world.ownerToken)
 
@@ -226,7 +226,7 @@ struct FamilyMigrateProofTests {
   }
 
   @Test func test_aTokenFileThatIsNotPrivate_failsTheFilesStep() async throws {
-    let world = try await FamilyMigrateWorld.make()
+    let world = try await FamilyMigrateWorld()
     let loosen = tampering(world) { agents in
       for file in files(in: agents, ending: ".token") {
         chmod(file.path, 0o644)
@@ -243,7 +243,7 @@ struct FamilyMigrateProofTests {
   }
 
   @Test func test_anInstructionFileThatHoldsAToken_failsTheFilesStep() async throws {
-    let world = try await FamilyMigrateWorld.make()
+    let world = try await FamilyMigrateWorld()
     let leak = tampering(world) { agents in
       guard let token = files(in: agents, ending: ".token").first,
         let secret = try? String(contentsOf: token, encoding: .utf8)
@@ -263,7 +263,7 @@ struct FamilyMigrateProofTests {
   }
 
   @Test func test_anInstructionFileThatHoldsTheOwnerToken_failsTheFilesStep() async throws {
-    let world = try await FamilyMigrateWorld.make()
+    let world = try await FamilyMigrateWorld()
     let secret = world.ownerToken
     let leak = tampering(world) { agents in
       for file in files(in: agents, ending: ".md") {
@@ -281,7 +281,7 @@ struct FamilyMigrateProofTests {
   }
 
   @Test func test_anotherEnabledPrincipalInTheFamily_failsTheListingStep() async throws {
-    let world = try await FamilyMigrateWorld.make()
+    let world = try await FamilyMigrateWorld()
     _ = try await world.installed.addAgent(family: "example", name: "someone-else")
 
     let failure = await failedStep {
@@ -293,7 +293,7 @@ struct FamilyMigrateProofTests {
   }
 
   @Test func test_mailLeftPendingForANewAgent_failsTheListingStep() async throws {
-    let world = try await FamilyMigrateWorld.make()
+    let world = try await FamilyMigrateWorld()
     let agents = world.layout.storeFolder.appendingPathComponent("agents", isDirectory: true)
     let socket = world.layout.socketURL.path
     // A message nobody acknowledges: sent from one new agent to another once the proof started.
@@ -324,7 +324,7 @@ struct FamilyMigrateProofTests {
   @Test func test_aFileThatAppearsAtTheMailCommandOfAnAgentWithoutAClient_failsTheFilesStep()
     async throws
   {
-    let world = try await FamilyMigrateWorld.make()
+    let world = try await FamilyMigrateWorld()
     let stale = world.commandFile("example-builder")
     let once = Once()
     let appear: (any ServiceConnection) -> any ServiceConnection = { inner in
@@ -348,7 +348,7 @@ struct FamilyMigrateProofTests {
   }
 
   @Test func test_aFailedFilesStep_doesNotClaimThePrincipalsWereCreatedCorrectly() async throws {
-    let world = try await FamilyMigrateWorld.make()
+    let world = try await FamilyMigrateWorld()
     let loosen = tampering(world) { agents in
       for file in files(in: agents, ending: ".token") { chmod(file.path, 0o644) }
     }
@@ -369,7 +369,7 @@ struct FamilyMigrateProofTests {
   @Test func test_anInstructionFileThatCannotBeRead_failsTheFilesStep_withTheReasonFromTheSystem()
     async throws
   {
-    let world = try await FamilyMigrateWorld.make()
+    let world = try await FamilyMigrateWorld()
     let garble = tampering(world) { agents in
       for file in files(in: agents, ending: ".md") {
         try? Data([0xFF, 0xFE, 0xFD]).write(to: file)

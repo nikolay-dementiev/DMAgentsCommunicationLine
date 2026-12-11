@@ -46,7 +46,7 @@ struct FamilyMigrateCreateTests {
   }
 
   @Test func test_everyAgentIsCreated_theHeadFirst_withItsFiles() async throws {
-    let world = try await FamilyMigrateWorld.make()
+    let world = try await FamilyMigrateWorld()
     let plan = try FamilyPlan.parse(
       Data(
         """
@@ -72,7 +72,7 @@ struct FamilyMigrateCreateTests {
   }
 
   @Test func test_aFailureAfterTheHead_disablesEveryPrincipalOfTheRun_andNamesThem() async throws {
-    let world = try await FamilyMigrateWorld.make()
+    let world = try await FamilyMigrateWorld()
     let migration = world.migration(wrapping: foreignFile(after: world, named: "example-builder"))
 
     let failure = await creationFailure {
@@ -99,7 +99,7 @@ struct FamilyMigrateCreateTests {
   }
 
   @Test func test_whenDisablingIsRefused_theErrorSaysThePrincipalIsStillEnabled() async throws {
-    let world = try await FamilyMigrateWorld.make()
+    let world = try await FamilyMigrateWorld()
     let migration = world.migration(
       wrapping: foreignFile(after: world, named: "example-builder", refuseDisable: true))
 
@@ -115,7 +115,7 @@ struct FamilyMigrateCreateTests {
   }
 
   @Test func test_aFailureOnTheFirstAgent_hasNothingToRollBack() async throws {
-    let world = try await FamilyMigrateWorld.make()
+    let world = try await FamilyMigrateWorld()
     let head = world.commandFile("example-head")
     try FileManager.default.createDirectory(
       at: head.deletingLastPathComponent(), withIntermediateDirectories: true)

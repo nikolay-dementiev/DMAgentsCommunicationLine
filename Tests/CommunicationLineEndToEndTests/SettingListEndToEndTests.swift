@@ -22,7 +22,7 @@ struct SettingListEndToEndTests {
 
     #expect(list.status == 0, "the command succeeds: \(list.err)")
     let row = try #require(
-      await lines(list.out).first { $0.first == "health.threshold" },
+      lines(list.out).first { $0.first == "health.threshold" },
       "the key is listed: \(list.out)")
     #expect(row[1] == "600", "alice's family value: \(row)")
     #expect(row[2] == "family", "and its source: \(row)")
