@@ -23,7 +23,7 @@ but not on every channel of the route" and its `6` is a different fault; the kit
 | Status | Meaning |
 |---|---|
 | `0` | Done (or already so: a flip to the mode the agent has is a no-op) |
-| `1` | Failed: an error, or a change that was written and then undone |
+| `1` | Failed: an error (including a JSON document that cannot be encoded: `encode_failed`), or a change that was written and then undone |
 | `2` | Usage error |
 | `3` | Refused, nothing changed (no terminal, a failed check, a declined question) |
 | `4` | `mail-status` only: something is degraded or a finding was made |
@@ -161,7 +161,7 @@ restores the previous master (the rejected bytes stay as `.rejected.json`) and e
 | `refusal` | object or null | `code` and `message` when refused |
 | `unhandled` | object | `file` and `commline`: counts of unhandled items, or null when unknown |
 | `readback` | object or null | `mode` as the view script printed it |
-| `master_sha256` | string or null | Hash of the master after the change |
+| `master_sha256` | string or null | Hash of the master after the change, or `unreadable` |
 
 ## mail-settings mark-facade
 
