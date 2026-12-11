@@ -26,101 +26,100 @@ private final class BackgroundWait: @unchecked Sendable {
   }
 
   /// The result, or `nil` when the wait is still running after `seconds`.
-  func result(within seconds: TimeInterval) throws -> WaitResult? {
-    guard finished.wait(timeout: .now() + seconds) == .success else { return nil }
+  func result(within seconds: TimeInterval) async throws -> WaitResult? {
+    guard await signalled(finished, within: seconds) else { return nil }
     return try lock.withLock { try #require(outcome) }.get()
   }
 }
 
 @Suite struct MessageWaitTests {
-  private func waitUntilParked(_ arrival: InProcessMailArrival, count: Int = 1) throws {
-    let deadline = Date().addingTimeInterval(5)
-    while arrival.parkedWaiterCount < count {
-      try #require(Date() < deadline, "the waiter never parked")
-      Thread.sleep(forTimeInterval: 0.005)
-    }
+  private func waitUntilParked(_ arrival: InProcessMailArrival, count: Int = 1) async throws {
+    let mail = arrival
+    let parked = await poll(within: 5) { mail.parkedWaiterCount >= count }
+    try #require(parked, "the waiter never parked")
   }
 
-  @Test func test_wait_withPendingMail_returnsAtOnceWithoutParking() throws {
+  @Test func test_wait_withPendingMail_returnsAtOnceWithoutParking() async throws {
     let fixture = try MessagingFixture()
     try fixture.mail(from: fixture.alphaToken, to: fixture.alphaPeer)
 
-    let result = try fixture.messages.wait(token: fixture.alphaPeerToken, timeout: 30)
+    let result = try await fixture.messages.waiting(token: fixture.alphaPeerToken, timeout: 30)
 
     #expect(result == .mail, "pending mail is returned")
     #expect(fixture.recorder.waitTimeouts.isEmpty, "the caller did not park")
   }
 
-  @Test func test_wait_withoutMail_timesOutWithADistinctResult() throws {
+  @Test func test_wait_withoutMail_timesOutWithADistinctResult() async throws {
     let arrival = InProcessMailArrival()
     let fixture = try MessagingFixture(arrival: arrival)
 
-    let result = try fixture.messages.wait(token: fixture.alphaPeerToken, timeout: 0.05)
+    let result = try await fixture.messages.waiting(token: fixture.alphaPeerToken, timeout: 0.05)
 
     #expect(result == .timedOut, "nothing arrived")
     #expect(arrival.parkedWaiterCount == 0, "the waiter is gone after the timeout")
   }
 
-  @Test func test_wait_whenCancelled_endsAtOnceAndGivesItsPlaceBack() throws {
+  @Test func test_wait_whenCancelled_endsAtOnceAndGivesItsPlaceBack() async throws {
     let arrival = InProcessMailArrival()
     let fixture = try MessagingFixture(arrival: arrival)
     let cancellation = WaitCancellation()
     let waiter = BackgroundWait(
       fixture.messages, token: fixture.alphaPeerToken, timeout: 30, cancellation: cancellation)
-    try waitUntilParked(arrival)
+    try await waitUntilParked(arrival)
     #expect(fixture.waitQuota.activeCount == 1, "the parked wait holds a place")
 
     cancellation.cancel()
 
-    #expect(try waiter.result(within: 5) == .timedOut, "the cancelled wait ended long before 30 s")
+    #expect(
+      try await waiter.result(within: 5) == .timedOut, "the cancelled wait ended long before 30 s")
     #expect(arrival.parkedWaiterCount == 0, "it is no longer parked")
     #expect(fixture.waitQuota.activeCount == 0, "its place in the quota is free again")
   }
 
-  @Test func test_wait_cancelledBeforeItStarted_doesNotPark() throws {
+  @Test func test_wait_cancelledBeforeItStarted_doesNotPark() async throws {
     let arrival = InProcessMailArrival()
     let fixture = try MessagingFixture(arrival: arrival)
     let cancellation = WaitCancellation()
     cancellation.cancel()
 
-    let result = try fixture.messages.wait(
+    let result = try await fixture.messages.waiting(
       token: fixture.alphaPeerToken, timeout: 30, cancellation: cancellation)
 
     #expect(result == .timedOut, "a cancellation that came first is honoured")
     #expect(fixture.waitQuota.activeCount == 0, "no place was taken")
   }
 
-  @Test func test_wait_wakesWhenMailIsSentToTheWaiter() throws {
+  @Test func test_wait_wakesWhenMailIsSentToTheWaiter() async throws {
     let arrival = InProcessMailArrival()
     let fixture = try MessagingFixture(arrival: arrival)
     let waiter = BackgroundWait(fixture.messages, token: fixture.alphaPeerToken, timeout: 30)
-    try waitUntilParked(arrival)
+    try await waitUntilParked(arrival)
 
     try fixture.mail(from: fixture.alphaToken, to: fixture.alphaPeer)
 
-    #expect(try waiter.result(within: 10) == .mail, "the waiter woke with mail")
+    #expect(try await waiter.result(within: 10) == .mail, "the waiter woke with mail")
   }
 
-  @Test func test_wait_doesNotWakeForMailSentToSomeoneElse() throws {
+  @Test func test_wait_doesNotWakeForMailSentToSomeoneElse() async throws {
     let arrival = InProcessMailArrival()
     let fixture = try MessagingFixture(arrival: arrival)
     let waiter = BackgroundWait(fixture.messages, token: fixture.alphaPeerToken, timeout: 0.4)
-    try waitUntilParked(arrival)
+    try await waitUntilParked(arrival)
 
     try fixture.mail(from: fixture.alphaToken, to: fixture.alphaHead)
 
-    #expect(try waiter.result(within: 10) == .timedOut, "the waiter slept until its timeout")
+    #expect(try await waiter.result(within: 10) == .timedOut, "the waiter slept until its timeout")
   }
 
-  @Test func test_wait_defaultsToTheCatalogWaitAndIsCappedByIt() throws {
+  @Test func test_wait_defaultsToTheCatalogWaitAndIsCappedByIt() async throws {
     let fixture = try MessagingFixture()
 
-    _ = try fixture.messages.wait(token: fixture.alphaPeerToken, timeout: nil)
+    _ = try await fixture.messages.waiting(token: fixture.alphaPeerToken, timeout: nil)
     _ = try fixture.settings.change(
       SettingAddress(key: "messaging.wait", scope: .global, subject: nil), to: .integer(60),
       ownerToken: fixture.owner)
-    _ = try fixture.messages.wait(token: fixture.alphaPeerToken, timeout: 3600)
-    _ = try fixture.messages.wait(token: fixture.alphaPeerToken, timeout: 5)
+    _ = try await fixture.messages.waiting(token: fixture.alphaPeerToken, timeout: 3600)
+    _ = try await fixture.messages.waiting(token: fixture.alphaPeerToken, timeout: 5)
 
     // A park is cut into slices of messaging.wait_recheck, so the time of each call is the sum.
     let parked: TimeInterval = fixture.recorder.waitTimeouts.reduce(0) { $0 + $1 }
@@ -128,23 +127,23 @@ private final class BackgroundWait: @unchecked Sendable {
     #expect(parked == expected, "default, capped, shorter request kept")
   }
 
-  @Test func test_wait_zeroCatalogWait_neverParks() throws {
+  @Test func test_wait_zeroCatalogWait_neverParks() async throws {
     let fixture = try MessagingFixture()
     _ = try fixture.settings.change(
       SettingAddress(key: "messaging.wait", scope: .global, subject: nil), to: .integer(0),
       ownerToken: fixture.owner)
 
-    let result = try fixture.messages.wait(token: fixture.alphaPeerToken, timeout: 30)
+    let result = try await fixture.messages.waiting(token: fixture.alphaPeerToken, timeout: 30)
 
     #expect(result == .timedOut, "no mail and no parking")
     #expect(fixture.recorder.waitTimeouts.isEmpty, "parked waits are disabled")
   }
 
-  @Test func test_wait_ownerToken_isRefused() throws {
+  @Test func test_wait_ownerToken_isRefused() async throws {
     let fixture = try MessagingFixture()
 
-    #expect(throws: IdentityError.principalCredentialRequired) {
-      _ = try fixture.messages.wait(token: fixture.owner, timeout: 1)
+    await #expect(throws: IdentityError.principalCredentialRequired) {
+      _ = try await fixture.messages.waiting(token: fixture.owner, timeout: 1)
     }
   }
 
@@ -171,27 +170,29 @@ private final class BackgroundWait: @unchecked Sendable {
     }
   }
 
-  @Test func test_arrival_signalForSomeoneElse_doesNotWakeAWaiter() {
+  @Test func test_arrival_signalForSomeoneElse_doesNotWakeAWaiter() async {
     let arrival = InProcessMailArrival()
     let waiting = PrincipalID("waiting")
     let ticket = arrival.ticket(for: waiting)
     signalSoon(arrival, recipients: [PrincipalID("someone-else")])
 
     #expect(
-      arrival.wait(for: waiting, since: ticket, timeout: 0.4) == .timedOut,
+      await offPool { arrival.wait(for: waiting, since: ticket, timeout: 0.4) } == .timedOut,
       "only a signal naming the waiter wakes it")
   }
 
-  @Test func test_arrival_signalForTheWaiter_wakesIt() {
+  @Test func test_arrival_signalForTheWaiter_wakesIt() async {
     let arrival = InProcessMailArrival()
     let waiting = PrincipalID("waiting")
     let ticket = arrival.ticket(for: waiting)
     signalSoon(arrival, recipients: [waiting])
 
-    #expect(arrival.wait(for: waiting, since: ticket, timeout: 10) == .signalled, "woken")
+    #expect(
+      await offPool { arrival.wait(for: waiting, since: ticket, timeout: 10) } == .signalled,
+      "woken")
   }
 
-  @Test func test_arrival_signalBetweenTheTicketAndTheWait_isNotLost() {
+  @Test func test_arrival_signalBetweenTheTicketAndTheWait_isNotLost() async {
     let arrival = InProcessMailArrival()
     let waiting = PrincipalID("waiting")
     let ticket = arrival.ticket(for: waiting)
@@ -200,7 +201,7 @@ private final class BackgroundWait: @unchecked Sendable {
     let started = Date()
 
     #expect(
-      arrival.wait(for: waiting, since: ticket, timeout: 10) == .signalled,
+      await offPool { arrival.wait(for: waiting, since: ticket, timeout: 10) } == .signalled,
       "a signal after the ticket is reported")
     #expect(
       Date().timeIntervalSince(started) < 1, "and it returns at once instead of parking")
@@ -226,11 +227,12 @@ private final class BackgroundWait: @unchecked Sendable {
     }
   }
 
-  @Test func test_wait_aSignalThatFindsNothingPending_keepsWaitingForTheRestOfTheTime() throws {
+  @Test func test_wait_aSignalThatFindsNothingPending_keepsWaitingForTheRestOfTheTime() async throws
+  {
     let arrival = ScriptedArrival([.signalled])
     let fixture = try MessagingFixture(arrival: arrival)
 
-    let result = try fixture.messages.wait(token: fixture.alphaPeerToken, timeout: 30)
+    let result = try await fixture.messages.waiting(token: fixture.alphaPeerToken, timeout: 30)
 
     #expect(result == .timedOut, "a wake with an empty inbox is not mail")
     let rest: TimeInterval = arrival.timeouts.dropFirst().reduce(0) { $0 + $1 }

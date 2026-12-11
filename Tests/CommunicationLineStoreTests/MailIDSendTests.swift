@@ -117,7 +117,8 @@ import Testing
     }
   }
 
-  @Test func test_send_manyConnectionsAtOnce_storeExactlyOne_andTheRestAreDuplicates() throws {
+  @Test func test_send_manyConnectionsAtOnce_storeExactlyOne_andTheRestAreDuplicates() async throws
+  {
     for _ in 0..<5 {
       let fixture = try MessagingFixture()
       let path = fixture.identity.scratch.storePath
@@ -134,15 +135,17 @@ import Testing
       nonisolated(unsafe) var errors: [String] = []
       nonisolated(unsafe) var stored = 0
 
-      DispatchQueue.concurrentPerform(iterations: callers) { index in
-        let message = OutgoingMessage(
-          id: MessageID("race-\(index)"), mailID: mail, sender: sender, recipients: [recipient],
-          subject: "s", body: "b", createdAt: Date(timeIntervalSince1970: 1_800_000_000))
-        do {
-          try stores[index].send(message) { _ in }
-          lock.withLock { stored += 1 }
-        } catch {
-          lock.withLock { errors.append("\(error)") }
+      await offPool {
+        DispatchQueue.concurrentPerform(iterations: callers) { index in
+          let message = OutgoingMessage(
+            id: MessageID("race-\(index)"), mailID: mail, sender: sender, recipients: [recipient],
+            subject: "s", body: "b", createdAt: Date(timeIntervalSince1970: 1_800_000_000))
+          do {
+            try stores[index].send(message) { _ in }
+            lock.withLock { stored += 1 }
+          } catch {
+            lock.withLock { errors.append("\(error)") }
+          }
         }
       }
 

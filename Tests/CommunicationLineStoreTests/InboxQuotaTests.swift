@@ -63,7 +63,7 @@ import Testing
 
   // MARK: - The write lock
 
-  @Test func test_theLastSlotOfAnInbox_goesToExactlyOneOfTwoConcurrentSenders() throws {
+  @Test func test_theLastSlotOfAnInbox_goesToExactlyOneOfTwoConcurrentSenders() async throws {
     // The two threads below touch the fixture one after the other: the first one is paused inside
     // its transaction and the second one waits for the write lock.
     nonisolated(unsafe) let fixture = try MessagingFixture()
@@ -89,7 +89,7 @@ import Testing
           ).id
         })
     }
-    counted.wait()
+    await offPool { counted.wait() }
 
     let second = Outcome()
     Thread.detachNewThread {
@@ -100,10 +100,10 @@ import Testing
           ).id
         })
     }
-    let finishedEarly = second.finished.wait(timeout: .now() + 0.4) == .success
+    let finishedEarly = await signalled(second.finished, within: 0.4)
     release.signal()
-    first.finished.wait()
-    if !finishedEarly { second.finished.wait() }
+    await offPool { first.finished.wait() }
+    if !finishedEarly { await offPool { second.finished.wait() } }
 
     #expect(!finishedEarly, "the second sender waited for the write lock of the first one")
     #expect((try? first.result?.get()) != nil, "the first sender took the last slot")

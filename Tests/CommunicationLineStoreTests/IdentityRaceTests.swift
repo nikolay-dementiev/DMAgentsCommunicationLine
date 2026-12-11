@@ -23,29 +23,33 @@ import Testing
 
   private func race(
     on path: URL, callers: Int = 8, _ action: @escaping (IdentityService) throws -> CredentialToken
-  ) throws -> [Outcome] {
+  ) async throws -> [Outcome] {
     nonisolated(unsafe) let services = try (0..<callers).map { _ in try service(on: path) }
     nonisolated(unsafe) let run = action
     let lock = NSLock()
     nonisolated(unsafe) var outcomes: [Outcome] = []
-    DispatchQueue.concurrentPerform(iterations: callers) { index in
-      let outcome: Outcome
-      do {
-        outcome = .token(try run(services[index]))
-      } catch {
-        outcome = .failure("\(error)")
+    await offPool {
+      DispatchQueue.concurrentPerform(iterations: callers) { index in
+        let outcome: Outcome
+        do {
+          outcome = .token(try run(services[index]))
+        } catch {
+          outcome = .failure("\(error)")
+        }
+        lock.withLock { outcomes.append(outcome) }
       }
-      lock.withLock { outcomes.append(outcome) }
     }
     return outcomes
   }
 
-  @Test func test_issueOwnerCredential_manyCallersBootstrapAtOnce_exactlyOneWins() throws {
+  @Test func test_issueOwnerCredential_manyCallersBootstrapAtOnce_exactlyOneWins() async throws {
     for _ in 0..<10 {
       let scratch = try TemporaryDirectory()
       let first = try service(on: scratch.storePath)
 
-      let outcomes = try race(on: scratch.storePath) { try $0.issueOwnerCredential(replacing: nil) }
+      let outcomes = try await race(on: scratch.storePath) {
+        try $0.issueOwnerCredential(replacing: nil)
+      }
 
       let winners = outcomes.compactMap { outcome -> CredentialToken? in
         if case .token(let token) = outcome { return token }
@@ -63,12 +67,14 @@ import Testing
     }
   }
 
-  @Test func test_issueOwnerCredential_manyCallersRotateWithTheSameToken_exactlyOneWins() throws {
+  @Test func test_issueOwnerCredential_manyCallersRotateWithTheSameToken_exactlyOneWins()
+    async throws
+  {
     for _ in 0..<10 {
       let fixture = try IdentityFixture()
       let current = fixture.owner
 
-      let outcomes = try race(on: fixture.scratch.storePath) {
+      let outcomes = try await race(on: fixture.scratch.storePath) {
         try $0.issueOwnerCredential(replacing: current)
       }
 

@@ -40,24 +40,26 @@ private final class SpyWaitLimiter: WaitLimiting, @unchecked Sendable {
     return (fixture, service)
   }
 
-  @Test func test_wait_takesItsPlaceFromTheInjectedLimiter_andGivesItBack() throws {
+  @Test func test_wait_takesItsPlaceFromTheInjectedLimiter_andGivesItBack() async throws {
     let limiter = SpyWaitLimiter()
     let (fixture, service) = try makeSUT(limiter: limiter)
 
-    let result = try service.wait(token: fixture.alphaToken, timeout: 5)
+    let result = try await service.waiting(token: fixture.alphaToken, timeout: 5)
 
     #expect(result == .timedOut, "nothing is pending, so the wait times out")
     #expect(limiter.acquired == [fixture.alpha.id], "the wait asked the limiter for a place")
     #expect(limiter.released == [fixture.alpha.id], "and gave that place back when it ended")
   }
 
-  @Test func test_wait_whenTheLimiterRefuses_failsWithTooManyWaiters_andReleasesNothing() throws {
+  @Test func test_wait_whenTheLimiterRefuses_failsWithTooManyWaiters_andReleasesNothing()
+    async throws
+  {
     let limiter = SpyWaitLimiter()
     limiter.refuses = true
     let (fixture, service) = try makeSUT(limiter: limiter)
 
-    #expect(throws: MessagingError.tooManyWaiters, "a refused place is the caller's error") {
-      _ = try service.wait(token: fixture.alphaToken, timeout: 5)
+    await #expect(throws: MessagingError.tooManyWaiters, "a refused place is the caller's error") {
+      _ = try await service.waiting(token: fixture.alphaToken, timeout: 5)
     }
     #expect(limiter.released.isEmpty, "a place that was never taken is not given back")
   }
