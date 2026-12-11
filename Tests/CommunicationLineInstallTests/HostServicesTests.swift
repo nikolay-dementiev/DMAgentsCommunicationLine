@@ -243,38 +243,44 @@ struct SocketReadinessTests {
     try SocketReadiness(interval: 0.01).waitUntilAnswering(socket: socket, within: 60)
   }
 
-  @Test func test_aSocketThatAcceptsButNeverAnswers_isNotReady() throws {
+  @Test func test_aSocketThatAcceptsButNeverAnswers_isNotReady() async throws {
     let home = try TemporaryHome()
     let socket = home.url.appendingPathComponent("silent.sock")
     let responder = try respond(at: socket.path, .silent)
     defer { responder.stop() }
     let started = Date()
 
-    #expect(throws: InstallError.self, "a listener that says nothing is not a service") {
-      try SocketReadiness(interval: 0.01).waitUntilAnswering(socket: socket, within: 0.5)
+    await #expect(throws: InstallError.self, "a listener that says nothing is not a service") {
+      try await offPool {
+        try SocketReadiness(interval: 0.01).waitUntilAnswering(socket: socket, within: 0.5)
+      }
     }
 
     #expect(Date().timeIntervalSince(started) < 60, "it gives up at the deadline")
   }
 
-  @Test func test_aSocketThatAnswersWithSomethingElse_isNotReady() throws {
+  @Test func test_aSocketThatAnswersWithSomethingElse_isNotReady() async throws {
     let home = try TemporaryHome()
     let socket = home.url.appendingPathComponent("garbage.sock")
     let responder = try respond(at: socket.path, .garbage)
     defer { responder.stop() }
 
-    #expect(throws: InstallError.self, "bytes that are not a response are not a service") {
-      try SocketReadiness(interval: 0.01).waitUntilAnswering(socket: socket, within: 0.5)
+    await #expect(throws: InstallError.self, "bytes that are not a response are not a service") {
+      try await offPool {
+        try SocketReadiness(interval: 0.01).waitUntilAnswering(socket: socket, within: 0.5)
+      }
     }
   }
 
-  @Test func test_aSocketThatNeverAppears_failsWithinTheTimeLimit() throws {
+  @Test func test_aSocketThatNeverAppears_failsWithinTheTimeLimit() async throws {
     let home = try TemporaryHome()
     let started = Date()
 
-    #expect(throws: InstallError.self) {
-      try SocketReadiness(interval: 0.01).waitUntilAnswering(
-        socket: home.url.appendingPathComponent("none.sock"), within: 0.3)
+    let missing = home.url.appendingPathComponent("none.sock")
+    await #expect(throws: InstallError.self) {
+      try await offPool {
+        try SocketReadiness(interval: 0.01).waitUntilAnswering(socket: missing, within: 0.3)
+      }
     }
 
     #expect(Date().timeIntervalSince(started) < 60, "it gives up instead of hanging")
@@ -301,7 +307,7 @@ struct SocketReadinessTests {
     #expect(attempts.count >= 3, "the check kept trying while the socket was missing")
   }
 
-  @Test func test_anOwnerRequestThatNeverGetsAnAnswer_failsAtTheSharedDeadline() throws {
+  @Test func test_anOwnerRequestThatNeverGetsAnAnswer_failsAtTheSharedDeadline() async throws {
     let home = try TemporaryHome()
     let executables = try TemporaryHome()
     let layout = HostLayout(home: home.url)
@@ -328,7 +334,7 @@ struct SocketReadinessTests {
       done.signal()
     }
 
-    let finished = done.wait(timeout: .now() + 5) == .success
+    let finished = await signalled(done, within: 5)
 
     #expect(finished, "the install did not hang on a service that stopped answering")
     if finished {

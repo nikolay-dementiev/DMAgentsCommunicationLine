@@ -85,7 +85,8 @@ struct OwnerRecoveryTests {
       ], "the service is unloaded before the database is touched and loaded afterwards")
   }
 
-  @Test func test_recover_whenItFailsAfterTheServiceWasStopped_startsTheServiceAgain() throws {
+  @Test func test_recover_whenItFailsAfterTheServiceWasStopped_startsTheServiceAgain() async throws
+  {
     let world = try World()
     let folder = world.layout.storeFolder.path
     try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: folder)
@@ -93,8 +94,9 @@ struct OwnerRecoveryTests {
       try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder)
     }
 
-    #expect(throws: (any Error).self, "the store folder cannot be written") {
-      _ = try world.recover()
+    nonisolated(unsafe) let recovering = world
+    await #expect(throws: (any Error).self, "the store folder cannot be written") {
+      _ = try await offPool { try recovering.recover() }
     }
 
     #expect(world.launchd.loaded, "the service that was running before runs again")
