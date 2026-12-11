@@ -21,17 +21,17 @@ struct FamilyMigrateCommandEndToEndTests {
 
   private func migrate(
     _ world: FamilyMigrateWorld, plan: String, extra: [String] = []
-  ) throws -> (status: Int32, out: String, err: String) {
-    try world.installed.run(
+  ) async throws -> (status: Int32, out: String, err: String) {
+    try await world.installed.run(
       ["family", "migrate", "--plan", plan, "--home", world.installed.home.url.path] + extra,
       tokenFile: world.layout.ownerTokenURL.path)
   }
 
-  @Test func test_theJSONReport_isOneObject_withTheFieldsOfTheContract() throws {
-    let world = try FamilyMigrateWorld()
+  @Test func test_theJSONReport_isOneObject_withTheFieldsOfTheContract() async throws {
+    let world = try await FamilyMigrateWorld.make()
     let plan = try writePlan(in: world)
 
-    let result = try migrate(world, plan: plan, extra: ["--json"])
+    let result = try await migrate(world, plan: plan, extra: ["--json"])
 
     #expect(result.status == 0, "a migration that proves its mail exits 0: \(result.err)")
     let report = try #require(
@@ -65,11 +65,11 @@ struct FamilyMigrateCommandEndToEndTests {
     #expect(try world.principals(family: "example").count == 3, "the service lists the family")
   }
 
-  @Test func test_aDryRun_listsWhatItWouldCreate_andCreatesNothing() throws {
-    let world = try FamilyMigrateWorld()
+  @Test func test_aDryRun_listsWhatItWouldCreate_andCreatesNothing() async throws {
+    let world = try await FamilyMigrateWorld.make()
     let plan = try writePlan(in: world)
 
-    let result = try migrate(world, plan: plan, extra: ["--dry-run"])
+    let result = try await migrate(world, plan: plan, extra: ["--dry-run"])
 
     #expect(result.status == 0, "a dry run that finds no fault exits 0: \(result.err)")
     for name in ["example-head", "example-builder", "example-reviewer"] {
@@ -81,8 +81,9 @@ struct FamilyMigrateCommandEndToEndTests {
       "no command file was written")
   }
 
-  @Test func test_aPlanThatIsRefused_exitsWithTheUsageStatus_namingTheFileAndTheField() throws {
-    let world = try FamilyMigrateWorld()
+  @Test func test_aPlanThatIsRefused_exitsWithTheUsageStatus_namingTheFileAndTheField() async throws
+  {
+    let world = try await FamilyMigrateWorld.make()
     let plan = try writePlan(
       """
       {"family": "example", "agents": [
@@ -90,7 +91,7 @@ struct FamilyMigrateCommandEndToEndTests {
         {"role": "agent", "name": ""}]}
       """, in: world)
 
-    let result = try migrate(world, plan: plan)
+    let result = try await migrate(world, plan: plan)
 
     #expect(result.status == 2, "a plan problem is a usage error")
     #expect(result.out.isEmpty, "nothing is printed as a result: \(result.out)")
@@ -100,9 +101,11 @@ struct FamilyMigrateCommandEndToEndTests {
     #expect(try world.principals(family: "example").isEmpty, "nothing was created")
   }
 
-  @Test func test_aNameWithASpaceAtTheEnd_isRefused_notCreatedAsASecondEnabledPrincipal() throws {
-    let world = try FamilyMigrateWorld()
-    _ = try world.installed.addAgent(family: "example", name: "example-head")
+  @Test func test_aNameWithASpaceAtTheEnd_isRefused_notCreatedAsASecondEnabledPrincipal()
+    async throws
+  {
+    let world = try await FamilyMigrateWorld.make()
+    _ = try await world.installed.addAgent(family: "example", name: "example-head")
     let plan = try writePlan(
       """
       {"family": "example", "agents": [
@@ -110,7 +113,7 @@ struct FamilyMigrateCommandEndToEndTests {
         {"role": "agent", "name": "example-builder"}]}
       """, in: world)
 
-    let result = try migrate(world, plan: plan)
+    let result = try await migrate(world, plan: plan)
 
     #expect(result.status == 2, "a name the service would trim is a plan problem: \(result.err)")
     #expect(result.err.contains("agents[0].name"), "stderr names the field: \(result.err)")
@@ -119,15 +122,15 @@ struct FamilyMigrateCommandEndToEndTests {
       "the enabled principal is still the only one of the family")
   }
 
-  @Test func test_aCommandFileThatExists_failsThePreflight_andNothingIsCreated() throws {
-    let world = try FamilyMigrateWorld()
+  @Test func test_aCommandFileThatExists_failsThePreflight_andNothingIsCreated() async throws {
+    let world = try await FamilyMigrateWorld.make()
     let plan = try writePlan(in: world)
     let taken = world.commandFile("example-builder")
     try FileManager.default.createDirectory(
       at: taken.deletingLastPathComponent(), withIntermediateDirectories: true)
     try "not ours".write(to: taken, atomically: true, encoding: .utf8)
 
-    let result = try migrate(world, plan: plan)
+    let result = try await migrate(world, plan: plan)
 
     #expect(result.status == 1, "a preflight failure exits 1")
     #expect(result.out.isEmpty, "standard output stays empty: \(result.out)")
@@ -137,13 +140,13 @@ struct FamilyMigrateCommandEndToEndTests {
       try String(contentsOf: taken, encoding: .utf8) == "not ours", "the file was left as it was")
   }
 
-  @Test func test_standardError_neverHoldsATokenOfTheOwnerOrOfTheNewAgents() throws {
-    let world = try FamilyMigrateWorld()
+  @Test func test_standardError_neverHoldsATokenOfTheOwnerOrOfTheNewAgents() async throws {
+    let world = try await FamilyMigrateWorld.make()
     let broken = try writePlan("{", named: "broken.json", in: world)
     let plan = try writePlan(in: world)
 
-    let failed = try migrate(world, plan: broken)
-    let done = try migrate(world, plan: plan)
+    let failed = try await migrate(world, plan: broken)
+    let done = try await migrate(world, plan: plan)
 
     var secrets = [world.ownerToken]
     let tokenFiles = try FileManager.default.subpathsOfDirectory(
