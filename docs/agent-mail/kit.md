@@ -25,7 +25,7 @@ but not on every channel of the route" and its `6` is a different fault; the kit
 | `0` | Done (or already so: a flip to the mode the agent has is a no-op) |
 | `1` | Failed: an error (including a JSON document that cannot be encoded: `encode_failed`), or a change that was written and then undone |
 | `2` | Usage error |
-| `3` | Refused, nothing changed (no terminal, a failed check, a declined question) |
+| `3` | Refused, nothing changed (no terminal, a failed check, a declined question, or a question that could not be shown: standard error says so) |
 | `4` | `mail-status` only: something is degraded or a finding was made |
 
 With `--json` a failure is `{"error":{"code":...,"message":...}}` on standard error and nothing

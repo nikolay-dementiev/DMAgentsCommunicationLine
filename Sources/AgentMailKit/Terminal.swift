@@ -13,14 +13,16 @@ public struct PosixTerminal: Terminal {
   private let input: Int32
   private let output: Int32
   private let controllingTerminal: String
+  private let errorOutput: Int32
 
   public init(
     input: Int32 = STDIN_FILENO, output: Int32 = STDOUT_FILENO,
-    controllingTerminal: String = "/dev/tty"
+    controllingTerminal: String = "/dev/tty", errorOutput: Int32 = STDERR_FILENO
   ) {
     self.input = input
     self.output = output
     self.controllingTerminal = controllingTerminal
+    self.errorOutput = errorOutput
   }
 
   public var isInteractive: Bool {
@@ -33,7 +35,13 @@ public struct PosixTerminal: Terminal {
 
   public func ask(_ question: String) -> String? {
     let bytes = Array(question.utf8)
-    _ = bytes.withUnsafeBufferPointer { write(output, $0.baseAddress, $0.count) }
+    let written = bytes.withUnsafeBufferPointer { write(output, $0.baseAddress, $0.count) }
+    guard written == bytes.count else {
+      let cause = written < 0 ? String(cString: strerror(errno)) : "short write"
+      let notice = Array("the question could not be shown (\(cause)); it counts as declined\n".utf8)
+      _ = notice.withUnsafeBufferPointer { write(errorOutput, $0.baseAddress, $0.count) }
+      return nil
+    }
     var line: [UInt8] = []
     var byte: UInt8 = 0
     while line.count < 512 {
