@@ -170,13 +170,11 @@ public struct MasterStore: Sendable {
       try await verify(entry.agent ?? "")
     } catch {
       var cause = asFailure(error, code: "readback_failed")
-      if let current = try? NoFollow.readData(masterPath) {
-        do {
-          try keep(current, suffix: ".rejected")
-        } catch {
-          cause = KitFailure(
-            code: cause.code, message: "\(cause.message); the rejected copy was not kept: \(error)")
-        }
+      do {
+        try keep(try NoFollow.readData(masterPath), suffix: ".rejected")
+      } catch {
+        cause = KitFailure(
+          code: cause.code, message: "\(cause.message); the rejected copy was not kept: \(error)")
       }
       throw await undo(entry, previous: previous, cause: cause)
     }

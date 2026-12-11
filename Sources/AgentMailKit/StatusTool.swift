@@ -147,10 +147,12 @@ enum StatusTool {
           "listening_since_ms": $0.listeningSinceMs ?? NSNull(),
         ] as [String: Any]
       } ?? NSNull()
+    let eventsInfo = events(
+      agent, now: Int(dependencies.clock.nowMs()), degraded: &degraded)
     return [
       "name": agent.name, "family": agent.family, "mode": agent.mode.rawValue,
       "facade": facade(agent.facade), "channels": channels, "waiter": ["running": running],
-      "commline": commline, "events": events(agent, now: Int(dependencies.clock.nowMs())),
+      "commline": commline, "events": eventsInfo,
     ]
   }
 
@@ -163,11 +165,23 @@ enum StatusTool {
     ]
   }
 
-  private static func events(_ agent: MasterFile.Agent, now: Int) -> [String: Any] {
+  private static func events(
+    _ agent: MasterFile.Agent, now: Int, degraded: inout [[String: Any]]
+  ) -> [String: Any] {
     var recent: [String: Int] = [:]
     var lastWake: Int?
     var lastFallback: Int?
-    if let text = try? NoFollow.readString("\(agent.stateDir)/events.jsonl") {
+    let eventsPath = "\(agent.stateDir)/events.jsonl"
+    var text: String?
+    if NoFollow.exists(eventsPath) {
+      do {
+        text = try NoFollow.readString(eventsPath)
+      } catch {
+        degraded.append(
+          ["agent": agent.name, "channel": NSNull(), "reason": "events: \(eventsPath): \(error)"])
+      }
+    }
+    if let text {
       for line in text.split(separator: "\n") {
         guard let object = try? JSONSerialization.jsonObject(with: Data(line.utf8)),
           let event = object as? [String: Any], let kind = event["kind"] as? String,

@@ -188,7 +188,8 @@ unreachable commline degrades its agents and produces no findings. An agent whos
 cannot be made or parsed is degraded with the reason (`settings: ...`), and a sender's outbox
 record that exists but cannot be read is degraded with its mail id (`outbox record <id>: ...`);
 an absent record is not a failure. A recipient's ledger that cannot be read degrades the agent
-(`ledger: ...`) and no `missing_commline_copy` is claimed for it. In the agent rows too, an agent whose settings view cannot be
+(`ledger: ...`) and no `missing_commline_copy` is claimed for it. An event log that exists but
+cannot be read degrades the agent (`events: ...`); an absent log is an empty one. In the agent rows too, an agent whose settings view cannot be
 made is degraded (`settings: ...`, no channel) and the remarks of a channel are appended to its
 degraded reason.
 
