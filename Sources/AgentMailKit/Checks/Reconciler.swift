@@ -62,6 +62,7 @@ public struct Reconciler: Sendable {
 
     var pending: [String: [ChannelCopy]] = [:]
     var ledgers: [String: LedgerSnapshot] = [:]
+    var unreadableLedgers: Set<String> = []
     for agent in members {
       guard agent.commline != nil else { continue }
       let complaints = Complaints()
@@ -73,7 +74,17 @@ public struct Reconciler: Sendable {
           AgentDegradation(agent: agent.name, reason: "settings: \(error)\(complaints.suffix)"))
         continue
       }
-      ledgers[agent.name] = stack.ledger.snapshot()
+      let snapshot = stack.ledger.snapshot()
+      if let reason = snapshot.unreadableReason {
+        degraded.append(AgentDegradation(agent: agent.name, reason: "ledger: \(reason)"))
+        unreadableLedgers.insert(agent.name)
+      } else if snapshot.unreadableLines > 0 {
+        degraded.append(
+          AgentDegradation(
+            agent: agent.name, reason: "ledger: \(snapshot.unreadableLines) unreadable lines"))
+        unreadableLedgers.insert(agent.name)
+      }
+      ledgers[agent.name] = snapshot
       do {
         pending[agent.name] = try await stack.commline?.pending() ?? []
       } catch {
@@ -94,8 +105,10 @@ public struct Reconciler: Sendable {
             detail: "the recipient has no commline channel"))
         continue
       }
-      guard let waiting = pending[recipient.name] else { continue }  // degraded: nothing to say
-      let handled = ledgers[recipient.name]?.contains(ItemKey(mailID: id)) ?? false
+      // Degraded above: nothing can be said about a channel or ledger that could not be read.
+      guard let waiting = pending[recipient.name], !unreadableLedgers.contains(recipient.name)
+      else { continue }
+      let handled = ledgers[recipient.name]?.contains(ItemKey(mailID: id)) == true
       if !waiting.contains(where: { $0.key.value == id }) && !handled {
         findings.append(
           Finding(
