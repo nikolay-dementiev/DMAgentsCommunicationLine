@@ -12,7 +12,7 @@ private let sample = """
   Body one
   second line
 
-  ## 2026-12-01 10:30 [BETA → ALPHA: READY] Done [with brackets]
+  ## 2026-12-01 10:30 [BETA → ALPHA: DONE] Done [with brackets]
   Mail-Id: 3F1C0000-0000-4000-8000-000000000001 route=dual
 
   Result text
