@@ -69,7 +69,15 @@ import Testing
 
     #expect(result.status == 3, "refused, not passed as quiet: \(result.stdout) \(result.stderr)")
     #expect(try refusals(result).contains("activity_unreadable"), "named by its code")
-    #expect(result.stdout.contains("state/alice/outbox"), "the path is named: \(result.stdout)")
+    let document = try #require(
+      try JSONSerialization.jsonObject(with: Data(result.stdout.utf8)) as? [String: Any],
+      "stdout is JSON: \(result.stdout)")
+    let details = (document["refusals"] as? [[String: Any]] ?? []).compactMap {
+      $0["detail"] as? String
+    }
+    #expect(
+      details.contains { $0.contains("state/alice/outbox") },
+      "the path is named in the detail: \(details)")
   }
 
   @Test func aFamilyWithNoOutboxFolderStillRetiresWhenQuiet() async throws {

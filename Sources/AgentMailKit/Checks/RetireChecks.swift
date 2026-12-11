@@ -72,7 +72,14 @@ public struct RetireChecks: Sendable {
 
     let window =
       (master.families[family]?.quietWindowSeconds ?? MasterFile.defaultQuietWindowSeconds) * 1000
-    if let last = latestWrite(members), nowMs - last < window {
+    let activity = writeActivity(members)
+    for problem in activity.unreadable {
+      found.append(
+        RetireRefusal(
+          code: "activity_unreadable", agent: nil,
+          detail: "\(problem), so recent writes cannot be ruled out"))
+    }
+    if let last = activity.latest, nowMs - last < window {
       found.append(
         RetireRefusal(
           code: "quiet_window", agent: nil,
@@ -107,23 +114,40 @@ public struct RetireChecks: Sendable {
   }
 
   /// The newest modification time, in milliseconds, of the family's mailbox files and of its
-  /// agents' outbox records.
-  private func latestWrite(_ members: [MasterFile.Agent]) -> Int? {
+  /// agents' outbox records. A path that exists but cannot be read is returned in `unreadable`
+  /// (with the reason), never counted as "no activity". A path that does not exist is no activity.
+  private func writeActivity(_ members: [MasterFile.Agent]) -> (
+    latest: Int?, unreadable: [String]
+  ) {
     var paths = Set(members.compactMap { $0.file?.mailbox })
+    var unreadable: [String] = []
     for agent in members {
       let outbox = "\(agent.stateDir)/outbox"
-      for name in (try? FileManager.default.contentsOfDirectory(atPath: outbox)) ?? [] {
-        paths.insert("\(outbox)/\(name)")
+      do {
+        for name in try FileManager.default.contentsOfDirectory(atPath: outbox) {
+          paths.insert("\(outbox)/\(name)")
+        }
+      } catch let error as NSError
+        where error.domain == NSCocoaErrorDomain && error.code == NSFileReadNoSuchFileError
+      {
+        continue
+      } catch {
+        unreadable.append("\(outbox) cannot be listed: \(error.localizedDescription)")
       }
     }
     var latest: Int?
-    for path in paths {
+    for path in paths.sorted() {
       var info = stat()
-      guard lstat(path, &info) == 0 else { continue }
+      guard lstat(path, &info) == 0 else {
+        if errno != ENOENT {
+          unreadable.append("\(path) cannot be read: \(String(cString: strerror(errno)))")
+        }
+        continue
+      }
       let milliseconds =
         Int(info.st_mtimespec.tv_sec) * 1000 + Int(info.st_mtimespec.tv_nsec) / 1_000_000
       latest = max(latest ?? milliseconds, milliseconds)
     }
-    return latest
+    return (latest, unreadable)
   }
 }

@@ -216,7 +216,9 @@ mail-retire <family> [--json] [--settings-dir <dir>] [--channel-timeout <s>]
 
 Needs a terminal. Lists every failing check at once: `not_on_commline`, `unhandled_file_entry`,
 `file_unreadable`, `unacknowledged_copy`, `commline_unreadable`, `quiet_window` (the newest mailbox or outbox file is
-younger than the family's `quiet_window_s`), `already_retired`, `no_terminal`, `declined`. The
+younger than the family's `quiet_window_s`), `activity_unreadable` (an outbox folder or a
+mailbox or outbox file exists but cannot be read; the detail names the path, and an absent
+outbox is no activity), `already_retired`, `no_terminal`, `declined`. The
 confirmation is the typed family name. One atomic write removes every file channel of the
 family and sets `retired: true`; the read-back checks every agent's script. The mailboxes and
 cursors are not touched.
