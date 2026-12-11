@@ -143,4 +143,26 @@ import Testing
     #expect(report.findings.isEmpty, "no record, no claim: \(report.findings)")
     #expect(report.degraded.isEmpty, "an absent record is not a failure: \(report.degraded)")
   }
+
+  @Test func aLedgerThatCannotBeReadDegradesTheAgentAndMakesNoClaimAboutHandledMail() async throws {
+    let family = try await RealFamily()
+    try await family.send(RealFamily.id1)
+    _ = try await family.service.run(["acknowledge", try pendingID(family)], as: family.bob)
+    let ledger = "\(family.folder.path)/state/bob/ledger.jsonl"
+    try JSONLLedger(path: ledger, lockPath: "\(family.folder.path)/state/bob/ledger.lock")
+      .markHandled(ItemKey(mailID: RealFamily.id2))
+    try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: ledger)
+    defer {
+      try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: ledger)
+    }
+
+    let report = await family.reconcile()
+
+    #expect(
+      report.degraded.contains { $0.agent == "bob" && $0.reason.contains("ledger") },
+      "the unreadable ledger is named: \(report.degraded)")
+    #expect(
+      report.findings.isEmpty,
+      "nothing is claimed about handled mail when the ledger cannot be read: \(report.findings)")
+  }
 }
