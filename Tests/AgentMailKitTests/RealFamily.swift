@@ -18,11 +18,11 @@ final class RealFamily: @unchecked Sendable {
   static let id1 = "11111111-1111-4111-8111-111111111111"
   static let id2 = "22222222-2222-4222-8222-222222222222"
 
-  init() throws {
-    let started = try CommlineTestService.start()
-    let first = try started.addAgent(family: "fam", name: "alice")
-    let second = try started.addAgent(family: "fam", name: "bob")
-    let observer = try started.issueObserverToken()
+  init() async throws {
+    let started = try await CommlineTestService.start()
+    let first = try await started.addAgent(family: "fam", name: "alice")
+    let second = try await started.addAgent(family: "fam", name: "bob")
+    let observer = try await started.issueObserverToken()
     service = started
     alice = first
     bob = second

@@ -5,8 +5,8 @@ import Testing
 private let realHome = FileManager.default.homeDirectoryForCurrentUser.path
 
 @Suite(.serialized) struct EndToEndTests {
-  @Test func statusReportsBothChannelsOkAndNoWaiter() throws {
-    let world = try World()
+  @Test func statusReportsBothChannelsOkAndNoWaiter() async throws {
+    let world = try await World()
     let text = try world.run(["--as", "alice", "status"])
     #expect(text.status == 0, "exit 0: \(text.stderr)")
     #expect(
@@ -22,8 +22,8 @@ private let realHome = FileManager.default.homeDirectoryForCurrentUser.path
       document["version"] as? Int == 1 && document["agent"] as? String == "alice", "json document")
   }
 
-  @Test func aStatusRunLeavesAnEventThatNamesTheSettingsSource() throws {
-    let world = try World()
+  @Test func aStatusRunLeavesAnEventThatNamesTheSettingsSource() async throws {
+    let world = try await World()
     let status = try world.run(["--as", "alice", "status"])
     #expect(status.status == 0, "status exit 0: \(status.stderr)")
     let lines = (world.folder.read("state/alice/events.jsonl") ?? "").split(separator: "\n")
@@ -37,8 +37,8 @@ private let realHome = FileManager.default.homeDirectoryForCurrentUser.path
       run?["detail"] as? String == "mode=dual source=script", "with the source of the settings")
   }
 
-  @Test func theWholeFlowSendInboxReadAckOverBothChannels() throws {
-    let world = try World()
+  @Test func theWholeFlowSendInboxReadAckOverBothChannels() async throws {
+    let world = try await World()
     let sent = try world.run(
       [
         "--as", "alice", "--json", "send", "--to", "bob", "--tag", "INFO", "--subject", "Hello",
@@ -71,15 +71,15 @@ private let realHome = FileManager.default.homeDirectoryForCurrentUser.path
     let again = try world.run(["--as", "bob", "--json", "inbox"])
     #expect((try again.json()["items"] as? [[String: Any]])?.isEmpty == true, "nothing left")
     #expect(
-      try world.service.run(["inbox"], as: world.bob).stdout.contains(mailID) == false,
+      try await world.service.run(["inbox"], as: world.bob).stdout.contains(mailID) == false,
       "commline is empty")
     #expect(
       FileManager.default.fileExists(atPath: world.folder.file("box/BETA.seen")), "the cursor moved"
     )
   }
 
-  @Test func aMailboxThatDoesNotExistIsAFaultOfTheFileChannelInEveryOperation() throws {
-    let world = try World(bobMode: "file", aliceMode: "file")
+  @Test func aMailboxThatDoesNotExistIsAFaultOfTheFileChannelInEveryOperation() async throws {
+    let world = try await World(bobMode: "file", aliceMode: "file")
     try FileManager.default.removeItem(atPath: world.folder.file("box/MAILBOX.md"))
     let status = try world.run(["--as", "alice", "--json", "status"])
     #expect(status.status == 4, "status is degraded: \(status.stdout) \(status.stderr)")
@@ -102,8 +102,8 @@ private let realHome = FileManager.default.homeDirectoryForCurrentUser.path
     #expect(world.folder.read("box/MAILBOX.md") == nil, "no mailbox was created by the send")
   }
 
-  @Test func theSendNeverCreatesTheFoldersOfAMissingMailbox() throws {
-    let world = try World(bobMode: "file", aliceMode: "file")
+  @Test func theSendNeverCreatesTheFoldersOfAMissingMailbox() async throws {
+    let world = try await World(bobMode: "file", aliceMode: "file")
     try FileManager.default.removeItem(atPath: world.folder.file("box"))
     let sent = try world.run(
       [
@@ -116,9 +116,9 @@ private let realHome = FileManager.default.homeDirectoryForCurrentUser.path
       "the folder was not created either")
   }
 
-  @Test func sendWhileTheServiceIsDownExitsThreeAndResendFinishesIt() throws {
-    let world = try World()
-    world.service.stop()
+  @Test func sendWhileTheServiceIsDownExitsThreeAndResendFinishesIt() async throws {
+    let world = try await World()
+    await world.service.stop()
     let sent = try world.run(
       [
         "--as", "alice", "--channel-timeout", "2", "--json", "send", "--to", "bob", "--tag", "T",
@@ -126,15 +126,15 @@ private let realHome = FileManager.default.homeDirectoryForCurrentUser.path
       ], stdin: "body\n")
     #expect(sent.status == 3, "partial: \(sent.stdout) \(sent.stderr)")
     let mailID = try #require(try sent.json()["mail_id"] as? String, "Mail-Id")
-    try world.service.restart()
+    try await world.service.restart()
     let resent = try world.run(["--as", "alice", "--json", "resend", mailID])
     #expect(resent.status == 0, "resend delivers the missing copy: \(resent.stdout)")
     let boxText = world.folder.read("box/MAILBOX.md") ?? ""
     #expect(boxText.components(separatedBy: "Mail-Id: \(mailID)").count == 2, "one file entry only")
   }
 
-  @Test func usageErrorsAreExitTwoAndJSONModeGivesAnErrorDocument() throws {
-    let world = try World()
+  @Test func usageErrorsAreExitTwoAndJSONModeGivesAnErrorDocument() async throws {
+    let world = try await World()
     let plain = try world.run(["status"])
     #expect(plain.status == 2 && plain.stdout.isEmpty, "no --as: \(plain.stderr)")
     let json = try world.run(["--json", "--as", "alice", "bogus"])
@@ -150,8 +150,8 @@ private let realHome = FileManager.default.homeDirectoryForCurrentUser.path
     #expect(unknown.status == 2, "unknown recipient is a usage error: \(unknown.stderr)")
   }
 
-  @Test func aBodyLineThatWouldBreakTheFileFormatIsRefusedBeforeAnythingIsSent() throws {
-    let world = try World()
+  @Test func aBodyLineThatWouldBreakTheFileFormatIsRefusedBeforeAnythingIsSent() async throws {
+    let world = try await World()
     let sent = try world.run(
       ["--as", "alice", "send", "--to", "bob", "--tag", "T", "--subject", "s", "--body-file", "-"],
       stdin: "fine\n## sneaky header\n")
@@ -160,12 +160,12 @@ private let realHome = FileManager.default.homeDirectoryForCurrentUser.path
       !(world.folder.read("box/MAILBOX.md") ?? "").contains("sneaky"), "nothing written to the file"
     )
     #expect(
-      try world.service.run(["inbox"], as: world.bob).stdout.contains("sneaky") == false,
+      try await world.service.run(["inbox"], as: world.bob).stdout.contains("sneaky") == false,
       "nothing on commline")
   }
 
-  @Test func aBrokenSettingsScriptFallsBackToTheCacheAndSaysSo() throws {
-    let world = try World()
+  @Test func aBrokenSettingsScriptFallsBackToTheCacheAndSaysSo() async throws {
+    let world = try await World()
     #expect(try world.run(["--as", "bob", "status"]).status == 0, "first call fills the cache")
     try "#!/bin/bash\nexit 1\n".write(
       toFile: "\(world.home)/.config/agent-mail/agents_settings_bob.sh", atomically: true,
@@ -177,8 +177,8 @@ private let realHome = FileManager.default.homeDirectoryForCurrentUser.path
       "the line says why: \(inbox.stderr)")
   }
 
-  @Test func aBrokenSettingsScriptRoutesASendToTheFileMailboxAndSaysSoInJSON() throws {
-    let world = try World(bobMode: "commline", aliceMode: "commline")
+  @Test func aBrokenSettingsScriptRoutesASendToTheFileMailboxAndSaysSoInJSON() async throws {
+    let world = try await World(bobMode: "commline", aliceMode: "commline")
     #expect(try world.run(["--as", "alice", "status"]).status == 0, "the cache is written")
     let script = "\(world.home)/.config/agent-mail/agents_settings_alice.sh"
     try "#!/bin/bash\nexit 1\n".write(toFile: script, atomically: true, encoding: .utf8)
@@ -199,15 +199,15 @@ private let realHome = FileManager.default.homeDirectoryForCurrentUser.path
       (world.folder.read("box/MAILBOX.md") ?? "").contains("Mail-Id:"), "the entry is in the file")
   }
 
-  @Test func anEventLogThatCannotBeWrittenIsReportedEvenWhenTheRunFails() throws {
-    let world = try World()
+  @Test func anEventLogThatCannotBeWrittenIsReportedEvenWhenTheRunFails() async throws {
+    let world = try await World()
     let out = try world.run(["--as", "nobody", "--state-dir", "/dev/null/state", "inbox"])
     #expect(out.status == 1, "no settings: \(out.stderr)")
     #expect(out.stderr.contains("events.jsonl"), "the lost audit line is named: \(out.stderr)")
   }
 
-  @Test func aWaiterLockThatCannotBeTestedIsADegradedStatusNotAQuietNoWaiter() throws {
-    let world = try World()
+  @Test func aWaiterLockThatCannotBeTestedIsADegradedStatusNotAQuietNoWaiter() async throws {
+    let world = try await World()
     let state = world.folder.file("state/alice")
     try FileManager.default.createDirectory(atPath: state, withIntermediateDirectories: true)
     let lock = "\(state)/waiter.lock"
@@ -217,8 +217,8 @@ private let realHome = FileManager.default.homeDirectoryForCurrentUser.path
     #expect(out.stderr.contains("waiter"), "the probe failure is named: \(out.stderr)")
   }
 
-  @Test func noSettingsAtAllFailsLoudlyNamingTheScript() throws {
-    let world = try World()
+  @Test func noSettingsAtAllFailsLoudlyNamingTheScript() async throws {
+    let world = try await World()
     let missing = try world.run(["--as", "nobody", "inbox"])
     #expect(missing.status == 1, "exit 1")
     #expect(
@@ -226,8 +226,8 @@ private let realHome = FileManager.default.homeDirectoryForCurrentUser.path
       "names the expected script: \(missing.stderr)")
   }
 
-  @Test func defaultFoldersComeFromHomeAtRunTimeAndFlagsOverrideThem() throws {
-    let world = try World()
+  @Test func defaultFoldersComeFromHomeAtRunTimeAndFlagsOverrideThem() async throws {
+    let world = try await World()
     #expect(
       try world.run(["--as", "alice", "status"]).status == 0, "default settings folder under HOME")
     #expect(
@@ -250,11 +250,11 @@ private let realHome = FileManager.default.homeDirectoryForCurrentUser.path
     #expect(status.stdout.contains("settings none"), "and says there are none: \(status.stdout)")
   }
 
-  @Test func theRealHomeIsNeverTouched() throws {
+  @Test func theRealHomeIsNeverTouched() async throws {
     let before = [".config/agent-mail", ".local/state/agent-mail"].map {
       FileManager.default.fileExists(atPath: "\(realHome)/\($0)")
     }
-    let world = try World()
+    let world = try await World()
     _ = try world.run(["--as", "alice", "status"])
     _ = try world.run(["--as", "bob", "inbox"])
     let after = [".config/agent-mail", ".local/state/agent-mail"].map {
@@ -263,8 +263,8 @@ private let realHome = FileManager.default.homeDirectoryForCurrentUser.path
     #expect(before == after, "the real home's agent-mail folders are unchanged: \(before) \(after)")
   }
 
-  @Test func waitReturnsAtOnceWhenMailIsPending() throws {
-    let world = try World()
+  @Test func waitReturnsAtOnceWhenMailIsPending() async throws {
+    let world = try await World()
     _ = try world.run(
       [
         "--as", "alice", "send", "--to", "bob", "--tag", "T", "--subject", "pending", "--body-file",
@@ -278,7 +278,7 @@ private let realHome = FileManager.default.homeDirectoryForCurrentUser.path
   }
 
   @Test func aSecondInterruptEndsASendBlockedOnStandardInput() async throws {
-    let world = try World()
+    let world = try await World()
     let send = try world.start(
       [
         "--as", "alice", "send", "--to", "bob", "--tag", "INFO", "--subject", "S", "--body-file",
@@ -296,7 +296,7 @@ private let realHome = FileManager.default.homeDirectoryForCurrentUser.path
   }
 
   @Test func theWaiterLockSignalsAndNoLeakedChild() async throws {
-    let world = try World()
+    let world = try await World()
     let first = try world.start(["--as", "bob", "wait", "--poll-seconds", "0.3"])
     try await Task.sleep(for: .seconds(2))
     #expect(try world.run(["--as", "bob", "wait", "--running"]).status == 0, "a waiter runs")
@@ -313,7 +313,7 @@ private let realHome = FileManager.default.homeDirectoryForCurrentUser.path
   }
 
   @Test func aMailSentWhileTheWaiterIsParkedWakesIt() async throws {
-    let world = try World()
+    let world = try await World()
     let waiter = try world.start(["--as", "bob", "--json", "wait", "--poll-seconds", "0.3"])
     try await Task.sleep(for: .seconds(1.5))
     _ = try world.run(

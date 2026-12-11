@@ -16,12 +16,12 @@ import Testing
   }
 
   @Test func theObserverTokenListsThePrincipalsOfAFamily() async throws {
-    let service = try CommlineTestService.start()
-    let alice = try service.addAgent(family: "fam", name: "alice")
-    let bob = try service.addAgent(family: "fam", name: "bob")
-    _ = try service.addAgent(family: "other", name: "carol")
-    try service.disable(bob)
-    let observer = try service.issueObserverToken()
+    let service = try await CommlineTestService.start()
+    let alice = try await service.addAgent(family: "fam", name: "alice")
+    let bob = try await service.addAgent(family: "fam", name: "bob")
+    _ = try await service.addAgent(family: "other", name: "carol")
+    try await service.disable(bob)
+    let observer = try await service.issueObserverToken()
     let directory = ProcessCommlineDirectory(
       runner: FoundationProcessRunner(), timeout: .seconds(5))
     let list = try await directory.principals(
@@ -33,9 +33,9 @@ import Testing
   }
 
   @Test func anUnknownFamilyIsAnEmptyList() async throws {
-    let service = try CommlineTestService.start()
-    let alice = try service.addAgent(family: "fam", name: "alice")
-    let observer = try service.issueObserverToken()
+    let service = try await CommlineTestService.start()
+    let alice = try await service.addAgent(family: "fam", name: "alice")
+    let observer = try await service.issueObserverToken()
     let directory = ProcessCommlineDirectory(
       runner: FoundationProcessRunner(), timeout: .seconds(5))
     let list = try await directory.principals(
@@ -44,10 +44,10 @@ import Testing
   }
 
   @Test func aStoppedServiceIsAFailureWithAnActionableCode() async throws {
-    let service = try CommlineTestService.start()
-    let alice = try service.addAgent(family: "fam", name: "alice")
-    let observer = try service.issueObserverToken()
-    service.stop()
+    let service = try await CommlineTestService.start()
+    let alice = try await service.addAgent(family: "fam", name: "alice")
+    let observer = try await service.issueObserverToken()
+    await service.stop()
     let directory = ProcessCommlineDirectory(
       runner: FoundationProcessRunner(), timeout: .seconds(5))
     let failure = await #expect(throws: KitFailure.self, "no service, no answer") {

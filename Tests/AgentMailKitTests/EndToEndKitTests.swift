@@ -32,8 +32,8 @@ import Testing
       "stdout is JSON: \(ran.stdout) \(ran.stderr)")
   }
 
-  @Test func theWholeSwitchFromFileToCommlineAndBack() throws {
-    let family = try RealFamily()
+  @Test func theWholeSwitchFromFileToCommlineAndBack() async throws {
+    let family = try await RealFamily()
     family.setModes("file")
     let settings = try family.writeSettings()
     let env = environment(family, settings: settings)
@@ -87,7 +87,7 @@ import Testing
     #expect(status.status == 0, "clean status: \(status.stdout) \(status.stderr)")
 
     // With the service stopped the way back still works and the way forward is a failure.
-    family.service.stop()
+    await family.service.stop()
     let back = try terminal("mail-flip", ["bob", "file"], env: env, prompt: nil, answer: "")
     #expect(back.status == 0, "flip to file needs no commline: \(back.printed)")
     let forward = try terminal(
@@ -98,8 +98,8 @@ import Testing
     #expect(try json(after)["mode"] as? String == "file", "the facade follows the flip at once")
   }
 
-  @Test func aPlantedMissingCopyShowsInTheBuiltStatus() throws {
-    let family = try RealFamily()
+  @Test func aPlantedMissingCopyShowsInTheBuiltStatus() async throws {
+    let family = try await RealFamily()
     let settings = try family.writeSettings()
     let env = environment(family, settings: settings)
     #expect(try runPlain("mail-settings", ["generate"], environment: env).status == 0, "generate")
@@ -113,8 +113,8 @@ import Testing
     #expect(findings.first?["kind"] as? String == "missing_commline_copy", "flagged")
   }
 
-  @Test func aFamilyRetiresAndTheMailboxStaysAsTheArchive() throws {
-    let family = try RealFamily()
+  @Test func aFamilyRetiresAndTheMailboxStaysAsTheArchive() async throws {
+    let family = try await RealFamily()
     family.setModes("commline")
     let settings = try family.writeSettings()
     let env = environment(family, settings: settings)

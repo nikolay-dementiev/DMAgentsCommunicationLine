@@ -35,10 +35,10 @@ final class World: @unchecked Sendable {
   let bob: CommlineTestService.Agent
   var home: String { folder.file("home") }
 
-  init(bobMode: String = "dual", aliceMode: String = "dual") throws {
-    service = try CommlineTestService.start()
-    alice = try service.addAgent(family: "fam", name: "alice")
-    bob = try service.addAgent(family: "fam", name: "bob")
+  init(bobMode: String = "dual", aliceMode: String = "dual") async throws {
+    service = try await CommlineTestService.start()
+    alice = try await service.addAgent(family: "fam", name: "alice")
+    bob = try await service.addAgent(family: "fam", name: "bob")
     folder.write("box/MAILBOX.md", "")  // creating a mailbox is a setup step, not the facade's
     try writeSettings(agent: "alice", mode: aliceMode, peerMode: bobMode)
     try writeSettings(agent: "bob", mode: bobMode, peerMode: aliceMode)

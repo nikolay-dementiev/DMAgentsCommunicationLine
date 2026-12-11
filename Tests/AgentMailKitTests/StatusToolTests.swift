@@ -34,7 +34,7 @@ import Testing
   }
 
   @Test func aHealthyFamilyShowsModesCountsAndExitsZero() async throws {
-    let family = try RealFamily()
+    let family = try await RealFamily()
     try await family.send(RealFamily.id1)
     let result = try await status(family)
     #expect(result.status == 0, "clean: \(result.stderr) \(result.stdout)")
@@ -52,7 +52,7 @@ import Testing
   }
 
   @Test func aPlantedMissingCopyIsAFindingAndExitFour() async throws {
-    let family = try RealFamily()
+    let family = try await RealFamily()
     try await family.send(RealFamily.id1, commline: false)
     let result = try await status(family)
     #expect(result.status == 4, "findings exit 4")
@@ -62,7 +62,7 @@ import Testing
   }
 
   @Test func theTextFormShowsTheFindingToo() async throws {
-    let family = try RealFamily()
+    let family = try await RealFamily()
     try await family.send(RealFamily.id1, commline: false)
     let result = try await status(family, [])
     #expect(result.status == 4, "findings exit 4")
@@ -72,9 +72,9 @@ import Testing
   }
 
   @Test func aStoppedCommlineDegradesOnlyThatChannelAndStillAnswers() async throws {
-    let family = try RealFamily()
+    let family = try await RealFamily()
     try await family.send(RealFamily.id1)
-    family.service.stop()
+    await family.service.stop()
     let result = try await status(family)
     #expect(result.status == 4, "a degraded channel exits 4")
     let bob = try agent(try document(result), "bob")
@@ -84,7 +84,7 @@ import Testing
   }
 
   @Test func aHungCommlineIsDegradedWithinTheChannelTimeout() async throws {
-    let family = try RealFamily()
+    let family = try await RealFamily()
     let hung = family.folder.write("hung-commline", "#!/bin/sh\nsleep 30\n", mode: 0o755)
     family.useCommlineBinary(hung)
     let started = Date()
@@ -97,7 +97,7 @@ import Testing
   }
 
   @Test func aRunningWaiterIsShown() async throws {
-    let family = try RealFamily()
+    let family = try await RealFamily()
     let lock = FlockWaiterLock(path: "\(family.folder.path)/state/bob/waiter.lock")
     let lease = try lock.acquire()
     #expect(lease != nil, "the test holds the waiter lock")
@@ -109,7 +109,7 @@ import Testing
   }
 
   @Test func theEventSummaryCountsTheLastHourAndShowsTheLastFailures() async throws {
-    let family = try RealFamily()
+    let family = try await RealFamily()
     let now = Int(Date().timeIntervalSince1970 * 1000)
     family.plantEvent(agent: "bob", atMs: now - 1000, kind: "wake_channel_failure", detail: "x")
     family.plantEvent(agent: "bob", atMs: now - 2000, kind: "settings_fallback", detail: "y")
@@ -124,7 +124,7 @@ import Testing
   }
 
   @Test func theFamilyOptionSelectsOneFamilyAndRejectsAnUnknownOne() async throws {
-    let family = try RealFamily()
+    let family = try await RealFamily()
     let known = try await status(family, ["--json", "--family", "fam"])
     #expect(known.status == 0, "a known family: \(known.stderr)")
     let unknown = try await status(family, ["--json", "--family", "ghost"])

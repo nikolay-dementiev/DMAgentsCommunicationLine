@@ -54,8 +54,8 @@ private enum Reference {
       "the seen fixture is unchanged")
   }
 
-  @Test func theReferenceWaitAndSeenScriptsAgreeWithTheFacadeCursor() throws {
-    let world = try World(bobMode: "file", aliceMode: "file")
+  @Test func theReferenceWaitAndSeenScriptsAgreeWithTheFacadeCursor() async throws {
+    let world = try await World(bobMode: "file", aliceMode: "file")
     func sendToAlice(_ subject: String) throws {
       let sent = try world.run(
         [
@@ -90,7 +90,7 @@ private enum Reference {
       "the facade cursor is a bare line number: \(cursor)")
 
     let quiet = try Reference.start("file-mailbox-wait.sh", arguments: ["ALPHA"], world: world)
-    Thread.sleep(forTimeInterval: 3)
+    try await Task.sleep(for: .seconds(3))
     #expect(quiet.isRunning, "after the facade ack the reference waiter has nothing to report")
     quiet.terminate()
     _ = quiet.finish()

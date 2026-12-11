@@ -8,7 +8,7 @@ import Testing
 
 @Suite struct ReconciliationTests {
   @Test func aDualMessageOnBothChannelsIsClean() async throws {
-    let family = try RealFamily()
+    let family = try await RealFamily()
     try await family.send(RealFamily.id1)
     let report = await family.reconcile()
     #expect(report.findings.isEmpty, "both copies exist: \(report.findings)")
@@ -16,7 +16,7 @@ import Testing
   }
 
   @Test func aPlantedMissingCommlineCopyOfADualMessageIsFlagged() async throws {
-    let family = try RealFamily()
+    let family = try await RealFamily()
     try await family.send(RealFamily.id1)
     try await family.send(RealFamily.id2, commline: false)
     let report = await family.reconcile()
@@ -27,9 +27,9 @@ import Testing
   }
 
   @Test func aCommlineCopyThatTheRecipientAlreadyHandledIsNotMissing() async throws {
-    let family = try RealFamily()
+    let family = try await RealFamily()
     try await family.send(RealFamily.id1)
-    let ack = try family.service.run(["acknowledge", try pendingID(family)], as: family.bob)
+    let ack = try await family.service.run(["acknowledge", try pendingID(family)], as: family.bob)
     #expect(ack.status == 0, "acknowledged on commline: \(ack.stderr)")
     // The copy is gone from commline; the recipient's ledger still says it was handled.
     try JSONLLedger(
@@ -41,9 +41,9 @@ import Testing
   }
 
   @Test func theSameMessageWithNoLedgerEntryAndNoCopyIsFlagged() async throws {
-    let family = try RealFamily()
+    let family = try await RealFamily()
     try await family.send(RealFamily.id1)
-    _ = try family.service.run(["acknowledge", try pendingID(family)], as: family.bob)
+    _ = try await family.service.run(["acknowledge", try pendingID(family)], as: family.bob)
     let report = await family.reconcile()
     #expect(
       report.findings.map(\.kind) == ["missing_commline_copy"],
@@ -51,7 +51,7 @@ import Testing
   }
 
   @Test func aFileOnlyOrCommlineOnlyRouteIsNotAFinding() async throws {
-    let family = try RealFamily()
+    let family = try await RealFamily()
     try await family.send(RealFamily.id1, route: .file, commline: false)
     try await family.send(RealFamily.id2, route: .commline, file: false)
     let report = await family.reconcile()
@@ -59,7 +59,7 @@ import Testing
   }
 
   @Test func aMissingFileCopyIsFlaggedOnlyWhenTheSendersOutboxSaidDual() async throws {
-    let family = try RealFamily()
+    let family = try await RealFamily()
     try await family.send(RealFamily.id1, file: false)
     #expect(await family.reconcile().findings.isEmpty, "no outbox record: no claim")
     try JSONOutbox(directory: "\(family.folder.path)/state/alice/outbox").save(
@@ -72,23 +72,23 @@ import Testing
   }
 
   @Test func aStoppedServiceDegradesTheRecipientAndHidesNoMail() async throws {
-    let family = try RealFamily()
+    let family = try await RealFamily()
     try await family.send(RealFamily.id1)
-    family.service.stop()
+    await family.service.stop()
     let report = await family.reconcile()
     #expect(report.findings.isEmpty, "nothing can be said about a channel that does not answer")
     #expect(report.degraded.map(\.agent).contains("bob"), "the recipient is listed as degraded")
   }
 
-  private func pendingID(_ family: RealFamily) throws -> String {
-    let inbox = try family.service.run(["inbox", "--json"], as: family.bob)
+  private func pendingID(_ family: RealFamily) async throws -> String {
+    let inbox = try await family.service.run(["inbox", "--json"], as: family.bob)
     let object = try JSONSerialization.jsonObject(with: Data(inbox.stdout.utf8))
     let items = (object as? [String: Any])?["entries"] as? [[String: Any]] ?? []
     return try #require(items.first?["id"] as? String, "a pending message: \(inbox.stdout)")
   }
 
   @Test func aMailboxThatDoesNotExistIsReportedAsDegradedNotSkipped() async throws {
-    let family = try RealFamily()
+    let family = try await RealFamily()
     try FileManager.default.removeItem(atPath: family.folder.file("box/MAILBOX.md"))
     let report = await family.reconcile()
     #expect(

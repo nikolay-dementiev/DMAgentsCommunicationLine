@@ -31,8 +31,8 @@ import Testing
 
   /// A family that passes every check: both agents on commline, no mail waiting, a mailbox that
   /// has been quiet for a long time.
-  private func readyFamily() throws -> RealFamily {
-    let family = try RealFamily()
+  private func readyFamily() async throws -> RealFamily {
+    let family = try await RealFamily()
     family.setModes("commline")
     let mailbox = family.folder.write("box/MAILBOX.md", "# empty archive\n")
     try FileManager.default.setAttributes(
@@ -48,7 +48,7 @@ import Testing
   // MARK: - Refusals
 
   @Test func anAgentThatIsNotOnCommlineBlocksTheRetirement() async throws {
-    let family = try readyFamily()
+    let family = try await readyFamily()
     family.setModes("dual")
     let result = try await retire(family)
     #expect(result.status == 3, "refused")
@@ -56,7 +56,7 @@ import Testing
   }
 
   @Test func anUnhandledFileEntryBlocksTheRetirement() async throws {
-    let family = try readyFamily()
+    let family = try await readyFamily()
     family.folder.write(
       "box/MAILBOX.md",
       "## 2026-12-02 09:25 [ALPHA -> BETA: INFO] Hello\nMail-Id: \(RealFamily.id1) route=file\n\nB\n"
@@ -70,7 +70,7 @@ import Testing
   }
 
   @Test func aLedgerCopyThatCommlineStillHoldsBlocksTheRetirement() async throws {
-    let family = try readyFamily()
+    let family = try await readyFamily()
     try await family.send(RealFamily.id1, file: false)
     try JSONLLedger(
       path: "\(family.folder.path)/state/bob/ledger.jsonl",
@@ -82,9 +82,9 @@ import Testing
   }
 
   @Test func anUnreachableCommlineIsARefusalListedWithTheOtherChecks() async throws {
-    let family = try readyFamily()
+    let family = try await readyFamily()
     family.setModes("file")
-    family.service.stop()
+    await family.service.stop()
     let result = try await retire(family)
     #expect(result.status == 3, "a refusal, not a failure: \(result.stdout) \(result.stderr)")
     let codes = try refusals(result)
@@ -93,7 +93,7 @@ import Testing
   }
 
   @Test func aWriteInsideTheQuietWindowBlocksTheRetirement() async throws {
-    let family = try readyFamily()
+    let family = try await readyFamily()
     let mailbox = family.folder.file("box/MAILBOX.md")
     let writtenAt = 5_000_000_000.0
     try FileManager.default.setAttributes(
@@ -108,7 +108,7 @@ import Testing
   }
 
   @Test func anOutboxRecordInsideTheWindowBlocksTheRetirement() async throws {
-    let family = try readyFamily()
+    let family = try await readyFamily()
     let record = "\(family.folder.path)/state/alice/outbox/\(RealFamily.id1).json"
     try FileManager.default.createDirectory(
       atPath: "\(family.folder.path)/state/alice/outbox", withIntermediateDirectories: true)
@@ -120,7 +120,7 @@ import Testing
   }
 
   @Test func everyFailingCheckIsListedNotOnlyTheFirst() async throws {
-    let family = try readyFamily()
+    let family = try await readyFamily()
     family.setModes("dual")
     family.folder.write(
       "box/MAILBOX.md",
@@ -134,14 +134,14 @@ import Testing
   }
 
   @Test func withoutATerminalNothingIsCheckedAndNothingChanges() async throws {
-    let family = try readyFamily()
+    let family = try await readyFamily()
     let result = try await retire(family, terminal: ScriptedTerminal(interactive: false))
     #expect(result.status == 3, "refused")
     #expect(try refusals(result) == ["no_terminal"], "only the missing terminal is named")
   }
 
   @Test func anUnknownFamilyIsAUsageError() async throws {
-    let family = try readyFamily()
+    let family = try await readyFamily()
     try family.writeScripts()
     var dependencies = KitDependencies.live
     dependencies.terminal = ScriptedTerminal(answers: ["ghost"])
@@ -155,7 +155,7 @@ import Testing
 
   @Test(arguments: ["yes", "FAM", "", "fam please"])
   func onlyTheFamilyNameConfirms(answer: String) async throws {
-    let family = try readyFamily()
+    let family = try await readyFamily()
     try family.writeScripts()
     let before = try Data(
       contentsOf: URL(fileURLWithPath: family.folder.file("settings/agents_settings.json")))
@@ -168,7 +168,7 @@ import Testing
   }
 
   @Test func aRetirementRemovesTheFileChannelsAndKeepsTheArchive() async throws {
-    let family = try readyFamily()
+    let family = try await readyFamily()
     family.folder.write("box/ALPHA.seen", "1\n")
     family.folder.write("box/BETA.seen", "1\n")
     let mailbox = family.folder.file("box/MAILBOX.md")
@@ -210,7 +210,7 @@ import Testing
   }
 
   @Test func aRetirementWhoseReadBackFailsRestoresTheMaster() async throws {
-    let family = try readyFamily()
+    let family = try await readyFamily()
     try family.writeScripts()
     try FileManager.default.removeItem(
       atPath: family.folder.file("settings/agents_settings_bob.sh"))
