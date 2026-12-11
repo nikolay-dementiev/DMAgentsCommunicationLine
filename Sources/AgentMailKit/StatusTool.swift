@@ -39,8 +39,11 @@ enum StatusTool {
             agent, master: master, directory: directory, dependencies: dependencies,
             timeout: timeout, degraded: &degraded))
       }
-      let report = await Reconciler(runner: dependencies.runner, timeout: timeout)
-        .reconcile(master: master, family: family)
+      let report = await Reconciler(
+        runner: dependencies.runner, timeout: timeout,
+        viewDocument: { try dependencies.makeViewDocument($0, $1) }
+      )
+      .reconcile(master: master, family: family)
       findings += report.findings
       degraded += report.degraded.map {
         ["agent": $0.agent, "channel": NSNull(), "reason": $0.reason]
@@ -91,20 +94,34 @@ enum StatusTool {
     dependencies: KitDependencies, timeout: Duration, degraded: inout [[String: Any]]
   ) async -> [String: Any] {
     var channels: [[String: Any]] = []
-    if let document = try? master.viewDocument(for: agent.name),
-      let settings = try? AgentSettings.parse(document)
-    {
+    let settings: AgentSettings?
+    do {
+      settings = try AgentSettings.parse(try dependencies.makeViewDocument(master, agent.name))
+    } catch {
+      degraded.append(
+        ["agent": agent.name, "channel": NSNull(), "reason": "settings: \(error)"])
+      settings = nil
+    }
+    if let settings {
+      let complaints = StatusComplaints()
       let stack = ChannelSetBuilder(
-        runner: dependencies.runner, timeout: timeout, complain: { _ in }
+        runner: dependencies.runner, timeout: timeout, complain: { complaints.add($0) }
       )
       .build(settings: settings, events: NoEvents(), routeOverride: nil)
-      let report = try? await stack.set.inbox()
+      var report: InboxReport?
+      var inboxFailure: String?
+      do {
+        report = try await stack.set.inbox()
+      } catch {
+        inboxFailure = "inbox: \(error)"
+      }
       for id in ChannelID.allCases where settings.configuredChannels.contains(id) {
         let failure = report?.degraded.first { $0.channel == id }?.reason
         let unreachable = report == nil || (report?.unreachable == true && failure == nil)
-        let problem = failure ?? (unreachable ? "the channel did not answer" : nil)
+        let problem = failure ?? inboxFailure ?? (unreachable ? "the channel did not answer" : nil)
         if let problem {
-          degraded.append(["agent": agent.name, "channel": id.rawValue, "reason": problem])
+          degraded.append(
+            ["agent": agent.name, "channel": id.rawValue, "reason": problem + complaints.suffix])
         }
         channels.append([
           "id": id.rawValue, "health": problem == nil ? "ok" : "degraded",
@@ -193,5 +210,19 @@ enum StatusTool {
       out += "DEGRADED \(entry["agent"] as? String ?? "-"): \(entry["reason"] ?? "")\n"
     }
     return out
+  }
+}
+
+/// The remarks the channel builders make while a status check runs; they are kept as the cause
+/// of a degraded entry instead of being dropped.
+private final class StatusComplaints: @unchecked Sendable {
+  private let lock = NSLock()
+  private var messages: [String] = []
+
+  func add(_ message: String) { lock.withLock { messages.append(message) } }
+
+  var suffix: String {
+    let all = lock.withLock { messages }
+    return all.isEmpty ? "" : " (" + all.joined(separator: "; ") + ")"
   }
 }
