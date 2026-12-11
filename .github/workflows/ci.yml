@@ -17,6 +17,8 @@ jobs:
         run: swift --version
       - name: Build
         run: swift build -Xswiftc -warnings-as-errors
+      - name: Build tests
+        run: swift build --build-tests -Xswiftc -warnings-as-errors
       - name: Test
         run: swift test
       - name: Format lint
