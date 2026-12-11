@@ -45,6 +45,9 @@ struct PackageBoundaryTests {
       targets.contains { $0.name == Self.programConsumer },
       "the adapters tests are in the manifest, so the check looks at the mail targets")
     #expect(
+      targets.contains { $0.name == "AgentMailAdapters" && !$0.dependencies.isEmpty },
+      "dependency edges were read: the mail adapters depend on the domain and application")
+    #expect(
       targets.contains { $0.name == "CommunicationLineDomain" },
       "the commline targets are in the manifest too")
     let found = Self.violations(in: targets)
@@ -130,13 +133,27 @@ struct PackageBoundaryTests {
       "dump-package",
     ]
     let out = Pipe()
-    let err = Pipe()
+    // Standard error goes to a file, so a noisy child cannot fill a pipe nobody is reading.
+    let errURL = scratch.deletingLastPathComponent()
+      .appendingPathComponent("boundary-err-\(UUID().uuidString)")
+    guard FileManager.default.createFile(atPath: errURL.path, contents: nil) else {
+      throw ManifestError(description: "could not create \(errURL.path)")
+    }
+    let errHandle = try FileHandle(forWritingTo: errURL)
+    defer {
+      do {
+        try errHandle.close()
+        try FileManager.default.removeItem(at: errURL)
+      } catch {
+        Issue.record("could not clean up \(errURL.path): \(error)")
+      }
+    }
     process.standardOutput = out
-    process.standardError = err
+    process.standardError = errHandle
     try process.run()
     let outData = out.fileHandleForReading.readDataToEndOfFile()
-    let errData = err.fileHandleForReading.readDataToEndOfFile()
     process.waitUntilExit()
+    let errData = (try? Data(contentsOf: errURL)) ?? Data()
     guard process.terminationStatus == 0 else {
       throw ManifestError(
         description:
@@ -147,11 +164,20 @@ struct PackageBoundaryTests {
       let manifest = try JSONSerialization.jsonObject(with: outData) as? [String: Any],
       let targets = manifest["targets"] as? [[String: Any]]
     else { throw ManifestError(description: "the manifest document has no targets") }
-    return targets.compactMap { target in
-      guard let name = target["name"] as? String else { return nil }
-      let dependencies = (target["dependencies"] as? [[String: Any]] ?? []).compactMap {
-        dependency in
-        dependency.values.compactMap { ($0 as? [Any])?.first as? String }.first
+    return try targets.map { target in
+      guard let name = target["name"] as? String else {
+        throw ManifestError(description: "a target in the manifest has no name")
+      }
+      var dependencies: [String] = []
+      for dependency in target["dependencies"] as? [[String: Any]] ?? [] {
+        guard
+          let dependencyName = dependency.values.compactMap({ ($0 as? [Any])?.first as? String })
+            .first
+        else {
+          throw ManifestError(
+            description: "\(name) has a dependency of an unknown shape: \(dependency)")
+        }
+        dependencies.append(dependencyName)
       }
       return ManifestTarget(name: name, dependencies: dependencies)
     }
