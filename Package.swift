@@ -14,6 +14,10 @@ let package = Package(
     .library(name: "CommunicationLineInstall", targets: ["CommunicationLineInstall"]),
     .library(name: "CommunicationLineCLI", targets: ["CommunicationLineCLI"]),
     .executable(name: "agent-mail", targets: ["agent-mail"]),
+    .executable(name: "mail-settings", targets: ["mail-settings"]),
+    .executable(name: "mail-flip", targets: ["mail-flip"]),
+    .executable(name: "mail-status", targets: ["mail-status"]),
+    .executable(name: "mail-retire", targets: ["mail-retire"]),
   ],
   targets: [
     .target(name: "CommunicationLineDomain"),
@@ -136,11 +140,16 @@ let package = Package(
     .target(
       name: "AgentMailKit",
       dependencies: ["AgentMailDomain", "AgentMailApplication", "AgentMailAdapters"]),
+    .executableTarget(name: "mail-settings", dependencies: ["AgentMailKit"]),
+    .executableTarget(name: "mail-flip", dependencies: ["AgentMailKit"]),
+    .executableTarget(name: "mail-status", dependencies: ["AgentMailKit"]),
+    .executableTarget(name: "mail-retire", dependencies: ["AgentMailKit"]),
     .testTarget(
       name: "AgentMailKitTests",
       dependencies: [
         "AgentMailKit", "AgentMailAdapters", "AgentMailApplication", "AgentMailDomain",
-        "AgentMailTestSupport",
+        "AgentMailTestSupport", "agent-mail", "mail-settings", "mail-flip", "mail-status",
+        "mail-retire",
       ]),
   ]
 )
