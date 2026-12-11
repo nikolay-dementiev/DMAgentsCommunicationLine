@@ -13,6 +13,7 @@ let package = Package(
     .library(name: "CommunicationLineService", targets: ["CommunicationLineService"]),
     .library(name: "CommunicationLineInstall", targets: ["CommunicationLineInstall"]),
     .library(name: "CommunicationLineCLI", targets: ["CommunicationLineCLI"]),
+    .executable(name: "agent-mail", targets: ["agent-mail"]),
   ],
   targets: [
     .target(name: "CommunicationLineDomain"),
@@ -125,11 +126,12 @@ let package = Package(
     .target(
       name: "AgentMailCLI",
       dependencies: ["AgentMailDomain", "AgentMailApplication", "AgentMailAdapters"]),
+    .executableTarget(name: "agent-mail", dependencies: ["AgentMailCLI"]),
     .testTarget(
       name: "AgentMailCLITests",
       dependencies: [
         "AgentMailCLI", "AgentMailAdapters", "AgentMailApplication", "AgentMailDomain",
-        "AgentMailTestSupport",
+        "AgentMailTestSupport", "agent-mail",
       ]),
   ]
 )
