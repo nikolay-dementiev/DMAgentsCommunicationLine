@@ -18,6 +18,20 @@ func builtExecutable(_ name: String) throws -> URL {
   throw ProcessError.executableNotFound(name)
 }
 
+/// Runs blocking work on a dispatch thread. The Swift concurrency pool has about one thread per
+/// core; waiting on a child process there freezes every timer of the test process.
+func offPool<Value: Sendable>(_ work: @escaping @Sendable () -> Value) async -> Value {
+  await withCheckedContinuation { continuation in
+    DispatchQueue.global().async { continuation.resume(returning: work()) }
+  }
+}
+
+func offPool<Value: Sendable>(_ work: @escaping @Sendable () throws -> Value) async throws
+  -> Value
+{
+  try await offPool { Result { try work() } }.get()
+}
+
 /// A running child with its captured output.
 final class Child: @unchecked Sendable {
   let process = Process()
@@ -76,6 +90,10 @@ final class Child: @unchecked Sendable {
     // Both output pipes reach their end once the child is gone; wait for what it wrote.
     for _ in 0..<2 { _ = readersDone.wait(timeout: .now() + 5) }
     return process.terminationStatus
+  }
+
+  func waitForExit(seconds: TimeInterval) async -> Int32? {
+    await offPool { self.waitForExit(seconds: seconds) }
   }
 
   var isRunning: Bool { process.isRunning }

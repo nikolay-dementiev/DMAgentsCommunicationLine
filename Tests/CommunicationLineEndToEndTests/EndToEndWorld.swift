@@ -31,6 +31,11 @@ final class EndToEndWorld: @unchecked Sendable {
     ownerToken = try issuedToken(["owner", "init"])
   }
 
+  /// The same as `init`, off the concurrency pool: it starts a service and waits for its socket.
+  static func make(clock: EndToEndClock? = nil) async throws -> EndToEndWorld {
+    try await offPool { try EndToEndWorld(clock: clock) }
+  }
+
   deinit { _ = stopService() }
 
   var socketPath: String { store.path + "/commline.sock" }
@@ -69,6 +74,10 @@ final class EndToEndWorld: @unchecked Sendable {
     return service.waitForExit(seconds: 10)
   }
 
+  func stopService() async -> Int32? { await offPool { self.stopService() } }
+
+  func startService() async throws { try await offPool { try self.startService() } }
+
   /// A second `commline-service` on the same store, not waited for.
   func startSecondInstance() throws -> Child { try Child(serviceExecutable, [store.path]) }
 
@@ -92,6 +101,12 @@ final class EndToEndWorld: @unchecked Sendable {
     return (status, child.standardOutput.trimmingCharacters(in: .newlines), child.standardError)
   }
 
+  func run(_ arguments: [String], token: String? = nil) async throws
+    -> (status: Int32, out: String, err: String)
+  {
+    try await offPool { try self.run(arguments, token: token) }
+  }
+
   /// Runs a command that issues a credential and reads the token from the file it was told to
   /// write: the command prints only the path.
   func issuedToken(_ arguments: [String], token: String? = nil) throws -> String {
@@ -105,9 +120,23 @@ final class EndToEndWorld: @unchecked Sendable {
     return try String(contentsOfFile: path, encoding: .utf8).trimmingCharacters(in: .newlines)
   }
 
+  func issuedToken(_ arguments: [String], token: String? = nil) async throws -> String {
+    try await offPool { try self.issuedToken(arguments, token: token) }
+  }
+
   /// A token issued by the owner, as the command prints it into a file.
   func issuedAsOwner(_ arguments: [String]) throws -> String {
     try issuedToken(arguments, token: ownerToken)
+  }
+
+  func issuedAsOwner(_ arguments: [String]) async throws -> String {
+    try await offPool { try self.issuedAsOwner(arguments) }
+  }
+
+  func asOwner(_ arguments: [String]) async throws
+    -> (status: Int32, out: String, err: String)
+  {
+    try await offPool { try self.asOwner(arguments) }
   }
 
   func asOwner(_ arguments: [String]) throws -> (status: Int32, out: String, err: String) {
@@ -130,6 +159,20 @@ final class EndToEndWorld: @unchecked Sendable {
       "principal create")
     let id = String(created.out.split(separator: "\t").first ?? "")
     return (id, try issuedToken(["credential", "issue", id], token: ownerToken))
+  }
+
+  func enrol(family: String, name: String, role: String = "agent") async throws -> Principal {
+    try await offPool { try self.enrol(family: family, name: name, role: role) }
+  }
+
+  func send(from sender: Principal, to recipient: Principal, subject: String) async throws
+    -> String
+  {
+    try await offPool { try self.send(from: sender, to: recipient, subject: subject) }
+  }
+
+  func inboxIDs(of principal: Principal) async throws -> [String] {
+    try await offPool { try self.inboxIDs(of: principal) }
   }
 
   func send(from sender: Principal, to recipient: Principal, subject: String) throws -> String {
