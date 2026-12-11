@@ -1,0 +1,97 @@
+import AgentMailApplication
+import AgentMailDomain
+import Foundation
+
+/// One line of `commline principal list`.
+public struct PrincipalInfo: Equatable, Sendable {
+  public let id: String
+  public let family: String
+  public let role: String
+  public let name: String
+  public let enabled: Bool
+  public let pending: Int
+  public let listeningSinceMs: Int?
+
+  public init(
+    id: String, family: String, role: String, name: String, enabled: Bool, pending: Int,
+    listeningSinceMs: Int?
+  ) {
+    self.id = id
+    self.family = family
+    self.role = role
+    self.name = name
+    self.enabled = enabled
+    self.pending = pending
+    self.listeningSinceMs = listeningSinceMs
+  }
+}
+
+/// What the kit asks commline: the principals of one family, with the read-only observer token.
+/// It is the only commline command the kit runs besides the facade's own channel calls.
+public protocol CommlineDirectory: Sendable {
+  func principals(
+    family: String, channel: AgentSettings.CommlineChannel, observerTokenFile: String
+  ) async throws -> [PrincipalInfo]
+}
+
+public struct ProcessCommlineDirectory: CommlineDirectory {
+  private let runner: any ProcessRunner
+  private let timeout: Duration
+
+  public init(runner: any ProcessRunner, timeout: Duration) {
+    self.runner = runner
+    self.timeout = timeout
+  }
+
+  public func principals(
+    family: String, channel: AgentSettings.CommlineChannel, observerTokenFile: String
+  ) async throws -> [PrincipalInfo] {
+    let spec = ProcessSpec(
+      executable: channel.binary,
+      arguments: [
+        "--store", channel.store, "--token-file", observerTokenFile, "--json", "principal",
+        "list", "--family", family,
+      ],
+      environment: ["PATH": "/usr/bin:/bin", "LC_ALL": "C"])
+    let result: ProcessResult
+    do {
+      result = try await runner.run(spec, timeout: timeout)
+    } catch {
+      throw KitFailure(code: "commline_failed", message: "cannot run commline: \(error)")
+    }
+    if result.timedOut {
+      throw KitFailure(code: "commline_timeout", message: "commline did not answer in time")
+    }
+    switch result.status {
+    case 0: return try parse(result.stdout)
+    case 3:
+      throw KitFailure(code: "commline_unreachable", message: "the commline service is not running")
+    case 4, 5:
+      throw KitFailure(
+        code: "commline_refused",
+        message: "commline refused the observer token (exit \(result.status))")
+    case 6: return []
+    default:
+      let note = String(decoding: result.stderr.prefix(200), as: UTF8.self)
+      throw KitFailure(
+        code: "commline_failed", message: "principal list exited \(result.status): \(note)")
+    }
+  }
+
+  private func parse(_ data: Data) throws -> [PrincipalInfo] {
+    guard let object = try? JSONSerialization.jsonObject(with: data),
+      let list = object as? [[String: Any]]
+    else {
+      throw KitFailure(code: "commline_failed", message: "principal list is not a JSON array")
+    }
+    return try list.map { entry in
+      guard let id = entry["id"] as? String, let family = entry["family"] as? String,
+        let name = entry["name"] as? String, let enabled = entry["enabled"] as? Bool
+      else { throw KitFailure(code: "commline_failed", message: "a principal entry is incomplete") }
+      return PrincipalInfo(
+        id: id, family: family, role: entry["role"] as? String ?? "", name: name,
+        enabled: enabled, pending: entry["pending"] as? Int ?? 0,
+        listeningSinceMs: entry["listening_since_ms"] as? Int)
+    }
+  }
+}
