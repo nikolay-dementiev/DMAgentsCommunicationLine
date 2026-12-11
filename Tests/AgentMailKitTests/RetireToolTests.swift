@@ -80,6 +80,28 @@ import Testing
       "the path is named in the detail: \(details)")
   }
 
+  @Test func anUnreadableMailboxRefusesWithTheCauseInTheDetail() async throws {
+    let family = try await readyFamily()
+    let mailbox = family.folder.file("box/MAILBOX.md")
+    try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: mailbox)
+    defer {
+      try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: mailbox)
+    }
+
+    let result = try await retire(family)
+
+    #expect(result.status == 3, "refused: \(result.stdout) \(result.stderr)")
+    let document = try #require(
+      try JSONSerialization.jsonObject(with: Data(result.stdout.utf8)) as? [String: Any],
+      "stdout is JSON: \(result.stdout)")
+    let details = (document["refusals"] as? [[String: Any]] ?? [])
+      .filter { $0["code"] as? String == "file_unreadable" }.compactMap { $0["detail"] as? String }
+    #expect(!details.isEmpty, "file_unreadable is reported: \(result.stdout)")
+    #expect(
+      details.contains { $0.contains("MAILBOX.md") },
+      "the cause names the unreadable path: \(details)")
+  }
+
   @Test func aFamilyWithNoOutboxFolderStillRetiresWhenQuiet() async throws {
     let family = try await readyFamily()
 
