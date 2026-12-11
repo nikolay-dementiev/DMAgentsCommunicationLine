@@ -138,4 +138,34 @@ import Testing
     let result2 = await world.run(.status, ["nope", "--json"], terminal: ScriptedTerminal())
     #expect(result2.status == 2, "an unknown family is a usage error")
   }
+
+  // MARK: - A view that cannot be made is reported
+
+  private struct NoView: Error, CustomStringConvertible {
+    let description: String
+  }
+
+  @Test func anAgentWhoseViewCannotBeMadeIsDegradedWithTheReasonAndExitsFour() async throws {
+    let family = try await RealFamily()
+    let directory = try family.writeSettings()
+    var dependencies = KitDependencies.live
+    dependencies.terminal = ScriptedTerminal()
+    dependencies.viewDocument = { master, name in
+      if name == "bob" { throw NoView(description: "no view for bob") }
+      return try master.viewDocument(for: name)
+    }
+
+    let result = await KitMain.execute(
+      tool: .status,
+      arguments: ["--settings-dir", directory, "--channel-timeout", "5", "--json"],
+      environment: [:], dependencies: dependencies)
+
+    #expect(result.status == 4, "degraded: \(result.stderr) \(result.stdout)")
+    let degraded = try document(result)["degraded"] as? [[String: Any]] ?? []
+    let entry = degraded.first { $0["agent"] as? String == "bob" && $0["channel"] is NSNull }
+    #expect(entry != nil, "bob is named in a degraded entry: \(degraded)")
+    #expect(
+      (entry?["reason"] as? String)?.contains("no view for bob") == true,
+      "the cause is kept: \(String(describing: entry?["reason"]))")
+  }
 }
