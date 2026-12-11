@@ -7,11 +7,11 @@ struct MailIDEndToEndTests {
   private let lower = "9f2c4b7e-1a3d-4e5f-8a6b-0c1d2e3f4a5b"
 
   @Test func test_manyProcessesSendOneMailID_exactlyOneIsStored_andTheRestAreRefusedWithExit7()
-    throws
+    async throws
   {
-    let world = try EndToEndWorld()
-    let sender = try world.enrol(family: "A", name: "sender")
-    let target = try world.enrol(family: "A", name: "target")
+    let world = try await EndToEndWorld.make()
+    let sender = try await world.enrol(family: "A", name: "sender")
+    let target = try await world.enrol(family: "A", name: "target")
 
     let sends = try (0..<8).map { index in
       try world.spawn(
@@ -20,7 +20,7 @@ struct MailIDEndToEndTests {
           "--mail-id", mailID,
         ], token: sender.token)
     }
-    let statuses = sends.map { $0.waitForExit(seconds: 30) }
+    let statuses = try await sequentially(sends) { await $0.waitForExit(seconds: 30) }
 
     #expect(statuses.filter { $0 == 0 }.count == 1, "exactly one send is stored: \(statuses)")
     #expect(statuses.filter { $0 == 7 }.count == 7, "the others exit 7: \(statuses)")
@@ -29,15 +29,15 @@ struct MailIDEndToEndTests {
         send.standardError.contains("duplicate_mail_id"),
         "send \(index) names the code: \(send.standardError)")
     }
-    #expect(try world.inboxIDs(of: target).count == 1, "one message reached the target")
+    #expect(try await world.inboxIDs(of: target).count == 1, "one message reached the target")
   }
 
-  @Test func test_theMailID_travelsThroughSendInboxAndRead() throws {
-    let world = try EndToEndWorld()
-    let alice = try world.enrol(family: "A", name: "alice")
-    let bob = try world.enrol(family: "A", name: "bob")
+  @Test func test_theMailID_travelsThroughSendInboxAndRead() async throws {
+    let world = try await EndToEndWorld.make()
+    let alice = try await world.enrol(family: "A", name: "alice")
+    let bob = try await world.enrol(family: "A", name: "bob")
 
-    let sent = try world.run(
+    let sent = try await world.run(
       [
         "send", "--to", bob.id, "--subject", "hello", "--body", "text", "--mail-id", mailID,
         "--json",
@@ -51,25 +51,25 @@ struct MailIDEndToEndTests {
     #expect(document["version"] as? Int == 1, "the document is version 1")
     #expect(document["mail_id"] as? String == lower, "the Mail-Id comes back in lower case")
 
-    let inbox = try world.run(["inbox"], token: bob.token)
+    let inbox = try await world.run(["inbox"], token: bob.token)
     let columns = inbox.out.split(separator: "\n").first.map {
       $0.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
     }
     #expect(columns?.count == 5, "five columns: \(inbox.out)")
     #expect(columns?.first == id && columns?.last == lower, "the id first, the Mail-Id last")
 
-    let read = try world.run(["read", id], token: bob.token)
+    let read = try await world.run(["read", id], token: bob.token)
     #expect(read.out.contains("Subject: hello\nMail-Id: \(lower)\n\ntext"), "read shows it")
 
-    let other = try world.run(
+    let other = try await world.run(
       ["send", "--to", alice.id, "--subject", "s", "--body", "b", "--mail-id", mailID],
       token: bob.token)
     #expect(other.status == 0, "another sender may use the same Mail-Id: \(other.err)")
-    let again = try world.run(
+    let again = try await world.run(
       ["send", "--to", bob.id, "--subject", "s", "--body", "b", "--mail-id", lower],
       token: alice.token)
     #expect(again.status == 7, "the first sender may not use it twice: \(again.err)")
-    let malformed = try world.run(
+    let malformed = try await world.run(
       ["send", "--to", bob.id, "--subject", "s", "--body", "b", "--mail-id", "nope"],
       token: alice.token)
     #expect(malformed.status == 7, "a malformed one is refused: \(malformed.err)")

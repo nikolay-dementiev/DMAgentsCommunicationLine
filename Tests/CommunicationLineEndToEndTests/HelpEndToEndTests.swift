@@ -10,7 +10,7 @@ struct HelpEndToEndTests {
     return home
   }
 
-  @Test func test_theBuiltCommline_answersHelp_inAnEmptyHome_andWritesNothing() throws {
+  @Test func test_theBuiltCommline_answersHelp_inAnEmptyHome_andWritesNothing() async throws {
     let commline = try builtExecutable("commline")
     let home = try emptyHome()
     defer { try? FileManager.default.removeItem(at: home) }
@@ -21,7 +21,8 @@ struct HelpEndToEndTests {
     ] {
       let child = try Child(commline, arguments, environment: ["HOME": home.path])
 
-      #expect(child.waitForExit(seconds: 10) == 0, "\(arguments) exits 0: \(child.standardError)")
+      #expect(
+        await child.waitForExit(seconds: 10) == 0, "\(arguments) exits 0: \(child.standardError)")
       #expect(child.standardOutput.contains("commline"), "\(arguments) prints help")
       #expect(child.standardError.isEmpty, "\(arguments) prints nothing to stderr")
       let left = try FileManager.default.contentsOfDirectory(atPath: home.path)
@@ -29,19 +30,21 @@ struct HelpEndToEndTests {
     }
   }
 
-  @Test func test_theBuiltCommline_pointsAtHelp_afterAUsageError() throws {
+  @Test func test_theBuiltCommline_pointsAtHelp_afterAUsageError() async throws {
     let home = try emptyHome()
     defer { try? FileManager.default.removeItem(at: home) }
     let child = try Child(
       try builtExecutable("commline"), ["send", "--bogus"], environment: ["HOME": home.path])
 
-    #expect(child.waitForExit(seconds: 10) == 2, "a usage error exits 2")
+    #expect(await child.waitForExit(seconds: 10) == 2, "a usage error exits 2")
     #expect(
       child.standardError.hasSuffix("commline: see commline send --help\n"),
       "and points at the help: \(child.standardError)")
   }
 
-  @Test func test_theBuiltCommline_printsTheHelpDocument_inAnEmptyHome_andWritesNothing() throws {
+  @Test func test_theBuiltCommline_printsTheHelpDocument_inAnEmptyHome_andWritesNothing()
+    async throws
+  {
     let commline = try builtExecutable("commline")
     let home = try emptyHome()
     defer { try? FileManager.default.removeItem(at: home) }
@@ -51,7 +54,8 @@ struct HelpEndToEndTests {
     ] {
       let child = try Child(commline, arguments, environment: ["HOME": home.path])
 
-      #expect(child.waitForExit(seconds: 10) == 0, "\(arguments) exits 0: \(child.standardError)")
+      #expect(
+        await child.waitForExit(seconds: 10) == 0, "\(arguments) exits 0: \(child.standardError)")
       #expect(child.standardError.isEmpty, "\(arguments) prints nothing to stderr")
       let document = try #require(
         JSONSerialization.jsonObject(with: Data(child.standardOutput.utf8)) as? [String: Any],

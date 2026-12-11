@@ -3,20 +3,23 @@ import Testing
 
 /// `commline setting audit` through the real `commline` and `commline-service` processes.
 struct SettingAuditEndToEndTests {
-  private func change(_ world: EndToEndWorld, _ value: Int, scope: [String] = []) throws {
-    let result = try world.asOwner(["setting", "set", "health.threshold", String(value)] + scope)
+  private func change(_ world: EndToEndWorld, _ value: Int, scope: [String] = []) async throws {
+    let result = try await world.asOwner(
+      ["setting", "set", "health.threshold", String(value)] + scope)
     #expect(result.status == 0, "the change is applied: \(result.err)")
   }
 
-  @Test func test_theOwner_readsTheTrailPageByPage_andAllAtOnce() throws {
-    let world = try EndToEndWorld()
-    try change(world, 900)
-    try change(world, 600, scope: ["--scope", "family", "--subject", "A"])
-    try change(world, 800)
+  @Test func test_theOwner_readsTheTrailPageByPage_andAllAtOnce() async throws {
+    let world = try await EndToEndWorld.make()
+    try await change(world, 900)
+    try await change(world, 600, scope: ["--scope", "family", "--subject", "A"])
+    try await change(world, 800)
 
-    let first = try world.asOwner(["setting", "audit", "--limit", "2"])
-    let all = try world.asOwner(["setting", "audit", "--all", "--limit", "1"])
-    let filtered = try world.asOwner(["setting", "audit", "--key", "health.threshold", "--json"])
+    let first = try await world.asOwner(["setting", "audit", "--limit", "2"])
+    let all = try await world.asOwner(["setting", "audit", "--all", "--limit", "1"])
+    let filtered = try await world.asOwner([
+      "setting", "audit", "--key", "health.threshold", "--json",
+    ])
 
     #expect(first.status == 0, "the command succeeds: \(first.err)")
     let firstLines = first.out.split(separator: "\n")
@@ -34,14 +37,14 @@ struct SettingAuditEndToEndTests {
     #expect(document["next"] is NSNull, "next is null on the last page")
   }
 
-  @Test func test_anAgent_andTheObserver_areRefused_andAnUnknownKeyIsNotFound() throws {
-    let world = try EndToEndWorld()
-    let alice = try world.enrol(family: "A", name: "alice")
-    let observer = try world.issuedAsOwner(["observer", "issue"])
+  @Test func test_anAgent_andTheObserver_areRefused_andAnUnknownKeyIsNotFound() async throws {
+    let world = try await EndToEndWorld.make()
+    let alice = try await world.enrol(family: "A", name: "alice")
+    let observer = try await world.issuedAsOwner(["observer", "issue"])
 
-    let agent = try world.run(["setting", "audit"], token: alice.token)
-    let watcher = try world.run(["setting", "audit"], token: observer)
-    let unknown = try world.asOwner(["setting", "audit", "--key", "no.such"])
+    let agent = try await world.run(["setting", "audit"], token: alice.token)
+    let watcher = try await world.run(["setting", "audit"], token: observer)
+    let unknown = try await world.asOwner(["setting", "audit", "--key", "no.such"])
 
     #expect(agent.status == 5 && watcher.status == 5, "owner_required is class 5")
     #expect(agent.out.isEmpty && watcher.out.isEmpty, "nothing printed")

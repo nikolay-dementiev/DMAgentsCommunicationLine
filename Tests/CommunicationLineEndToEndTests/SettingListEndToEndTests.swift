@@ -9,20 +9,21 @@ struct SettingListEndToEndTests {
     }
   }
 
-  @Test func test_anAgent_seesItsFamilyValue_andNeverAnotherFamilys() throws {
-    let world = try EndToEndWorld()
-    let alice = try world.enrol(family: "A", name: "alice")
-    _ = try world.asOwner(
+  @Test func test_anAgent_seesItsFamilyValue_andNeverAnotherFamilys() async throws {
+    let world = try await EndToEndWorld.make()
+    let alice = try await world.enrol(family: "A", name: "alice")
+    _ = try await world.asOwner(
       ["setting", "set", "health.threshold", "600", "--scope", "family", "--subject", "A"])
-    _ = try world.asOwner(
+    _ = try await world.asOwner(
       ["setting", "set", "health.threshold", "777", "--scope", "family", "--subject", "B"])
 
-    let list = try world.run(["setting", "list"], token: alice.token)
-    let get = try world.run(["setting", "get", "health.threshold"], token: alice.token)
+    let list = try await world.run(["setting", "list"], token: alice.token)
+    let get = try await world.run(["setting", "get", "health.threshold"], token: alice.token)
 
     #expect(list.status == 0, "the command succeeds: \(list.err)")
     let row = try #require(
-      lines(list.out).first { $0.first == "health.threshold" }, "the key is listed: \(list.out)")
+      await lines(list.out).first { $0.first == "health.threshold" },
+      "the key is listed: \(list.out)")
     #expect(row[1] == "600", "alice's family value: \(row)")
     #expect(row[2] == "family", "and its source: \(row)")
     #expect(row[1] == get.out.trimmingCharacters(in: .whitespacesAndNewlines), "list equals get")
@@ -30,14 +31,14 @@ struct SettingListEndToEndTests {
     #expect(!list.out.contains("stored"), "an agent gets no stored rows: \(list.out)")
   }
 
-  @Test func test_theOwner_seesTheStoredRowsOfEveryScope_inTextAndInJSON() throws {
-    let world = try EndToEndWorld()
-    _ = try world.asOwner(["setting", "set", "health.threshold", "900"])
-    _ = try world.asOwner(
+  @Test func test_theOwner_seesTheStoredRowsOfEveryScope_inTextAndInJSON() async throws {
+    let world = try await EndToEndWorld.make()
+    _ = try await world.asOwner(["setting", "set", "health.threshold", "900"])
+    _ = try await world.asOwner(
       ["setting", "set", "health.threshold", "777", "--scope", "family", "--subject", "B"])
 
-    let text = try world.asOwner(["setting", "list"])
-    let json = try world.asOwner(["setting", "list", "--json"])
+    let text = try await world.asOwner(["setting", "list"])
+    let json = try await world.asOwner(["setting", "list", "--json"])
 
     #expect(text.status == 0, "the command succeeds: \(text.err)")
     #expect(
@@ -51,11 +52,11 @@ struct SettingListEndToEndTests {
     #expect((threshold["stored"] as? [[String: Any]])?.count == 2, "both rows are in the document")
   }
 
-  @Test func test_theObserver_isRefusedWithOwnerRequired() throws {
-    let world = try EndToEndWorld()
-    let observer = try world.issuedAsOwner(["observer", "issue"])
+  @Test func test_theObserver_isRefusedWithOwnerRequired() async throws {
+    let world = try await EndToEndWorld.make()
+    let observer = try await world.issuedAsOwner(["observer", "issue"])
 
-    let result = try world.run(["setting", "list"], token: observer)
+    let result = try await world.run(["setting", "list"], token: observer)
 
     #expect(result.status == 5, "the permission class: \(result.err)")
     #expect(result.out.isEmpty, "nothing on standard output: \(result.out)")

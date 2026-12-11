@@ -3,14 +3,14 @@ import Testing
 
 /// `commline whoami` through the real `commline` and `commline-service` processes.
 struct WhoAmIEndToEndTests {
-  @Test func test_aPrincipal_seesItselfItsPendingMailAndItsRights() throws {
-    let world = try EndToEndWorld()
-    let alice = try world.enrol(family: "A", name: "alice")
-    let bob = try world.enrol(family: "A", name: "bob")
-    _ = try world.send(from: alice, to: bob, subject: "hello")
+  @Test func test_aPrincipal_seesItselfItsPendingMailAndItsRights() async throws {
+    let world = try await EndToEndWorld.make()
+    let alice = try await world.enrol(family: "A", name: "alice")
+    let bob = try await world.enrol(family: "A", name: "bob")
+    _ = try await world.send(from: alice, to: bob, subject: "hello")
 
-    let text = try world.run(["whoami"], token: bob.token)
-    let json = try world.run(["whoami", "--json"], token: bob.token)
+    let text = try await world.run(["whoami"], token: bob.token)
+    let json = try await world.run(["whoami", "--json"], token: bob.token)
 
     #expect(text.status == 0, "the command succeeds: \(text.err)")
     #expect(text.out.contains("kind: principal\nid: \(bob.id)\nfamily: A\n"), "who: \(text.out)")
@@ -24,10 +24,10 @@ struct WhoAmIEndToEndTests {
     #expect(document["pending"] as? Int == 1, "the pending count in the document")
   }
 
-  @Test func test_theOwnerToken_getsKindAndOperationsOnly() throws {
-    let world = try EndToEndWorld()
+  @Test func test_theOwnerToken_getsKindAndOperationsOnly() async throws {
+    let world = try await EndToEndWorld.make()
 
-    let owner = try world.asOwner(["whoami", "--json"])
+    let owner = try await world.asOwner(["whoami", "--json"])
 
     #expect(owner.status == 0, "the command succeeds: \(owner.err)")
     let document = try #require(
@@ -38,11 +38,11 @@ struct WhoAmIEndToEndTests {
     #expect(document["pending"] is NSNull, "no pending count for the owner")
   }
 
-  @Test func test_anObserverToken_isKnownAsAnObserver() throws {
-    let world = try EndToEndWorld()
-    let observer = try world.issuedAsOwner(["observer", "issue"])
+  @Test func test_anObserverToken_isKnownAsAnObserver() async throws {
+    let world = try await EndToEndWorld.make()
+    let observer = try await world.issuedAsOwner(["observer", "issue"])
 
-    let result = try world.run(["whoami"], token: observer)
+    let result = try await world.run(["whoami"], token: observer)
 
     #expect(result.status == 0, "the command succeeds: \(result.err)")
     #expect(
@@ -50,10 +50,10 @@ struct WhoAmIEndToEndTests {
       "the observer lists its three operations: \(result.out)")
   }
 
-  @Test func test_anUnknownToken_isRefused_withNothingOnStandardOutput() throws {
-    let world = try EndToEndWorld()
+  @Test func test_anUnknownToken_isRefused_withNothingOnStandardOutput() async throws {
+    let world = try await EndToEndWorld.make()
 
-    let result = try world.run(["whoami"], token: "not-a-token")
+    let result = try await world.run(["whoami"], token: "not-a-token")
 
     #expect(result.status != 0, "a refusal is not success")
     #expect(result.out.isEmpty, "nothing on standard output: \(result.out)")
