@@ -65,6 +65,14 @@ private struct InPlaceWriter: MasterWriter {
   }
 }
 
+/// Writes correctly but slowly, so that two commits overlap when nothing serialises them.
+private struct SlowWriter: MasterWriter {
+  func replace(master path: String, with data: Data) throws {
+    usleep(300_000)
+    try AtomicMasterWriter().replace(master: path, with: data)
+  }
+}
+
 @Suite struct MasterStoreTests {
   private let folder = TemporaryFolder()
   private var masterPath: String { folder.file("agents_settings.json") }
@@ -340,6 +348,82 @@ private struct InPlaceWriter: MasterWriter {
         failure.message.contains("unreadable"), "the unreadable master is said: \(failure.message)")
     }
     #expect(try Data(contentsOf: URL(fileURLWithPath: path)) == old, "the previous master is back")
+  }
+
+  // MARK: - Two writers and the history folder
+
+  @Test func twoCommitsBasedOnTheSameVersionLetOneWinAndRefuseTheOther() async throws {
+    let old = try seed()
+    let first = try flipTo(.dual, agent: "alice")
+    let second = try flipTo(.commline, agent: "bob")
+    let store = store(writer: SlowWriter())
+
+    async let one: Result<String?, KitFailure> = commit(store, first, basedOn: old, agent: "alice")
+    async let two: Result<String?, KitFailure> = commit(store, second, basedOn: old, agent: "bob")
+    let results = await [one, two]
+
+    let failures = results.compactMap { result -> KitFailure? in
+      if case .failure(let failure) = result { return failure }
+      return nil
+    }
+    #expect(failures.count == 1, "exactly one commit is refused: \(results)")
+    #expect(failures.first?.code == "master_changed", "the refused one says master_changed")
+    let final = try Data(contentsOf: URL(fileURLWithPath: masterPath))
+    #expect(final == first || final == second, "the master is one winner's version, not a mix")
+  }
+
+  private func commit(_ store: MasterStore, _ data: Data, basedOn: Data, agent: String) async
+    -> Result<String?, KitFailure>
+  {
+    do {
+      let warning = try await store.commit(
+        data,
+        entry: FlipEntry(
+          tool: "mail-flip", agent: agent, family: "fam", from: "file", to: "dual"),
+        basedOn: basedOn
+      ) { _ in }
+      return .success(warning)
+    } catch let failure as KitFailure {
+      return .failure(failure)
+    } catch {
+      return .failure(KitFailure(code: "other", message: "\(error)"))
+    }
+  }
+
+  @Test func anExistingHistoryFolderIsTightenedToOwnerOnly() async throws {
+    _ = try seed()
+    let history = folder.file("history")
+    try FileManager.default.createDirectory(
+      atPath: history, withIntermediateDirectories: true,
+      attributes: [.posixPermissions: 0o777])
+    try FileManager.default.setAttributes([.posixPermissions: 0o777], ofItemAtPath: history)
+
+    try await store().commit(try flipTo(.dual), entry: entry()) { _ in }
+
+    let mode =
+      (try FileManager.default.attributesOfItem(atPath: history)[.posixPermissions] as? Int ?? 0)
+      & 0o777
+    #expect(mode == 0o700, "history is owner-only after a commit: \(String(mode, radix: 8))")
+  }
+
+  @Test func aHistoryFolderThatIsALinkRefusesTheChangeAndWritesNothing() async throws {
+    let old = try seed()
+    let elsewhere = folder.file("elsewhere")
+    try FileManager.default.createDirectory(atPath: elsewhere, withIntermediateDirectories: true)
+    try FileManager.default.createSymbolicLink(
+      atPath: folder.file("history"), withDestinationPath: elsewhere)
+
+    do {
+      try await store().commit(try flipTo(.dual), entry: entry()) { _ in }
+      Issue.record("a link as the history folder must refuse the change")
+    } catch let failure as KitFailure {
+      #expect(failure.code == "history_failed", "named by its code: \(failure.code)")
+    }
+    #expect(
+      try Data(contentsOf: URL(fileURLWithPath: masterPath)) == old, "the master is untouched")
+    #expect(
+      try FileManager.default.contentsOfDirectory(atPath: elsewhere).isEmpty,
+      "nothing was written through the link")
   }
 }
 
