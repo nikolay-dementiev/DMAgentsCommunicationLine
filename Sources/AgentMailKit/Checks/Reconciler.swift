@@ -28,10 +28,17 @@ public struct ReconciliationReport: Equatable, Sendable {
 public struct Reconciler: Sendable {
   private let runner: any ProcessRunner
   private let timeout: Duration
+  private let viewDocument: @Sendable (MasterFile, String) throws -> Data
 
-  public init(runner: any ProcessRunner, timeout: Duration) {
+  public init(
+    runner: any ProcessRunner, timeout: Duration,
+    viewDocument: @escaping @Sendable (MasterFile, String) throws -> Data = {
+      try $0.viewDocument(for: $1)
+    }
+  ) {
     self.runner = runner
     self.timeout = timeout
+    self.viewDocument = viewDocument
   }
 
   public func reconcile(master: MasterFile, family: String) async -> ReconciliationReport {
@@ -56,14 +63,23 @@ public struct Reconciler: Sendable {
     var pending: [String: [ChannelCopy]] = [:]
     var ledgers: [String: LedgerSnapshot] = [:]
     for agent in members {
-      guard agent.commline != nil, let stack = stack(for: agent.name, master: master) else {
+      guard agent.commline != nil else { continue }
+      let complaints = Complaints()
+      let stack: ChannelStack
+      do {
+        stack = try makeStack(for: agent.name, master: master, complaints: complaints)
+      } catch {
+        degraded.append(
+          AgentDegradation(agent: agent.name, reason: "settings: \(error)\(complaints.suffix)"))
         continue
       }
       ledgers[agent.name] = stack.ledger.snapshot()
       do {
         pending[agent.name] = try await stack.commline?.pending() ?? []
       } catch {
-        degraded.append(AgentDegradation(agent: agent.name, reason: "commline: \(error)"))
+        degraded.append(
+          AgentDegradation(
+            agent: agent.name, reason: "commline: \(error)\(complaints.suffix)"))
       }
     }
 
@@ -91,11 +107,17 @@ public struct Reconciler: Sendable {
     for recipient in members {
       for copy in pending[recipient.name] ?? [] where !copy.key.isPositional {
         let id = copy.key.value
-        guard !fileIDs.contains(id),
-          let sender = members.first(where: { $0.name == copy.from }),
-          let record = try? JSONOutbox(directory: "\(sender.stateDir)/outbox").load(mailID: id),
-          record.route == .dual
+        guard !fileIDs.contains(id), let sender = members.first(where: { $0.name == copy.from })
         else { continue }
+        let record: OutboxRecord?
+        do {
+          record = try JSONOutbox(directory: "\(sender.stateDir)/outbox").load(mailID: id)
+        } catch {
+          degraded.append(
+            AgentDegradation(agent: sender.name, reason: "outbox record \(id): \(error)"))
+          continue
+        }
+        guard record?.route == .dual else { continue }
         findings.append(
           Finding(
             kind: "missing_file_copy", mailID: id, agent: recipient.name,
@@ -106,11 +128,28 @@ public struct Reconciler: Sendable {
       findings: findings.sorted { ($0.mailID, $0.kind) < ($1.mailID, $1.kind) }, degraded: degraded)
   }
 
-  private func stack(for name: String, master: MasterFile) -> ChannelStack? {
-    guard let document = try? master.viewDocument(for: name),
-      let settings = try? AgentSettings.parse(document)
-    else { return nil }
-    return ChannelSetBuilder(runner: runner, timeout: timeout, complain: { _ in })
-      .build(settings: settings, events: NoEvents(), routeOverride: nil)
+  private func makeStack(for name: String, master: MasterFile, complaints: Complaints) throws
+    -> ChannelStack
+  {
+    let document = try viewDocument(master, name)
+    let settings = try AgentSettings.parse(document)
+    return ChannelSetBuilder(
+      runner: runner, timeout: timeout, complain: { complaints.add($0) }
+    )
+    .build(settings: settings, events: NoEvents(), routeOverride: nil)
+  }
+}
+
+/// The remarks the channel builders make while a stack is built and used; they are the cause of a
+/// failure that the stack itself reports only in general terms.
+private final class Complaints: @unchecked Sendable {
+  private let lock = NSLock()
+  private var messages: [String] = []
+
+  func add(_ message: String) { lock.withLock { messages.append(message) } }
+
+  var suffix: String {
+    let all = lock.withLock { messages }
+    return all.isEmpty ? "" : " (" + all.joined(separator: "; ") + ")"
   }
 }

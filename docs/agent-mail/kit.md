@@ -183,7 +183,10 @@ mail-status [<family>] [--json] [--settings-dir <dir>] [--channel-timeout <s>]
 Exit 4 when anything is degraded or a finding was made. Findings are `missing_commline_copy` (a
 `route=dual` file entry whose recipient has neither a waiting commline copy nor a handled record)
 and `missing_file_copy` (a commline item with no file entry whose sender's outbox says dual). An
-unreachable commline degrades its agents and produces no findings.
+unreachable commline degrades its agents and produces no findings. An agent whose settings view
+cannot be made or parsed is degraded with the reason (`settings: ...`), and a sender's outbox
+record that exists but cannot be read is degraded with its mail id (`outbox record <id>: ...`);
+an absent record is not a failure.
 
 | Field | Type | Meaning |
 |---|---|---|
