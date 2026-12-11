@@ -168,4 +168,20 @@ import Testing
       (entry?["reason"] as? String)?.contains("no view for bob") == true,
       "the cause is kept: \(String(describing: entry?["reason"]))")
   }
+
+  @Test func anEventLogThatCannotBeReadIsDegradedNotShownAsEmpty() async throws {
+    let family = try await RealFamily()
+    let log = family.folder.write("state/bob/events.jsonl", "{}\n")
+    try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: log)
+    defer { try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: log) }
+
+    let result = try await status(family)
+
+    #expect(result.status == 4, "degraded: \(result.stderr) \(result.stdout)")
+    let degraded = try document(result)["degraded"] as? [[String: Any]] ?? []
+    #expect(
+      degraded.contains {
+        $0["agent"] as? String == "bob" && ($0["reason"] as? String)?.contains("events") == true
+      }, "the unreadable event log is named: \(degraded)")
+  }
 }

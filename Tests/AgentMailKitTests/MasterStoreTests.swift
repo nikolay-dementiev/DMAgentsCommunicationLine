@@ -350,6 +350,23 @@ private struct SlowWriter: MasterWriter {
     #expect(try Data(contentsOf: URL(fileURLWithPath: path)) == old, "the previous master is back")
   }
 
+  @Test func aRejectedCopyThatCannotBeReadIsSaid() async throws {
+    _ = try seed()
+    let path = masterPath
+
+    do {
+      try await store().commit(try flipTo(.dual), entry: entry()) { _ in
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: path)
+        throw KitFailure(code: "readback_mismatch", message: "the view shows the old mode")
+      }
+      Issue.record("the failed check must throw")
+    } catch let failure as KitFailure {
+      #expect(
+        failure.message.contains("rejected copy"),
+        "the missing rejected copy is said: \(failure.message)")
+    }
+  }
+
   // MARK: - Two writers and the history folder
 
   @Test func twoCommitsBasedOnTheSameVersionLetOneWinAndRefuseTheOther() async throws {
