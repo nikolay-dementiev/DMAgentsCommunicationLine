@@ -1,0 +1,56 @@
+# Formats
+
+## File mailbox entry
+
+```
+## YYYY-MM-DD HH:MM [FROM -> TO: TAG] subject
+Mail-Id: <uuid> route=<mode>
+
+<body>
+```
+
+Every line that starts with `## ` is an entry. The header is the line the existing file-mailbox
+scripts match with `^## .*-> ROLE:`. `Mail-Id:` is the first non-blank line after it. An entry
+without one is shown with the key `file:<line>:<hash8>`.
+
+## Cursor
+
+`<ROLE>.seen` holds one decimal line number and a newline: the line of the newest header addressed
+to the role that was marked as read. Acknowledging an item moves it forward to that item's line and
+never backward. When an earlier entry is still unhandled the cursor stops before it and `ack` of a
+later entry reports the file copy as failed until the earlier one is handled. A cursor that is not
+a number, cannot be read or is beyond the end of the mailbox is reported on standard error and read
+as 0, so every entry is shown.
+
+Lines are counted by the LF byte, as `grep -n` counts them; a trailing CR is not part of a line.
+A body or subject that would put a `## ` line or a line end into an entry is refused.
+
+## Ledger
+
+`ledger.jsonl` in the state folder: one JSON object per line, append-only. Fields: `v` (1), `key`
+(`mid:<mail-id>` or `pos:file:<line>:<hash8>`), `at_ms`. A line that cannot be read is counted and
+shown by `status`; a torn last line gets a newline before the next record; mail is then shown rather than hidden.
+
+## Outbox
+
+`outbox/<mail-id>.json` (mode 0600): `v`, `mail_id`, `to`, `tag`, `subject`, `body`, `route`,
+`results` (channel to `pending`, `delivered` or `failed`), `created_ms`. It is written before any
+channel is touched; `resend` finishes what it records.
+
+## Event log
+
+`events.jsonl`: one object per line with `v`, `at_ms`, `op`, `kind`, `channel`, `detail`,
+`mail_id`. It never holds a body or a token. A `status` run adds one `status_run` event whose
+`detail` is `mode=<mode> source=<script|cache|none>`; the switch kit reads it as proof that the facade
+ran against the view script.
+
+## Channel state
+
+`channel-state.json`: `v` and `channels`, each channel with `degraded_since_ms`, `wake_reported`,
+`last_probe_ms`, `reason`. A file that cannot be read is reported on standard error and replaced
+by the next write.
+
+## Locks
+
+`waiter.lock` (held with `flock` while a waiter runs), `ledger.lock`, and the mailbox lock named by
+`file.lock`.

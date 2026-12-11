@@ -1,0 +1,45 @@
+# Configuration
+
+The facade reads no settings file of its own. For `--as <name>` it runs
+`<settings-dir>/agents_settings_<name>.sh` (through `/bin/bash`) and reads one JSON document from
+its standard output. The last good document is cached in the bootstrap state folder
+(`channels.cache.json`) and used when the script fails.
+
+## Fail-safe behaviour
+
+When the script fails or prints a document the facade rejects, the facade routes as mode `file`
+and uses the cached channels if there are any. Each fallback is logged as `settings_fallback` and
+shown by `status`. With no cache, `status` exits 4 and the other operations exit 1.
+
+## The settings document
+
+| Field | Type | Meaning |
+|---|---|---|
+| `version` | integer | `1` |
+| `agent` | string | The agent name |
+| `family` | string | The family |
+| `mode` | string | `file`, `dual` or `commline` |
+| `state_dir` | string | Absolute path of the facade's state folder |
+| `file` | object or null | The file mailbox channel |
+| `commline` | object or null | The commline channel |
+| `peers` | array | The agents this agent writes to |
+
+`file` object: `format` (`markdown-headers`), `arrow` (`->` or the arrow character, default `->`),
+`mailbox`, `role`, `seen`, `lock` (absolute paths except `role`).
+
+`commline` object: `binary`, `store`, `principal_id`, `token_file` (absolute paths except
+`principal_id`). The facade passes the token file path to commline and never reads it.
+
+`peers` objects: `name`, and optionally `role`, `principal_id`, `mode`. A peer's mode picks the
+route of a send (a mode that is not one of the three rejects the whole document): `file` writes the file mailbox, `commline` calls commline, `dual` does both.
+
+## The file channel and missing files
+
+- The mailbox must exist. A mailbox that does not exist is a fault of the file channel, never an
+  empty one: `status` shows the channel as degraded with the path, `inbox`, `read` and `ack` report
+  it as degraded, and `send` fails. The facade never creates a mailbox or its folders; creating
+  it is a setup step.
+- A cursor file (`seen`) that does not exist is reported on standard error ("cursor <path> does
+  not exist; every entry is shown") and every entry is shown. The first `ack` creates it.
+- Lines are counted as `grep -c ''` counts them, so a mailbox that ends in CRLF has the same
+  count as one that ends in LF, and a cursor one past the last line is reported as stale.
