@@ -232,7 +232,7 @@ struct ServiceHostTests {
     #expect(after == 0, "stopping closes the database, which empties the log")
   }
 
-  @Test func test_waitUntilStopped_returnsOnlyAfterTheStopHasFinished() throws {
+  @Test func test_waitUntilStopped_returnsOnlyAfterTheStopHasFinished() async throws {
     let folder = shortFolder()
     defer { try? FileManager.default.removeItem(at: folder) }
     let host = try ServiceHost.start(storeFolder: folder)
@@ -243,7 +243,7 @@ struct ServiceHostTests {
       host.stop()
     }
 
-    host.waitUntilStopped()
+    await offPool { host.waitUntilStopped() }
 
     let size = (try? FileManager.default.attributesOfItem(atPath: log)[.size] as? Int) ?? 0
     #expect(size == 0, "the database is already closed when the wait returns")
@@ -252,7 +252,7 @@ struct ServiceHostTests {
     }
   }
 
-  @Test func test_stop_answersAParkedWaitInsteadOfDroppingIt() throws {
+  @Test func test_stop_answersAParkedWaitInsteadOfDroppingIt() async throws {
     let folder = shortFolder()
     defer { try? FileManager.default.removeItem(at: folder) }
     let host = try ServiceHost.start(storeFolder: folder)
@@ -284,14 +284,16 @@ struct ServiceHostTests {
       }
       done.signal()
     }
-    #expect(host.waitUntilParked(ownerToken: owner, count: 1), "the wait has parked")
+    #expect(await host.waitUntilParked(ownerToken: owner, count: 1), "the wait has parked")
 
     let started = Date()
     host.stop()
 
     // The wait would otherwise last 30 seconds; the bound only has to tell that apart.
     #expect(Date().timeIntervalSince(started) < 15, "stopping does not sit out the grace period")
-    #expect(done.wait(timeout: .now() + 60) == .success, "the parked client got an answer")
+    #expect(
+      await offPool { done.wait(timeout: .now() + 60) == .success },
+      "the parked client got an answer")
     #expect(
       (try? outcome.value?.get())?.isSuccess == true,
       "the parked client was answered, not cut off")
@@ -333,12 +335,12 @@ struct ScheduledCleanupTests {
   }
 
   /// Polls the store from outside until `table` has `expected` rows, for at most three seconds.
-  private func waitForCount(_ table: String, _ expected: Int, in folder: URL) throws -> Int {
+  private func waitForCount(_ table: String, _ expected: Int, in folder: URL) async throws -> Int {
     let raw = try RawFile(folder: folder)
     var seen = try raw.count(table)
     let deadline = Date().addingTimeInterval(3)
     while seen != expected && Date() < deadline {
-      Thread.sleep(forTimeInterval: 0.05)
+      try await Task.sleep(for: .seconds(0.05))
       seen = try raw.count(table)
     }
     return seen
@@ -363,7 +365,7 @@ struct ScheduledCleanupTests {
     _ = try ask(host, "acknowledge", token: bobToken, ["id": .string(try id(sent))])
   }
 
-  @Test func test_theService_runsCleanupOnItsOwnInterval() throws {
+  @Test func test_theService_runsCleanupOnItsOwnInterval() async throws {
     let folder = shortFolder()
     defer { try? FileManager.default.removeItem(at: folder) }
     let clock = TestClock()
@@ -371,16 +373,17 @@ struct ScheduledCleanupTests {
     defer { host.stop() }
     try acknowledgedMail(host)
     #expect(
-      try waitForCount("messages", 0, in: folder) == 1, "inside the window nothing is deleted")
+      try await waitForCount("messages", 0, in: folder) == 1, "inside the window nothing is deleted"
+    )
 
     clock.advance(days: 91)
 
     #expect(
-      try waitForCount("messages", 0, in: folder) == 0,
+      try await waitForCount("messages", 0, in: folder) == 0,
       "the service deleted the mail by itself once it was past its retention")
   }
 
-  @Test func test_cleanup_doesNotRunBecauseAConnectionCameAndWent() throws {
+  @Test func test_cleanup_doesNotRunBecauseAConnectionCameAndWent() async throws {
     let folder = shortFolder()
     defer { try? FileManager.default.removeItem(at: folder) }
     let clock = TestClock()
@@ -390,7 +393,7 @@ struct ScheduledCleanupTests {
     clock.advance(days: 91)
 
     for _ in 0..<5 { _ = try ask(host, "no.such.op") }
-    Thread.sleep(forTimeInterval: 0.5)
+    try await Task.sleep(for: .seconds(0.5))
 
     #expect(
       try RawFile(folder: folder).count("messages") == 1,
@@ -460,7 +463,7 @@ struct ConnectionLimitTests {
     second.close()
   }
 
-  @Test func test_aTricklingClient_isClosedAtTheRequestDeadline() throws {
+  @Test func test_aTricklingClient_isClosedAtTheRequestDeadline() async throws {
     let folder = shortFolder()
     defer { try? FileManager.default.removeItem(at: folder) }
     // The per-read timeout is far longer than anything this test waits for, so only the request
@@ -477,7 +480,7 @@ struct ConnectionLimitTests {
     // The service closes its side; what the client sees is the end of the stream or a reset.
     var closed = false
     do {
-      closed = try stream.read(upTo: 1).isEmpty
+      closed = try await offPool { try stream.read(upTo: 1).isEmpty }
     } catch let error as UnixSocketError {
       closed = error != .system(operation: "read", code: ETIMEDOUT)
     }
@@ -487,7 +490,7 @@ struct ConnectionLimitTests {
   }
 
   @Test func test_aRequestThatArrivesInTime_isAnswered_evenWhenItsAnswerComesAfterTheDeadline()
-    throws
+    async throws
   {
     let folder = shortFolder()
     defer { try? FileManager.default.removeItem(at: folder) }
@@ -515,7 +518,12 @@ struct ConnectionLimitTests {
       try call("credential.issue", token: owner, ["principal": .string(agent)]), "token")
 
     // The wait has been read in full long before the deadline and answers well after it.
-    let answer = try call("wait", token: token, ["timeout": .integer(1)])
+    let answer = try await offPool {
+      try SocketExchange.call(
+        socketPath: host.socketPath,
+        request: WireRequest(token: token, operation: "wait", arguments: ["timeout": .integer(1)]),
+        maximumFrame: host.frameMaximum)
+    }
 
     #expect(answer.isSuccess, "the deadline covers the sending of a request, not its answer")
   }
@@ -559,7 +567,9 @@ struct ParkedWaitDisconnectTests {
     return client
   }
 
-  @Test func test_aParkedWait_endsWhenItsClientDisconnects_andFreesItsConnectionPlace() throws {
+  @Test func test_aParkedWait_endsWhenItsClientDisconnects_andFreesItsConnectionPlace()
+    async throws
+  {
     let folder = shortFolder()
     defer { try? FileManager.default.removeItem(at: folder) }
     let host = try ServiceHost.start(
@@ -568,7 +578,7 @@ struct ParkedWaitDisconnectTests {
     let owner = try field("token", of: try ask(host, "owner.credential"))
     let waiter = try agent(on: host, owner: owner, name: "a")
     let parked = try park(host, token: waiter)
-    #expect(host.waitUntilParked(ownerToken: owner, count: 1), "the wait has parked")
+    #expect(await host.waitUntilParked(ownerToken: owner, count: 1), "the wait has parked")
     // The second place is taken by a connection that stays silent, so the next request can only
     // be served once the parked wait has let go of its place.
     let filler = try UnixSocketClient.connect(path: host.socketPath)
@@ -579,7 +589,7 @@ struct ParkedWaitDisconnectTests {
     var listed: WireResponse?
     while listed?.isSuccess != true && Date().timeIntervalSince(started) < 60 {
       listed = try? ask(host, "activity.list", token: owner)
-      if listed?.isSuccess != true { Thread.sleep(forTimeInterval: 0.05) }
+      if listed?.isSuccess != true { try await Task.sleep(for: .seconds(0.05)) }
     }
 
     #expect(listed?.isSuccess == true, "the wait ended and gave its connection place back")
@@ -587,7 +597,7 @@ struct ParkedWaitDisconnectTests {
     #expect(listing.contains("wait"), "the wait was recorded")
   }
 
-  @Test func test_aParkedWait_whoseClientDisconnected_freesItsWaiterSlot() throws {
+  @Test func test_aParkedWait_whoseClientDisconnected_freesItsWaiterSlot() async throws {
     let folder = shortFolder()
     defer { try? FileManager.default.removeItem(at: folder) }
     let host = try ServiceHost.start(storeFolder: folder, requestTimeout: 30)
@@ -599,15 +609,17 @@ struct ParkedWaitDisconnectTests {
     }
     let waiter = try agent(on: host, owner: owner, name: "a")
     let parked = try park(host, token: waiter)
-    #expect(host.waitUntilParked(ownerToken: owner, count: 1), "the wait has parked")
+    #expect(await host.waitUntilParked(ownerToken: owner, count: 1), "the wait has parked")
     parked.close()
     let started = Date()
 
     var outcome = "refused"
     while outcome != "timeout" && Date().timeIntervalSince(started) < 60 {
-      let answer = try ask(host, "wait", token: waiter, ["timeout": .integer(1)])
+      let answer = try await offPool {
+        try ask(host, "wait", token: waiter, ["timeout": .integer(1)])
+      }
       outcome = (try? field("outcome", of: answer)) ?? "refused"
-      if outcome != "timeout" { Thread.sleep(forTimeInterval: 0.05) }
+      if outcome != "timeout" { try await Task.sleep(for: .seconds(0.05)) }
     }
 
     #expect(outcome == "timeout", "the same agent can wait again: the dead wait gave up its slot")

@@ -141,7 +141,7 @@ struct DispatcherAgentTests {
     #expect(try world.fixture.string(pending, "outcome") == "mail", "pending mail ends the wait")
   }
 
-  @Test func test_wait_isWokenByASendFromAnotherThread() throws {
+  @Test func test_wait_isWokenByASendFromAnotherThread() async throws {
     let world = try makeWorld()
     nonisolated(unsafe) var outcome = ""
     let finished = DispatchSemaphore(value: 0)
@@ -152,11 +152,11 @@ struct DispatcherAgentTests {
       outcome = (try? fixture.string(response, "outcome")) ?? "error"
       finished.signal()
     }
-    Thread.sleep(forTimeInterval: 0.3)
+    try await Task.sleep(for: .seconds(0.3))
 
     _ = send(world, from: world.alice.token, to: [world.bob.id])
 
-    #expect(finished.wait(timeout: .now() + 10) == .success, "the waiter woke well before 30 s")
+    #expect(await signalled(finished, within: 10), "the waiter woke well before 30 s")
     #expect(outcome == "mail", "it woke because mail arrived")
   }
 

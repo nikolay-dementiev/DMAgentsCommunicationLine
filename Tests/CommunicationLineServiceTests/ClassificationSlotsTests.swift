@@ -48,7 +48,7 @@ struct ClassificationSlotsTests {
   }
 
   @Test func test_aConnectionThatSendsNothingPastTheLimit_isClosedAtTheClassificationDeadline()
-    throws
+    async throws
   {
     let folder = shortFolder()
     defer { try? FileManager.default.removeItem(at: folder) }
@@ -64,7 +64,7 @@ struct ClassificationSlotsTests {
     defer { waiting.close() }
 
     let started = Date()
-    let read = try? waiting.read(upTo: 1)
+    let read = await offPool { try? waiting.read(upTo: 1) }
     let elapsed = Date().timeIntervalSince(started)
 
     #expect(read?.isEmpty == true, "the service closed the connection that had sent nothing")

@@ -46,7 +46,7 @@ struct OwnerReserveTests {
     return client
   }
 
-  @Test func test_agentsParkedUpToTheUnreservedSlots_leaveTheOwnerAnswered() throws {
+  @Test func test_agentsParkedUpToTheUnreservedSlots_leaveTheOwnerAnswered() async throws {
     let folder = shortFolder()
     defer { try? FileManager.default.removeItem(at: folder) }
     let host = try ServiceHost.start(
@@ -61,9 +61,12 @@ struct OwnerReserveTests {
     let parked = try [first, second, third, fourth].map { try park(host, token: $0.token) }
     defer { parked.forEach { $0.close() } }
     #expect(
-      host.waitUntilParked(ownerToken: owner, count: 2), "the two unreserved slots hold a wait")
+      await host.waitUntilParked(ownerToken: owner, count: 2),
+      "the two unreserved slots hold a wait")
 
-    let refused = try ask(host, "wait", token: first.token, ["timeout": .integer(1)])
+    let refused = try await offPool {
+      try ask(host, "wait", token: first.token, ["timeout": .integer(1)])
+    }
     let health = try ask(host, "health", token: owner)
 
     #expect(
@@ -72,7 +75,7 @@ struct OwnerReserveTests {
     #expect(health.isSuccess, "the owner still gets in while agents hold every other slot")
   }
 
-  @Test func test_withFourPlacesAndAReserveOfTwo_exactlyTwoAgentWaitsPark() throws {
+  @Test func test_withFourPlacesAndAReserveOfTwo_exactlyTwoAgentWaitsPark() async throws {
     let folder = shortFolder()
     defer { try? FileManager.default.removeItem(at: folder) }
     let host = try ServiceHost.start(
@@ -82,7 +85,8 @@ struct OwnerReserveTests {
     let agents = try ["a", "b", "c", "d"].map { try agent(on: host, owner: owner, name: $0) }
     let parked = try agents.prefix(2).map { try park(host, token: $0.token) }
     defer { parked.forEach { $0.close() } }
-    #expect(host.waitUntilParked(ownerToken: owner, count: 2), "the two agent places hold a wait")
+    #expect(
+      await host.waitUntilParked(ownerToken: owner, count: 2), "the two agent places hold a wait")
 
     // The third and the fourth agent find no place: each is answered, none parks. The client
     // deadline only keeps a service that parks them from hanging the test.
@@ -106,7 +110,7 @@ struct OwnerReserveTests {
     #expect(health.isSuccess, "the owner still gets in")
   }
 
-  @Test func test_anObserver_readsHealthPastTheAgentShare_andNeverParks() throws {
+  @Test func test_anObserver_readsHealthPastTheAgentShare_andNeverParks() async throws {
     let folder = shortFolder()
     defer { try? FileManager.default.removeItem(at: folder) }
     let host = try ServiceHost.start(
@@ -117,7 +121,8 @@ struct OwnerReserveTests {
     let agents = try ["a", "b"].map { try agent(on: host, owner: owner, name: $0) }
     let parked = try agents.map { try park(host, token: $0.token) }
     defer { parked.forEach { $0.close() } }
-    #expect(host.waitUntilParked(ownerToken: owner, count: 2), "the agents hold every agent place")
+    #expect(
+      await host.waitUntilParked(ownerToken: owner, count: 2), "the agents hold every agent place")
 
     let reads = try (0..<8).map { _ in try ask(host, "health", token: observer) }
     let attempt = try SocketExchange.call(
@@ -177,7 +182,7 @@ struct OwnerReserveTests {
       "an agent never takes a place kept for the owner")
   }
 
-  @Test func test_aClientThatNeverReadsItsResponse_isCutOffAtTheDeadline() throws {
+  @Test func test_aClientThatNeverReadsItsResponse_isCutOffAtTheDeadline() async throws {
     let folder = shortFolder()
     defer { try? FileManager.default.removeItem(at: folder) }
     // The per-read timeout is long, so only a deadline over the whole write can cut the client.
@@ -208,18 +213,23 @@ struct OwnerReserveTests {
     while !isCut && Date() < probeLimit {
       do {
         try client.write(Data([0]))
-        Thread.sleep(forTimeInterval: 0.01)
+        try await Task.sleep(for: .seconds(0.01))
+      } catch is CancellationError {
+        throw CancellationError()
       } catch {
         isCut = true
       }
     }
     try #require(isCut, "the service cut the client that never reads")
 
-    var received = 0
-    while true {
-      let chunk = (try? client.read(upTo: 65536)) ?? Data()
-      if chunk.isEmpty { break }
-      received += chunk.count
+    let received = await offPool {
+      var total = 0
+      while true {
+        let chunk = (try? client.read(upTo: 65536)) ?? Data()
+        if chunk.isEmpty { break }
+        total += chunk.count
+      }
+      return total
     }
 
     #expect(

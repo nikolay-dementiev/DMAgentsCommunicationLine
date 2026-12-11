@@ -143,7 +143,7 @@ extension ServiceHost {
   /// Waits until `count` principals have a wait parked, as `principal.list` shows it. The service
   /// itself says when a wait has parked, so a test does not have to guess how long that takes. The
   /// long limit only keeps a broken service from hanging the test.
-  func waitUntilParked(ownerToken: String, count: Int) -> Bool {
+  func waitUntilParked(ownerToken: String, count: Int) async -> Bool {
     let deadline = Date().addingTimeInterval(60)
     repeat {
       let response = try? SocketExchange.call(
@@ -160,7 +160,7 @@ extension ServiceHost {
         }
         if parked.count >= count { return true }
       }
-      Thread.sleep(forTimeInterval: 0.01)
+      try? await Task.sleep(for: .seconds(0.01))
     } while Date() < deadline
     return false
   }

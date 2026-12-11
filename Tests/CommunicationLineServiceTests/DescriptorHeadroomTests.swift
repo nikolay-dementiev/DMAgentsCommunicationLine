@@ -43,7 +43,7 @@ struct DescriptorHeadroomTests {
   }
 
   @Test func test_theConnectionAfterTheSafeCount_isRefusedWithAnAnswer_andTheServiceKeepsServing()
-    throws
+    async throws
   {
     let folder = shortFolder()
     defer { try? FileManager.default.removeItem(at: folder) }
@@ -66,7 +66,7 @@ struct DescriptorHeadroomTests {
     let deadline = Date().addingTimeInterval(60)
     var served = ownerCredential(host)?.isSuccess == true
     while !served && Date() < deadline {
-      Thread.sleep(forTimeInterval: 0.05)
+      try await Task.sleep(for: .seconds(0.05))
       served = ownerCredential(host)?.isSuccess == true
     }
     #expect(served, "a place that was freed serves the next request: the service kept serving")

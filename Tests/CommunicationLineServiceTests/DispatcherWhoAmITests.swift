@@ -140,7 +140,7 @@ struct DispatcherWhoAmITests {
     #expect(!document.contains("global"), "a grant of family B is not alpha's")
   }
 
-  @Test func test_listening_showsWhileAWaitOfTheCallerIsParked() throws {
+  @Test func test_listening_showsWhileAWaitOfTheCallerIsParked() async throws {
     let world = try makeWorld()
     let fixture = world.fixture
     let token = world.alpha.token
@@ -150,14 +150,14 @@ struct DispatcherWhoAmITests {
     var since: WireValue = .null
     while since == .null, Date() < deadline {
       since = try fixture.field(fixture.call("whoami", token: token), "listening_since_ms")
-      Thread.sleep(forTimeInterval: 0.01)
+      try await Task.sleep(for: .seconds(0.01))
     }
     let betaView = try fixture.field(
       fixture.call("whoami", token: world.beta.token), "listening_since_ms")
     _ = fixture.call(
       "send", token: world.head.token,
       ["to": .array([.string(world.alpha.id)]), "subject": .string("s"), "body": .string("b")])
-    _ = finished.wait(timeout: .now() + 10)
+    _ = await signalled(finished, within: 10)
     let after = try fixture.field(fixture.call("whoami", token: token), "listening_since_ms")
 
     guard case .integer = since else {

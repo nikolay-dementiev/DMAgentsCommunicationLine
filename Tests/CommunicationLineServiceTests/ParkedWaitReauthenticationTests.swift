@@ -61,41 +61,41 @@ struct ParkedWaitReauthenticationTests {
   }
 
   /// Parks a wait of 30 seconds on a thread of its own.
-  private func parkWait(_ setup: Setup) -> Answer {
+  private func parkWait(_ setup: Setup) async -> Answer {
     let answer = Answer()
     Thread.detachNewThread {
       answer.deliver(
         try? ask(setup.host, "wait", token: setup.token, ["timeout": .integer(30)]))
     }
     #expect(
-      setup.host.waitUntilParked(ownerToken: setup.owner, count: 1), "the wait has parked")
+      await setup.host.waitUntilParked(ownerToken: setup.owner, count: 1), "the wait has parked")
     return answer
   }
 
-  @Test func test_aParkedWait_endsSoonAfterItsPrincipalIsDisabled() throws {
+  @Test func test_aParkedWait_endsSoonAfterItsPrincipalIsDisabled() async throws {
     let folder = shortFolder()
     defer { try? FileManager.default.removeItem(at: folder) }
     let setup = try makeSetup(folder: folder)
     defer { setup.host.stop() }
-    let answer = parkWait(setup)
+    let answer = await parkWait(setup)
 
     _ = try ask(
       setup.host, "principal.disable", token: setup.owner, ["principal": .string(setup.agentID)])
 
     #expect(
-      answer.finished.wait(timeout: .now() + 20) == .success,
+      await offPool { answer.finished.wait(timeout: .now() + 20) } == .success,
       "the wait ended before its own 30 second timeout")
     #expect(
       answer.response?.failure?.code == .principalDisabled,
       "and it ended with the authentication outcome, never with mail")
   }
 
-  @Test func test_aParkedWait_endsSoonAfterItsCredentialIsRevoked() throws {
+  @Test func test_aParkedWait_endsSoonAfterItsCredentialIsRevoked() async throws {
     let folder = shortFolder()
     defer { try? FileManager.default.removeItem(at: folder) }
     let setup = try makeSetup(folder: folder)
     defer { setup.host.stop() }
-    let answer = parkWait(setup)
+    let answer = await parkWait(setup)
 
     // Disabling revokes the credentials and enabling does not bring them back, so the principal
     // is enabled again at the next look but its old credential stays revoked.
@@ -105,7 +105,7 @@ struct ParkedWaitReauthenticationTests {
       setup.host, "principal.enable", token: setup.owner, ["principal": .string(setup.agentID)])
 
     #expect(
-      answer.finished.wait(timeout: .now() + 20) == .success,
+      await offPool { answer.finished.wait(timeout: .now() + 20) } == .success,
       "the wait ended before its own 30 second timeout")
     #expect(
       answer.response?.failure?.code == .tokenRevoked,

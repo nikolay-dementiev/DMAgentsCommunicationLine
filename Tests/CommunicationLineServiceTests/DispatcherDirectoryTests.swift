@@ -70,7 +70,7 @@ struct DispatcherDirectoryTests {
     #expect(list[2]["enabled"] == .bool(false), "the disabled principal is listed as disabled")
   }
 
-  @Test func test_list_showsAParkedWaitAsListening_andReleasesItWhenTheWaitEnds() throws {
+  @Test func test_list_showsAParkedWaitAsListening_andReleasesItWhenTheWaitEnds() async throws {
     let world = try makeWorld()
     let fixture = world.fixture
     let waiterToken = world.alphaAgent.token
@@ -83,7 +83,7 @@ struct DispatcherDirectoryTests {
     var list = try entries(fixture.call("principal.list", token: world.owner))
     while list[0]["listening_since_ms"] == .null {
       try #require(Date() < deadline, "the wait never showed as listening")
-      Thread.sleep(forTimeInterval: 0.01)
+      try await Task.sleep(for: .seconds(0.01))
       list = try entries(fixture.call("principal.list", token: world.owner))
     }
 
@@ -94,7 +94,7 @@ struct DispatcherDirectoryTests {
     #expect(list[2]["listening_since_ms"] == .null, "the other family does not wait")
 
     send(world, from: world.alphaHead.token, to: [world.alphaAgent.id])
-    #expect(finished.wait(timeout: .now() + 10) == .success, "mail ended the wait")
+    #expect(await signalled(finished, within: 10), "mail ended the wait")
     let after = try entries(fixture.call("principal.list", token: world.owner))
     #expect(after[0]["listening_since_ms"] == .null, "an ended wait is not listening")
     #expect(after[0]["pending"] == .integer(1), "the mail that ended it is still pending")

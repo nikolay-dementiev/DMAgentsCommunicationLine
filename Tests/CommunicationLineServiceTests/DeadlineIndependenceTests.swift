@@ -27,7 +27,9 @@ struct DeadlineIndependenceTests {
     func unblock() { for _ in 0..<count { release.signal() } }
   }
 
-  @Test func test_aSilentConnection_isCutAtTheRequestDeadline_whileTheSharedPoolIsBlocked() throws {
+  @Test func test_aSilentConnection_isCutAtTheRequestDeadline_whileTheSharedPoolIsBlocked()
+    async throws
+  {
     let folder = shortFolder()
     defer { try? FileManager.default.removeItem(at: folder) }
     let host = try ServiceHost.start(
@@ -40,7 +42,7 @@ struct DeadlineIndependenceTests {
     defer { silent.close() }
 
     let started = Date()
-    let read = try? silent.read(upTo: 1)
+    let read = await offPool { try? silent.read(upTo: 1) }
     let elapsed = Date().timeIntervalSince(started)
 
     #expect(read?.isEmpty == true, "the service closed the connection that had sent nothing")
