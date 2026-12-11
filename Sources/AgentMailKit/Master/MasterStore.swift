@@ -142,25 +142,29 @@ public struct MasterStore: Sendable {
     _ new: Data, entry: FlipEntry, basedOn: Data? = nil,
     verify: @Sendable (String) async throws -> Void
   ) async throws -> String? {
-    let previous = try load().data
-    if let basedOn, basedOn != previous {
+    let locked: LockedWrite
+    do {
+      locked = try FlockLock.withLock(at: "\(directory)/master.lock") {
+        try compareAndWrite(new, basedOn: basedOn)
+      }
+    } catch let failure as FlockLock.Failure {
+      throw KitFailure(code: "master_locked", message: "\(failure)")
+    }
+    let previous = locked.previous
+    switch locked.outcome {
+    case .changed:
       throw record(
         entry, previous: previous,
         failure: KitFailure(
           code: "master_changed",
           message: "the master changed while this tool was working; nothing was written"))
-    }
-    do {
-      _ = try MasterFile.parse(new)
-    } catch {
+    case .invalid(let error):
       throw record(
         entry, previous: previous, failure: KitFailure(code: "master_invalid", message: "\(error)"))
-    }
-    try keep(previous, suffix: "")
-    do {
-      try writer.replace(master: masterPath, with: new)
-    } catch {
+    case .writeFailed(let error):
       throw await undo(entry, previous: previous, cause: asFailure(error, code: "write_failed"))
+    case .written:
+      break
     }
     do {
       try await verify(entry.agent ?? "")
@@ -185,6 +189,39 @@ public struct MasterStore: Sendable {
   }
 
   // MARK: - Steps
+
+  private struct LockedWrite {
+    enum Outcome {
+      case changed
+      case invalid(Error)
+      case writeFailed(Error)
+      case written
+    }
+
+    let previous: Data
+    let outcome: Outcome
+  }
+
+  /// Runs under `master.lock`, so that two tools (or a tool and a hand edit that takes the same
+  /// lock) cannot both pass the comparison with the same `basedOn` and then both write.
+  private func compareAndWrite(_ new: Data, basedOn: Data?) throws -> LockedWrite {
+    let previous = try load().data
+    if let basedOn, basedOn != previous {
+      return LockedWrite(previous: previous, outcome: .changed)
+    }
+    do {
+      _ = try MasterFile.parse(new)
+    } catch {
+      return LockedWrite(previous: previous, outcome: .invalid(error))
+    }
+    try keep(previous, suffix: "")
+    do {
+      try writer.replace(master: masterPath, with: new)
+    } catch {
+      return LockedWrite(previous: previous, outcome: .writeFailed(error))
+    }
+    return LockedWrite(previous: previous, outcome: .written)
+  }
 
   private func undo(_ entry: FlipEntry, previous: Data, cause: KitFailure) async -> KitFailure {
     var failure = cause
@@ -226,12 +263,35 @@ public struct MasterStore: Sendable {
     try FileManager.default.createDirectory(
       atPath: historyDirectory, withIntermediateDirectories: true,
       attributes: [.posixPermissions: 0o700])
+    try secureHistory(historyDirectory)
     let name = "agents_settings.\(clock.nowMs()).\(Self.sha256(data).prefix(8))\(suffix).json"
     let path = "\(historyDirectory)/\(name)"
     // A version that is already kept is never written again, so history only grows.
     if NoFollow.exists(path) { return }
     do {
       try AtomicFile.replace(path: path, with: data)
+    } catch {
+      throw KitFailure(code: "history_failed", message: "\(error)")
+    }
+  }
+
+  /// The history folder holds every earlier master, so it must be a real folder of the caller and
+  /// owner-only. A folder that existed before with wider rights is tightened, not trusted.
+  private func secureHistory(_ path: String) throws {
+    var info = stat()
+    guard lstat(path, &info) == 0, info.st_mode & S_IFMT == S_IFDIR, info.st_uid == getuid() else {
+      throw KitFailure(
+        code: "history_failed",
+        message: "\(path) must be a real folder owned by the caller (not a link)")
+    }
+    if info.st_mode & 0o077 != 0, chmod(path, 0o700) != 0 {
+      throw KitFailure(
+        code: "history_failed",
+        message: "\(path) cannot be made owner-only: \(String(cString: strerror(errno)))")
+    }
+    do {
+      try FileTrust.check(
+        path: path, kind: .directory, label: "history", callerID: getuid())
     } catch {
       throw KitFailure(code: "history_failed", message: "\(error)")
     }

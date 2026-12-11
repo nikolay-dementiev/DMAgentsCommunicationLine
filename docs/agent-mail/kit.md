@@ -39,8 +39,9 @@ on standard output. A refusal that is an outcome prints its document on standard
 |---|---|
 | `agents_settings.json` | The master file (below). Mode 0600, owned by the caller |
 | `agents_settings_<name>.sh` | One view script per agent, written by `mail-settings generate` |
-| `history/agents_settings.<ms>.<sha8>.json` | Every previous version of the master. Nothing in it is ever deleted or renamed by the kit |
+| `history/agents_settings.<ms>.<sha8>.json` | Every previous version of the master. Nothing in it is ever deleted or renamed by the kit. The folder is owner-only (an existing folder with wider rights is tightened to 0700) and must not be a link or belong to someone else (`history_failed`) |
 | `flips.log`, `flips.lock` | The log of changes (below) and its lock |
+| `master.lock` | Held while a change compares the master with the version it was based on and writes it, so that two tools cannot both win (`master_changed` for the second; `master_locked` when the lock cannot be taken within 5 s) |
 
 ## The master file
 
