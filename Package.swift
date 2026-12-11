@@ -122,5 +122,14 @@ let package = Package(
       ]
     ),
     .testTarget(name: "PackageBoundaryTests"),
+    .target(
+      name: "AgentMailCLI",
+      dependencies: ["AgentMailDomain", "AgentMailApplication", "AgentMailAdapters"]),
+    .testTarget(
+      name: "AgentMailCLITests",
+      dependencies: [
+        "AgentMailCLI", "AgentMailAdapters", "AgentMailApplication", "AgentMailDomain",
+        "AgentMailTestSupport",
+      ]),
   ]
 )
