@@ -1,0 +1,129 @@
+import AgentMailAdapters
+import AgentMailApplication
+import AgentMailDomain
+import Foundation
+
+public struct RetireRefusal: Equatable, Sendable {
+  public let code: String
+  public let agent: String?
+  public let detail: String
+}
+
+/// The conditions under which a family may give up its file mailbox. Every failing check is
+/// reported, not only the first.
+public struct RetireChecks: Sendable {
+  private let runner: any ProcessRunner
+  private let timeout: Duration
+  private let nowMs: Int
+
+  public init(runner: any ProcessRunner, timeout: Duration, nowMs: Int) {
+    self.runner = runner
+    self.timeout = timeout
+    self.nowMs = nowMs
+  }
+
+  public func refusals(master: MasterFile, family: String) async throws -> [RetireRefusal] {
+    let members = master.agents.values.filter { $0.family == family }.sorted { $0.name < $1.name }
+    var found: [RetireRefusal] = []
+
+    for agent in members where agent.mode != .commline {
+      found.append(
+        RetireRefusal(
+          code: "not_on_commline", agent: agent.name,
+          detail: "\(agent.name) is in mode \(agent.mode.rawValue)"))
+    }
+
+    for agent in members where agent.file != nil {
+      let count = await AgentActivity.unhandledFileEntries(
+        master: master, agent: agent.name, timeout: timeout, complain: { _ in })
+      guard let count else {
+        found.append(
+          RetireRefusal(
+            code: "file_unreadable", agent: agent.name,
+            detail: "the file mail of \(agent.name) cannot be read, so it cannot be counted"))
+        continue
+      }
+      if count > 0 {
+        found.append(
+          RetireRefusal(
+            code: "unhandled_file_entry", agent: agent.name,
+            detail: "\(agent.name) has \(count) unhandled file entries"))
+      }
+    }
+
+    for agent in members where agent.commline != nil {
+      let waiting: Int
+      do {
+        waiting = try await commlinePending(agent: agent, master: master)
+      } catch {
+        found.append(
+          RetireRefusal(
+            code: "commline_unreadable", agent: agent.name,
+            detail: "the commline copies of \(agent.name) cannot be counted: \(error)"))
+        continue
+      }
+      if waiting > 0 {
+        found.append(
+          RetireRefusal(
+            code: "unacknowledged_copy", agent: agent.name,
+            detail: "\(waiting) commline copies of \(agent.name) are still waiting"))
+      }
+    }
+
+    let window =
+      (master.families[family]?.quietWindowSeconds ?? MasterFile.defaultQuietWindowSeconds) * 1000
+    if let last = latestWrite(members), nowMs - last < window {
+      found.append(
+        RetireRefusal(
+          code: "quiet_window", agent: nil,
+          detail:
+            "the mailbox or an outbox was written \((nowMs - last) / 1000) s ago; wait \(window / 1000) s"
+        ))
+    }
+    return found
+  }
+
+  private func commlinePending(agent: MasterFile.Agent, master: MasterFile) async throws -> Int {
+    let settings: AgentSettings
+    do {
+      settings = try AgentSettings.parse(try master.viewDocument(for: agent.name))
+    } catch {
+      throw KitFailure(
+        code: "commline_unreadable",
+        message: "the settings of \(agent.name) cannot be built: \(error)")
+    }
+    let stack = ChannelSetBuilder(runner: runner, timeout: timeout, complain: { _ in })
+      .build(settings: settings, events: NoEvents(), routeOverride: nil)
+    do {
+      guard let channel = stack.commline else {
+        throw KitFailure(code: "commline_unreadable", message: "no commline channel")
+      }
+      return try await channel.pending().count
+    } catch {
+      throw KitFailure(
+        code: "commline_unreachable",
+        message: "the commline copies of \(agent.name) cannot be counted: \(error)")
+    }
+  }
+
+  /// The newest modification time, in milliseconds, of the family's mailbox files and of its
+  /// agents' outbox records.
+  private func latestWrite(_ members: [MasterFile.Agent]) -> Int? {
+    var paths = Set(members.compactMap { $0.file?.mailbox })
+    for agent in members {
+      let outbox = "\(agent.stateDir)/outbox"
+      for name in (try? FileManager.default.contentsOfDirectory(atPath: outbox)) ?? [] {
+        paths.insert("\(outbox)/\(name)")
+      }
+    }
+    var latest: Int?
+    for path in paths {
+      var info = stat()
+      guard lstat(path, &info) == 0 else { continue }
+      let milliseconds =
+        Int(info.st_mtimespec.tv_sec) * 1000 + Int(info.st_mtimespec.tv_nsec) / 1_000_000
+      latest = max(latest ?? milliseconds, milliseconds)
+    }
+    return latest
+  }
+}

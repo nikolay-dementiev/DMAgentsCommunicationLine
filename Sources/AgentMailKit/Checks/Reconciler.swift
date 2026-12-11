@@ -1,0 +1,116 @@
+import AgentMailAdapters
+import AgentMailApplication
+import AgentMailDomain
+import Foundation
+
+public struct Finding: Equatable, Sendable {
+  public let kind: String
+  public let mailID: String
+  /// The recipient whose copy is missing or suspect.
+  public let agent: String
+  public let detail: String
+}
+
+public struct AgentDegradation: Equatable, Sendable {
+  public let agent: String
+  public let reason: String
+}
+
+public struct ReconciliationReport: Equatable, Sendable {
+  public let findings: [Finding]
+  public let degraded: [AgentDegradation]
+}
+
+/// Compares the two copies of every message that was sent on both channels. A message whose
+/// route was `dual` must exist in the file mailbox and, for the recipient, on commline (waiting,
+/// or already handled according to the recipient's ledger). Anything else is a finding, never
+/// something to hide.
+public struct Reconciler: Sendable {
+  private let runner: any ProcessRunner
+  private let timeout: Duration
+
+  public init(runner: any ProcessRunner, timeout: Duration) {
+    self.runner = runner
+    self.timeout = timeout
+  }
+
+  public func reconcile(master: MasterFile, family: String) async -> ReconciliationReport {
+    let members = master.agents.values.filter { $0.family == family }.sorted { $0.name < $1.name }
+    var degraded: [AgentDegradation] = []
+    var findings: [Finding] = []
+
+    var fileEntries: [MailboxEntry] = []
+    for path in Set(members.compactMap { $0.file?.mailbox }).sorted() {
+      guard NoFollow.exists(path) else {
+        degraded.append(AgentDegradation(agent: "mailbox", reason: "\(path) does not exist"))
+        continue
+      }
+      do {
+        fileEntries += MailboxParser.parse(try NoFollow.readString(path))
+      } catch {
+        degraded.append(AgentDegradation(agent: "mailbox", reason: "\(path): \(error)"))
+      }
+    }
+    let fileIDs = Set(fileEntries.compactMap { $0.mailID?.lowercased() })
+
+    var pending: [String: [ChannelCopy]] = [:]
+    var ledgers: [String: LedgerSnapshot] = [:]
+    for agent in members {
+      guard agent.commline != nil, let stack = stack(for: agent.name, master: master) else {
+        continue
+      }
+      ledgers[agent.name] = stack.ledger.snapshot()
+      do {
+        pending[agent.name] = try await stack.commline?.pending() ?? []
+      } catch {
+        degraded.append(AgentDegradation(agent: agent.name, reason: "commline: \(error)"))
+      }
+    }
+
+    for entry in fileEntries where entry.route == "dual" {
+      guard let id = entry.mailID?.lowercased(), let role = entry.header?.to,
+        let recipient = members.first(where: { $0.file?.role == role })
+      else { continue }
+      guard recipient.commline != nil else {
+        findings.append(
+          Finding(
+            kind: "missing_commline_copy", mailID: id, agent: recipient.name,
+            detail: "the recipient has no commline channel"))
+        continue
+      }
+      guard let waiting = pending[recipient.name] else { continue }  // degraded: nothing to say
+      let handled = ledgers[recipient.name]?.contains(ItemKey(mailID: id)) ?? false
+      if !waiting.contains(where: { $0.key.value == id }) && !handled {
+        findings.append(
+          Finding(
+            kind: "missing_commline_copy", mailID: id, agent: recipient.name,
+            detail: "no waiting copy on commline and no handled record in the ledger"))
+      }
+    }
+
+    for recipient in members {
+      for copy in pending[recipient.name] ?? [] where !copy.key.isPositional {
+        let id = copy.key.value
+        guard !fileIDs.contains(id),
+          let sender = members.first(where: { $0.name == copy.from }),
+          let record = try? JSONOutbox(directory: "\(sender.stateDir)/outbox").load(mailID: id),
+          record.route == .dual
+        else { continue }
+        findings.append(
+          Finding(
+            kind: "missing_file_copy", mailID: id, agent: recipient.name,
+            detail: "the sender's outbox says dual, but the mailbox has no entry"))
+      }
+    }
+    return ReconciliationReport(
+      findings: findings.sorted { ($0.mailID, $0.kind) < ($1.mailID, $1.kind) }, degraded: degraded)
+  }
+
+  private func stack(for name: String, master: MasterFile) -> ChannelStack? {
+    guard let document = try? master.viewDocument(for: name),
+      let settings = try? AgentSettings.parse(document)
+    else { return nil }
+    return ChannelSetBuilder(runner: runner, timeout: timeout, complain: { _ in })
+      .build(settings: settings, events: NoEvents(), routeOverride: nil)
+  }
+}
