@@ -54,21 +54,18 @@ func poll(within seconds: TimeInterval, until condition: @escaping @Sendable () 
 /// when every one has finished. It is real parallelism that does not depend on the dispatch pool
 /// having a free worker.
 func onThreads(_ count: Int, _ body: @escaping @Sendable (Int) -> Void) async {
-  await offPool { onThreadsBlocking(count, body) }
-}
-
-/// The blocking form of `onThreads`, for work that must run inside a synchronous scope.
-func onThreadsBlocking(_ count: Int, _ body: @escaping @Sendable (Int) -> Void) {
-  let start = DispatchSemaphore(value: 0)
-  let done = DispatchGroup()
-  for index in 0..<count {
-    done.enter()
-    Thread.detachNewThread {
-      start.wait()
-      body(index)
-      done.leave()
+  await offPool {
+    let start = DispatchSemaphore(value: 0)
+    let done = DispatchGroup()
+    for index in 0..<count {
+      done.enter()
+      Thread.detachNewThread {
+        start.wait()
+        body(index)
+        done.leave()
+      }
     }
+    for _ in 0..<count { start.signal() }
+    done.wait()
   }
-  for _ in 0..<count { start.signal() }
-  done.wait()
 }

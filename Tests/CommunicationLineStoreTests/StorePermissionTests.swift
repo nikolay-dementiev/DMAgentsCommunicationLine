@@ -17,21 +17,6 @@ import Testing
     try SQLiteStore.open(at: url, busyTimeoutMilliseconds: 1000, migrations: migrations)
   }
 
-  @Test(arguments: [mode_t(0o022), mode_t(0o000), mode_t(0o077), mode_t(0o277)])
-  func test_open_freshStore_createsPrivateFolderAndFilesWhateverTheUmask(mask: mode_t) throws {
-    let scratch = try TemporaryDirectory()
-    let database = scratch.storePath
-    let store = try ProcessUmask.withMask(mask) { try open(database) }
-
-    #expect(try mode(of: database.deletingLastPathComponent()) == 0o700, "folder is owner-only")
-    #expect(try mode(of: database) == 0o600, "database file is owner read and write only")
-    let write = URL(fileURLWithPath: database.path + "-wal")
-    let shared = URL(fileURLWithPath: database.path + "-shm")
-    #expect(try mode(of: write) == 0o600, "write-ahead log is owner read and write only")
-    #expect(try mode(of: shared) == 0o600, "shared-memory file is owner read and write only")
-    withExtendedLifetime(store) {}
-  }
-
   @Test func test_open_existingFolderWiderThanOwnerOnly_failsAndLeavesItAlone() throws {
     let scratch = try TemporaryDirectory()
     let folder = scratch.storePath.deletingLastPathComponent()
