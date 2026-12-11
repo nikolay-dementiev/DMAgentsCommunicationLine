@@ -81,6 +81,16 @@ final class InstalledWorld: @unchecked Sendable {
     ).install()
   }
 
+  func install() async throws -> InstallReport { try await offPool { try self.install() } }
+
+  func recoverOwner() async throws -> OwnerRecoveryReport {
+    try await offPool { try self.recoverOwner() }
+  }
+
+  func uninstall(deleteData: Bool) async throws -> UninstallReport {
+    try await offPool { try self.uninstall(deleteData: deleteData) }
+  }
+
   func recoverOwner() throws -> OwnerRecoveryReport {
     try OwnerRecovery(
       layout: layout, userID: 501, launchd: launchd, readiness: SocketReadiness(),
@@ -105,6 +115,22 @@ final class InstalledWorld: @unchecked Sendable {
     ).add(
       AgentRequest(family: family, role: "agent", name: name, client: client),
       ownerToken: ownerToken)
+  }
+
+  func addAgent(family: String, name: String, client: AgentClient? = nil) async throws
+    -> AgentSetupReport
+  {
+    try await offPool { try self.addAgent(family: family, name: name, client: client) }
+  }
+
+  func run(_ arguments: [String], tokenFile: String) async throws
+    -> (status: Int32, out: String, err: String)
+  {
+    try await offPool { try self.run(arguments, tokenFile: tokenFile) }
+  }
+
+  func inboxIDs(tokenFile: String) async throws -> [String] {
+    try await offPool { try self.inboxIDs(tokenFile: tokenFile) }
   }
 
   /// Starts the installed `commline` with a token file, and returns at once.

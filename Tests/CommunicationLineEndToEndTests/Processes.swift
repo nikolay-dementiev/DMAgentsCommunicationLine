@@ -32,6 +32,15 @@ func offPool<Value: Sendable>(_ work: @escaping @Sendable () throws -> Value) as
   try await offPool { Result { try work() } }.get()
 }
 
+/// `body` for each element, one after the other: a closure of `map` cannot suspend.
+func sequentially<Element, Value>(
+  _ elements: some Sequence<Element>, _ body: (Element) async throws -> Value
+) async throws -> [Value] {
+  var values: [Value] = []
+  for element in elements { values.append(try await body(element)) }
+  return values
+}
+
 /// A running child with its captured output.
 final class Child: @unchecked Sendable {
   let process = Process()

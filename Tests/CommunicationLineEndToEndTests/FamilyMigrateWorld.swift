@@ -66,6 +66,11 @@ final class FamilyMigrateWorld: @unchecked Sendable {
       .trimmingCharacters(in: .newlines)
   }
 
+  /// The same as `init`, off the concurrency pool: it installs commline and waits for the service.
+  static func make() async throws -> FamilyMigrateWorld {
+    try await offPool { try FamilyMigrateWorld() }
+  }
+
   /// The migration on `layout`, which is this world's own install unless a test names another
   /// one. `wrap` lets a test act between two calls to the service.
   func migration(
