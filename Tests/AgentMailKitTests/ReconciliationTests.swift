@@ -95,4 +95,52 @@ import Testing
       report.degraded.contains { $0.agent == "mailbox" && $0.reason.contains("MAILBOX.md") },
       "the missing mailbox is named: \(report.degraded)")
   }
+
+  // MARK: - Failures are reported, never skipped
+
+  private struct NoView: Error, CustomStringConvertible {
+    let description: String
+  }
+
+  @Test func anAgentWhoseViewDocumentCannotBeMadeIsDegradedWithTheReason() async throws {
+    let family = try await RealFamily()
+    try await family.send(RealFamily.id1)
+    let reconciler = Reconciler(
+      runner: FoundationProcessRunner(), timeout: .seconds(5),
+      viewDocument: { master, name in
+        if name == "bob" { throw NoView(description: "no view for bob") }
+        return try master.viewDocument(for: name)
+      })
+
+    let report = await reconciler.reconcile(master: family.master, family: "fam")
+
+    let entry = report.degraded.first { $0.agent == "bob" }
+    #expect(entry != nil, "the unchecked agent is listed, not skipped: \(report.degraded)")
+    #expect(
+      entry?.reason.contains("no view for bob") == true,
+      "the cause is kept in the reason: \(entry?.reason ?? "none")")
+    #expect(report.findings.isEmpty, "nothing is claimed about the unchecked agent")
+  }
+
+  @Test func aCorruptOutboxRecordOfTheSenderIsDegradedNotSilent() async throws {
+    let family = try await RealFamily()
+    try await family.send(RealFamily.id1, file: false)
+    family.folder.write("state/alice/outbox/\(RealFamily.id1).json", "{ not json")
+
+    let report = await family.reconcile()
+
+    #expect(
+      report.degraded.contains { $0.agent == "alice" && $0.reason.contains(RealFamily.id1) },
+      "the unreadable record is named with its mail id: \(report.degraded)")
+  }
+
+  @Test func aMissingOutboxRecordStaysSilent() async throws {
+    let family = try await RealFamily()
+    try await family.send(RealFamily.id1, file: false)
+
+    let report = await family.reconcile()
+
+    #expect(report.findings.isEmpty, "no record, no claim: \(report.findings)")
+    #expect(report.degraded.isEmpty, "an absent record is not a failure: \(report.degraded)")
+  }
 }
