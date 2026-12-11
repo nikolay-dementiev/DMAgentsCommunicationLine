@@ -121,5 +121,6 @@ let package = Package(
         "commline", "commline-service",
       ]
     ),
+    .testTarget(name: "PackageBoundaryTests"),
   ]
 )
