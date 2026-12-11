@@ -18,11 +18,13 @@ func builtExecutable(_ name: String) throws -> URL {
   throw ProcessError.executableNotFound(name)
 }
 
-/// Runs blocking work on a dispatch thread. The Swift concurrency pool has about one thread per
-/// core; waiting on a child process there freezes every timer of the test process.
+/// Runs blocking work on a thread of its own. The Swift concurrency pool has about one thread per
+/// core; waiting on a child process there freezes every timer of the test process. The shared
+/// dispatch pool is no place either: one test of the service target fills it on purpose, and the
+/// test targets run in one process.
 func offPool<Value: Sendable>(_ work: @escaping @Sendable () -> Value) async -> Value {
   await withCheckedContinuation { continuation in
-    DispatchQueue.global().async { continuation.resume(returning: work()) }
+    Thread.detachNewThread { continuation.resume(returning: work()) }
   }
 }
 

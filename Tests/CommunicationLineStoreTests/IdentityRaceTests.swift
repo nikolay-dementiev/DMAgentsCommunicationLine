@@ -28,16 +28,14 @@ import Testing
     nonisolated(unsafe) let run = action
     let lock = NSLock()
     nonisolated(unsafe) var outcomes: [Outcome] = []
-    await offPool {
-      DispatchQueue.concurrentPerform(iterations: callers) { index in
-        let outcome: Outcome
-        do {
-          outcome = .token(try run(services[index]))
-        } catch {
-          outcome = .failure("\(error)")
-        }
-        lock.withLock { outcomes.append(outcome) }
+    await onThreads(callers) { index in
+      let outcome: Outcome
+      do {
+        outcome = .token(try run(services[index]))
+      } catch {
+        outcome = .failure("\(error)")
       }
+      lock.withLock { outcomes.append(outcome) }
     }
     return outcomes
   }

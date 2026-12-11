@@ -24,14 +24,12 @@ import Testing
       let path = scratch.storePath
       let lock = NSLock()
       nonisolated(unsafe) var failures: [String] = []
-      await offPool {
-        DispatchQueue.concurrentPerform(iterations: 8) { _ in
-          do {
-            _ = try SQLiteStore.open(
-              at: path, busyTimeoutMilliseconds: 10_000, migrations: SchemaMigrations.all)
-          } catch {
-            lock.withLock { failures.append("\(error)") }
-          }
+      await onThreads(8) { _ in
+        do {
+          _ = try SQLiteStore.open(
+            at: path, busyTimeoutMilliseconds: 10_000, migrations: SchemaMigrations.all)
+        } catch {
+          lock.withLock { failures.append("\(error)") }
         }
       }
       #expect(failures.isEmpty, "every opener reaches the current version: \(failures)")
@@ -49,7 +47,7 @@ import Testing
       nonisolated(unsafe) var failures: [String] = []
       await offPool {
         ProcessUmask.withMask(mask) {
-          DispatchQueue.concurrentPerform(iterations: 8) { _ in
+          onThreadsBlocking(8) { _ in
             do {
               _ = try SQLiteStore.open(
                 at: path, busyTimeoutMilliseconds: 10_000, migrations: SchemaMigrations.all)
