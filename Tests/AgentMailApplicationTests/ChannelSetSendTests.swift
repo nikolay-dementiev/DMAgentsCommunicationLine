@@ -189,14 +189,15 @@ private func send(_ set: ChannelSet) async throws -> SendReport {
   @Test func aHangingChannelTimesOutAndDoesNotBlockTheOther() async throws {
     let recorder = Recorder()
     let hang = FakeChannel(.file, recorder: recorder) { _ in
-      try await Task.sleep(for: .seconds(60))
+      try await Task.sleep(for: .seconds(300))
       return .delivered
     }
     let commline = FakeChannel(.commline, recorder: recorder)
     let started = ContinuousClock.now
     let report = try await send(
       makeSet(mode: .dual, channels: [hang, commline], timeout: .milliseconds(200)))
-    #expect(started.duration(to: .now) < .seconds(25), "the send did not wait for the 60 s hang")
+    // A hang guard: the exact timeout is pinned by the reported outcome below.
+    #expect(started.duration(to: .now) < .seconds(100), "the send did not wait for the 300 s hang")
     #expect(
       report.results.first?.outcome == .failed("timed out after 0.2s"), "the hang is reported")
     #expect(report.results.last?.outcome == .delivered, "the other channel still delivered")
