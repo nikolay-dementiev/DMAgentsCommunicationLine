@@ -68,7 +68,7 @@ private struct InPlaceWriter: MasterWriter {
 /// Writes correctly but slowly, so that two commits overlap when nothing serialises them.
 private struct SlowWriter: MasterWriter {
   func replace(master path: String, with data: Data) throws {
-    usleep(300_000)
+    Blocking.pause(milliseconds: 300)
     try AtomicMasterWriter().replace(master: path, with: data)
   }
 }
