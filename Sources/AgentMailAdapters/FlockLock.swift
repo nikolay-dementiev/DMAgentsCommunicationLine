@@ -6,6 +6,9 @@ public enum FlockLock {
     public let description: String
   }
 
+  /// How long to wait before the lock is tried again. The callers run on threads of their own.
+  private static let retryMicroseconds: useconds_t = 20_000
+
   /// Runs `body` while holding an exclusive lock on `path`; gives up after `timeout` seconds.
   public static func withLock<T>(
     at path: String, timeout: TimeInterval = 5, _ body: () throws -> T
@@ -20,12 +23,13 @@ public enum FlockLock {
       throw Failure(description: "cannot open lock: \(error)")
     }
     defer { close(descriptor) }
-    let deadline = Date().addingTimeInterval(timeout)
+    // A monotonic deadline: a change of the wall clock cannot shorten or stretch the wait.
+    let deadline = DispatchTime.now() + timeout
     while flock(descriptor, LOCK_EX | LOCK_NB) != 0 {
-      guard errno == EWOULDBLOCK, Date() < deadline else {
+      guard errno == EWOULDBLOCK, DispatchTime.now() < deadline else {
         throw Failure(description: "lock \(path) is held by another process")
       }
-      usleep(20_000)
+      usleep(retryMicroseconds)
     }
     defer { flock(descriptor, LOCK_UN) }
     return try body()

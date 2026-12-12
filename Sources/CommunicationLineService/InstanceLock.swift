@@ -35,7 +35,13 @@ final class InstanceLock {
     // An explicit unlock ends the lock for the open file description itself. A child forked at
     // this moment holds a copy of the descriptor until it execs, and a bare close would leave the
     // lock held for that long, so a restart right after a stop could be refused.
-    flock(descriptor, LOCK_UN)
+    if flock(descriptor, LOCK_UN) != 0 {
+      // The close below ends the lock anyway; the report is for whoever has to explain a refused
+      // restart.
+      StandardErrorReporter().report(
+        ServiceHostError.system(operation: "flock unlock", code: errno),
+        operation: "instance lock release")
+    }
     close(descriptor)
     descriptor = -1
   }
