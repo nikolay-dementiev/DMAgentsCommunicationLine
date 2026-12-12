@@ -11,7 +11,7 @@ struct VersionEndToEndTests {
       printed.append(child.standardOutput)
     }
 
-    #expect(printed == ["0.1.0\n", "0.1.0\n"], "one version string, printed by both: \(printed)")
+    #expect(printed == ["0.2.0\n", "0.2.0\n"], "one version string, printed by both: \(printed)")
   }
 
   @Test func test_versionAsJSON_isOneDocumentInEitherOrder() async throws {
@@ -20,7 +20,7 @@ struct VersionEndToEndTests {
 
       #expect(await child.waitForExit(seconds: 10) == 0, "\(arguments) exits 0")
       #expect(
-        child.standardOutput == "{\"program_version\":\"0.1.0\",\"version\":1}\n",
+        child.standardOutput == "{\"program_version\":\"0.2.0\",\"version\":1}\n",
         "\(arguments) prints the one document: \(child.standardOutput)")
       #expect(child.standardError.isEmpty, "\(arguments) says nothing on standard error")
     }
