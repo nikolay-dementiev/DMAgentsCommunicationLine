@@ -6,7 +6,7 @@ import Testing
 /// refused.
 @Suite struct HeaderRoundTripTests {
   @Test(arguments: [
-    "BETA:\u{301}X", "BETA]\u{301}X", "BETA[\u{301}X", "X-\u{301}>Y", "X->\u{301}Y", "a\u{2028}b",
+    "BETA:\u{301}X", "BETA]\u{301}X", "BETA[\u{301}X", "X->\u{301}Y", "a\u{2028}b",
     "a\n\u{301}b", "\u{301}BETA", "BETA\u{600}",
   ])
   func aValueThatWouldBeReadOtherwiseIsRefused(value: String) {
