@@ -157,7 +157,7 @@ final class CallLatch: @unchecked Sendable {
     ready.forEach { $0.resume() }
   }
 
-  func wait(forCalls needed: Int = 1) async {
+  func untilCalled(_ needed: Int = 1) async {
     await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
       let ready = lock.withLock { () -> Bool in
         if count >= needed { return true }

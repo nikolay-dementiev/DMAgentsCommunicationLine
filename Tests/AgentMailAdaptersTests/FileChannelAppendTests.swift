@@ -13,7 +13,7 @@ private struct SplitWriter: EntryWriter {
     let first = Data(text[..<cut].utf8)
     let second = Data(text[cut...].utf8)
     try SingleWriteEntryWriter().append(first, toFileAt: path)
-    usleep(150_000)
+    Blocking.pause(milliseconds: 150)
     try SingleWriteEntryWriter().append(second, toFileAt: path)
   }
 }

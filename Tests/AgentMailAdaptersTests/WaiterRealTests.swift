@@ -79,19 +79,6 @@ private struct World {
       clock: Clock1(), timings: timings)
   }
 
-  func waitProcesses() throws -> Int {
-    let process = Process()
-    process.executableURL = URL(fileURLWithPath: "/bin/ps")
-    process.arguments = ["-ax", "-o", "command"]
-    let pipe = Pipe()
-    process.standardOutput = pipe
-    try process.run()
-    let data = pipe.fileHandleForReading.readDataToEndOfFile()
-    process.pollUntilExit()
-    return String(decoding: data, as: UTF8.self).split(separator: "\n")
-      .filter { $0.contains(service.store) && $0.contains(" wait") }.count
-  }
-
   func sendToBob() async throws {
     let sender = CommlineChannel(
       config: AgentSettings.CommlineChannel(
@@ -119,15 +106,16 @@ private struct World {
       defer { finished.set() }
       return try await world.waiter().run()
     }
-    try await Task.sleep(for: .seconds(1))
+    try await Task.sleep(for: .milliseconds(500))
     #expect(!finished.isSet, "the next waiter did not wake again for the same failure")
-    #expect(try world.waitProcesses() == 0, "the next waiter started no child")
+    #expect(try await world.service.waitProcessCount() == 0, "the next waiter started no child")
     second.cancel()
     _ = try? await second.value
 
     try world.repairToken()
     let third = Task { try await world.waiter().run() }
-    try await Task.sleep(for: .milliseconds(1200))
+    let parked = try await eventually { try await world.service.waitProcessCount() == 1 }
+    #expect(parked, "the repaired waiter parked a `commline wait`")
     try await world.sendToBob()
     let outcome = try await third.value
     #expect(outcome.exitStatus == .ok, "after the repair, mail wakes the waiter")
@@ -139,19 +127,21 @@ private struct World {
     let world = try await World()
     try world.repairToken()
     let run = Task { try await world.waiter().run() }
-    try await Task.sleep(for: .milliseconds(1200))
-    #expect(try world.waitProcesses() == 1, "one parked `commline wait`")
+    let parked = try await eventually { try await world.service.waitProcessCount() == 1 }
+    #expect(parked, "one parked `commline wait`")
     run.cancel()
     _ = try? await run.value
-    try await Task.sleep(for: .milliseconds(400))
-    #expect(try world.waitProcesses() == 0, "no leaked child after the waiter stopped")
+    let gone = try await eventually { try await world.service.waitProcessCount() == 0 }
+    #expect(gone, "no leaked child after the waiter stopped")
   }
 
   @Test func aSecondWaiterIsRefusedWhileTheFirstRuns() async throws {
     let world = try await World()
     try world.repairToken()
     let first = Task { try await world.waiter().run() }
-    try await Task.sleep(for: .milliseconds(600))
+    let lock = FlockWaiterLock(path: world.folder.file("waiter.lock"))
+    let held = try await eventually { try lock.isHeld() }
+    #expect(held, "the first waiter holds the lock")
     let second = try await world.waiter().run()
     #expect(second.exitStatus == .alreadyWaiting, "exit 6")
     #expect(

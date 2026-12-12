@@ -137,25 +137,6 @@ private final class FlagBox: @unchecked Sendable {
       let delivered = try await channel(alice).deliver(mail, to: bobPeer)
       #expect(delivered == .delivered, "the test mail was sent")
     }
-
-    func waitProcesses() -> Int {
-      let out = (try? Self.shell("/bin/ps", ["-ax", "-o", "command"])) ?? ""
-      return out.split(separator: "\n").filter {
-        $0.contains(service.store) && $0.contains(" wait")
-      }.count
-    }
-
-    static func shell(_ path: String, _ args: [String]) throws -> String {
-      let process = Process()
-      process.executableURL = URL(fileURLWithPath: path)
-      process.arguments = args
-      let pipe = Pipe()
-      process.standardOutput = pipe
-      try process.run()
-      let data = pipe.fileHandleForReading.readDataToEndOfFile()
-      process.pollUntilExit()
-      return String(decoding: data, as: UTF8.self)
-    }
   }
 
   @Test func pendingMailEndsTheWaitAtOnce() async throws {
@@ -169,7 +150,8 @@ private final class FlagBox: @unchecked Sendable {
     let world = try await World()
     let channel = world.channel(world.bob)
     let waiting = Task { try await channel.wait(timeout: .seconds(10)) }
-    try await Task.sleep(for: .milliseconds(500))
+    let parked = try await eventually { try await world.service.waitProcessCount() == 1 }
+    #expect(parked, "the wait is parked before the mail is sent")
     try await world.sendToBob()
     #expect(try await waiting.value == .mail, "the parked wait ended with mail")
   }
@@ -213,13 +195,13 @@ private final class FlagBox: @unchecked Sendable {
     let world = try await World()
     let channel = world.channel(world.bob)
     let waiting = Task { try await channel.wait(timeout: .seconds(30)) }
-    try await Task.sleep(for: .milliseconds(700))
-    #expect(world.waitProcesses() == 1, "one `commline wait` is parked")
+    let parked = try await eventually { try await world.service.waitProcessCount() == 1 }
+    #expect(parked, "one `commline wait` is parked")
     waiting.cancel()
     await #expect(throws: CancellationError.self, "a cancel is reported as a cancel") {
       _ = try await waiting.value
     }
-    try await Task.sleep(for: .milliseconds(300))
-    #expect(world.waitProcesses() == 0, "the child was stopped with the caller")
+    let gone = try await eventually { try await world.service.waitProcessCount() == 0 }
+    #expect(gone, "the child was stopped with the caller")
   }
 }

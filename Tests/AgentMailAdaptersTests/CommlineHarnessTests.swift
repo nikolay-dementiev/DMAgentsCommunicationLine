@@ -69,7 +69,7 @@ import Testing
     let owner = Process()
     owner.executableURL = URL(fileURLWithPath: "/usr/bin/true")
     try owner.run()
-    owner.waitUntilExit()  // a process id that is certainly gone
+    #expect(await exited(owner), "the owner process is gone: its id is certainly stale")
     try "\(owner.processIdentifier)\n".write(
       toFile: "\(stale)/owner.pid", atomically: true, encoding: .utf8)
     try "\(service.processIdentifier)\n".write(
@@ -77,8 +77,7 @@ import Testing
 
     CommlineTestService.sweepStaleServices()
 
-    let deadline = Date().addingTimeInterval(5)
-    while service.isRunning && Date() < deadline { usleep(20_000) }
+    #expect(await exited(service, within: .seconds(5)), "the orphaned service ended")
     #expect(!service.isRunning, "the orphaned service was stopped")
     #expect(!FileManager.default.fileExists(atPath: stale), "and its folder removed")
     if service.isRunning { service.terminate() }
@@ -93,13 +92,13 @@ import Testing
     #expect(try await live.run(["principal", "list"]).status == 0, "and its service still answers")
   }
 
-  @Test func aLinkNamedLikeATestFolderIsNeitherFollowedNorRemoved() throws {
+  @Test func aLinkNamedLikeATestFolderIsNeitherFollowedNorRemoved() async throws {
     let target = "/tmp/sweep-target-\(UUID().uuidString.prefix(8).lowercased())"
     try FileManager.default.createDirectory(atPath: target, withIntermediateDirectories: true)
     let owner = Process()
     owner.executableURL = URL(fileURLWithPath: "/usr/bin/true")
     try owner.run()
-    owner.waitUntilExit()
+    #expect(await exited(owner), "the owner process is gone")
     try "\(owner.processIdentifier)\n".write(
       toFile: "\(target)/owner.pid", atomically: true, encoding: .utf8)
     let link = "/tmp/am-link-\(UUID().uuidString.prefix(8).lowercased())"
@@ -116,4 +115,9 @@ import Testing
       FileManager.default.fileExists(atPath: "\(target)/owner.pid"),
       "and nothing behind it was touched")
   }
+}
+
+/// True once `process` has ended, without blocking a thread of the pool.
+private func exited(_ process: Process, within limit: Duration = .seconds(30)) async -> Bool {
+  await eventually(within: limit) { !process.isRunning }
 }

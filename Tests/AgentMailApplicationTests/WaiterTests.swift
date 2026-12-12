@@ -148,7 +148,7 @@ private struct Rig {
     let rig = Rig()
     let waiter = rig.waiter()
     let run = Task { try await waiter.run() }
-    await rig.source.waitStarted.wait()
+    await rig.source.waitStarted.untilCalled()
     await rig.clock.untilSleeping()
     rig.file.put(copy(.file, idA))
     let drive = rig.clock.drive(step: .milliseconds(50))
@@ -281,7 +281,7 @@ private struct Rig {
     let rig = Rig()
     let waiter = rig.waiter()
     let run = Task { try await waiter.run() }
-    await rig.source.waitStarted.wait()
+    await rig.source.waitStarted.untilCalled()
     run.cancel()
     _ = try? await run.value
     #expect(rig.source.cancelled, "the child saw the cancel")

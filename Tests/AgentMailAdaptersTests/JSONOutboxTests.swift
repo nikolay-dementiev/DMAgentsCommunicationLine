@@ -69,12 +69,19 @@ private func record(results: [String: OutboxRecord.State] = ["file": .pending]) 
     }
   }
 
-  @Test func saversWritingTheSameRecordAtTheSameTimeAllSucceed() throws {
+  @Test func saversWritingTheSameRecordAtTheSameTimeAllSucceed() async {
     let folder = TemporaryFolder()
     let outbox = JSONOutbox(directory: folder.file("o"))
     let failures = Counter()
-    DispatchQueue.concurrentPerform(iterations: 32) { _ in
-      do { try outbox.save(record()) } catch { failures.add("\(error)") }
+    let saved = record()
+    await withTaskGroup(of: Void.self) { group in
+      for _ in 0..<32 {
+        group.addTask {
+          do { try await OffPool.run { try outbox.save(saved) } } catch {
+            failures.add("\(error)")
+          }
+        }
+      }
     }
     #expect(failures.all.isEmpty, "a shared temporary name must not make writers collide")
   }
