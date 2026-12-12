@@ -17,7 +17,10 @@ Each document has a version, the integer field `version`. This page describes ve
   and [cli](cli.md)).
 
 `commline wait --until-mail --json` prints the `wait` document below, with `outcome` `mail`; it has no
-time limit, so it never prints `timeout`. Not covered by this page: `acknowledge` and the documents
+time limit, so it never prints `timeout`. It gives up after 10 answers in a row that are neither mail nor a
+timeout, with one `invalid_response` document and exit 8; a timeout, or a restart of the service in between, starts
+the count again. Its other failures are error documents, for example exit 11 with `not_installed` when the store
+folder is gone. Not covered by this page: `acknowledge` and the documents
 of the owner commands. A failure under `--json` is the error document of [the JSON convention](json.md). The health document has [its own page](health.md).
 
 ## The Mail-Id

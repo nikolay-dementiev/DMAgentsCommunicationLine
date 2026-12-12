@@ -11,7 +11,7 @@ The mail commands that sit on top of this store (`agent-mail` and the kit progra
 
 ## The `commline` command
 
-**Everything this project does is reachable through the `commline` command, for people and for agents.**
+**Everything the store and the service do is reachable through the `commline` command, for people and for agents.** The mail programs of [docs/agent-mail/](docs/agent-mail/interface.md) are separate commands that use `commline` underneath.
 
 ```
 commline --help

@@ -64,8 +64,9 @@ Nothing polls. A waiter takes a ticket from the arrival interface before it look
 in between is not lost. After every wake the inbox is checked again, so a signal that finds nothing pending does
 not end the wait early.
 
-`MailArrival` is the interface; v0.1 of this layer ships `InProcessMailArrival`, which wakes waiters in the same
-process. The cross-process implementation replaces it behind the same interface.
+`MailArrival` is the interface; the service uses `InProcessMailArrival`, which wakes the waiters parked inside the
+service process. A client in another process parks in the service through its socket, so a send from any process wakes
+it; no cross-process arrival exists.
 
 ## Threads
 
