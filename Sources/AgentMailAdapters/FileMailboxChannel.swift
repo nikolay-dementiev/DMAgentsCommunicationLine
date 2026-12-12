@@ -92,12 +92,7 @@ public struct FileMailboxChannel: Channel {
     do {
       return try FlockLock.withLock(at: config.lock, timeout: lockTimeout) {
         let existing = try readMailbox()
-        // Only this sender's own entry counts: another sender may use the same Mail-Id.
-        if existing.contains(where: {
-          $0.mailID == mail.mailID.lowercased() && $0.header?.from == config.role
-        }) {
-          return .alreadyThere
-        }
+        if existing.contains(where: { isDelivery(of: entry, by: $0) }) { return .alreadyThere }
         let raw = try NoFollow.readString(config.mailbox)
         // Carriage returns are left out of the comparison: a Swift string treats "\r\n" as one
         // character, so `hasSuffix("\n")` is false for a file that ends in CRLF.
@@ -105,7 +100,7 @@ public struct FileMailboxChannel: Channel {
         let separator =
           raw.isEmpty || scalars.suffix(2) == ["\n", "\n"]
           ? "" : (scalars.last == "\n" ? "\n" : "\n\n")
-        try writer.append(Data((separator + entry).utf8), toFileAt: config.mailbox)
+        try appendWhole(Data((separator + entry).utf8))
         return .delivered
       }
     } catch let error as ChannelError {
@@ -113,6 +108,56 @@ public struct FileMailboxChannel: Channel {
     } catch {
       throw ChannelError.unavailable("file channel: \(error)")
     }
+  }
+
+  /// Whether `found` is the whole of `entry`. Only this sender's own entry counts, since another
+  /// sender may use the same Mail-Id, and a cut one (a writer that died halfway) does not.
+  private func isDelivery(of entry: String, by found: MailboxEntry) -> Bool {
+    guard let wanted = MailboxParser.parse(entry).first, let header = wanted.header else {
+      return false
+    }
+    return found.mailID == wanted.mailID && found.header?.from == header.from
+      && found.header?.to == header.to && found.header?.tag == header.tag
+      && found.header?.subject == header.subject && found.body == wanted.body
+  }
+
+  /// Appends `data`, or leaves the mailbox as long as it was: a part of an entry would be read as
+  /// mail. Only bytes of this entry are taken back, so a line that a writer without the lock added
+  /// meanwhile stays.
+  private func appendWhole(_ data: Data) throws {
+    let descriptor = try NoFollow.open(config.mailbox, flags: O_RDWR)
+    defer { close(descriptor) }
+    let before = lseek(descriptor, 0, SEEK_END)
+    guard before >= 0 else {
+      throw ChannelError.unavailable("cannot measure the mailbox: errno \(errno)")
+    }
+    do {
+      try writer.append(data, toFileAt: config.mailbox)
+    } catch {
+      if let left = partLeft(of: data, in: descriptor, after: before) {
+        throw ChannelError.unavailable("\(error); \(left)")
+      }
+      throw error
+    }
+  }
+
+  /// Removes what the failed append wrote; says why when it could not.
+  private func partLeft(of data: Data, in descriptor: Int32, after before: off_t) -> String? {
+    let added = lseek(descriptor, 0, SEEK_END) - before
+    guard added > 0 else { return nil }
+    let kept = "a part of the entry stays in the mailbox"
+    guard added <= data.count else { return "\(kept): others wrote after it" }
+    var tail = Data(count: Int(added))
+    let read = tail.withUnsafeMutableBytes {
+      pread(descriptor, $0.baseAddress, $0.count, before)
+    }
+    guard read == tail.count, data.starts(with: tail) else {
+      return "\(kept): what follows the old end is not only this entry"
+    }
+    guard ftruncate(descriptor, before) == 0, fsync(descriptor) == 0 else {
+      return "\(kept): errno \(errno)"
+    }
+    return nil
   }
 
   private func requireMailbox() throws {
