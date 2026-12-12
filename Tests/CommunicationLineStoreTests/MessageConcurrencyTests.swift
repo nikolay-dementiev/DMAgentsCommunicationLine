@@ -49,8 +49,12 @@ import Testing
       seen.set((try? store.hasPending(for: recipient)) ?? false)
       reading.signal()
     }
-    let finishedEarly = await signalled(reading, within: 0.3)
-    proceed.signal()
+    // One helper thread watches and then lets the sender commit (see InboxQuotaTests).
+    let finishedEarly = await offPool { [reading, proceed] in
+      let early = reading.wait(timeout: .now() + 0.3) == .success
+      proceed.signal()
+      return early
+    }
     await offPool { sending.wait() }
     // The reader's semaphore was consumed above when it finished early.
     if !finishedEarly { await offPool { reading.wait() } }
