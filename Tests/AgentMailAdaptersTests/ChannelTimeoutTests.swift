@@ -48,7 +48,9 @@ private final class Events: EventLog, @unchecked Sendable {
     #expect(report.items.map(\.key.value) == [idA], "the file item is listed")
     #expect(report.degraded.count == 1, "exactly one degraded line: \(report.degraded)")
     #expect(report.degraded.first?.channel == .commline, "it names commline")
-    #expect(report.degraded.first?.reason.hasPrefix("timed out") == true, "it says timed out")
+    #expect(
+      report.degraded.first?.reason == "timed out after 1s",
+      "the configured 1 s limit is the one that ran out: \(report.degraded)")
     #expect(report.exitStatus == .degraded, "exit 4")
   }
 }
