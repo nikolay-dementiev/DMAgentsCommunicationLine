@@ -135,7 +135,8 @@ public struct MasterStore: Sendable {
   /// Writes `new` over the master. `basedOn` is the version `new` was derived from: when the
   /// master on disk is different, nothing is written (another tool or a hand edit got there
   /// first). `verify` receives the agent name and must throw when the agent's own view does not
-  /// show what was meant; a throw restores the previous version. The result is a warning when
+  /// show what was meant; a throw restores the previous version, unless another writer changed
+  /// the master in the meantime (`superseded`). The result is a warning when
   /// the change took effect but `flips.log` could not be written.
   @discardableResult
   public func commit(
@@ -144,9 +145,7 @@ public struct MasterStore: Sendable {
   ) async throws -> String? {
     let locked: LockedWrite
     do {
-      locked = try FlockLock.withLock(at: "\(directory)/master.lock") {
-        try compareAndWrite(new, basedOn: basedOn)
-      }
+      locked = try withMasterLock { try compareAndWrite(new, basedOn: basedOn, entry: entry) }
     } catch let failure as FlockLock.Failure {
       throw KitFailure(code: "master_locked", message: "\(failure)")
     }
@@ -161,22 +160,16 @@ public struct MasterStore: Sendable {
     case .invalid(let error):
       throw record(
         entry, previous: previous, failure: KitFailure(code: "master_invalid", message: "\(error)"))
-    case .writeFailed(let error):
-      throw await undo(entry, previous: previous, cause: asFailure(error, code: "write_failed"))
+    case .writeFailed(let failure):
+      throw failure
     case .written:
       break
     }
     do {
       try await verify(entry.agent ?? "")
     } catch {
-      var cause = asFailure(error, code: "readback_failed")
-      do {
-        try keep(try NoFollow.readData(masterPath), suffix: ".rejected")
-      } catch {
-        cause = KitFailure(
-          code: cause.code, message: "\(cause.message); the rejected copy was not kept: \(error)")
-      }
-      throw await undo(entry, previous: previous, cause: cause)
+      let cause = asFailure(error, code: "readback_failed")
+      throw rollBack(entry, previous: previous, written: locked.written, cause: cause)
     }
     do {
       try append(entry, result: "ok", failure: nil, before: previous)
@@ -192,17 +185,26 @@ public struct MasterStore: Sendable {
     enum Outcome {
       case changed
       case invalid(Error)
-      case writeFailed(Error)
+      /// Already undone and logged, under the same lock as the write.
+      case writeFailed(KitFailure)
       case written
     }
 
     let previous: Data
     let outcome: Outcome
+    /// What this run left on disk, read before the lock was released.
+    var written: Data?
+  }
+
+  private func withMasterLock<T>(_ body: () throws -> T) throws -> T {
+    try FlockLock.withLock(at: "\(directory)/master.lock", body)
   }
 
   /// Runs under `master.lock`, so that two tools (or a tool and a hand edit that takes the same
   /// lock) cannot both pass the comparison with the same `basedOn` and then both write.
-  private func compareAndWrite(_ new: Data, basedOn: Data?) throws -> LockedWrite {
+  private func compareAndWrite(_ new: Data, basedOn: Data?, entry: FlipEntry) throws
+    -> LockedWrite
+  {
     let previous = try load().data
     if let basedOn, basedOn != previous {
       return LockedWrite(previous: previous, outcome: .changed)
@@ -216,12 +218,52 @@ public struct MasterStore: Sendable {
     do {
       try writer.replace(master: masterPath, with: new)
     } catch {
-      return LockedWrite(previous: previous, outcome: .writeFailed(error))
+      let cause = asFailure(error, code: "write_failed")
+      let failure = undo(entry, previous: previous, cause: cause)
+      return LockedWrite(previous: previous, outcome: .writeFailed(failure))
     }
-    return LockedWrite(previous: previous, outcome: .written)
+    return LockedWrite(previous: previous, outcome: .written, written: currentBytes())
   }
 
-  private func undo(_ entry: FlipEntry, previous: Data, cause: KitFailure) async -> KitFailure {
+  /// Undoes a written change whose check failed. Only the version this run wrote is replaced: a
+  /// later writer built on it, and restoring would erase what that writer committed.
+  private func rollBack(
+    _ entry: FlipEntry, previous: Data, written: Data?, cause: KitFailure
+  ) -> KitFailure {
+    do {
+      return try withMasterLock {
+        let current = currentBytes()
+        guard current == nil || current == written || current == previous else {
+          return record(
+            entry, previous: previous,
+            failure: KitFailure(
+              code: "superseded",
+              message: "\(cause.description); another writer changed the master after this change, "
+                + "so it was not undone: check the current master"))
+        }
+        var failure = cause
+        if current != previous {
+          do {
+            try keep(try NoFollow.readData(masterPath), suffix: ".rejected")
+          } catch {
+            failure = KitFailure(
+              code: cause.code,
+              message: "\(cause.message); the rejected copy was not kept: \(error)")
+          }
+        }
+        return undo(entry, previous: previous, cause: failure)
+      }
+    } catch {
+      return record(
+        entry, previous: previous,
+        failure: KitFailure(
+          code: "restore_failed",
+          message: "\(cause.message); the previous master could not be restored: \(error)"))
+    }
+  }
+
+  /// Restores `previous` and reads it back. The caller holds `master.lock`.
+  private func undo(_ entry: FlipEntry, previous: Data, cause: KitFailure) -> KitFailure {
     var failure = cause
     // A master that cannot be read is the case that most needs the restore.
     let current = currentBytes()
@@ -233,6 +275,9 @@ public struct MasterStore: Sendable {
       do {
         // The restore never goes through the writer that just misbehaved.
         try AtomicMasterWriter().replace(master: masterPath, with: previous)
+        guard currentBytes() == previous else {
+          throw KitFailure(code: "restore_failed", message: "the restored master reads differently")
+        }
       } catch {
         failure = KitFailure(
           code: "restore_failed",
