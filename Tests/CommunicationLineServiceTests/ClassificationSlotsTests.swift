@@ -48,7 +48,7 @@ struct ClassificationSlotsTests {
   }
 
   @Test func test_aConnectionThatSendsNothingPastTheLimit_isClosedAtTheClassificationDeadline()
-    throws
+    async throws
   {
     let folder = shortFolder()
     defer { try? FileManager.default.removeItem(at: folder) }
@@ -63,9 +63,13 @@ struct ClassificationSlotsTests {
       path: host.socketPath, deadline: Date().addingTimeInterval(20))
     defer { waiting.close() }
 
-    let started = Date()
-    let read = try? waiting.read(upTo: 1)
-    let elapsed = Date().timeIntervalSince(started)
+    // Timed inside the helper thread: the wait itself is bounded, not the time the test needs to
+    // get back onto a busy concurrency pool afterwards.
+    let (read, elapsed) = await offPool { () -> (Data?, TimeInterval) in
+      let started = Date()
+      let data = try? waiting.read(upTo: 1)
+      return (data, Date().timeIntervalSince(started))
+    }
 
     #expect(read?.isEmpty == true, "the service closed the connection that had sent nothing")
     #expect(elapsed < 10, "it was closed after \(elapsed) s, not at the 120 s request deadline")

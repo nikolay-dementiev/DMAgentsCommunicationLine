@@ -41,9 +41,9 @@ struct FamilyMigrateProofTests {
     return lines
   }
 
-  @Test func test_aFamilyWithADisabledPrincipalOfAnEarlierRun_canBeMigratedAgain() throws {
-    let world = try FamilyMigrateWorld()
-    let earlier = try world.installed.addAgent(family: "example", name: "example-builder")
+  @Test func test_aFamilyWithADisabledPrincipalOfAnEarlierRun_canBeMigratedAgain() async throws {
+    let world = try await FamilyMigrateWorld()
+    let earlier = try await world.installed.addAgent(family: "example", name: "example-builder")
     let disabled = try SocketServiceConnection(socketPath: world.layout.socketURL.path).exchange(
       WireRequest(
         token: world.ownerToken, operation: "principal.disable",
@@ -59,8 +59,8 @@ struct FamilyMigrateProofTests {
       "the disabled principal of the earlier run is still listed and left alone")
   }
 
-  @Test func test_aMigration_createsEveryAgent_andProvesMailBothWays() throws {
-    let world = try FamilyMigrateWorld()
+  @Test func test_aMigration_createsEveryAgent_andProvesMailBothWays() async throws {
+    let world = try await FamilyMigrateWorld()
 
     let report = try world.migration().migrate(world.plan(), ownerToken: world.ownerToken)
 
@@ -79,8 +79,8 @@ struct FamilyMigrateProofTests {
     #expect(listed.allSatisfy { $0["pending"] == .integer(0) }, "nothing pending")
   }
 
-  @Test func test_theProof_isRealMail_notAFileCheck() throws {
-    let world = try FamilyMigrateWorld()
+  @Test func test_theProof_isRealMail_notAFileCheck() async throws {
+    let world = try await FamilyMigrateWorld()
 
     _ = try world.migration().migrate(world.plan(), ownerToken: world.ownerToken)
 
@@ -90,8 +90,8 @@ struct FamilyMigrateProofTests {
       activity.filter { $0 == "acknowledge ok" }.count == 4, "four acknowledgements did too")
   }
 
-  @Test func test_everyFileIsPrivate_theCommandsAreListed_andNoFileHoldsAToken() throws {
-    let world = try FamilyMigrateWorld()
+  @Test func test_everyFileIsPrivate_theCommandsAreListed_andNoFileHoldsAToken() async throws {
+    let world = try await FamilyMigrateWorld()
 
     let report = try world.migration().migrate(world.plan(), ownerToken: world.ownerToken)
 
@@ -110,8 +110,8 @@ struct FamilyMigrateProofTests {
     }
   }
 
-  @Test func test_aPlanWithoutAClient_writesNothingUnderTheHome_andPassesTheProof() throws {
-    let world = try FamilyMigrateWorld()
+  @Test func test_aPlanWithoutAClient_writesNothingUnderTheHome_andPassesTheProof() async throws {
+    let world = try await FamilyMigrateWorld()
     let before = world.installed.filesOutsideTheStore()
 
     let report = try world.migration().migrate(
@@ -122,8 +122,8 @@ struct FamilyMigrateProofTests {
     #expect(report.counts.messagesAcknowledged == 4, "and the proof passed")
   }
 
-  @Test func test_anExistingMailCommandFile_meansNoPrincipalIsCreatedAtAll() throws {
-    let world = try FamilyMigrateWorld()
+  @Test func test_anExistingMailCommandFile_meansNoPrincipalIsCreatedAtAll() async throws {
+    let world = try await FamilyMigrateWorld()
     let taken = world.commandFile("example-reviewer")
     try FileManager.default.createDirectory(
       at: taken.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -149,8 +149,8 @@ struct FamilyMigrateProofTests {
     }
   }
 
-  @Test func test_aFailedProofStep_isNamed_andLeavesThePrincipalsEnabled() throws {
-    let world = try FamilyMigrateWorld()
+  @Test func test_aFailedProofStep_isNamed_andLeavesThePrincipalsEnabled() async throws {
+    let world = try await FamilyMigrateWorld()
     var failure: FamilyMigrationError?
 
     do {
@@ -175,8 +175,8 @@ struct FamilyMigrateProofTests {
     #expect(text.contains(agents[0].tokenFile), "and the files")
   }
 
-  @Test func test_afterAFailedProof_aSecondRunIsRefusedWhileThePrincipalsAreEnabled() throws {
-    let world = try FamilyMigrateWorld()
+  @Test func test_afterAFailedProof_aSecondRunIsRefusedWhileThePrincipalsAreEnabled() async throws {
+    let world = try await FamilyMigrateWorld()
     _ = try? world.migration(wrapping: refusingTheThirdSend()).migrate(
       world.plan(), ownerToken: world.ownerToken)
 
@@ -211,9 +211,11 @@ struct FamilyMigrateProofTests {
     return names.filter { $0.hasSuffix(suffix) }.map { folder.appendingPathComponent($0) }
   }
 
-  private func failedStep(_ run: () throws -> Void) -> (step: String, reason: String)? {
+  private func failedStep(_ run: () async throws -> Void) async -> (
+    step: String, reason: String
+  )? {
     do {
-      try run()
+      try await run()
       Issue.record("the migration did not fail")
     } catch FamilyMigrationError.proofFailed(let step, let reason, _, _) {
       return (step, reason)
@@ -223,15 +225,15 @@ struct FamilyMigrateProofTests {
     return nil
   }
 
-  @Test func test_aTokenFileThatIsNotPrivate_failsTheFilesStep() throws {
-    let world = try FamilyMigrateWorld()
+  @Test func test_aTokenFileThatIsNotPrivate_failsTheFilesStep() async throws {
+    let world = try await FamilyMigrateWorld()
     let loosen = tampering(world) { agents in
       for file in files(in: agents, ending: ".token") {
         chmod(file.path, 0o644)
       }
     }
 
-    let failure = failedStep {
+    let failure = await failedStep {
       _ = try world.migration(wrapping: loosen).migrate(
         world.plan(), ownerToken: world.ownerToken)
     }
@@ -240,8 +242,8 @@ struct FamilyMigrateProofTests {
     #expect(failure?.reason.contains("mode") == true, "and says it is the mode")
   }
 
-  @Test func test_anInstructionFileThatHoldsAToken_failsTheFilesStep() throws {
-    let world = try FamilyMigrateWorld()
+  @Test func test_anInstructionFileThatHoldsAToken_failsTheFilesStep() async throws {
+    let world = try await FamilyMigrateWorld()
     let leak = tampering(world) { agents in
       guard let token = files(in: agents, ending: ".token").first,
         let secret = try? String(contentsOf: token, encoding: .utf8)
@@ -252,7 +254,7 @@ struct FamilyMigrateProofTests {
       }
     }
 
-    let failure = failedStep {
+    let failure = await failedStep {
       _ = try world.migration(wrapping: leak).migrate(world.plan(), ownerToken: world.ownerToken)
     }
 
@@ -260,8 +262,8 @@ struct FamilyMigrateProofTests {
     #expect(failure?.reason.contains("holds a token") == true, "and says a token is inside")
   }
 
-  @Test func test_anInstructionFileThatHoldsTheOwnerToken_failsTheFilesStep() throws {
-    let world = try FamilyMigrateWorld()
+  @Test func test_anInstructionFileThatHoldsTheOwnerToken_failsTheFilesStep() async throws {
+    let world = try await FamilyMigrateWorld()
     let secret = world.ownerToken
     let leak = tampering(world) { agents in
       for file in files(in: agents, ending: ".md") {
@@ -270,7 +272,7 @@ struct FamilyMigrateProofTests {
       }
     }
 
-    let failure = failedStep {
+    let failure = await failedStep {
       _ = try world.migration(wrapping: leak).migrate(world.plan(), ownerToken: world.ownerToken)
     }
 
@@ -278,11 +280,11 @@ struct FamilyMigrateProofTests {
     #expect(failure?.reason.contains("holds a token") == true, "the owner token counts too")
   }
 
-  @Test func test_anotherEnabledPrincipalInTheFamily_failsTheListingStep() throws {
-    let world = try FamilyMigrateWorld()
-    _ = try world.installed.addAgent(family: "example", name: "someone-else")
+  @Test func test_anotherEnabledPrincipalInTheFamily_failsTheListingStep() async throws {
+    let world = try await FamilyMigrateWorld()
+    _ = try await world.installed.addAgent(family: "example", name: "someone-else")
 
-    let failure = failedStep {
+    let failure = await failedStep {
       _ = try world.migration().migrate(world.plan(), ownerToken: world.ownerToken)
     }
 
@@ -290,8 +292,8 @@ struct FamilyMigrateProofTests {
     #expect(failure?.reason.contains("another enabled principal") == true, "and says why")
   }
 
-  @Test func test_mailLeftPendingForANewAgent_failsTheListingStep() throws {
-    let world = try FamilyMigrateWorld()
+  @Test func test_mailLeftPendingForANewAgent_failsTheListingStep() async throws {
+    let world = try await FamilyMigrateWorld()
     let agents = world.layout.storeFolder.appendingPathComponent("agents", isDirectory: true)
     let socket = world.layout.socketURL.path
     // A message nobody acknowledges: sent from one new agent to another once the proof started.
@@ -311,7 +313,7 @@ struct FamilyMigrateProofTests {
           ]))
     }
 
-    let failure = failedStep {
+    let failure = await failedStep {
       _ = try world.migration(wrapping: strand).migrate(world.plan(), ownerToken: world.ownerToken)
     }
 
@@ -319,9 +321,10 @@ struct FamilyMigrateProofTests {
     #expect(failure?.reason.contains("still pending") == true, "and says mail is pending")
   }
 
-  @Test func test_aFileThatAppearsAtTheMailCommandOfAnAgentWithoutAClient_failsTheFilesStep() throws
+  @Test func test_aFileThatAppearsAtTheMailCommandOfAnAgentWithoutAClient_failsTheFilesStep()
+    async throws
   {
-    let world = try FamilyMigrateWorld()
+    let world = try await FamilyMigrateWorld()
     let stale = world.commandFile("example-builder")
     let once = Once()
     let appear: (any ServiceConnection) -> any ServiceConnection = { inner in
@@ -335,7 +338,7 @@ struct FamilyMigrateProofTests {
         })
     }
 
-    let failure = failedStep {
+    let failure = await failedStep {
       _ = try world.migration(wrapping: appear).migrate(
         world.plan(clients: false), ownerToken: world.ownerToken)
     }
@@ -344,8 +347,8 @@ struct FamilyMigrateProofTests {
     #expect(failure?.reason.contains(stale.path) == true, "and the path is in the reason")
   }
 
-  @Test func test_aFailedFilesStep_doesNotClaimThePrincipalsWereCreatedCorrectly() throws {
-    let world = try FamilyMigrateWorld()
+  @Test func test_aFailedFilesStep_doesNotClaimThePrincipalsWereCreatedCorrectly() async throws {
+    let world = try await FamilyMigrateWorld()
     let loosen = tampering(world) { agents in
       for file in files(in: agents, ending: ".token") { chmod(file.path, 0o644) }
     }
@@ -364,9 +367,9 @@ struct FamilyMigrateProofTests {
   }
 
   @Test func test_anInstructionFileThatCannotBeRead_failsTheFilesStep_withTheReasonFromTheSystem()
-    throws
+    async throws
   {
-    let world = try FamilyMigrateWorld()
+    let world = try await FamilyMigrateWorld()
     let garble = tampering(world) { agents in
       for file in files(in: agents, ending: ".md") {
         try? Data([0xFF, 0xFE, 0xFD]).write(to: file)
@@ -374,7 +377,7 @@ struct FamilyMigrateProofTests {
       }
     }
 
-    let failure = failedStep {
+    let failure = await failedStep {
       _ = try world.migration(wrapping: garble).migrate(
         world.plan(), ownerToken: world.ownerToken)
     }

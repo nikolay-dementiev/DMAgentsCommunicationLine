@@ -15,32 +15,34 @@ struct DeadlineIndependenceTests {
     private let release = DispatchSemaphore(value: 0)
     private let count: Int
 
-    init(count: Int) {
+    init(count: Int) async {
       self.count = count
       for _ in 0..<count {
         DispatchQueue.global().async { [release] in _ = release.wait(timeout: .now() + 60) }
       }
       // Let the pool take the items up: a new timer cannot be served by a worker that is not free.
-      Thread.sleep(forTimeInterval: 0.5)
+      try? await Task.sleep(for: .milliseconds(500))
     }
 
     func unblock() { for _ in 0..<count { release.signal() } }
   }
 
-  @Test func test_aSilentConnection_isCutAtTheRequestDeadline_whileTheSharedPoolIsBlocked() throws {
+  @Test func test_aSilentConnection_isCutAtTheRequestDeadline_whileTheSharedPoolIsBlocked()
+    async throws
+  {
     let folder = shortFolder()
     defer { try? FileManager.default.removeItem(at: folder) }
     let host = try ServiceHost.start(
       storeFolder: folder, requestTimeout: 120, requestDeadline: 0.5)
     defer { host.stop() }
-    let blocker = PoolBlocker(count: 400)
+    let blocker = await PoolBlocker(count: 400)
     defer { blocker.unblock() }
     let silent = try UnixSocketClient.connect(
       path: host.socketPath, deadline: Date().addingTimeInterval(15))
     defer { silent.close() }
 
     let started = Date()
-    let read = try? silent.read(upTo: 1)
+    let read = await offPool { try? silent.read(upTo: 1) }
     let elapsed = Date().timeIntervalSince(started)
 
     #expect(read?.isEmpty == true, "the service closed the connection that had sent nothing")

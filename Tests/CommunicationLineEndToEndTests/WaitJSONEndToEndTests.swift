@@ -3,13 +3,13 @@ import Testing
 
 /// `wait --until-mail --json` with the built binary against a real service in a temporary store.
 struct WaitJSONEndToEndTests {
-  @Test func test_pendingMail_endsTheWaitWithTheWaitDocument() throws {
-    let world = try EndToEndWorld()
-    let sender = try world.enrol(family: "A", name: "sender")
-    let reader = try world.enrol(family: "A", name: "reader")
-    _ = try world.send(from: sender, to: reader, subject: "pending")
+  @Test func test_pendingMail_endsTheWaitWithTheWaitDocument() async throws {
+    let world = try await EndToEndWorld.make()
+    let sender = try await world.enrol(family: "A", name: "sender")
+    let reader = try await world.enrol(family: "A", name: "reader")
+    _ = try await world.send(from: sender, to: reader, subject: "pending")
 
-    let result = try world.run(["wait", "--until-mail", "--json"], token: reader.token)
+    let result = try await world.run(["wait", "--until-mail", "--json"], token: reader.token)
 
     #expect(result.status == 0, "mail is pending, so the wait ends: \(result.err)")
     #expect(
@@ -18,13 +18,13 @@ struct WaitJSONEndToEndTests {
     #expect(result.err.isEmpty, "nothing on standard error: \(result.err)")
   }
 
-  @Test func test_aMissingStoreFolder_isOneErrorDocumentWithTheNotInstalledStatus() throws {
-    let world = try EndToEndWorld()
-    let reader = try world.enrol(family: "A", name: "reader")
-    #expect(world.stopService() != nil, "the service stopped")
+  @Test func test_aMissingStoreFolder_isOneErrorDocumentWithTheNotInstalledStatus() async throws {
+    let world = try await EndToEndWorld.make()
+    let reader = try await world.enrol(family: "A", name: "reader")
+    #expect(await world.stopService() != nil, "the service stopped")
     try FileManager.default.removeItem(atPath: world.store.path)
 
-    let result = try world.run(["wait", "--until-mail", "--json"], token: reader.token)
+    let result = try await world.run(["wait", "--until-mail", "--json"], token: reader.token)
 
     #expect(result.status == 11, "not installed here: \(result.err)")
     #expect(result.out.isEmpty, "nothing on standard output: \(result.out)")

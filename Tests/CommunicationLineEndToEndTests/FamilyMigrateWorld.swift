@@ -59,9 +59,9 @@ final class FamilyMigrateWorld: @unchecked Sendable {
   let ownerToken: String
   var layout: HostLayout { installed.layout }
 
-  init() throws {
+  init() async throws {
     installed = try InstalledWorld()
-    _ = try installed.install()
+    _ = try await installed.install()
     ownerToken = try String(contentsOf: installed.layout.ownerTokenURL, encoding: .utf8)
       .trimmingCharacters(in: .newlines)
   }

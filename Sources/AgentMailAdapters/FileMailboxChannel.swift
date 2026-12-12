@@ -1,0 +1,267 @@
+import AgentMailApplication
+import AgentMailDomain
+import Foundation
+
+/// Appends one entry to a mailbox file. A seam so that tests can split a write in two.
+public protocol EntryWriter: Sendable {
+  func append(_ data: Data, toFileAt path: String) throws
+}
+
+/// The whole entry goes out in one `write`, so a writer that ignores the lock (an old script, a
+/// person at an editor) still cannot split it.
+public struct SingleWriteEntryWriter: EntryWriter {
+  public init() {}
+
+  public func append(_ data: Data, toFileAt path: String) throws {
+    // Creating a mailbox is a setup step outside the facade: an entry written to a file that
+    // nobody reads (a typo in the path) would be mail lost without a sign.
+    let descriptor: Int32
+    do {
+      descriptor = try NoFollow.open(path, flags: O_WRONLY | O_APPEND)
+    } catch {
+      throw ChannelError.unavailable("cannot open the mailbox \(path): \(error)")
+    }
+    defer { close(descriptor) }
+    let written = data.withUnsafeBytes { write(descriptor, $0.baseAddress, $0.count) }
+    guard written == data.count else {
+      throw ChannelError.unavailable("mailbox write failed: errno \(errno)")
+    }
+    guard fsync(descriptor) == 0 else {
+      throw ChannelError.unavailable("mailbox fsync failed: errno \(errno)")
+    }
+  }
+}
+
+/// Answers `true` the first time only.
+private final class OneShot: @unchecked Sendable {
+  private let lock = NSLock()
+  private var used = false
+  func claim() -> Bool {
+    lock.withLock {
+      defer { used = true }
+      return !used
+    }
+  }
+}
+
+/// The family's Markdown mailbox, read and written in its existing format.
+public struct FileMailboxChannel: Channel {
+  public let id: ChannelID = .file
+
+  private let config: AgentSettings.FileChannel
+  private let peers: [Peer]
+  private let timeZone: TimeZone
+  private let now: @Sendable () -> Date
+  private let writer: any EntryWriter
+  private let lockTimeout: TimeInterval
+  private let complain: @Sendable (String) -> Void
+  private let missingCursorSaid = OneShot()
+
+  public init(
+    config: AgentSettings.FileChannel, peers: [Peer], timeZone: TimeZone,
+    now: @escaping @Sendable () -> Date, writer: any EntryWriter = SingleWriteEntryWriter(),
+    lockTimeout: TimeInterval = 5, complain: @escaping @Sendable (String) -> Void = { _ in }
+  ) {
+    self.complain = complain
+    self.config = config
+    self.peers = peers
+    self.timeZone = timeZone
+    self.now = now
+    self.writer = writer
+    self.lockTimeout = lockTimeout
+  }
+
+  public func deliver(_ mail: OutgoingMail, to peer: Peer) async throws -> DeliveryResult {
+    guard let role = peer.role else {
+      throw ChannelError.refused("peer \(peer.name) has no role tag, so no file identity")
+    }
+    if MailboxParser.containsHeaderLine(mail.body) {
+      throw ChannelError.refused("a body line starting with '## ' would create a new entry")
+    }
+    func hasLineEnd(_ text: String) -> Bool {
+      text.unicodeScalars.contains { $0 == "\n" || $0 == "\r" }
+    }
+    guard !hasLineEnd(mail.subject), !hasLineEnd(mail.tag) else {
+      throw ChannelError.refused("tag and subject must be one line")
+    }
+    let entry = EntryFormatter.format(
+      time: HeaderTime.string(from: now(), timeZone: timeZone), from: config.role, to: role,
+      tag: mail.tag, subject: mail.subject, arrow: config.arrow, mailID: mail.mailID,
+      route: mail.route.rawValue, body: mail.body)
+    try requireMailbox()
+    do {
+      return try FlockLock.withLock(at: config.lock, timeout: lockTimeout) {
+        let existing = try readMailbox()
+        if existing.contains(where: { $0.mailID == mail.mailID.lowercased() }) {
+          return .alreadyThere
+        }
+        let raw = try NoFollow.readString(config.mailbox)
+        // Carriage returns are left out of the comparison: a Swift string treats "\r\n" as one
+        // character, so `hasSuffix("\n")` is false for a file that ends in CRLF.
+        let scalars = raw.unicodeScalars.filter { $0 != "\r" }
+        let separator =
+          raw.isEmpty || scalars.suffix(2) == ["\n", "\n"]
+          ? "" : (scalars.last == "\n" ? "\n" : "\n\n")
+        try writer.append(Data((separator + entry).utf8), toFileAt: config.mailbox)
+        return .delivered
+      }
+    } catch let error as ChannelError {
+      throw error
+    } catch {
+      throw ChannelError.unavailable("file channel: \(error)")
+    }
+  }
+
+  private func requireMailbox() throws {
+    guard NoFollow.exists(config.mailbox) else {
+      throw ChannelError.unavailable(
+        "the mailbox \(config.mailbox) does not exist or cannot be examined")
+    }
+  }
+
+  private func readMailbox() throws -> [MailboxEntry] {
+    try readMailboxWithLineCount().entries
+  }
+
+  private func readMailboxWithLineCount() throws -> (entries: [MailboxEntry], lines: Int) {
+    try requireMailbox()
+    let text = try NoFollow.readString(config.mailbox)
+    // The count of `grep -c ''`: every LF byte, plus a last line that has no LF. A Swift string
+    // would count "\r\n" as one character and miss the trailing line break.
+    let bytes = Array(text.utf8)
+    var lines = bytes.filter { $0 == 0x0A }.count
+    if let last = bytes.last, last != 0x0A { lines += 1 }
+    return (MailboxParser.parse(text), lines)
+  }
+
+  /// The line of the newest header the role has read. A cursor that cannot be used shows every
+  /// entry again and says so: hiding mail is the worse failure.
+  private func cursor(lines: Int) -> Int {
+    guard NoFollow.exists(config.seen) else {
+      // Said once per channel: a waiting agent polls, and a cursor that was never written is a
+      // state, not a new fault each time.
+      if missingCursorSaid.claim() {
+        complain("cursor \(config.seen) does not exist; every entry is shown")
+      }
+      return 0
+    }
+    let text: String
+    do {
+      text = try NoFollow.readString(config.seen)
+    } catch {
+      complain("cursor \(config.seen) cannot be read (\(error)); every entry is shown")
+      return 0
+    }
+    let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmed.isEmpty, trimmed.allSatisfy(\.isASCII), trimmed.allSatisfy(\.isNumber),
+      let value = Int(trimmed)
+    else {
+      complain("cursor \(config.seen) is not a line number; every entry is shown")
+      return 0
+    }
+    if value > lines {
+      complain(
+        "cursor \(config.seen) is \(value) but the mailbox has \(lines) lines; every entry is shown"
+      )
+      return 0
+    }
+    return value
+  }
+
+  public func pending() async throws -> [ChannelCopy] {
+    let (entries, lineCount) = try readMailboxWithLineCount()
+    let cursor = cursor(lines: lineCount)
+    var lastMs = 0
+    var copies: [ChannelCopy] = []
+    for entry in entries where entry.line > cursor && isMine(entry) {
+      let receivedMs = entry.header.flatMap { milliseconds($0.time) } ?? lastMs
+      lastMs = receivedMs
+      copies.append(copy(of: entry, receivedMs: receivedMs, body: nil))
+    }
+    return copies
+  }
+
+  public func readCopy(_ copy: ChannelCopy) async throws -> ChannelCopy {
+    let entries = try readMailbox()
+    guard let line = Int(copy.reference),
+      let entry = entries.first(where: { $0.line == line && $0.key == copy.key })
+    else {
+      throw ChannelError.unavailable("entry \(copy.key) is no longer at line \(copy.reference)")
+    }
+    return self.copy(of: entry, receivedMs: copy.receivedMs, body: entry.body)
+  }
+
+  /// Moves the cursor to the last addressed header of the unbroken run of handled entries.
+  /// It is re-read under the lock and only ever moves forward.
+  public func acknowledge(handled: LedgerSnapshot) async throws -> [ItemKey] {
+    // Before the lock: taking it creates the lock's folder, and a missing mailbox creates nothing.
+    try requireMailbox()
+    do {
+      return try FlockLock.withLock(at: config.lock, timeout: lockTimeout) {
+        let (entries, lineCount) = try readMailboxWithLineCount()
+        let current = cursor(lines: lineCount)
+        var target = current
+        var acknowledged: [ItemKey] = []
+        var blockedAt: Int?
+        var handledBeyond = false
+        for entry in entries where entry.line > current && isMine(entry) {
+          if blockedAt != nil {
+            if handled.contains(entry.key) { handledBeyond = true }
+            continue
+          }
+          guard handled.contains(entry.key) else {
+            blockedAt = entry.line
+            continue
+          }
+          acknowledged.append(entry.key)
+          if entry.header != nil { target = entry.line }
+        }
+        if target > current { try CursorStore.write(path: config.seen, line: target) }
+        if let blockedAt, handledBeyond {
+          throw ChannelError.unavailable(
+            "the cursor waits at line \(target): the entry at line \(blockedAt) is not handled")
+        }
+        return acknowledged
+      }
+    } catch let error as ChannelError {
+      throw error
+    } catch {
+      throw ChannelError.unavailable("file channel: \(error)")
+    }
+  }
+
+  public func probe() async throws {
+    _ = try readMailbox()
+  }
+
+  private func isMine(_ entry: MailboxEntry) -> Bool {
+    guard let header = entry.header else { return true }
+    return header.to == config.role
+  }
+
+  private func copy(of entry: MailboxEntry, receivedMs: Int, body: String?) -> ChannelCopy {
+    let peer = entry.header.flatMap { header in peers.first { $0.role == header.from } }
+    return ChannelCopy(
+      channel: .file, key: entry.key, reference: String(entry.line),
+      from: peer?.name ?? entry.header?.from ?? "?", fromResolved: peer != nil,
+      tag: entry.header?.tag ?? "", subject: entry.header?.subject ?? entry.headerLine,
+      receivedMs: receivedMs, body: body, parsed: entry.header != nil)
+  }
+
+  private func milliseconds(_ time: String) -> Int? {
+    let parts = time.split(whereSeparator: { "- :".contains($0) }).compactMap { Int($0) }
+    guard parts.count == 5 else { return nil }
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = timeZone
+    let components = DateComponents(
+      year: parts[0], month: parts[1], day: parts[2], hour: parts[3], minute: parts[4])
+    return calendar.date(from: components).map { Int($0.timeIntervalSince1970 * 1000) }
+  }
+}
+
+/// `<ROLE>.seen`: one decimal line number and a newline, the format `mail-seen.sh` writes.
+enum CursorStore {
+  static func write(path: String, line: Int) throws {
+    try AtomicFile.replace(path: path, with: Data("\(line)\n".utf8), mode: 0o644)
+  }
+}

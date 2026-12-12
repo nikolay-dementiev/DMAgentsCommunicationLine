@@ -27,11 +27,16 @@ final class EndToEndWorld: @unchecked Sendable {
     serviceExecutable = try builtExecutable("commline-service")
     try FileManager.default.createDirectory(
       at: secrets.url, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-    try startService()
-    ownerToken = try issuedToken(["owner", "init"])
+    try startServiceBlocking()
+    ownerToken = try issuedTokenBlocking(["owner", "init"])
   }
 
-  deinit { _ = stopService() }
+  /// The same as `init`, off the concurrency pool: it starts a service and waits for its socket.
+  static func make(clock: EndToEndClock? = nil) async throws -> EndToEndWorld {
+    try await offPool { try EndToEndWorld(clock: clock) }
+  }
+
+  deinit { _ = stopServiceBlocking() }
 
   var socketPath: String { store.path + "/commline.sock" }
 
@@ -40,7 +45,7 @@ final class EndToEndWorld: @unchecked Sendable {
 
   // MARK: - Service
 
-  func startService() throws {
+  private func startServiceBlocking() throws {
     if let clock {
       inProcessService = try ServiceHost.start(
         storeFolder: URL(fileURLWithPath: store.path, isDirectory: true), clock: clock)
@@ -49,15 +54,15 @@ final class EndToEndWorld: @unchecked Sendable {
     let child = try Child(serviceExecutable, [store.path])
     service = child
     let deadline = Date().addingTimeInterval(10)
-    while !FileManager.default.fileExists(atPath: socketPath) {
+    while !socketAccepts(socketPath) {
       if !child.isRunning { throw ProcessError.didNotStart(child.standardError) }
       guard Date() < deadline else { throw ProcessError.didNotStart("no socket after 10 s") }
-      Thread.sleep(forTimeInterval: 0.02)
+      pause(milliseconds: 20)
     }
   }
 
   /// SIGTERM, then the exit status of the service (nil when it did not stop).
-  func stopService() -> Int32? {
+  private func stopServiceBlocking() -> Int32? {
     if let inProcessService {
       self.inProcessService = nil
       inProcessService.stop()
@@ -68,6 +73,10 @@ final class EndToEndWorld: @unchecked Sendable {
     service.terminate()
     return service.waitForExit(seconds: 10)
   }
+
+  func stopService() async -> Int32? { await offPool { self.stopServiceBlocking() } }
+
+  func startService() async throws { try await offPool { try self.startServiceBlocking() } }
 
   /// A second `commline-service` on the same store, not waited for.
   func startSecondInstance() throws -> Child { try Child(serviceExecutable, [store.path]) }
@@ -81,7 +90,7 @@ final class EndToEndWorld: @unchecked Sendable {
     return try Child(commline, full + arguments)
   }
 
-  func run(_ arguments: [String], token: String? = nil) throws
+  private func runBlocking(_ arguments: [String], token: String? = nil) throws
     -> (status: Int32, out: String, err: String)
   {
     let child = try spawn(arguments, token: token)
@@ -92,26 +101,49 @@ final class EndToEndWorld: @unchecked Sendable {
     return (status, child.standardOutput.trimmingCharacters(in: .newlines), child.standardError)
   }
 
+  func run(_ arguments: [String], token: String? = nil) async throws
+    -> (status: Int32, out: String, err: String)
+  {
+    try await offPool { try self.runBlocking(arguments, token: token) }
+  }
+
   /// Runs a command that issues a credential and reads the token from the file it was told to
   /// write: the command prints only the path.
-  func issuedToken(_ arguments: [String], token: String? = nil) throws -> String {
+  private func issuedTokenBlocking(_ arguments: [String], token: String? = nil) throws -> String {
     lock.lock()
     fileCounter += 1
     let path = secrets.path + "/issued-\(fileCounter)"
     lock.unlock()
-    let result = try require(run(arguments + ["--token-out", path], token: token), "\(arguments)")
+    let result = try require(
+      runBlocking(arguments + ["--token-out", path], token: token), "\(arguments)")
     #expect(
       result.out == "token file: \(path)", "only the path is printed: \(result.out)")
     return try String(contentsOfFile: path, encoding: .utf8).trimmingCharacters(in: .newlines)
   }
 
-  /// A token issued by the owner, as the command prints it into a file.
-  func issuedAsOwner(_ arguments: [String]) throws -> String {
-    try issuedToken(arguments, token: ownerToken)
+  func issuedToken(_ arguments: [String], token: String? = nil) async throws -> String {
+    try await offPool { try self.issuedTokenBlocking(arguments, token: token) }
   }
 
-  func asOwner(_ arguments: [String]) throws -> (status: Int32, out: String, err: String) {
-    try run(arguments, token: ownerToken)
+  /// A token issued by the owner, as the command prints it into a file.
+  private func issuedAsOwnerBlocking(_ arguments: [String]) throws -> String {
+    try issuedTokenBlocking(arguments, token: ownerToken)
+  }
+
+  func issuedAsOwner(_ arguments: [String]) async throws -> String {
+    try await offPool { try self.issuedAsOwnerBlocking(arguments) }
+  }
+
+  func asOwner(_ arguments: [String]) async throws
+    -> (status: Int32, out: String, err: String)
+  {
+    try await offPool { try self.asOwnerBlocking(arguments) }
+  }
+
+  private func asOwnerBlocking(_ arguments: [String]) throws -> (
+    status: Int32, out: String, err: String
+  ) {
+    try runBlocking(arguments, token: ownerToken)
   }
 
   func tokenFile(holding token: String) -> String {
@@ -124,24 +156,42 @@ final class EndToEndWorld: @unchecked Sendable {
     return path
   }
 
-  func enrol(family: String, name: String, role: String = "agent") throws -> Principal {
+  private func enrolBlocking(family: String, name: String, role: String = "agent") throws
+    -> Principal
+  {
     let created = try require(
-      asOwner(["principal", "create", "--family", family, "--role", role, "--name", name]),
+      asOwnerBlocking(["principal", "create", "--family", family, "--role", role, "--name", name]),
       "principal create")
     let id = String(created.out.split(separator: "\t").first ?? "")
-    return (id, try issuedToken(["credential", "issue", id], token: ownerToken))
+    return (id, try issuedTokenBlocking(["credential", "issue", id], token: ownerToken))
   }
 
-  func send(from sender: Principal, to recipient: Principal, subject: String) throws -> String {
+  func enrol(family: String, name: String, role: String = "agent") async throws -> Principal {
+    try await offPool { try self.enrolBlocking(family: family, name: name, role: role) }
+  }
+
+  func send(from sender: Principal, to recipient: Principal, subject: String) async throws
+    -> String
+  {
+    try await offPool { try self.sendBlocking(from: sender, to: recipient, subject: subject) }
+  }
+
+  func inboxIDs(of principal: Principal) async throws -> [String] {
+    try await offPool { try self.inboxIDsBlocking(of: principal) }
+  }
+
+  private func sendBlocking(from sender: Principal, to recipient: Principal, subject: String) throws
+    -> String
+  {
     try require(
-      run(
+      runBlocking(
         ["send", "--to", recipient.id, "--subject", subject, "--body", "body of \(subject)"],
         token: sender.token), "send \(subject)"
     ).out
   }
 
-  func inboxIDs(of principal: Principal) throws -> [String] {
-    let result = try require(run(["inbox"], token: principal.token), "inbox")
+  private func inboxIDsBlocking(of principal: Principal) throws -> [String] {
+    let result = try require(runBlocking(["inbox"], token: principal.token), "inbox")
     return result.out.split(separator: "\n").filter { !$0.hasPrefix("next:") }
       .map { String($0.split(separator: "\t").first ?? "") }
   }

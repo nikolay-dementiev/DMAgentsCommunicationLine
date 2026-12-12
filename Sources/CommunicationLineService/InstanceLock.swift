@@ -22,6 +22,10 @@ final class InstanceLock {
 
   func release() {
     guard descriptor >= 0 else { return }
+    // An explicit unlock ends the lock for the open file description itself. A child forked at
+    // this moment holds a copy of the descriptor until it execs, and a bare close would leave the
+    // lock held for that long, so a restart right after a stop could be refused.
+    flock(descriptor, LOCK_UN)
     close(descriptor)
     descriptor = -1
   }

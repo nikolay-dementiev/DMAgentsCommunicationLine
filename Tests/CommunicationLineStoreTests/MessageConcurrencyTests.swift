@@ -16,7 +16,7 @@ import Testing
     var current: Bool? { lock.withLock { value } }
   }
 
-  @Test func test_readOnAnotherThread_waitsForAnOpenSendTransactionToCommit() throws {
+  @Test func test_readOnAnotherThread_waitsForAnOpenSendTransactionToCommit() async throws {
     let fixture = try MessagingFixture()
     nonisolated(unsafe) let store = SQLiteMessageStore(store: fixture.identity.store)
     let inTransaction = DispatchSemaphore(value: 0)
@@ -40,7 +40,7 @@ import Testing
       }
       sending.signal()
     }
-    inTransaction.wait()
+    await offPool { inTransaction.wait() }
 
     let seen = Flag()
     let reading = DispatchSemaphore(value: 0)
@@ -49,11 +49,11 @@ import Testing
       seen.set((try? store.hasPending(for: recipient)) ?? false)
       reading.signal()
     }
-    let finishedEarly = reading.wait(timeout: .now() + 0.3) == .success
+    let finishedEarly = await signalled(reading, within: 0.3)
     proceed.signal()
-    sending.wait()
+    await offPool { sending.wait() }
     // The reader's semaphore was consumed above when it finished early.
-    if !finishedEarly { reading.wait() }
+    if !finishedEarly { await offPool { reading.wait() } }
 
     #expect(!finishedEarly, "the reader waited instead of running inside the open transaction")
     #expect(sendError == nil, "the send committed: \(String(describing: sendError))")

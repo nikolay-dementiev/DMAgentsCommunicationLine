@@ -57,16 +57,16 @@ struct FamilyMigrateOwnerCheckTests {
     ]
   }
 
-  @Test func test_anAgentToken_isRefusedAsNotTheOwners() throws {
-    let world = try FamilyMigrateWorld()
+  @Test func test_anAgentToken_isRefusedAsNotTheOwners() async throws {
+    let world = try await FamilyMigrateWorld()
 
     let reported = try preflight(world, token: try agentToken(world).token)
 
     #expect(reported == refused("owner_required", "the owner token is required"), "\(reported)")
   }
 
-  @Test func test_anObserverToken_isRefusedAsNotTheOwners() throws {
-    let world = try FamilyMigrateWorld()
+  @Test func test_anObserverToken_isRefusedAsNotTheOwners() async throws {
+    let world = try await FamilyMigrateWorld()
     let observer = try string(
       try call(world, "observer.issue", token: world.ownerToken), "token")
 
@@ -75,8 +75,8 @@ struct FamilyMigrateOwnerCheckTests {
     #expect(reported == refused("owner_required", "the owner token is required"), "\(reported)")
   }
 
-  @Test func test_aRevokedOwnerToken_isRefusedAsRevoked() throws {
-    let world = try FamilyMigrateWorld()
+  @Test func test_aRevokedOwnerToken_isRefusedAsRevoked() async throws {
+    let world = try await FamilyMigrateWorld()
     _ = try call(world, "owner.credential", token: world.ownerToken)
 
     let reported = try preflight(world, token: world.ownerToken)
@@ -84,8 +84,8 @@ struct FamilyMigrateOwnerCheckTests {
     #expect(reported == refused("token_revoked", "the token was revoked"), "\(reported)")
   }
 
-  @Test func test_aDisabledAgentToken_isRefusedAsDisabled() throws {
-    let world = try FamilyMigrateWorld()
+  @Test func test_aDisabledAgentToken_isRefusedAsDisabled() async throws {
+    let world = try await FamilyMigrateWorld()
     let agent = try agentToken(world)
     _ = try call(
       world, "principal.disable", token: world.ownerToken, ["principal": .string(agent.id)])
@@ -95,16 +95,16 @@ struct FamilyMigrateOwnerCheckTests {
     #expect(reported == refused("principal_disabled", "the principal is disabled"), "\(reported)")
   }
 
-  @Test func test_aTokenTheServiceDoesNotKnow_isRefusedAsUnknown() throws {
-    let world = try FamilyMigrateWorld()
+  @Test func test_aTokenTheServiceDoesNotKnow_isRefusedAsUnknown() async throws {
+    let world = try await FamilyMigrateWorld()
 
     let reported = try preflight(world, token: "not-a-token")
 
     #expect(reported == refused("unknown_token", "the token is not known"), "\(reported)")
   }
 
-  @Test func test_aServiceThatIsNotReachable_isReportedAsUnreachable() throws {
-    let world = try FamilyMigrateWorld()
+  @Test func test_aServiceThatIsNotReachable_isReportedAsUnreachable() async throws {
+    let world = try await FamilyMigrateWorld()
 
     let reported = try preflight(world, token: world.ownerToken) { _ in
       Throwing(error: ServiceConnectionError.unreachable("no socket"))
@@ -117,8 +117,8 @@ struct FamilyMigrateOwnerCheckTests {
       ], "\(reported)")
   }
 
-  @Test func test_anAnswerThatIsNotAResponse_isReportedAsInvalid() throws {
-    let world = try FamilyMigrateWorld()
+  @Test func test_anAnswerThatIsNotAResponse_isReportedAsInvalid() async throws {
+    let world = try await FamilyMigrateWorld()
 
     let reported = try preflight(world, token: world.ownerToken) { _ in
       Throwing(error: ServiceConnectionError.invalidResponse)
@@ -136,8 +136,8 @@ struct FamilyMigrateOwnerCheckTests {
     func exchange(_ request: WireRequest) throws -> WireResponse { response }
   }
 
-  @Test func test_aServiceThatDoesNotKnowWhoami_isNamedAsOlder_notAsARefusedToken() throws {
-    let world = try FamilyMigrateWorld()
+  @Test func test_aServiceThatDoesNotKnowWhoami_isNamedAsOlder_notAsARefusedToken() async throws {
+    let world = try await FamilyMigrateWorld()
 
     let reported = try preflight(world, token: world.ownerToken) { _ in
       Canned(response: .failure(code: .badRequest, message: "unknown operation whoami"))
@@ -153,8 +153,8 @@ struct FamilyMigrateOwnerCheckTests {
         ], "the version mismatch is named: \(reported)")
   }
 
-  @Test func test_aWhoamiAnswerOfAnUnknownKind_isAnUnexpectedAnswer_notARefusal() throws {
-    let world = try FamilyMigrateWorld()
+  @Test func test_aWhoamiAnswerOfAnUnknownKind_isAnUnexpectedAnswer_notARefusal() async throws {
+    let world = try await FamilyMigrateWorld()
 
     let reported = try preflight(world, token: world.ownerToken) { _ in
       Canned(response: .success(.object(["kind": .string("robot")])))

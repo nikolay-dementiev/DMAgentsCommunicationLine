@@ -54,6 +54,23 @@ final class ProcessLaunchd: LaunchdControl, @unchecked Sendable {
   }
 }
 
+/// The real socket readiness, with the duration of each wait recorded.
+final class TimedReadiness: ServiceReadiness, @unchecked Sendable {
+  private let lock = NSLock()
+  private var recorded: [TimeInterval] = []
+  var durations: [TimeInterval] { lock.withLock { recorded } }
+
+  func waitUntilAnswering(socket: URL, within seconds: TimeInterval) throws {
+    let started = ContinuousClock.now
+    defer {
+      let elapsed = ContinuousClock.now - started
+      let value = Double(elapsed.components.seconds) + Double(elapsed.components.attoseconds) / 1e18
+      lock.withLock { recorded.append(value) }
+    }
+    try SocketReadiness().waitUntilAnswering(socket: socket, within: seconds)
+  }
+}
+
 /// A temporary home with the built programs to install from, and the real installer on it.
 final class InstalledWorld: @unchecked Sendable {
   let home = ShortFolder()
@@ -70,31 +87,45 @@ final class InstalledWorld: @unchecked Sendable {
     self.readinessSeconds = readinessSeconds
   }
 
+  /// The time `waitUntilAnswering` of the installer took, so a test can bound the wait itself and
+  /// not the folder set-up, the registration and the pool queue around it.
+  let readinessWait = TimedReadiness()
+
   private let connect: (String) -> any ServiceConnection = {
     SocketServiceConnection(socketPath: $0)
   }
 
-  func install() throws -> InstallReport {
+  private func installBlocking() throws -> InstallReport {
     try Installer(
       layout: layout, executableFolder: programs, userID: 501, launchd: launchd,
-      readiness: SocketReadiness(), connect: connect, readinessSeconds: readinessSeconds
+      readiness: readinessWait, connect: connect, readinessSeconds: readinessSeconds
     ).install()
   }
 
-  func recoverOwner() throws -> OwnerRecoveryReport {
+  func install() async throws -> InstallReport { try await offPool { try self.installBlocking() } }
+
+  func recoverOwner() async throws -> OwnerRecoveryReport {
+    try await offPool { try self.recoverOwnerBlocking() }
+  }
+
+  func uninstall(deleteData: Bool) async throws -> UninstallReport {
+    try await offPool { try self.uninstallBlocking(deleteData: deleteData) }
+  }
+
+  private func recoverOwnerBlocking() throws -> OwnerRecoveryReport {
     try OwnerRecovery(
       layout: layout, userID: 501, launchd: launchd, readiness: SocketReadiness(),
       readinessSeconds: readinessSeconds
     ).recover()
   }
 
-  func uninstall(deleteData: Bool) throws -> UninstallReport {
+  private func uninstallBlocking(deleteData: Bool) throws -> UninstallReport {
     try Uninstaller(
       layout: layout, userID: 501, launchd: launchd, pendingMail: StorePendingMailCounter()
     ).uninstall(deleteData: deleteData)
   }
 
-  func addAgent(family: String, name: String, client: AgentClient? = nil) throws
+  private func addAgentBlocking(family: String, name: String, client: AgentClient? = nil) throws
     -> AgentSetupReport
   {
     let ownerToken = try String(contentsOf: layout.ownerTokenURL, encoding: .utf8)
@@ -107,6 +138,22 @@ final class InstalledWorld: @unchecked Sendable {
       ownerToken: ownerToken)
   }
 
+  func addAgent(family: String, name: String, client: AgentClient? = nil) async throws
+    -> AgentSetupReport
+  {
+    try await offPool { try self.addAgentBlocking(family: family, name: name, client: client) }
+  }
+
+  func run(_ arguments: [String], tokenFile: String) async throws
+    -> (status: Int32, out: String, err: String)
+  {
+    try await offPool { try self.runBlocking(arguments, tokenFile: tokenFile) }
+  }
+
+  func inboxIDs(tokenFile: String) async throws -> [String] {
+    try await offPool { try self.inboxIDsBlocking(tokenFile: tokenFile) }
+  }
+
   /// Starts the installed `commline` with a token file, and returns at once.
   func spawn(_ arguments: [String], tokenFile: String) throws -> Child {
     try Child(
@@ -114,7 +161,7 @@ final class InstalledWorld: @unchecked Sendable {
       ["--store", layout.storeFolder.path, "--token-file", tokenFile] + arguments)
   }
 
-  func run(_ arguments: [String], tokenFile: String) throws
+  private func runBlocking(_ arguments: [String], tokenFile: String) throws
     -> (status: Int32, out: String, err: String)
   {
     let child = try spawn(arguments, tokenFile: tokenFile)
@@ -125,8 +172,8 @@ final class InstalledWorld: @unchecked Sendable {
     return (status, child.standardOutput.trimmingCharacters(in: .newlines), child.standardError)
   }
 
-  func inboxIDs(tokenFile: String) throws -> [String] {
-    let result = try run(["inbox"], tokenFile: tokenFile)
+  private func inboxIDsBlocking(tokenFile: String) throws -> [String] {
+    let result = try runBlocking(["inbox"], tokenFile: tokenFile)
     // A failed command prints nothing, which would read as an empty inbox.
     guard result.status == 0 else {
       throw ProcessError.didNotStart("inbox exited \(result.status): \(result.err)")

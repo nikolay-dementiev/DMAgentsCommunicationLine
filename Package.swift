@@ -96,5 +96,31 @@ let package = Package(
         "CommunicationLineStore", "CommunicationLineApplication", "CommunicationLineDomain",
       ]
     ),
+    .target(name: "AgentMailDomain"),
+    .testTarget(
+      name: "AgentMailDomainTests",
+      dependencies: ["AgentMailDomain"]
+    ),
+    .target(
+      name: "AgentMailApplication",
+      dependencies: ["AgentMailDomain"]
+    ),
+    .testTarget(
+      name: "AgentMailApplicationTests",
+      dependencies: ["AgentMailApplication", "AgentMailDomain"]
+    ),
+    .target(
+      name: "AgentMailAdapters",
+      dependencies: ["AgentMailDomain", "AgentMailApplication"]
+    ),
+    .target(name: "AgentMailTestSupport"),
+    .testTarget(
+      name: "AgentMailAdaptersTests",
+      dependencies: [
+        "AgentMailAdapters", "AgentMailApplication", "AgentMailDomain", "AgentMailTestSupport",
+        "commline", "commline-service",
+      ]
+    ),
+    .testTarget(name: "PackageBoundaryTests"),
   ]
 )

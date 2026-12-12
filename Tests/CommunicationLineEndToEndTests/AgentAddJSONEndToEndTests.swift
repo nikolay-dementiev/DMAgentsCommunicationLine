@@ -7,18 +7,18 @@ import Testing
 struct AgentAddJSONEndToEndTests {
   private func add(
     _ world: FamilyMigrateWorld, tokenFile: String, name: String = "alice"
-  ) throws -> (status: Int32, out: String, err: String) {
-    try world.installed.run(
+  ) async throws -> (status: Int32, out: String, err: String) {
+    try await world.installed.run(
       [
         "agent", "add", "--family", "ops", "--role", "agent", "--name", name, "--client",
         "claude-code", "--json", "--home", world.installed.home.url.path,
       ], tokenFile: tokenFile)
   }
 
-  @Test func test_agentAdd_json_printsOneDocument_andNothingElse() throws {
-    let world = try FamilyMigrateWorld()
+  @Test func test_agentAdd_json_printsOneDocument_andNothingElse() async throws {
+    let world = try await FamilyMigrateWorld()
 
-    let result = try add(world, tokenFile: world.layout.ownerTokenURL.path)
+    let result = try await add(world, tokenFile: world.layout.ownerTokenURL.path)
 
     #expect(result.status == 0, "the agent was added: \(result.err)")
     #expect(result.err.isEmpty, "nothing on standard error: \(result.err)")
@@ -43,12 +43,12 @@ struct AgentAddJSONEndToEndTests {
   }
 
   @Test func test_agentAdd_json_aRefusalOfTheService_isOneDocumentWithItsCodeAndClassStatus()
-    throws
+    async throws
   {
-    let world = try FamilyMigrateWorld()
-    let other = try world.installed.addAgent(family: "ops", name: "someone")
+    let world = try await FamilyMigrateWorld()
+    let other = try await world.installed.addAgent(family: "ops", name: "someone")
 
-    let result = try add(world, tokenFile: other.tokenFile)
+    let result = try await add(world, tokenFile: other.tokenFile)
 
     #expect(result.status == 5, "a permission refusal is status 5: \(result.status)")
     #expect(result.out.isEmpty, "nothing on standard output: \(result.out)")

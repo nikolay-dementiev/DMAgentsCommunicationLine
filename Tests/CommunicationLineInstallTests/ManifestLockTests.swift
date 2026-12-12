@@ -15,7 +15,7 @@ struct ManifestLockTests {
     return layout.manifestURL
   }
 
-  @Test func test_twoRunsAtOnce_bothEntriesEndUpInTheManifest() throws {
+  @Test func test_twoRunsAtOnce_bothEntriesEndUpInTheManifest() async throws {
     let home = try TemporaryHome()
     let manifestURL = try makeManifest(in: home)
     let firstHasRead = DispatchSemaphore(value: 0)
@@ -48,11 +48,11 @@ struct ManifestLockTests {
     }
 
     run(first, "/commands/first.md")
-    firstHasRead.wait()
+    await offPool { firstHasRead.wait() }
     run(second, "/commands/second.md")
-    let secondReadEarly = secondHasRead.wait(timeout: .now() + 0.4) == .success
+    let secondReadEarly = await signalled(secondHasRead, within: 0.4)
     releaseFirst.signal()
-    finished.wait()
+    await offPool { finished.wait() }
 
     #expect(
       !secondReadEarly, "the second run waited for the first one before it read the manifest")

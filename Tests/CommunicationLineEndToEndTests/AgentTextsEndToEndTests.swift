@@ -6,19 +6,19 @@ import Testing
 /// run. Every command they show is run here, in the order of the text, with the installed programs
 /// of a temporary home.
 struct AgentTextsEndToEndTests {
-  @Test func test_everyCommandOfTheInstructionFile_runsAndDoesWhatItSays() throws {
-    let desk = try AgentDesk()
+  @Test func test_everyCommandOfTheInstructionFile_runsAndDoesWhatItSays() async throws {
+    let desk = try await AgentDesk()
 
-    try desk.follow(
+    try await desk.follow(
       desk.agent.instructionFile,
       promising: [.lists, .prints, .sends, .acknowledges, .wakes])
   }
 
-  @Test func test_everyCommandOfTheMailCommandFile_runsAndDoesWhatItSays() throws {
-    let desk = try AgentDesk()
+  @Test func test_everyCommandOfTheMailCommandFile_runsAndDoesWhatItSays() async throws {
+    let desk = try await AgentDesk()
     let file = try #require(desk.agent.commandFile, "the client has a mail command file")
 
-    try desk.follow(file, promising: [.lists, .prints, .acknowledges, .wakes])
+    try await desk.follow(file, promising: [.lists, .prints, .acknowledges, .wakes])
   }
 }
 
@@ -37,17 +37,17 @@ private struct AgentDesk {
   let agent: AgentSetupReport
   let peer: AgentSetupReport
 
-  init() throws {
+  init() async throws {
     world = try InstalledWorld()
-    _ = try world.install()
-    agent = try world.addAgent(family: "ops", name: "alice", client: .claudeCode)
-    peer = try world.addAgent(family: "ops", name: "bob")
+    _ = try await world.install()
+    agent = try await world.addAgent(family: "ops", name: "alice", client: .claudeCode)
+    peer = try await world.addAgent(family: "ops", name: "bob")
   }
 
   /// Runs every command in backticks that begins with the invocation of the agent. There must be
   /// one for each promise, and the program may be named nowhere else, so a line added to a text
   /// needs its promise here.
-  func follow(_ file: String, promising promises: [Promise]) throws {
+  func follow(_ file: String, promising promises: [Promise]) async throws {
     let text = try String(contentsOfFile: file, encoding: .utf8)
     let invocation =
       "'\(world.layout.clientBinary.path)' --store '\(world.layout.storeFolder.path)' "
@@ -65,14 +65,16 @@ private struct AgentDesk {
     let mentions = text.components(separatedBy: world.layout.clientBinary.path).count - 1
     try #require(mentions == tails.count, "the program is named only in those commands: \(text)")
 
-    let message = try send(subject: "the first")
+    let message = try await send(subject: "the first")
     // Every line is checked before the first one runs.
     let commands = try tails.map { try arguments(of: $0, message: message) }
     for (promise, command) in zip(promises, commands) {
       // The first message is acknowledged by now, and a waiter returns only for pending mail.
-      if promise == .wakes, try inbox(of: agent).isEmpty { _ = try send(subject: "the second") }
-      let output = try run(command)
-      try check(promise, of: command, message: message, output: output)
+      if promise == .wakes, try await inbox(of: agent).isEmpty {
+        _ = try await send(subject: "the second")
+      }
+      let output = try await run(command)
+      try await check(promise, of: command, message: message, output: output)
     }
   }
 
@@ -99,9 +101,9 @@ private struct AgentDesk {
   }
 
   /// Runs the command with the store and the token file of the agent, as the invocation names them.
-  private func run(_ command: [String]) throws -> String {
+  private func run(_ command: [String]) async throws -> String {
     let child = try world.spawn(command, tokenFile: agent.tokenFile)
-    guard let status = child.waitForExit(seconds: 10) else {
+    guard let status = await child.waitForExit(seconds: 10) else {
       child.terminate()
       throw ProcessError.didNotStart("commline \(command) did not finish in 10 s")
     }
@@ -110,7 +112,7 @@ private struct AgentDesk {
   }
 
   private func check(_ promise: Promise, of command: [String], message: String, output: String)
-    throws
+    async throws
   {
     switch promise {
     case .lists:
@@ -118,15 +120,15 @@ private struct AgentDesk {
     case .prints:
       #expect(output.contains("Subject: the first\n"), "the subject is printed: \(output)")
       #expect(output.contains("\nbody of the first"), "the body is printed: \(output)")
-      #expect(try inbox(of: agent) == [message], "reading does not acknowledge")
+      #expect(try await inbox(of: agent) == [message], "reading does not acknowledge")
     case .sends:
       let sent = output.trimmingCharacters(in: .newlines)
-      #expect(try inbox(of: peer) == [sent], "the second principal has exactly that message")
-      let received = try world.run(["read", sent], tokenFile: peer.tokenFile).out
+      #expect(try await inbox(of: peer) == [sent], "the second principal has exactly that message")
+      let received = try await world.run(["read", sent], tokenFile: peer.tokenFile).out
       #expect(received.contains("Subject: a reply\n"), "with the subject given: \(received)")
       #expect(received.hasSuffix("\nthe answer"), "and the body given: \(received)")
     case .acknowledges:
-      #expect(try inbox(of: agent).isEmpty, "the message has left the inbox")
+      #expect(try await inbox(of: agent).isEmpty, "the message has left the inbox")
     case .wakes:
       #expect(output == "mail\n", "the waiter says that mail is waiting: \(output)")
       // With mail pending, a wait that has a time limit prints the same.
@@ -135,8 +137,8 @@ private struct AgentDesk {
   }
 
   /// A message from the second principal to the agent; its id.
-  private func send(subject: String) throws -> String {
-    let result = try world.run(
+  private func send(subject: String) async throws -> String {
+    let result = try await world.run(
       [
         "send", "--to", agent.principalID, "--subject", subject, "--body", "body of \(subject)",
       ], tokenFile: peer.tokenFile)
@@ -144,7 +146,7 @@ private struct AgentDesk {
     return result.out
   }
 
-  private func inbox(of principal: AgentSetupReport) throws -> [String] {
-    try world.inboxIDs(tokenFile: principal.tokenFile)
+  private func inbox(of principal: AgentSetupReport) async throws -> [String] {
+    try await world.inboxIDs(tokenFile: principal.tokenFile)
   }
 }

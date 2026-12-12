@@ -30,9 +30,11 @@ struct FamilyMigrateCreateTests {
   }
 
   /// The error of a run that was expected to fail while it created agents.
-  private func creationFailure(_ run: () throws -> Void) -> (agent: String, text: String)? {
+  private func creationFailure(_ run: () async throws -> Void) async -> (
+    agent: String, text: String
+  )? {
     do {
-      try run()
+      try await run()
       Issue.record("the run did not fail")
     } catch let error as FamilyMigrationError {
       if case .createFailed(let agent, _, _, _) = error { return (agent, "\(error)") }
@@ -43,8 +45,8 @@ struct FamilyMigrateCreateTests {
     return nil
   }
 
-  @Test func test_everyAgentIsCreated_theHeadFirst_withItsFiles() throws {
-    let world = try FamilyMigrateWorld()
+  @Test func test_everyAgentIsCreated_theHeadFirst_withItsFiles() async throws {
+    let world = try await FamilyMigrateWorld()
     let plan = try FamilyPlan.parse(
       Data(
         """
@@ -69,11 +71,11 @@ struct FamilyMigrateCreateTests {
     }
   }
 
-  @Test func test_aFailureAfterTheHead_disablesEveryPrincipalOfTheRun_andNamesThem() throws {
-    let world = try FamilyMigrateWorld()
+  @Test func test_aFailureAfterTheHead_disablesEveryPrincipalOfTheRun_andNamesThem() async throws {
+    let world = try await FamilyMigrateWorld()
     let migration = world.migration(wrapping: foreignFile(after: world, named: "example-builder"))
 
-    let failure = creationFailure {
+    let failure = await creationFailure {
       _ = try migration.create(world.plan(), ownerToken: world.ownerToken)
     }
 
@@ -96,12 +98,12 @@ struct FamilyMigrateCreateTests {
       "the foreign file is untouched")
   }
 
-  @Test func test_whenDisablingIsRefused_theErrorSaysThePrincipalIsStillEnabled() throws {
-    let world = try FamilyMigrateWorld()
+  @Test func test_whenDisablingIsRefused_theErrorSaysThePrincipalIsStillEnabled() async throws {
+    let world = try await FamilyMigrateWorld()
     let migration = world.migration(
       wrapping: foreignFile(after: world, named: "example-builder", refuseDisable: true))
 
-    let failure = creationFailure {
+    let failure = await creationFailure {
       _ = try migration.create(world.plan(), ownerToken: world.ownerToken)
     }
 
@@ -112,14 +114,14 @@ struct FamilyMigrateCreateTests {
       "the principal really is enabled, so the error was right")
   }
 
-  @Test func test_aFailureOnTheFirstAgent_hasNothingToRollBack() throws {
-    let world = try FamilyMigrateWorld()
+  @Test func test_aFailureOnTheFirstAgent_hasNothingToRollBack() async throws {
+    let world = try await FamilyMigrateWorld()
     let head = world.commandFile("example-head")
     try FileManager.default.createDirectory(
       at: head.deletingLastPathComponent(), withIntermediateDirectories: true)
     try "mine".write(to: head, atomically: true, encoding: .utf8)
 
-    let failure = creationFailure {
+    let failure = await creationFailure {
       _ = try world.migration().create(world.plan(), ownerToken: world.ownerToken)
     }
 

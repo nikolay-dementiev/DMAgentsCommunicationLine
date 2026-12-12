@@ -18,6 +18,31 @@ func builtExecutable(_ name: String) throws -> URL {
   throw ProcessError.executableNotFound(name)
 }
 
+/// Runs blocking work on a thread of its own. The Swift concurrency pool has about one thread per
+/// core; waiting on a child process there freezes every timer of the test process. The shared
+/// dispatch pool is no place either: one test of the service target fills it on purpose, and the
+/// test targets run in one process.
+func offPool<Value: Sendable>(_ work: @escaping @Sendable () -> Value) async -> Value {
+  await withCheckedContinuation { continuation in
+    Thread.detachNewThread { continuation.resume(returning: work()) }
+  }
+}
+
+func offPool<Value: Sendable>(_ work: @escaping @Sendable () throws -> Value) async throws
+  -> Value
+{
+  try await offPool { Result { try work() } }.get()
+}
+
+/// `body` for each element, one after the other: a closure of `map` cannot suspend.
+func sequentially<Element, Value>(
+  _ elements: some Sequence<Element>, _ body: (Element) async throws -> Value
+) async throws -> [Value] {
+  var values: [Value] = []
+  for element in elements { values.append(try await body(element)) }
+  return values
+}
+
 /// A running child with its captured output.
 final class Child: @unchecked Sendable {
   let process = Process()
@@ -78,6 +103,10 @@ final class Child: @unchecked Sendable {
     return process.terminationStatus
   }
 
+  func waitForExit(seconds: TimeInterval) async -> Int32? {
+    await offPool { self.waitForExit(seconds: seconds) }
+  }
+
   var isRunning: Bool { process.isRunning }
 
   /// SIGTERM, as a supervisor would send.
@@ -96,4 +125,27 @@ final class ShortFolder {
   deinit { try? FileManager.default.removeItem(at: url) }
 
   var path: String { url.path }
+}
+
+/// Pauses the calling thread. Only for code that runs on a thread of its own (inside `offPool` or a
+/// detached thread); on the pool it would hold back every timer of the test process.
+func pause(milliseconds: Int) { usleep(UInt32(milliseconds) * 1000) }
+
+/// True once a client can connect to the unix socket at `path`. The file appears at `bind`, before
+/// `listen`, so its existence alone does not mean the service accepts clients.
+func socketAccepts(_ path: String) -> Bool {
+  let descriptor = socket(AF_UNIX, SOCK_STREAM, 0)
+  guard descriptor >= 0 else { return false }
+  defer { close(descriptor) }
+  var address = sockaddr_un()
+  address.sun_family = sa_family_t(AF_UNIX)
+  let bytes = Array(path.utf8CString)
+  guard bytes.count <= MemoryLayout.size(ofValue: address.sun_path) else { return false }
+  withUnsafeMutableBytes(of: &address.sun_path) { raw in
+    for (index, byte) in bytes.enumerated() { raw[index] = UInt8(bitPattern: byte) }
+  }
+  let length = socklen_t(MemoryLayout<sockaddr_un>.size)
+  return withUnsafePointer(to: &address) {
+    $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(descriptor, $0, length) == 0 }
+  }
 }

@@ -3,11 +3,11 @@ import Foundation
 import Testing
 
 struct InstallEndToEndTests {
-  @Test func test_installAddWaitReadAcknowledgeUpgradeUninstallInstall() throws {
+  @Test func test_installAddWaitReadAcknowledgeUpgradeUninstallInstall() async throws {
     let world = try InstalledWorld()
 
     // 1. Install: programs, store, owner token.
-    let first = try world.install()
+    let first = try await world.install()
     #expect(!first.upgraded, "a first install")
     #expect(first.ownerTokenIssued, "the owner credential is issued once")
     let bundled = FileManager.default.enumerator(atPath: world.layout.binFolder.path)?
@@ -16,71 +16,73 @@ struct InstallEndToEndTests {
     let ownerToken = try String(contentsOf: world.layout.ownerTokenURL, encoding: .utf8)
 
     // 2. Two agents of one family.
-    let alice = try world.addAgent(family: "ops", name: "alice")
-    let bob = try world.addAgent(family: "ops", name: "bob")
+    let alice = try await world.addAgent(family: "ops", name: "alice")
+    let bob = try await world.addAgent(family: "ops", name: "bob")
 
     // 3. Bob's waiter parks; Alice sends; it wakes.
     let waiter = try world.spawn(["wait", "--until-mail"], tokenFile: bob.tokenFile)
-    Thread.sleep(forTimeInterval: 0.7)
+    try await Task.sleep(for: .seconds(0.7))
     #expect(waiter.isRunning, "the waiter is parked")
-    let sent = try world.run(
+    let sent = try await world.run(
       ["send", "--to", bob.principalID, "--subject", "hello", "--body", "text"],
       tokenFile: alice.tokenFile)
     #expect(sent.status == 0, "send: \(sent.err)")
-    #expect(waiter.waitForExit(seconds: 10) == 0, "the waiter woke")
+    #expect(await waiter.waitForExit(seconds: 10) == 0, "the waiter woke")
     #expect(waiter.standardOutput == "mail\n", "and said why")
 
     // 4. Read and acknowledge.
-    let inbox = try world.inboxIDs(tokenFile: bob.tokenFile)
+    let inbox = try await world.inboxIDs(tokenFile: bob.tokenFile)
     #expect(inbox == [sent.out], "bob has the one message")
-    let read = try world.run(["read", sent.out], tokenFile: bob.tokenFile)
+    let read = try await world.run(["read", sent.out], tokenFile: bob.tokenFile)
     #expect(read.out.contains("Subject: hello"), "the subject")
-    #expect(try world.run(["acknowledge", sent.out], tokenFile: bob.tokenFile).status == 0, "ack")
-    #expect(try world.inboxIDs(tokenFile: bob.tokenFile).isEmpty, "the inbox is empty again")
+    #expect(
+      try await world.run(["acknowledge", sent.out], tokenFile: bob.tokenFile).status == 0, "ack")
+    #expect(try await world.inboxIDs(tokenFile: bob.tokenFile).isEmpty, "the inbox is empty again")
 
     // 5. A message stays pending across an upgrade.
-    let pending = try world.run(
+    let pending = try await world.run(
       ["send", "--to", bob.principalID, "--subject", "later", "--body", "text"],
       tokenFile: alice.tokenFile)
-    let upgrade = try world.install()
+    let upgrade = try await world.install()
     #expect(upgrade.upgraded, "the second install is an upgrade")
     #expect(!upgrade.ownerTokenIssued, "no second owner credential")
     #expect(
-      try world.inboxIDs(tokenFile: bob.tokenFile) == [pending.out], "pending mail survived")
-    #expect(
+      try await world.inboxIDs(tokenFile: bob.tokenFile) == [pending.out], "pending mail survived")
+    await #expect(
       throws: UninstallError.pendingMail(count: 1, storeFolder: world.layout.storeFolder.path)
     ) {
-      _ = try world.uninstall(deleteData: true)
+      _ = try await world.uninstall(deleteData: true)
     }
     #expect(
       FileManager.default.fileExists(atPath: world.layout.databaseURL.path),
       "deleting the data was refused and the database is there")
 
     // 6. Uninstall leaves the store, and nothing else.
-    let removed = try world.uninstall(deleteData: false)
+    let removed = try await world.uninstall(deleteData: false)
     #expect(!removed.storeDeleted, "the data was kept")
     #expect(world.filesOutsideTheStore().isEmpty, "\(world.filesOutsideTheStore())")
     #expect(
       !FileManager.default.fileExists(atPath: world.layout.binFolder.path), "no programs left")
 
     // 7. Install on the kept store: the old owner token still works.
-    let again = try world.install()
+    let again = try await world.install()
     #expect(!again.ownerTokenIssued, "the kept owner credential is reused")
     #expect(
       try String(contentsOf: world.layout.ownerTokenURL, encoding: .utf8) == ownerToken,
       "the token file is the same")
-    let rules = try world.run(["rule", "list"], tokenFile: world.layout.ownerTokenURL.path)
+    let rules = try await world.run(["rule", "list"], tokenFile: world.layout.ownerTokenURL.path)
     #expect(rules.status == 0, "the old owner token works: \(rules.err)")
     #expect(
-      try world.inboxIDs(tokenFile: bob.tokenFile) == [pending.out], "and the mail is still there")
+      try await world.inboxIDs(tokenFile: bob.tokenFile) == [pending.out],
+      "and the mail is still there")
   }
 
-  @Test func test_aCleanInstallAndUninstallWithData_leavesNoFileInTheHome() throws {
+  @Test func test_aCleanInstallAndUninstallWithData_leavesNoFileInTheHome() async throws {
     let world = try InstalledWorld()
-    _ = try world.install()
-    _ = try world.addAgent(family: "ops", name: "alice")
+    _ = try await world.install()
+    _ = try await world.addAgent(family: "ops", name: "alice")
 
-    let removed = try world.uninstall(deleteData: true)
+    let removed = try await world.uninstall(deleteData: true)
 
     #expect(removed.storeDeleted, "the store went with it")
     #expect(world.filesOutsideTheStore().isEmpty, "\(world.filesOutsideTheStore())")
@@ -90,38 +92,41 @@ struct InstallEndToEndTests {
     #expect(world.launchd.calls.last == "bootout", "the service was stopped")
   }
 
-  @Test func test_aLostOwnerToken_isRecoveredWithoutLosingMail_andTheOldTokenStopsWorking() throws {
+  @Test func test_aLostOwnerToken_isRecoveredWithoutLosingMail_andTheOldTokenStopsWorking()
+    async throws
+  {
     let world = try InstalledWorld()
-    _ = try world.install()
-    let alice = try world.addAgent(family: "ops", name: "alice")
-    let bob = try world.addAgent(family: "ops", name: "bob")
-    let sent = try world.run(
+    _ = try await world.install()
+    let alice = try await world.addAgent(family: "ops", name: "alice")
+    let bob = try await world.addAgent(family: "ops", name: "bob")
+    let sent = try await world.run(
       ["send", "--to", bob.principalID, "--subject", "keep", "--body", "text"],
       tokenFile: alice.tokenFile)
     let oldToken = try String(contentsOf: world.layout.ownerTokenURL, encoding: .utf8)
     try FileManager.default.removeItem(at: world.layout.ownerTokenURL)
 
-    let report = try world.recoverOwner()
+    let report = try await world.recoverOwner()
 
     #expect(report.ownerTokenPath == world.layout.ownerTokenURL.path, "the new file is reported")
-    let fresh = try world.run(["rule", "list"], tokenFile: world.layout.ownerTokenURL.path)
+    let fresh = try await world.run(["rule", "list"], tokenFile: world.layout.ownerTokenURL.path)
     #expect(fresh.status == 0, "the new owner token works: \(fresh.err)")
     let oldFile = world.home.url.appendingPathComponent("old.token").path
     FileManager.default.createFile(
       atPath: oldFile, contents: Data(oldToken.utf8), attributes: [.posixPermissions: 0o600])
     #expect(
-      try world.run(["rule", "list"], tokenFile: oldFile).status != 0,
+      try await world.run(["rule", "list"], tokenFile: oldFile).status != 0,
       "the old owner token no longer works")
-    #expect(try world.inboxIDs(tokenFile: bob.tokenFile) == [sent.out], "pending mail survived")
+    #expect(
+      try await world.inboxIDs(tokenFile: bob.tokenFile) == [sent.out], "pending mail survived")
   }
 
-  @Test func test_aRegistrationThatNeverStartsTheService_failsTheInstallAndDoesNotHang() throws {
+  @Test func test_aRegistrationThatNeverStartsTheService_failsTheInstallAndDoesNotHang()
+    async throws
+  {
     let world = try InstalledWorld(startsService: false, readinessSeconds: 1)
-    let started = Date()
-
     var failure: InstallError?
     do {
-      _ = try world.install()
+      _ = try await world.install()
     } catch let error as InstallError {
       failure = error
     }
@@ -130,7 +135,11 @@ struct InstallEndToEndTests {
       Issue.record("expected the service-not-ready error, got \(String(describing: failure))")
       return
     }
-    #expect(Date().timeIntervalSince(started) < 10, "the wait is bounded")
+    let waits = world.readinessWait.durations
+    #expect(waits.count == 1, "the installer waited for the service once: \(waits)")
+    #expect(
+      (waits.first ?? .infinity) < 1 + 5,
+      "the wait for a service that never answers ends near its 1 s limit: \(waits)")
     #expect(
       !FileManager.default.fileExists(atPath: world.layout.ownerTokenURL.path),
       "no owner token for a service that never started")

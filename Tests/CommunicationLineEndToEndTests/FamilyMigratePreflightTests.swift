@@ -25,8 +25,8 @@ struct FamilyMigratePreflightTests {
     try text.write(to: file, atomically: true, encoding: .utf8)
   }
 
-  @Test func test_anExistingMailCommandFile_failsTheChecks_andNoPrincipalIsCreated() throws {
-    let world = try FamilyMigrateWorld()
+  @Test func test_anExistingMailCommandFile_failsTheChecks_andNoPrincipalIsCreated() async throws {
+    let world = try await FamilyMigrateWorld()
     let taken = world.commandFile("example-reviewer")
     try occupy(taken)
 
@@ -39,8 +39,8 @@ struct FamilyMigratePreflightTests {
     #expect(try String(contentsOf: taken, encoding: .utf8) == "mine", "the file is untouched")
   }
 
-  @Test func test_everyFailedCheckIsReported_notOnlyTheFirst() throws {
-    let world = try FamilyMigrateWorld()
+  @Test func test_everyFailedCheckIsReported_notOnlyTheFirst() async throws {
+    let world = try await FamilyMigrateWorld()
     let bare = ShortFolder()
     try FileManager.default.createDirectory(at: bare.url, withIntermediateDirectories: true)
     let layout = HostLayout(home: bare.url)
@@ -55,8 +55,8 @@ struct FamilyMigratePreflightTests {
     #expect(reported.contains { $0.contains("not reachable") }, "no service is reported")
   }
 
-  @Test func test_anOwnerTokenTheServiceRefuses_failsTheChecks() throws {
-    let world = try FamilyMigrateWorld()
+  @Test func test_anOwnerTokenTheServiceRefuses_failsTheChecks() async throws {
+    let world = try await FamilyMigrateWorld()
 
     let reported = failures {
       try world.migration().preflight(world.plan(), ownerToken: "not-a-token")
@@ -67,9 +67,9 @@ struct FamilyMigratePreflightTests {
   }
 
   @Test func test_anObserverToken_failsTheChecks_becauseItCanListPrincipalsButIsNotTheOwner()
-    throws
+    async throws
   {
-    let world = try FamilyMigrateWorld()
+    let world = try await FamilyMigrateWorld()
     let issued = try SocketServiceConnection(socketPath: world.layout.socketURL.path).exchange(
       WireRequest(token: world.ownerToken, operation: "observer.issue", arguments: [:]))
     guard case .object(let fields)? = issued.result, case .string(let observer)? = fields["token"]
@@ -84,9 +84,9 @@ struct FamilyMigratePreflightTests {
     #expect(try world.principals(family: "example").isEmpty, "nothing was created")
   }
 
-  @Test func test_anEnabledPrincipalOfTheSameName_blocks_aDisabledOneDoesNot() throws {
-    let world = try FamilyMigrateWorld()
-    let existing = try world.installed.addAgent(family: "example", name: "example-builder")
+  @Test func test_anEnabledPrincipalOfTheSameName_blocks_aDisabledOneDoesNot() async throws {
+    let world = try await FamilyMigrateWorld()
+    let existing = try await world.installed.addAgent(family: "example", name: "example-builder")
 
     let reported = failures {
       try world.migration().preflight(world.plan(), ownerToken: world.ownerToken)
@@ -104,9 +104,9 @@ struct FamilyMigratePreflightTests {
   }
 
   @Test func test_aFileAtTheMailCommandOfAnAgentWithoutAClient_failsTheChecks_andNothingIsCreated()
-    throws
+    async throws
   {
-    let world = try FamilyMigrateWorld()
+    let world = try await FamilyMigrateWorld()
     let stale = world.commandFile("example-builder")
     try occupy(stale)
 
@@ -121,8 +121,8 @@ struct FamilyMigratePreflightTests {
     #expect(try String(contentsOf: stale, encoding: .utf8) == "mine", "the file is untouched")
   }
 
-  @Test func test_aDryRun_saysWhatItWouldCreate_andCreatesNothing() throws {
-    let world = try FamilyMigrateWorld()
+  @Test func test_aDryRun_saysWhatItWouldCreate_andCreatesNothing() async throws {
+    let world = try await FamilyMigrateWorld()
     let before = world.installed.filesOutsideTheStore()
 
     let lines = try world.migration().dryRun(world.plan(), ownerToken: world.ownerToken)
@@ -137,8 +137,8 @@ struct FamilyMigratePreflightTests {
     #expect(world.installed.filesOutsideTheStore() == before, "no file was written")
   }
 
-  @Test func test_aDryRunWithoutClients_listsNoMailCommandFile() throws {
-    let world = try FamilyMigrateWorld()
+  @Test func test_aDryRunWithoutClients_listsNoMailCommandFile() async throws {
+    let world = try await FamilyMigrateWorld()
 
     let lines = try world.migration().dryRun(
       world.plan(clients: false), ownerToken: world.ownerToken)
@@ -148,8 +148,8 @@ struct FamilyMigratePreflightTests {
       "no agent has a client, so no command file is named")
   }
 
-  @Test func test_aDryRun_runsTheChecksToo() throws {
-    let world = try FamilyMigrateWorld()
+  @Test func test_aDryRun_runsTheChecksToo() async throws {
+    let world = try await FamilyMigrateWorld()
     try occupy(world.commandFile("example-head"))
 
     let reported = failures {
