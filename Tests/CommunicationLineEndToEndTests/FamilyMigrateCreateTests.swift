@@ -165,6 +165,57 @@ struct FamilyMigrateCreateTests {
     #expect(grants.allSatisfy { $0["revoked"] == .bool(true) }, "and is revoked: \(grants)")
   }
 
+  /// Two live grants the run has nothing to do with: one in its own family and one on another.
+  private func unrelatedGrants(_ world: FamilyMigrateWorld) throws -> [Int64] {
+    let service = SocketServiceConnection(socketPath: world.layout.socketURL.path)
+    func ask(_ operation: String, _ arguments: [String: WireValue]) throws -> [String: WireValue] {
+      let response = try service.exchange(
+        WireRequest(token: world.ownerToken, operation: operation, arguments: arguments))
+      guard case .object(let fields)? = response.result else {
+        throw ProcessError.didNotStart("\(operation) answered: \(response)")
+      }
+      return fields
+    }
+    let neighbour = try ask(
+      "principal.create", ["family": .string("example"), "name": .string("example-old")])
+    let outsider = try ask(
+      "principal.create", ["family": .string("other"), "name": .string("other-old")])
+    return try [(neighbour, "example"), (outsider, "other")].map { principal, family in
+      let made = try ask(
+        "grant.add",
+        [
+          "reader_kind": .string("principal"), "reader": try #require(principal["id"]),
+          "target_kind": .string("family"), "target": .string(family),
+        ])
+      guard case .integer(let id)? = made["id"] else {
+        throw ProcessError.didNotStart("grant.add answered without an id")
+      }
+      return id
+    }
+  }
+
+  @Test func test_aFailedRun_leavesTheGrantsOfOthersLive() async throws {
+    let world = try await FamilyMigrateWorld()
+    let others = try unrelatedGrants(world)
+
+    _ = await creationFailure {
+      _ = try world.migration(wrapping: foreignFile(after: world, named: "example-builder"))
+        .create(world.plan(), ownerToken: world.ownerToken)
+    }
+
+    let grants = try world.grants()
+    #expect(grants.count == 3, "the two of others and the one of the run")
+    for grant in grants {
+      guard case .integer(let id)? = grant["id"] else {
+        Issue.record("a grant has an id")
+        continue
+      }
+      #expect(
+        grant["revoked"] == .bool(!others.contains(id)),
+        "only the grant of the run is revoked: \(grant)")
+    }
+  }
+
   /// The service makes the grant and the answer never arrives.
   private func losingTheGrantReply(listRefused: Bool)
     -> (any ServiceConnection) -> any ServiceConnection
