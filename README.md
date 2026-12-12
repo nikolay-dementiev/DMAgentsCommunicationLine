@@ -6,6 +6,9 @@ database instead of Markdown mailbox files.
 Status: pre-release. What version 0.1.0 does and its limits are in [docs/release-notes-0.1.md](docs/release-notes-0.1.md);
 version 0.2 is in progress and its changes are in [docs/release-notes-0.2.md](docs/release-notes-0.2.md).
 
+The mail commands that sit on top of this store (`agent-mail` and the kit programs) are described in
+[docs/agent-mail/](docs/agent-mail/interface.md).
+
 ## The `commline` command
 
 **Everything this project does is reachable through the `commline` command, for people and for agents.**

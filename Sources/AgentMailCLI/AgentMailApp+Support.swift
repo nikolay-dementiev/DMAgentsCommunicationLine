@@ -1,0 +1,55 @@
+import AgentMailApplication
+import AgentMailDomain
+import Foundation
+
+/// What a run produced: the text for both streams and the exit status.
+public struct RunResult: Equatable, Sendable {
+  public let rendered: Rendered
+  public let status: Int32
+}
+
+final class Complaints: @unchecked Sendable {
+  private let lock = NSLock()
+  private var lines: [String] = []
+  func add(_ line: String) { lock.withLock { lines.append(line) } }
+  var text: String { lock.withLock { lines.map { "agent-mail: \($0)\n" }.joined() } }
+}
+
+extension AgentMailApp {
+  func sendFailure(_ error: SendError, json: Bool) -> RunResult {
+    switch error {
+    case .unknownPeer: return fail("usage", "\(error)", status: .usage, json: json)
+    case .unknownMailID: return fail("unknown_mail_id", "\(error)", status: .failed, json: json)
+    case .outboxUnavailable:
+      return fail("outbox_unavailable", "\(error)", status: .failed, json: json)
+    }
+  }
+
+  func itemFailure(_ error: ItemError, json: Bool) -> RunResult {
+    switch error {
+    case .invalidKey: return fail("usage", "\(error)", status: .usage, json: json)
+    case .unknownKey: return fail("unknown_key", "\(error)", status: .failed, json: json)
+    case .ledgerUnavailable:
+      return fail("ledger_unavailable", "\(error)", status: .failed, json: json)
+    case .unavailable: return fail("unavailable", "\(error)", status: .failed, json: json)
+    }
+  }
+
+  func fail(_ code: String, _ message: String, status: ExitStatus, json: Bool) -> RunResult {
+    RunResult(
+      rendered: Renderers.failure(code: code, message: message, json: json), status: status.rawValue
+    )
+  }
+
+  static func name(of command: Command) -> String {
+    switch command {
+    case .status: return "status"
+    case .send: return "send"
+    case .resend: return "resend"
+    case .inbox: return "inbox"
+    case .read: return "read"
+    case .ack: return "ack"
+    case .wait: return "wait"
+    }
+  }
+}

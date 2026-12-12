@@ -6,6 +6,15 @@ import Foundation
 /// them freezes every timer in the process, so a test that measures a deadline fails for a reason
 /// that has nothing to do with the code under test.
 public enum OffPool {
+  /// The same for work that cannot fail.
+  public static func blocking<Value: Sendable>(
+    _ work: @escaping @Sendable () -> Value
+  ) async -> Value {
+    await withCheckedContinuation { continuation in
+      Thread.detachNewThread { continuation.resume(returning: work()) }
+    }
+  }
+
   public static func run<Value: Sendable>(
     _ work: @escaping @Sendable () throws -> Value
   ) async throws -> Value {
@@ -21,6 +30,26 @@ public enum OffPool {
 /// a detached thread). Calling them from the pool starves every timer of the test process.
 public enum Blocking {
   public static func pause(milliseconds: Int) { usleep(UInt32(milliseconds) * 1000) }
+
+  public static func pause(microseconds: Int) { usleep(UInt32(microseconds)) }
+
+  /// Reads `handle` until end of file, passing each chunk on.
+  public static func drain(_ handle: FileHandle, into sink: (Data) -> Void) {
+    while true {
+      let chunk = handle.availableData
+      if chunk.isEmpty { break }
+      sink(chunk)
+    }
+  }
+
+  /// What a readability handler has to read now: it only runs when data is waiting, so this does
+  /// not block.
+  public static func available(_ handle: FileHandle) -> Data { handle.availableData }
+
+  /// True when every member of `group` left within `seconds`.
+  public static func join(_ group: DispatchGroup, seconds: Double) -> Bool {
+    group.wait(timeout: .now() + seconds) == .success
+  }
 
   /// True when the process ended within `seconds`. `waitUntilExit` has been seen to hang after
   /// the child was already gone, so the exit is polled.

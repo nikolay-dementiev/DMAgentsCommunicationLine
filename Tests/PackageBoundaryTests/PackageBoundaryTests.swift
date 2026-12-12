@@ -2,8 +2,8 @@ import Foundation
 import Testing
 
 /// The mail targets and the commline targets share one package but must not know each other's
-/// code. The one link is a build-order one: the tests of the mail adapters start a real service,
-/// so they need the two programs built before they run.
+/// code. The only links are build-order ones: a test target that runs a program depends on it so
+/// that the program is built before the tests run.
 struct PackageBoundaryTests {
   struct ManifestTarget: Equatable {
     let name: String
@@ -12,24 +12,39 @@ struct PackageBoundaryTests {
 
   private static let mailPrefix = "AgentMail"
   private static let commlinePrefix = "CommunicationLine"
-  private static let programs: Set<String> = ["commline", "commline-service"]
-  private static let programConsumer = "AgentMailAdaptersTests"
+  private static let commlinePrograms: Set<String> = ["commline", "commline-service"]
+  private static let mailPrograms: Set<String> = [
+    "agent-mail", "mail-settings", "mail-flip", "mail-status", "mail-retire",
+  ]
+
+  /// The programs each test target may depend on, and nothing else outside its own family.
+  private static let allowedPrograms: [String: Set<String>] = [
+    "AgentMailAdaptersTests": commlinePrograms,
+    "AgentMailCLITests": ["agent-mail"],
+    "AgentMailKitTests": mailPrograms,
+  ]
+
+  private static func isMail(_ name: String) -> Bool {
+    name.hasPrefix(mailPrefix) || mailPrograms.contains(name)
+  }
 
   private static func isCommline(_ name: String) -> Bool {
-    name.hasPrefix(commlinePrefix) || programs.contains(name)
+    name.hasPrefix(commlinePrefix) || commlinePrograms.contains(name)
   }
 
   static func violations(in targets: [ManifestTarget]) -> [String] {
     var found: [String] = []
     for target in targets {
-      let isMail = target.name.hasPrefix(mailPrefix)
       for dependency in target.dependencies {
-        let allowedProgram = target.name == programConsumer && programs.contains(dependency)
-        if isMail, isCommline(dependency), !allowedProgram {
+        let allowed = allowedPrograms[target.name]?.contains(dependency) == true
+        if isMail(target.name), isCommline(dependency), !allowed {
           found.append("\(target.name) depends on \(dependency): mail may not use commline")
         }
-        if isCommline(target.name), dependency.hasPrefix(mailPrefix) {
+        if isCommline(target.name), isMail(dependency) {
           found.append("\(target.name) depends on \(dependency): commline may not use mail")
+        }
+        if isMail(target.name), mailPrograms.contains(dependency), !allowed {
+          found.append("\(target.name) depends on the program \(dependency): not a test of it")
         }
       }
     }
@@ -44,8 +59,14 @@ struct PackageBoundaryTests {
     let targets = try await Self.targetsOfThisPackage()
 
     #expect(
-      targets.contains { $0.name == Self.programConsumer },
+      targets.contains { $0.name == "AgentMailAdaptersTests" },
       "the adapters tests are in the manifest, so the check looks at the mail targets")
+    #expect(
+      Self.allowedPrograms.keys.allSatisfy { name in targets.contains { $0.name == name } },
+      "every test target that may depend on a program is in the manifest")
+    #expect(
+      Self.mailPrograms.allSatisfy { name in targets.contains { $0.name == name } },
+      "the five mail programs are in the manifest, so their edges are checked")
     #expect(
       targets.contains { $0.name == "AgentMailAdapters" && !$0.dependencies.isEmpty },
       "dependency edges were read: the mail adapters depend on the domain and application")
@@ -76,7 +97,7 @@ struct PackageBoundaryTests {
     #expect(found.count == 2, "a library and a program are both caught: \(found)")
   }
 
-  @Test func test_aMailTargetOtherThanTheAdaptersTests_dependingOnAProgram_isAViolation() {
+  @Test func test_aMailTargetWithoutAProgramExemption_dependingOnACommlineProgram_isAViolation() {
     let found = Self.violations(in: [
       ManifestTarget(name: "AgentMailAdapters", dependencies: ["commline"]),
       ManifestTarget(name: "AgentMailApplicationTests", dependencies: ["commline-service"]),
@@ -85,7 +106,7 @@ struct PackageBoundaryTests {
     #expect(found.count == 2, "only the adapters tests may need the programs: \(found)")
   }
 
-  @Test func test_theAdaptersTests_dependingOnTheTwoPrograms_isAllowed() {
+  @Test func test_theAdaptersTests_dependingOnTheTwoCommlinePrograms_isAllowed() {
     let found = Self.violations(in: [
       ManifestTarget(
         name: "AgentMailAdaptersTests",
@@ -101,6 +122,61 @@ struct PackageBoundaryTests {
     ])
 
     #expect(found.count == 1, "the exception covers the two programs only: \(found)")
+  }
+
+  @Test func test_aMailProgram_dependingOnACommlineTarget_isAViolation() {
+    let found = Self.violations(in: [
+      ManifestTarget(name: "agent-mail", dependencies: ["CommunicationLineDomain"]),
+      ManifestTarget(name: "mail-flip", dependencies: ["commline"]),
+    ])
+
+    #expect(found.count == 2, "a mail program is a mail target although its name differs: \(found)")
+  }
+
+  @Test func test_aCommlineTarget_dependingOnAMailProgramOrLibrary_isAViolation() {
+    let found = Self.violations(in: [
+      ManifestTarget(name: "commline-service", dependencies: ["agent-mail"]),
+      ManifestTarget(name: "CommunicationLineWire", dependencies: ["AgentMailKit"]),
+    ])
+
+    #expect(
+      found.count == 2, "commline may use neither a mail program nor a mail library: \(found)")
+  }
+
+  @Test func test_theCLITests_dependingOnTheMailCommand_isAllowedButNotOnAnotherProgram() {
+    let allowed = Self.violations(in: [
+      ManifestTarget(name: "AgentMailCLITests", dependencies: ["AgentMailCLI", "agent-mail"])
+    ])
+    let refused = Self.violations(in: [
+      ManifestTarget(name: "AgentMailCLITests", dependencies: ["mail-flip", "commline-service"])
+    ])
+
+    #expect(allowed == [], "the CLI tests run agent-mail: \(allowed)")
+    #expect(refused.count == 2, "any other program is a violation: \(refused)")
+  }
+
+  @Test func test_theKitTests_dependingOnTheFiveMailPrograms_isAllowedButNotOnCommline() {
+    let allowed = Self.violations(in: [
+      ManifestTarget(
+        name: "AgentMailKitTests",
+        dependencies: [
+          "AgentMailKit", "agent-mail", "mail-settings", "mail-flip", "mail-status", "mail-retire",
+        ])
+    ])
+    let refused = Self.violations(in: [
+      ManifestTarget(name: "AgentMailKitTests", dependencies: ["commline"])
+    ])
+
+    #expect(allowed == [], "the kit tests run the five mail programs: \(allowed)")
+    #expect(refused.count == 1, "the kit tests may not run commline: \(refused)")
+  }
+
+  @Test func test_aMailLibrary_dependingOnAMailProgram_isAViolation() {
+    let found = Self.violations(in: [
+      ManifestTarget(name: "AgentMailKit", dependencies: ["mail-flip"])
+    ])
+
+    #expect(found.count == 1, "only a test target may depend on a program: \(found)")
   }
 
   // MARK: - Reading the manifest

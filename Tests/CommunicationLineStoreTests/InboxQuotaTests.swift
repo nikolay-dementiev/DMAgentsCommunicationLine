@@ -100,8 +100,14 @@ import Testing
           ).id
         })
     }
-    let finishedEarly = await signalled(second.finished, within: 0.4)
-    release.signal()
+    // One helper thread watches and then releases: the first sender must not stay inside its
+    // transaction until a busy concurrency pool lets this test resume, or the busy timeout of the
+    // second sender would end before the first commits.
+    let finishedEarly = await offPool { [second, release] in
+      let early = second.finished.wait(timeout: .now() + 0.4) == .success
+      release.signal()
+      return early
+    }
     await offPool { first.finished.wait() }
     if !finishedEarly { await offPool { second.finished.wait() } }
 

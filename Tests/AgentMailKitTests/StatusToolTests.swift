@@ -1,0 +1,146 @@
+import AgentMailAdapters
+import AgentMailKit
+import AgentMailTestSupport
+import Foundation
+import Testing
+
+@Suite struct StatusToolTests {
+  private func status(
+    _ family: RealFamily, _ extra: [String] = ["--json"], timeout: Int = 5
+  ) async throws -> KitResult {
+    let directory = try family.writeSettings()
+    var dependencies = KitDependencies.live
+    dependencies.terminal = ScriptedTerminal()
+    return await KitMain.execute(
+      tool: .status,
+      arguments: ["--settings-dir", directory, "--channel-timeout", String(timeout)] + extra,
+      environment: [:], dependencies: dependencies)
+  }
+
+  private func document(_ result: KitResult) throws -> [String: Any] {
+    try #require(
+      try JSONSerialization.jsonObject(with: Data(result.stdout.utf8)) as? [String: Any],
+      "stdout is JSON: \(result.stdout) \(result.stderr)")
+  }
+
+  private func agent(_ document: [String: Any], _ name: String) throws -> [String: Any] {
+    let agents = try #require(document["agents"] as? [[String: Any]], "agents")
+    return try #require(agents.first { $0["name"] as? String == name }, "agent \(name)")
+  }
+
+  private func channel(_ agent: [String: Any], _ id: String) throws -> [String: Any] {
+    let channels = try #require(agent["channels"] as? [[String: Any]], "channels")
+    return try #require(channels.first { $0["id"] as? String == id }, "channel \(id)")
+  }
+
+  @Test func aHealthyFamilyShowsModesCountsAndExitsZero() async throws {
+    let family = try await RealFamily()
+    try await family.send(RealFamily.id1)
+    let result = try await status(family)
+    #expect(result.status == 0, "clean: \(result.stderr) \(result.stdout)")
+    let doc = try document(result)
+    let bob = try agent(doc, "bob")
+    #expect(bob["mode"] as? String == "dual", "mode")
+    #expect(bob["family"] as? String == "fam", "family")
+    #expect(try channel(bob, "file")["health"] as? String == "ok", "file health")
+    #expect(try channel(bob, "commline")["health"] as? String == "ok", "commline health")
+    #expect(try channel(bob, "file")["unhandled"] as? Int == 1, "one unhandled file entry")
+    #expect(try channel(bob, "commline")["unhandled"] as? Int == 1, "one unhandled commline item")
+    #expect(
+      (bob["commline"] as? [String: Any])?["pending"] as? Int == 1, "pending from the directory")
+    #expect((doc["findings"] as? [Any])?.isEmpty == true, "no findings")
+  }
+
+  @Test func aPlantedMissingCopyIsAFindingAndExitFour() async throws {
+    let family = try await RealFamily()
+    try await family.send(RealFamily.id1, commline: false)
+    let result = try await status(family)
+    #expect(result.status == 4, "findings exit 4")
+    let findings = try #require(try document(result)["findings"] as? [[String: Any]], "findings")
+    #expect(findings.first?["kind"] as? String == "missing_commline_copy", "the kind")
+    #expect(findings.first?["mail_id"] as? String == RealFamily.id1, "the Mail-Id")
+  }
+
+  @Test func theTextFormShowsTheFindingToo() async throws {
+    let family = try await RealFamily()
+    try await family.send(RealFamily.id1, commline: false)
+    let result = try await status(family, [])
+    #expect(result.status == 4, "findings exit 4")
+    #expect(result.stdout.contains("missing_commline_copy"), "named in the text")
+    #expect(result.stdout.contains(RealFamily.id1), "with the Mail-Id")
+    #expect(result.stdout.contains("bob"), "and the agent")
+  }
+
+  @Test func aStoppedCommlineDegradesOnlyThatChannelAndStillAnswers() async throws {
+    let family = try await RealFamily()
+    try await family.send(RealFamily.id1)
+    await family.service.stop()
+    let result = try await status(family)
+    #expect(result.status == 4, "a degraded channel exits 4")
+    let bob = try agent(try document(result), "bob")
+    #expect(try channel(bob, "commline")["health"] as? String == "degraded", "commline degraded")
+    #expect(try channel(bob, "file")["health"] as? String == "ok", "the file channel still works")
+    #expect(try channel(bob, "file")["unhandled"] as? Int == 1, "and counts its mail")
+  }
+
+  @Test func aHungCommlineIsDegradedWithinTheChannelTimeout() async throws {
+    let family = try await RealFamily()
+    let hung = family.folder.write("hung-commline", "#!/bin/sh\nsleep 300\n", mode: 0o755)
+    family.useCommlineBinary(hung)
+    let started = Date()
+    let result = try await status(family, ["--json"], timeout: 1)
+    // A hang guard: it spans a whole run, which a busy concurrency pool can stretch by seconds.
+    #expect(Date().timeIntervalSince(started) < 100, "the hung program does not hold the tool")
+    #expect(result.status == 4, "degraded: \(result.stderr)")
+    let alice = try agent(try document(result), "alice")
+    #expect(try channel(alice, "commline")["health"] as? String == "degraded", "named as degraded")
+    let detail = try channel(alice, "commline")["detail"] as? String ?? ""
+    #expect(
+      detail.contains("timed out after 1.0 seconds") || detail.contains("timed out after 1s"),
+      "the timeout of one second that was asked for ended the call: \(detail)")
+    #expect(try channel(alice, "file")["health"] as? String == "ok", "the other channel answers")
+  }
+
+  @Test func aRunningWaiterIsShown() async throws {
+    let family = try await RealFamily()
+    let lock = FlockWaiterLock(path: "\(family.folder.path)/state/bob/waiter.lock")
+    let lease = try lock.acquire()
+    #expect(lease != nil, "the test holds the waiter lock")
+    let doc = try document(try await status(family))
+    #expect((try agent(doc, "bob")["waiter"] as? [String: Any])?["running"] as? Bool == true, "bob")
+    #expect(
+      (try agent(doc, "alice")["waiter"] as? [String: Any])?["running"] as? Bool == false, "alice")
+    withExtendedLifetime(lease) {}
+  }
+
+  @Test func theEventSummaryCountsTheLastHourAndShowsTheLastFailures() async throws {
+    let family = try await RealFamily()
+    let now = Int(Date().timeIntervalSince1970 * 1000)
+    family.plantEvent(agent: "bob", atMs: now - 1000, kind: "wake_channel_failure", detail: "x")
+    family.plantEvent(agent: "bob", atMs: now - 2000, kind: "settings_fallback", detail: "y")
+    family.plantEvent(agent: "bob", atMs: now - 3_700_000, kind: "settings_fallback", detail: "old")
+    let events = try #require(
+      try agent(try document(try await status(family)), "bob")["events"] as? [String: Any],
+      "events")
+    #expect(
+      (events["last_hour"] as? [String: Any])?["settings_fallback"] as? Int == 1,
+      "only the recent fallback counts")
+    #expect(events["last_wake_channel_failure_ms"] as? Int == now - 1000, "the last wake failure")
+  }
+
+  @Test func theFamilyOptionSelectsOneFamilyAndRejectsAnUnknownOne() async throws {
+    let family = try await RealFamily()
+    let known = try await status(family, ["--json", "--family", "fam"])
+    #expect(known.status == 0, "a known family: \(known.stderr)")
+    let unknown = try await status(family, ["--json", "--family", "ghost"])
+    #expect(unknown.status == 2, "an unknown family is a usage error")
+  }
+
+  @Test func aFamilyGivenAsAWordSelectsThatFamily() async throws {
+    let world = try ToolWorld()
+    let result = await world.run(.status, ["fam", "--json"], terminal: ScriptedTerminal())
+    #expect(result.status != 2, "the documented form mail-status <family> is accepted")
+    let result2 = await world.run(.status, ["nope", "--json"], terminal: ScriptedTerminal())
+    #expect(result2.status == 2, "an unknown family is a usage error")
+  }
+}

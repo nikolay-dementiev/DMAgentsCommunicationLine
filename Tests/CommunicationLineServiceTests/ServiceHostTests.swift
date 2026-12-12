@@ -558,10 +558,12 @@ struct ParkedWaitDisconnectTests {
   }
 
   /// Sends a wait over a raw connection and returns the connection, without reading the answer.
+  /// The wait asks for far longer than any bound of these tests, so that only the disconnect can
+  /// end it in time.
   private func park(_ host: ServiceHost, token: String) throws -> FileDescriptorStream {
     let client = try UnixSocketClient.connect(path: host.socketPath)
     let request = WireRequest(
-      token: token, operation: "wait", arguments: ["timeout": .integer(30)])
+      token: token, operation: "wait", arguments: ["timeout": .integer(600)])
     try FrameCodec(maximumSize: host.frameMaximum).writeFrame(
       try WireCoding.encode(request), to: client)
     return client
@@ -572,8 +574,10 @@ struct ParkedWaitDisconnectTests {
   {
     let folder = shortFolder()
     defer { try? FileManager.default.removeItem(at: folder) }
+    // Neither the silent connection below nor the wait may end by itself within this test.
     let host = try ServiceHost.start(
-      storeFolder: folder, requestTimeout: 30, connectionLimit: 2, ownerReserve: 0)
+      storeFolder: folder, requestTimeout: 600, connectionLimit: 2, ownerReserve: 0,
+      requestDeadline: 600)
     defer { host.stop() }
     let owner = try field("token", of: try ask(host, "owner.credential"))
     let waiter = try agent(on: host, owner: owner, name: "a")
