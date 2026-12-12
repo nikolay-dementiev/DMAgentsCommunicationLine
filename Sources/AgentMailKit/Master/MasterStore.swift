@@ -226,14 +226,24 @@ public struct MasterStore: Sendable {
   }
 
   /// Undoes a written change whose check failed. Only the version this run wrote is replaced: a
-  /// later writer built on it, and restoring would erase what that writer committed.
+  /// later writer built on it, and restoring would erase what that writer committed. A master that
+  /// cannot be read is left as it is (`not_undone`).
   private func rollBack(
     _ entry: FlipEntry, previous: Data, written: Data?, cause: KitFailure
   ) -> KitFailure {
     do {
       return try withMasterLock {
-        let current = currentBytes()
-        guard current == nil || current == written || current == previous else {
+        // Gone, unreadable or replaced by a link: nothing shows that this run's version is still
+        // the file, so nothing is renamed over it.
+        guard let current = currentBytes() else {
+          return record(
+            entry, previous: previous,
+            failure: KitFailure(
+              code: "not_undone",
+              message: "\(cause.description); the master cannot be read after this change, "
+                + "so it was not undone: check the current master"))
+        }
+        guard current == written || current == previous else {
           return record(
             entry, previous: previous,
             failure: KitFailure(

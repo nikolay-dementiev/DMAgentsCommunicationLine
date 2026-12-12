@@ -302,7 +302,7 @@ text, the instruction and command file templates, and the exit statuses 0 to 11.
   `<mail-id>@<sender>`; a bare Mail-Id that fits several unhandled items is refused (`ambiguous_key`). The ledger
   records the sender; older records count for every sender.
 - A change of the master file is compared, written and undone under one lock; it is not undone over a later
-  writer's change (`superseded`). `mail-retire` repeats its checks after the confirmation.
+  writer's change (`superseded`), and never over a master that cannot be read (`not_undone`). `mail-retire` repeats its checks after the confirmation.
 - While the settings script fails, `send` and `resend` refuse cached settings that are older than the master file
   or name a retired family (`stale_settings`).
 - A failed or cut append never counts as delivered. The checks of the switch tools acknowledge nothing and create

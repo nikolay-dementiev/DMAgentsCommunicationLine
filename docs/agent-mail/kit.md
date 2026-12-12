@@ -152,7 +152,8 @@ failure: `commline_entry_missing`, `facade_marker_missing`, `token_file_missing`
 writable by others (`master_untrusted`), and a master that changed while the tool worked is never
 overwritten (`master_changed`). The comparison and the write happen under `master.lock`, and so does
 the undo of a failed change. When another writer changed the master after this change, the change is
-not undone and the tool fails with `superseded`: check the current master. If the change took effect but `flips.log` cannot be written, the
+not undone and the tool fails with `superseded`: check the current master. A master that cannot be read after
+the change (gone, unreadable or replaced by a link) is not restored over either; the tool fails with `not_undone`. If the change took effect but `flips.log` cannot be written, the
 tool still exits 0 and prints a warning on standard error. After the write the tool reads the agent's own view script back; a mismatch
 restores the previous master (the rejected bytes stay as `.rejected.json`) and exits 1.
 
