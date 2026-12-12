@@ -37,7 +37,7 @@ public struct SettingsResolver: Sendable {
   }
 
   public func resolve(agent: String) async -> SettingsResolution {
-    let cached = loadCached()
+    let cached = loadCached(of: agent)
     let output: Data
     do {
       output = try await script.run(agent: agent)
@@ -50,16 +50,29 @@ public struct SettingsResolver: Sendable {
     } catch {
       return fallback(reason: "settings document rejected: \(error)", cached: cached)
     }
+    guard settings.agent == agent else {
+      return fallback(
+        reason: "settings document rejected: it is for agent \(settings.agent), not \(agent)",
+        cached: cached)
+    }
     if cached.data != output { storeInCache(output) } else { confirmCache() }
     return SettingsResolution(
       settings: settings, effectiveMode: settings.mode, source: .script, fallbackReason: nil)
   }
 
-  private func loadCached() -> (data: Data?, settings: AgentSettings?) {
+  private func loadCached(of agent: String) -> (data: Data?, settings: AgentSettings?) {
     do {
       guard let data = try cache.loadLastGood() else { return (nil, nil) }
       do {
-        return (data, try AgentSettings.parse(data))
+        let settings = try AgentSettings.parse(data)
+        guard settings.agent == agent else {
+          events.record(
+            Event(
+              kind: "settings_fallback",
+              detail: "channel cache rejected: it is for agent \(settings.agent)"))
+          return (data, nil)
+        }
+        return (data, settings)
       } catch {
         events.record(Event(kind: "settings_fallback", detail: "channel cache rejected: \(error)"))
         return (data, nil)

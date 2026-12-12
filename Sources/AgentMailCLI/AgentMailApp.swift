@@ -97,13 +97,17 @@ public struct AgentMailApp: Sendable {
     let settingsDir = invocation.settingsDir ?? "\(home)/.config/agent-mail"
     let bootstrap = invocation.stateDir ?? "\(home)/.local/state/agent-mail/\(invocation.agent)"
     let operation = Self.name(of: invocation.command)
+    // The default state folder belongs to one agent; a folder that was chosen may hold several.
+    let cacheName =
+      invocation.stateDir == nil ? "channels.cache.json" : "channels.\(invocation.agent).cache.json"
+    let cache = "\(bootstrap)/\(cacheName)"
     let bootstrapEvents = JSONLEventLog(
       path: "\(bootstrap)/events.jsonl", op: operation, complain: { complaints.add($0) })
     let limit = Duration.seconds(invocation.channelTimeoutSeconds)
     let runner = FoundationProcessRunner()
     let resolver = SettingsResolver(
       script: ScriptSettingsSource(directory: settingsDir, runner: runner, timeout: limit),
-      cache: JSONFileChannelCache(path: "\(bootstrap)/channels.cache.json"), events: bootstrapEvents
+      cache: JSONFileChannelCache(path: cache), events: bootstrapEvents
     )
     let resolution = await resolver.resolve(agent: invocation.agent)
     guard let settings = resolution.settings else {
@@ -136,7 +140,7 @@ public struct AgentMailApp: Sendable {
       fileSendRefusal: resolution.source == .script
         ? nil
         : CachedRouteCheck(
-          master: "\(settingsDir)/agents_settings.json", cache: "\(bootstrap)/channels.cache.json"
+          master: "\(settingsDir)/agents_settings.json", cache: cache
         ).refusal(agent: invocation.agent))
     return try await dispatch(context)
   }

@@ -3,7 +3,8 @@
 The facade reads no settings file of its own. For `--as <name>` it runs
 `<settings-dir>/agents_settings_<name>.sh` (through `/bin/bash`) and reads one JSON document from
 its standard output. The last good document is cached in the bootstrap state folder
-(`channels.cache.json`) and used when the script fails.
+(`channels.cache.json`, or `channels.<name>.cache.json` in a state folder chosen with
+`--state-dir` or `AGENT_MAIL_STATE_DIR`) and used when the script fails.
 
 ## Fail-safe behaviour
 

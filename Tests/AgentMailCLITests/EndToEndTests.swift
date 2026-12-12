@@ -299,7 +299,7 @@ private let realHome = FileManager.default.homeDirectoryForCurrentUser.path
     let status = try await world.run(["--as", "alice", "--state-dir", shared, "--json", "status"])
 
     #expect(status.stdout.contains("cache"), "alice still has a cache of her own: \(status.stdout)")
-    #expect(status.stdout.contains("ALPHA"), "and it is hers: \(status.stdout)")
+    #expect(status.stdout.contains("\"agent\":\"alice\""), "and it is hers: \(status.stdout)")
   }
 
   @Test func theRealHomeIsNeverTouched() async throws {
