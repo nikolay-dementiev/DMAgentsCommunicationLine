@@ -56,6 +56,17 @@ final class RawDatabase {
     return Int(sqlite3_column_int64(statement, 0))
   }
 
+  /// The first column of the first row, or "" when it is NULL.
+  func text(_ sql: String) throws -> String {
+    var statement: OpaquePointer?
+    guard sqlite3_prepare_v2(handle, sql, -1, &statement, nil) == SQLITE_OK else {
+      throw RawDatabaseError.statement(String(cString: sqlite3_errmsg(handle)))
+    }
+    defer { sqlite3_finalize(statement) }
+    guard sqlite3_step(statement) == SQLITE_ROW else { throw RawDatabaseError.noRow }
+    return sqlite3_column_text(statement, 0).map { String(cString: $0) } ?? ""
+  }
+
   func tableExists(_ name: String) throws -> Bool {
     try integer("SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = '\(name)'") == 1
   }

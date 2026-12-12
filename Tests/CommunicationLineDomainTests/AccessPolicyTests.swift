@@ -213,3 +213,10 @@ private let readCases: [ReadCase] = [
       "the same grant gives no right to send")
   }
 }
+
+@Test func test_aPrincipalLabelledHeadWithoutAGrant_readsOnlyItsOwnMail() {
+  let sentByAPeer = MessageMeta(sender: alphaPeer.id, recipients: [alpha.id], family: "A")
+  #expect(
+    !AccessPolicy.canRead(principal: alphaHead, meta: sentByAPeer, grants: [], now: now),
+    "a label gives no right")
+}
