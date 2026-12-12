@@ -96,6 +96,22 @@ final class RealFamily: @unchecked Sendable {
     if let parsed = try? MasterFile.parse(rawMaster) { master = parsed }
   }
 
+  /// Gives every agent the marker of a verified facade, which a flip away from `file` asks for.
+  func markFacades() {
+    guard
+      var object = (try? JSONSerialization.jsonObject(with: rawMaster)) as? [String: Any],
+      var agents = object["agents"] as? [String: Any]
+    else { return }
+    for (name, value) in agents {
+      guard var entry = value as? [String: Any] else { continue }
+      entry["facade"] = ["reference_ms": 1000, "verified_ms": 2000]
+      agents[name] = entry
+    }
+    object["agents"] = agents
+    rawMaster = (try? JSONSerialization.data(withJSONObject: object)) ?? rawMaster
+    if let parsed = try? MasterFile.parse(rawMaster) { master = parsed }
+  }
+
   /// Writes the view scripts next to the master, as `mail-settings generate` does.
   func writeScripts() throws {
     let directory = try writeSettings()
