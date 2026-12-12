@@ -16,7 +16,7 @@ import Testing
   }
 
   @Test(arguments: [
-    "BETA", "Build Lead", "build-bot", "a>b", "Вовк", "Équipe Ω", "e\u{301}quipe", " padded ",
+    "BETA", "Build Lead", "build-bot", "a>b", "Λύκος", "Équipe Ω", "e\u{301}quipe", " padded ",
     "👩‍💻", "-", "A - B",
   ])
   func anAcceptedRoleOrTagKeepsItsRecipient(value: String) throws {
