@@ -63,7 +63,9 @@ import Testing
     let started = ContinuousClock.now
     #expect(
       await fails { try await source(timeout: .milliseconds(400)).run(agent: "a") }, "timed out")
-    #expect(ContinuousClock.now - started < .seconds(5), "returns at the deadline")
+    #expect(
+      ContinuousClock.now - started < .seconds(25),
+      "returns at the deadline, not after the 30 s sleep")
   }
 
   @Test func tooMuchOutputFails() async {

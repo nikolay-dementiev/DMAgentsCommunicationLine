@@ -196,7 +196,7 @@ private func send(_ set: ChannelSet) async throws -> SendReport {
     let started = ContinuousClock.now
     let report = try await send(
       makeSet(mode: .dual, channels: [hang, commline], timeout: .milliseconds(200)))
-    #expect(started.duration(to: .now) < .seconds(5), "the send did not wait for the hang")
+    #expect(started.duration(to: .now) < .seconds(25), "the send did not wait for the 60 s hang")
     #expect(
       report.results.first?.outcome == .failed("timed out after 0.2s"), "the hang is reported")
     #expect(report.results.last?.outcome == .delivered, "the other channel still delivered")

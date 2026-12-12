@@ -17,7 +17,7 @@ private final class Events: EventLog, @unchecked Sendable {
 @Suite struct ChannelTimeoutTests {
   /// A `commline` that accepts the call and never answers, like a service that stopped reading.
   private func hangingCommline(in folder: TemporaryFolder) -> String {
-    let path = folder.write("hang/commline", "#!/bin/sh\nexec sleep 30\n", mode: 0o700)
+    let path = folder.write("hang/commline", "#!/bin/sh\nexec sleep 60\n", mode: 0o700)
     return path
   }
 
@@ -31,7 +31,7 @@ private final class Events: EventLog, @unchecked Sendable {
       config: AgentSettings.CommlineChannel(
         binary: hangingCommline(in: folder), store: folder.file("store"), principalID: "pid-bob",
         tokenFile: folder.file("none.token")),
-      peers: peers, runner: FoundationProcessRunner(), timeout: .seconds(10))
+      peers: peers, runner: FoundationProcessRunner(), timeout: .seconds(60))
     let set = ChannelSet(
       channels: [file, commline], peers: peers,
       outbox: JSONOutbox(directory: folder.file("o")),
@@ -42,9 +42,9 @@ private final class Events: EventLog, @unchecked Sendable {
     let report = try await set.inbox()
     let elapsed = started.duration(to: .now)
 
-    // The bound is far above the 1 s timeout so a loaded machine cannot trip it, and far below the
-    // 10 s the commline call itself would take if the per-channel timeout did not apply.
-    #expect(elapsed < .seconds(5), "returned long before the call could finish: \(elapsed)")
+    // A hang guard: far above the 1 s timeout so a loaded machine cannot trip it, and far below the
+    // 60 s the commline call itself would take if the per-channel timeout did not apply.
+    #expect(elapsed < .seconds(25), "returned long before the call could finish: \(elapsed)")
     #expect(report.items.map(\.key.value) == [idA], "the file item is listed")
     #expect(report.degraded.count == 1, "exactly one degraded line: \(report.degraded)")
     #expect(report.degraded.first?.channel == .commline, "it names commline")

@@ -70,10 +70,12 @@ import Testing
     owner.executableURL = URL(fileURLWithPath: "/usr/bin/true")
     try owner.run()
     #expect(await exited(owner), "the owner process is gone: its id is certainly stale")
-    try "\(owner.processIdentifier)\n".write(
-      toFile: "\(stale)/owner.pid", atomically: true, encoding: .utf8)
+    // The owner file goes last: a sweep of a parallel test acts on a folder only once it names a
+    // dead owner, and by then the service file must be there.
     try "\(service.processIdentifier)\n".write(
       toFile: "\(stale)/service.pid", atomically: true, encoding: .utf8)
+    try "\(owner.processIdentifier)\n".write(
+      toFile: "\(stale)/owner.pid", atomically: true, encoding: .utf8)
 
     CommlineTestService.sweepStaleServices()
 
