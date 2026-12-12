@@ -97,6 +97,8 @@ final class TerminalRun: @unchecked Sendable {
     }
   }
 
+  var isRunning: Bool { process.isRunning }
+
   var printed: String { lock.withLock { collected } }
 
   /// Waits until the terminal shows `text`; `false` when it never does.
