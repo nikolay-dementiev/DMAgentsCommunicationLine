@@ -49,6 +49,7 @@ extension FamilyMigrationError: CustomStringConvertible {
     case .proofFailed(let step, let reason, let agents, _):
       let left = agents.map {
         "\($0.name) principal \($0.principalID) (files: " + $0.files.joined(separator: ", ") + ")"
+          + ($0.readsFamily ? " with a read grant on the family" : "")
       }
       return "proof step \"\(step)\" failed: \(reason); the principals were created "
         + "and are still enabled: " + left.joined(separator: "; ")
@@ -64,10 +65,12 @@ public struct CreatedAgent: Equatable, Sendable {
   public let tokenFile: String
   public let instructionFile: String
   public let commandFile: String?
+  /// The plan asked for a read grant of this agent on its family.
+  public let readsFamily: Bool
 
   public init(
     name: String, role: String?, principalID: String, tokenFile: String, instructionFile: String,
-    commandFile: String?
+    commandFile: String?, readsFamily: Bool = false
   ) {
     self.name = name
     self.role = role
@@ -75,6 +78,7 @@ public struct CreatedAgent: Equatable, Sendable {
     self.tokenFile = tokenFile
     self.instructionFile = instructionFile
     self.commandFile = commandFile
+    self.readsFamily = readsFamily
   }
 
   /// The files, for a message that says what was left behind.
@@ -183,7 +187,6 @@ public struct FamilyMigration {
     let setup = AgentSetup(
       layout: layout, storeFolder: storeFolder, manifest: manifest, connect: connect)
     var created: [CreatedAgent] = []
-    var grants: [Int64] = []
     for planned in plan.agents {
       do {
         let report = try setup.add(
@@ -194,14 +197,15 @@ public struct FamilyMigration {
           CreatedAgent(
             name: planned.name, role: planned.role, principalID: report.principalID,
             tokenFile: report.tokenFile, instructionFile: report.instructionFile,
-            commandFile: report.commandFile))
+            commandFile: report.commandFile, readsFamily: planned.readsFamily))
         if planned.readsFamily {
-          grants.append(
-            try grantFamily(plan.family, to: report.principalID, ownerToken: ownerToken))
+          try grantFamily(plan.family, to: report.principalID, ownerToken: ownerToken)
         }
       } catch {
         let cause = (error as? GrantFailure)?.cause ?? (error as? AgentSetupError)?.serviceCause
-        let revoked = revoke(grants, ownerToken: ownerToken)
+        let revoked = revokeGrants(
+          of: created.filter(\.readsFamily).map(\.principalID), family: plan.family,
+          ownerToken: ownerToken)
         throw FamilyMigrationError.createFailed(
           agent: planned.name, cause: "\(error)",
           rolledBack: revoked + disable(created, ownerToken: ownerToken), serviceCause: cause)
@@ -219,7 +223,7 @@ public struct FamilyMigration {
     var description: String { "grant.add for its family failed: \(reason)" }
   }
 
-  private func grantFamily(_ family: String, to id: String, ownerToken: String) throws -> Int64 {
+  private func grantFamily(_ family: String, to id: String, ownerToken: String) throws {
     let service = connect(storeFolder.appendingPathComponent(ServiceFiles.socketName).path)
     let response: WireResponse
     do {
@@ -239,29 +243,57 @@ public struct FamilyMigration {
         reason: "\(code): \(failure.message)",
         cause: .refused(code: code, message: failure.message))
     }
-    guard case .object(let fields)? = response.result, case .integer(let grant)? = fields["id"]
-    else {
+    guard case .object(let fields)? = response.result, case .integer? = fields["id"] else {
       let what = "grant.add answered without a grant id"
       throw GrantFailure(reason: what, cause: .invalidReply(what))
     }
-    return grant
   }
 
-  /// Revokes each grant and says, for each, whether that worked.
-  private func revoke(_ grants: [Int64], ownerToken: String) -> [String] {
+  /// Revokes every live grant of these readers, which this run created, and says what became of
+  /// each. The grants are asked from the service: one whose reply was lost is there all the same.
+  private func revokeGrants(of readers: [String], family: String, ownerToken: String) -> [String] {
+    guard !readers.isEmpty else { return [] }
     let service = connect(storeFolder.appendingPathComponent(ServiceFiles.socketName).path)
-    return grants.map { grant in
-      do {
-        let response = try service.exchange(
-          WireRequest(
-            token: ownerToken, operation: "grant.revoke", arguments: ["id": .integer(grant)]))
-        if let failure = response.failure {
-          return "read grant \(grant) is still there (revoking it failed: \(failure.message))"
-        }
-        return "read grant \(grant) revoked"
-      } catch {
-        return "read grant \(grant) is still there (revoking it failed: \(error))"
+    let listed: [WireValue]
+    do {
+      let response = try service.exchange(
+        WireRequest(token: ownerToken, operation: "grant.list", arguments: [:]))
+      guard case .object(let fields)? = response.result, case .array(let grants)? = fields["grants"]
+      else {
+        return mayExist(readers, family: family, why: response.failure?.message ?? "no list")
       }
+      listed = grants
+    } catch {
+      return mayExist(readers, family: family, why: "\(error)")
+    }
+    return listed.compactMap { item in
+      guard case .object(let grant) = item, case .string(let reader)? = grant["reader"],
+        readers.contains(reader), grant["revoked"] == .bool(false),
+        case .integer(let id)? = grant["id"]
+      else { return nil }
+      return revoke(id, service: service, ownerToken: ownerToken)
+    }
+  }
+
+  private func mayExist(_ readers: [String], family: String, why: String) -> [String] {
+    readers.map {
+      "a read grant on family \(family) for principal \($0) may exist (grant.list failed: \(why)): "
+        + "check commline grant list"
+    }
+  }
+
+  private func revoke(_ grant: Int64, service: any ServiceConnection, ownerToken: String) -> String
+  {
+    do {
+      let response = try service.exchange(
+        WireRequest(
+          token: ownerToken, operation: "grant.revoke", arguments: ["id": .integer(grant)]))
+      if let failure = response.failure {
+        return "read grant \(grant) is still there (revoking it failed: \(failure.message))"
+      }
+      return "read grant \(grant) revoked"
+    } catch {
+      return "read grant \(grant) is still there (revoking it failed: \(error))"
     }
   }
 

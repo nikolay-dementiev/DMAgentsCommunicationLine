@@ -59,7 +59,8 @@ Add `--json` for the report as one JSON object (see [the command](cli.md#family-
 
 1. checks everything the dry run checks, and stops without creating anything when a check fails;
 2. creates the agents in the order of the plan file, each with its read grant when the plan asks for one. If one
-   cannot be made, it revokes the grants and disables the principals this run already made, and says so;
+   cannot be made, it revokes the grants and disables the principals this run already made, and says so (when the grants
+   cannot be listed, it names the principals that may still have one);
 3. proves the mail with the new token files in a ring: every agent sends to the next one in the plan and the last
    to the first (a single agent to itself), and every recipient reads and acknowledges. Then it lists the family
    and checks that it is exactly the planned agents, all enabled, with nothing pending, and checks that every file
