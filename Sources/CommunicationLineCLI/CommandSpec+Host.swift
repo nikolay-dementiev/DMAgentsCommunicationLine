@@ -60,7 +60,7 @@ extension CommandSpecs {
       options: [
         store, ownerTokenFile,
         .value(
-          "plan", "file", "the plan file: one family, one head and its agents", required: true),
+          "plan", "file", "the plan file: one family and its agents", required: true),
         .flag("dry-run", "check everything and print what would be created, creating nothing"),
         .flag("json", "print the report as one JSON object"),
         home,

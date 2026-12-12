@@ -216,7 +216,7 @@ commline family migrate --store <folder> --plan <file> [--dry-run | --json] [--h
                         [--token-file <path>]
 ```
 
-It needs the owner token, like `agent add`. The plan file names one family, one head and the other agents (see
+It needs the owner token, like `agent add`. The plan file names one family and its agents (see
 [migration](migration.md) for the format and the checklist). The command checks, creates, then proves.
 
 - `--dry-run` runs the checks and prints what would be created, one line per agent. It creates nothing and sends
@@ -224,7 +224,7 @@ It needs the owner token, like `agent add`. The plan file names one family, one 
 - `--json` prints the report below as one JSON object on one line. `--dry-run` with `--json` is a usage error
   (exit 2): the dry run has no report.
 - Without either, the text report is printed: a `family:` line, then for each agent a `<role> <name>: principal
-  <id>` line followed by its `token file:`, `instructions:` and, when it has one, `command:` lines, and a closing
+  <id>` line (only the name without a role) followed by its `token file:`, `instructions:` and, when it has one, `command:` lines, and a closing
   `counts:` line.
 
 Exit statuses of this command, all from the table below:
@@ -241,9 +241,17 @@ error carries ids and paths only, never a token. A failed check lists every faul
 
 ### The plan file
 
-A JSON object with `family` and `agents`; each agent has `role` (`head` or `agent`), `name` and, optionally,
-`client` (`claude-code`). A plan has exactly one head and at least one other agent. A field that is not in the
-format is refused. `family` and every `name` must not be empty, must not contain control, format or line separator characters, or backticks,
+A JSON object with `family` and `agents`. A plan has one agent or more, and none of them is special. Each agent
+has `name` and, optionally:
+
+- `role`: a free label that gives no right; not empty, without spaces at an end;
+- `client`: `claude-code`;
+- `reads_family`: `true` creates a read grant of that agent on its own family, the same as
+  `commline grant add` (see [access](access.md)).
+
+A plan written for 0.1, with one agent of role `head`, still runs once that agent says `reads_family`. Without it
+the plan is refused, because the role no longer gives the right to read the family: write `true` to keep it, or
+`false` to leave it out. A field that is not in the format is refused. `family` and every `name` must not be empty, must not contain control, format or line separator characters, or backticks,
 and must not start or end with whitespace: the service stores them trimmed, so a padded name would be taken for a
 new name by the check for an enabled principal of the same name and then be created as a second one. Two names
 that give the same mail command file name are refused. Every refusal exits 2 and names the file and the field,
@@ -259,9 +267,9 @@ does not know. Renaming or removing a field, or changing its type or meaning, ne
 |---|---|---|
 | `version` | integer | `1` |
 | `family` | string | The family of the plan |
-| `agents` | array | One entry per agent: the head first, then the others in the order of the plan file |
+| `agents` | array | One entry per agent, in the order of the plan file |
 | `agents[].name` | string | The agent name |
-| `agents[].role` | string | `head` or `agent` |
+| `agents[].role` | string or null | Its role, a free label; `null` without one |
 | `agents[].principal_id` | string | The principal id |
 | `agents[].token_file` | string | Path of the token file (mode 0600) |
 | `agents[].instruction_file` | string | Path of the instruction file (mode 0600) |

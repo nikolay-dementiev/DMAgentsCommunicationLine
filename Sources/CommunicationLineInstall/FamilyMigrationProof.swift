@@ -16,15 +16,13 @@ struct ProofFailure: Error {
   }
 }
 
-/// The proof of a migration: every agent sends one message to the head and the head sends one to
-/// every agent, each is read and acknowledged by its recipient, and the files are what they must
-/// be. It uses the token files the migration wrote, through the running service.
+/// The proof of a migration: a ring in plan order. Every agent sends one message to the next and
+/// the last to the first (a single agent to itself), each is read and acknowledged by its
+/// recipient, and the files are what they must be. It uses the token files the migration wrote, through the running service.
 struct MigrationProof {
   static let readTokens = "token files"
-  static let membersSend = "members send to the head"
-  static let headReceives = "head reads and acknowledges"
-  static let headSends = "head sends to the members"
-  static let membersReceive = "members read and acknowledge"
+  static let agentsSend = "agents send to the next"
+  static let agentsReceive = "agents read and acknowledge"
   static let listing = "listing"
   static let files = "files"
 
@@ -47,33 +45,23 @@ struct MigrationProof {
   func run(_ agents: [CreatedAgent], planned: Int, ownerToken: String) throws
     -> FamilyMigrationCounts
   {
-    guard let head = agents.first, head.role == "head" else {
-      throw ProofFailure(step: Self.readTokens, reason: "the head is not the first agent")
-    }
-    let members = Array(agents.dropFirst())
     var tokens: [String: String] = [:]
     for agent in agents { tokens[agent.principalID] = try token(of: agent) }
 
-    var sent = 0
+    let next = Array(agents.dropFirst()) + Array(agents.prefix(1))
+    let sent = try zip(agents, next).map {
+      try send(from: $0, to: $1, tokens: tokens, step: Self.agentsSend)
+    }
     var acknowledged = 0
-    let toHead = try members.map {
-      try send(from: $0, to: head, tokens: tokens, step: Self.membersSend)
-    }
-    sent += toHead.count
-    acknowledged += try receive(toHead, by: head, tokens: tokens, step: Self.headReceives)
-    let toMembers = try members.map {
-      try send(from: head, to: $0, tokens: tokens, step: Self.headSends)
-    }
-    sent += toMembers.count
-    for message in toMembers {
+    for message in sent {
       acknowledged += try receive(
-        [message], by: message.to, tokens: tokens, step: Self.membersReceive)
+        [message], by: message.to, tokens: tokens, step: Self.agentsReceive)
     }
     let state = try checkListing(of: agents, ownerToken: ownerToken)
     try checkFiles(of: agents, tokens: Array(tokens.values) + [ownerToken])
     return FamilyMigrationCounts(
       agentsPlanned: planned, agentsCreated: agents.count, agentsEnabled: state.enabled,
-      messagesSent: sent, messagesAcknowledged: acknowledged, pendingAtEnd: state.pending)
+      messagesSent: sent.count, messagesAcknowledged: acknowledged, pendingAtEnd: state.pending)
   }
 
   // MARK: - Mail

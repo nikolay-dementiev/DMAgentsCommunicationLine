@@ -2,7 +2,7 @@
 
 Status: open until the v0.2 release.
 
-A family is a head and the agents that work with it. This page is the checklist for moving one family from
+A family is a group of agents that work together. This page is the checklist for moving one family from
 another way of passing messages (files, a shared folder, a chat) to commline. `commline family migrate` does the
 mechanical part: it creates the principals, their token files, their instruction files and their mail commands,
 and proves that mail flows. Everything around it is yours: when to start, when to stop the old channel, and how to
@@ -14,17 +14,21 @@ Move one family at a time. A family that has not moved keeps working as before; 
 
 1. Install commline and check that the service answers. See [install](install.md).
    `commline health --token-file <owner token file> --store <store folder>` prints the report.
-2. Write the plan file: one family, one head, at least one other agent. The family and the names must not contain
+2. Write the plan file: one family and its agents, one or more. The family and the names must not contain
    control characters or backticks, and two names must not give the same mail command file name (the name in lower
    case with anything but letters and digits turned into a hyphen). The family and the names must not start or end
    with whitespace.
 
    ```json
    {"family": "example", "agents": [
-     {"role": "head", "name": "example-head", "client": "claude-code"},
-     {"role": "agent", "name": "example-builder", "client": "claude-code"},
-     {"role": "agent", "name": "example-reviewer"}]}
+     {"role": "planner", "name": "example-planner", "client": "claude-code", "reads_family": true},
+     {"role": "builder", "name": "example-builder", "client": "claude-code"},
+     {"name": "example-reviewer"}]}
    ```
+
+   `role` is an optional label and gives no right. An agent that has to read the mail its family sends gets
+   `"reads_family": true`, which creates a read grant on the family. A plan written for 0.1, with a `head`, needs
+   that field on the head (see [the command](cli.md#family-migrate)).
 
    `client` is optional. With `claude-code` the agent gets a mail command under `<home>/.claude/commands`; without
    it, no command file is written. A field that is not in the format is refused, so a typo is not ignored.
@@ -54,10 +58,10 @@ commline family migrate --store <store folder> --plan <plan file> --token-file <
 Add `--json` for the report as one JSON object (see [the command](cli.md#family-migrate)). The command:
 
 1. checks everything the dry run checks, and stops without creating anything when a check fails;
-2. creates the head first, then the other agents in the order of the plan file. If one cannot be created, it
-   disables the ones this run already created and says so;
-3. proves the mail with the new token files: every member sends to the head, the head reads and acknowledges
-   each message, the head sends to every member, and every member reads and acknowledges. Then it lists the family
+2. creates the agents in the order of the plan file, each with its read grant when the plan asks for one. If one
+   cannot be made, it revokes the grants and disables the principals this run already made, and says so;
+3. proves the mail with the new token files in a ring: every agent sends to the next one in the plan and the last
+   to the first (a single agent to itself), and every recipient reads and acknowledges. Then it lists the family
    and checks that it is exactly the planned agents, all enabled, with nothing pending, and checks that every file
    it wrote is private and holds no token where none belongs.
 
@@ -116,7 +120,7 @@ unhandled and nobody writes to it any more. Until then, do not send the same mes
 6. Only then switch the sessions: give each its instruction file and, for a client, its mail command (the
    instruction file has the commands with the store and the token file already filled in), and arm each session's
    waiter (`commline ... wait --until-mail`, see [agents](agents.md)).
-7. Send one real message from the head to each member and check that it was read and acknowledged.
+7. Send one real message to each agent and check that it was read and acknowledged.
 
 Switching before step 3 loses the entries nobody handled, the same way disabling before the drain loses mail at
 rollback.

@@ -26,7 +26,7 @@ If a file cannot be written after the principal was created, the principal is di
 
 Neither text contains a token. They name the token file, and every command in them reads the token from it.
 
-To set up a whole family at once (a head and its agents) and prove that their mail works, use
+To set up a whole family at once and prove that their mail works, use
 `commline family migrate` with a plan file instead of one `agent add` per agent. It creates the same files for
 each agent and checks them. See [migration](migration.md) and [the command](cli.md#family-migrate).
 

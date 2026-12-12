@@ -29,7 +29,7 @@ public struct FamilyMigrationReport: Equatable, Sendable {
   public static let documentVersion: Int64 = 1
 
   public let family: String
-  /// The head first, then the others in the order of the plan file.
+  /// In the order of the plan file.
   public let agents: [CreatedAgent]
   public let counts: FamilyMigrationCounts
 

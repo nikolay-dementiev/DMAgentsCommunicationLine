@@ -142,9 +142,10 @@ public struct FamilyMigration {
         agent.client == nil
         ? "no mail command (no client)"
         : "mail command \(AgentSetup.commandFile(named: agent.name, in: layout).path)"
+      let label = (agent.role.map { "\($0) " } ?? "") + agent.name
+      let grant = agent.readsFamily ? ", read grant on family \(plan.family)" : ""
       lines.append(
-        "\(agent.role) \(agent.name): principal, credential, token file, instruction file, \(command)"
-      )
+        "\(label): principal, credential, token file, instruction file, \(command)\(grant)")
     }
     lines.append(
       "checks passed: the install, the service, the owner token, the files and the names")
@@ -174,16 +175,16 @@ public struct FamilyMigration {
 
   // MARK: - Creation
 
-  /// Creates the agents, the head first. When one cannot be made, every principal this run made
-  /// before it is disabled, so that nothing half-made stays enabled; the error names each one and
-  /// the files it left. The agent that failed was already disabled by `AgentSetup`.
+  /// Creates the agents in plan order, each with its read grant when the plan asks for one. When
+  /// that cannot be done for one of them, every grant of this run is revoked and every principal it
+  /// made is disabled, so that nothing half-made stays enabled; the error names each one and the
+  /// files it left. An agent whose setup failed was already disabled by `AgentSetup`.
   public func create(_ plan: FamilyPlan, ownerToken: String) throws -> [CreatedAgent] {
     let setup = AgentSetup(
       layout: layout, storeFolder: storeFolder, manifest: manifest, connect: connect)
     var created: [CreatedAgent] = []
-    for planned in plan.agents.filter({ $0.role == "head" })
-      + plan.agents.filter({ $0.role != "head" })
-    {
+    var grants: [Int64] = []
+    for planned in plan.agents {
       do {
         let report = try setup.add(
           AgentRequest(
@@ -194,14 +195,74 @@ public struct FamilyMigration {
             name: planned.name, role: planned.role, principalID: report.principalID,
             tokenFile: report.tokenFile, instructionFile: report.instructionFile,
             commandFile: report.commandFile))
+        if planned.readsFamily {
+          grants.append(
+            try grantFamily(plan.family, to: report.principalID, ownerToken: ownerToken))
+        }
       } catch {
+        let cause = (error as? GrantFailure)?.cause ?? (error as? AgentSetupError)?.serviceCause
+        let revoked = revoke(grants, ownerToken: ownerToken)
         throw FamilyMigrationError.createFailed(
           agent: planned.name, cause: "\(error)",
-          rolledBack: disable(created, ownerToken: ownerToken),
-          serviceCause: (error as? AgentSetupError)?.serviceCause)
+          rolledBack: revoked + disable(created, ownerToken: ownerToken), serviceCause: cause)
       }
     }
     return created
+  }
+
+  // MARK: - Grants
+
+  private struct GrantFailure: Error, CustomStringConvertible {
+    let reason: String
+    let cause: ServiceCause?
+
+    var description: String { "grant.add for its family failed: \(reason)" }
+  }
+
+  private func grantFamily(_ family: String, to id: String, ownerToken: String) throws -> Int64 {
+    let service = connect(storeFolder.appendingPathComponent(ServiceFiles.socketName).path)
+    let response: WireResponse
+    do {
+      response = try service.exchange(
+        WireRequest(
+          token: ownerToken, operation: "grant.add",
+          arguments: [
+            "reader_kind": .string("principal"), "reader": .string(id),
+            "target_kind": .string("family"), "target": .string(family),
+          ]))
+    } catch {
+      throw GrantFailure(reason: "\(error)", cause: ServiceCause.of(connectionError: error))
+    }
+    if let failure = response.failure {
+      let code = failure.code.rawValue
+      throw GrantFailure(
+        reason: "\(code): \(failure.message)",
+        cause: .refused(code: code, message: failure.message))
+    }
+    guard case .object(let fields)? = response.result, case .integer(let grant)? = fields["id"]
+    else {
+      let what = "grant.add answered without a grant id"
+      throw GrantFailure(reason: what, cause: .invalidReply(what))
+    }
+    return grant
+  }
+
+  /// Revokes each grant and says, for each, whether that worked.
+  private func revoke(_ grants: [Int64], ownerToken: String) -> [String] {
+    let service = connect(storeFolder.appendingPathComponent(ServiceFiles.socketName).path)
+    return grants.map { grant in
+      do {
+        let response = try service.exchange(
+          WireRequest(
+            token: ownerToken, operation: "grant.revoke", arguments: ["id": .integer(grant)]))
+        if let failure = response.failure {
+          return "read grant \(grant) is still there (revoking it failed: \(failure.message))"
+        }
+        return "read grant \(grant) revoked"
+      } catch {
+        return "read grant \(grant) is still there (revoking it failed: \(error))"
+      }
+    }
   }
 
   /// Disables each agent and says, for each, whether that worked and which files remain.
