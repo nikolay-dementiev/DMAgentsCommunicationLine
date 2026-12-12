@@ -18,6 +18,24 @@ public enum ServiceHostError: Error, Equatable {
   case connectionLimitDoesNotFit(configured: Int, usable: Int, openFileLimit: UInt64)
 }
 
+extension ServiceHostError: CustomStringConvertible {
+  public var description: String {
+    switch self {
+    case .alreadyRunning: "another instance is already running on this store"
+    case .unexpectedFileAtSocketPath(let path):
+      "\(path) is not a socket of this user. Move it away and start again."
+    case .unexpectedFileAtLockPath(let path):
+      "\(path) cannot be the lock file: it is not a plain file with one name. "
+        + "Move it away and start again."
+    case .system(let operation, let code):
+      "\(operation) failed: \(String(cString: strerror(code))) (errno \(code))"
+    case .connectionLimitDoesNotFit(let configured, let usable, let limit):
+      "limits.connections is \(configured), but the open-file limit of \(limit) leaves room for "
+        + "\(usable)"
+    }
+  }
+}
+
 /// One service instance: the only opener of the store, listening on a Unix-domain socket inside the
 /// private store folder. Each connection carries one request and one response.
 public final class ServiceHost: @unchecked Sendable {
