@@ -4,7 +4,9 @@ import Foundation
 
 /// Appends one entry to a mailbox file. A seam so that tests can split a write in two.
 public protocol EntryWriter: Sendable {
-  func append(_ data: Data, toFileAt path: String) throws
+  /// `descriptor` is the mailbox, open for appending. The caller measured it, so a write goes to
+  /// the same file even when the path names another one by now.
+  func append(_ data: Data, to descriptor: Int32) throws
 }
 
 /// The whole entry goes out in one `write`, so a writer that ignores the lock (an old script, a
@@ -12,16 +14,7 @@ public protocol EntryWriter: Sendable {
 public struct SingleWriteEntryWriter: EntryWriter {
   public init() {}
 
-  public func append(_ data: Data, toFileAt path: String) throws {
-    // Creating a mailbox is a setup step outside the facade: an entry written to a file that
-    // nobody reads (a typo in the path) would be mail lost without a sign.
-    let descriptor: Int32
-    do {
-      descriptor = try NoFollow.open(path, flags: O_WRONLY | O_APPEND)
-    } catch {
-      throw ChannelError.unavailable("cannot open the mailbox \(path): \(error)")
-    }
-    defer { close(descriptor) }
+  public func append(_ data: Data, to descriptor: Int32) throws {
     let written = data.withUnsafeBytes { write(descriptor, $0.baseAddress, $0.count) }
     guard written == data.count else {
       throw ChannelError.unavailable("mailbox write failed: errno \(errno)")
@@ -92,9 +85,7 @@ public struct FileMailboxChannel: Channel {
     do {
       return try FlockLock.withLock(at: config.lock, timeout: lockTimeout) {
         let existing = try readMailbox()
-        if existing.contains(where: { $0.mailID == mail.mailID.lowercased() }) {
-          return .alreadyThere
-        }
+        if existing.contains(where: { isDelivery(of: entry, by: $0) }) { return .alreadyThere }
         let raw = try NoFollow.readString(config.mailbox)
         // Carriage returns are left out of the comparison: a Swift string treats "\r\n" as one
         // character, so `hasSuffix("\n")` is false for a file that ends in CRLF.
@@ -102,7 +93,7 @@ public struct FileMailboxChannel: Channel {
         let separator =
           raw.isEmpty || scalars.suffix(2) == ["\n", "\n"]
           ? "" : (scalars.last == "\n" ? "\n" : "\n\n")
-        try writer.append(Data((separator + entry).utf8), toFileAt: config.mailbox)
+        try appendWhole(Data((separator + entry).utf8))
         return .delivered
       }
     } catch let error as ChannelError {
@@ -112,11 +103,82 @@ public struct FileMailboxChannel: Channel {
     }
   }
 
-  private func requireMailbox() throws {
-    guard NoFollow.exists(config.mailbox) else {
-      throw ChannelError.unavailable(
-        "the mailbox \(config.mailbox) does not exist or cannot be examined")
+  /// Whether `found` is the whole of `entry`. Only this sender's own entry counts, since another
+  /// sender may use the same Mail-Id, and a cut one (a writer that died halfway) does not.
+  private func isDelivery(of entry: String, by found: MailboxEntry) -> Bool {
+    guard let wanted = MailboxParser.parse(entry).first, let header = wanted.header else {
+      return false
     }
+    return found.mailID == wanted.mailID && found.header?.from == header.from
+      && found.header?.to == header.to && found.header?.tag == header.tag
+      && found.header?.subject == header.subject && found.body == wanted.body
+  }
+
+  /// Appends `data`, or leaves the mailbox as long as it was: a part of an entry would be read as
+  /// mail. Only bytes of this entry are taken back, so a line that a writer without the lock added
+  /// meanwhile stays.
+  private func appendWhole(_ data: Data) throws {
+    // Creating a mailbox is a setup step outside the facade: an entry written to a file that
+    // nobody reads (a typo in the path) would be mail lost without a sign.
+    let descriptor: Int32
+    do {
+      descriptor = try NoFollow.open(config.mailbox, flags: O_RDWR | O_APPEND)
+    } catch {
+      throw ChannelError.unavailable("cannot open the mailbox \(config.mailbox): \(error)")
+    }
+    defer { close(descriptor) }
+    let before = lseek(descriptor, 0, SEEK_END)
+    guard before >= 0 else {
+      throw ChannelError.unavailable("cannot measure the mailbox: errno \(errno)")
+    }
+    do {
+      try writer.append(data, to: descriptor)
+    } catch {
+      if let left = partLeft(of: data, in: descriptor, after: before) {
+        throw ChannelError.unavailable("\(error); \(left)")
+      }
+      throw error
+    }
+    guard isStillAtItsPath(descriptor) else {
+      throw ChannelError.unavailable(
+        "the mailbox was replaced while the entry was written: it is not in the file readers "
+          + "see, send it again")
+    }
+  }
+
+  private func isStillAtItsPath(_ descriptor: Int32) -> Bool {
+    var open = stat()
+    var named = stat()
+    return fstat(descriptor, &open) == 0 && lstat(config.mailbox, &named) == 0
+      && open.st_dev == named.st_dev && open.st_ino == named.st_ino
+  }
+
+  /// Removes what the failed append wrote; says why when it could not.
+  private func partLeft(of data: Data, in descriptor: Int32, after before: off_t) -> String? {
+    let added = lseek(descriptor, 0, SEEK_END) - before
+    guard added > 0 else { return nil }
+    let kept = "a part of the entry stays in the mailbox"
+    guard added <= data.count else { return "\(kept): others wrote after it" }
+    var tail = Data(count: Int(added))
+    let read = tail.withUnsafeMutableBytes {
+      pread(descriptor, $0.baseAddress, $0.count, before)
+    }
+    guard read == tail.count, data.starts(with: tail) else {
+      return "\(kept): what follows the old end is not only this entry"
+    }
+    guard ftruncate(descriptor, before) == 0, fsync(descriptor) == 0 else {
+      return "\(kept): errno \(errno)"
+    }
+    return nil
+  }
+
+  private func requireMailbox() throws {
+    do {
+      if try NoFollow.exists(config.mailbox) { return }
+    } catch {
+      throw ChannelError.unavailable("the mailbox cannot be used: \(error)")
+    }
+    throw ChannelError.unavailable("the mailbox \(config.mailbox) does not exist")
   }
 
   private func readMailbox() throws -> [MailboxEntry] {
@@ -137,7 +199,14 @@ public struct FileMailboxChannel: Channel {
   /// The line of the newest header the role has read. A cursor that cannot be used shows every
   /// entry again and says so: hiding mail is the worse failure.
   private func cursor(lines: Int) -> Int {
-    guard NoFollow.exists(config.seen) else {
+    let present: Bool
+    do {
+      present = try NoFollow.exists(config.seen)
+    } catch {
+      complain("cursor \(config.seen) cannot be read (\(error)); every entry is shown")
+      return 0
+    }
+    guard present else {
       // Said once per channel: a waiting agent polls, and a cursor that was never written is a
       // state, not a new fault each time.
       if missingCursorSaid.claim() {
@@ -184,7 +253,7 @@ public struct FileMailboxChannel: Channel {
   public func readCopy(_ copy: ChannelCopy) async throws -> ChannelCopy {
     let entries = try readMailbox()
     guard let line = Int(copy.reference),
-      let entry = entries.first(where: { $0.line == line && $0.key == copy.key })
+      let entry = entries.first(where: { $0.line == line && key(of: $0) == copy.key })
     else {
       throw ChannelError.unavailable("entry \(copy.key) is no longer at line \(copy.reference)")
     }
@@ -206,14 +275,14 @@ public struct FileMailboxChannel: Channel {
         var handledBeyond = false
         for entry in entries where entry.line > current && isMine(entry) {
           if blockedAt != nil {
-            if handled.contains(entry.key) { handledBeyond = true }
+            if handled.contains(key(of: entry)) { handledBeyond = true }
             continue
           }
-          guard handled.contains(entry.key) else {
+          guard handled.contains(key(of: entry)) else {
             blockedAt = entry.line
             continue
           }
-          acknowledged.append(entry.key)
+          acknowledged.append(key(of: entry))
           if entry.header != nil { target = entry.line }
         }
         if target > current { try CursorStore.write(path: config.seen, line: target) }
@@ -239,11 +308,21 @@ public struct FileMailboxChannel: Channel {
     return header.to == config.role
   }
 
-  private func copy(of entry: MailboxEntry, receivedMs: Int, body: String?) -> ChannelCopy {
+  private func sender(of entry: MailboxEntry) -> (name: String, peer: Peer?) {
     let peer = entry.header.flatMap { header in peers.first { $0.role == header.from } }
+    return (peer?.name ?? entry.header?.from ?? "?", peer)
+  }
+
+  private func key(of entry: MailboxEntry) -> ItemKey {
+    let key = entry.key
+    return key.isPositional ? key : ItemKey(mailID: key.value, sender: sender(of: entry).name)
+  }
+
+  private func copy(of entry: MailboxEntry, receivedMs: Int, body: String?) -> ChannelCopy {
+    let (name, peer) = sender(of: entry)
     return ChannelCopy(
       channel: .file, key: entry.key, reference: String(entry.line),
-      from: peer?.name ?? entry.header?.from ?? "?", fromResolved: peer != nil,
+      from: name, fromResolved: peer != nil,
       tag: entry.header?.tag ?? "", subject: entry.header?.subject ?? entry.headerLine,
       receivedMs: receivedMs, body: body, parsed: entry.header != nil)
   }

@@ -210,4 +210,16 @@ import Testing
       _ = try withoutCommline.settingMode(.dual, for: "alice")
     }
   }
+  @Test(arguments: ["A:B", "A[1", "A]1", "A\nB", "A -> B"])
+  func aRoleThatWouldBreakAHeaderIsRefused(role: String) {
+    let data = MasterFixture.data { value in
+      MasterFixture.edit(&value, agent: "bob") { agent in
+        var file = agent["file"] as? [String: Any] ?? [:]
+        file["role"] = role
+        agent["file"] = file
+      }
+    }
+    #expect(throws: MasterError.self) { try MasterFile.parse(data) }
+  }
+
 }

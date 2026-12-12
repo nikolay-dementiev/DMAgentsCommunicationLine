@@ -15,7 +15,19 @@ public enum ItemMerger {
       return MergedItem(key: key, copies: sorted, conflict: disagree(sorted))
     }
     return items.sorted {
-      ($0.receivedMs, $0.key.value) < ($1.receivedMs, $1.key.value)
+      ($0.receivedMs, $0.key.qualified) < ($1.receivedMs, $1.key.qualified)
+    }
+  }
+
+  /// Names each item so that it can be told apart: the sender is added where a Mail-Id occurs for
+  /// more than one of the items.
+  public static func naming(_ items: [MergedItem]) -> [MergedItem] {
+    var uses: [String: Int] = [:]
+    for item in items { uses[item.key.value, default: 0] += 1 }
+    return items.map { item in
+      MergedItem(
+        key: item.key, copies: item.copies, conflict: item.conflict,
+        shownKey: (uses[item.key.value] ?? 0) > 1 ? item.key.qualified : item.key.value)
     }
   }
 
@@ -34,7 +46,6 @@ public enum ItemMerger {
     guard let first = copies.first else { return false }
     for other in copies.dropFirst() {
       if other.tag != first.tag || other.subject != first.subject { return true }
-      if first.fromResolved && other.fromResolved && first.from != other.from { return true }
       if let a = first.body, let b = other.body, normalize(a) != normalize(b) { return true }
     }
     return false

@@ -295,3 +295,23 @@ Contracts added in CLI-7: the wire operations `setting.list` and `setting.audit`
 four documents (version 1), and the exit status 12. Unchanged: the schema, every other operation, document and
 text, the instruction and command file templates, and the exit statuses 0 to 11. Contracts stay open until the
 0.2 release.
+
+## Corrections before the release
+
+- A Mail-Id belongs to its sender. Where several senders used one, an item is shown and typed as
+  `<mail-id>@<sender>`; a bare Mail-Id that fits several unhandled items is refused (`ambiguous_key`). The ledger
+  records the sender; older records count for every sender.
+- A change of the master file is compared, written and undone under one lock; it is not undone over a later
+  writer's change (`superseded`), and never over a master that cannot be read (`not_undone`). `mail-retire` repeats its checks after the confirmation.
+- While the settings script fails, `send` and `resend` refuse cached settings that are older than the master file
+  or name a retired family (`stale_settings`).
+- A failed or cut append never counts as delivered. The checks of the switch tools acknowledge nothing and create
+  no lock file.
+- Settings are used only when they name the agent of `--as`; a state folder chosen by option keeps one cache per
+  agent. A state folder that is a link or writable by others is refused (`state_dir_untrusted`).
+- Created files get their mode whatever the umask is. The service refuses a lock path that is a link, a pipe or a
+  second name of another file.
+- Roles and tags that would break a mailbox header are refused. View scripts read only a master they can trust:
+  run `mail-settings generate` again after the upgrade.
+- Long commline answers are read whole, and a cut one is reported as cut. `mail-status` reports the ledger of
+  every agent and events with impossible times; unexaminable paths and pipes are failures, not empty files.

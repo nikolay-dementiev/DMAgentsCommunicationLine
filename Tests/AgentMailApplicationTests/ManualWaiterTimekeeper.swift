@@ -64,7 +64,7 @@ final class ManualWaiterTimekeeper: WaiterTimekeeper, @unchecked Sendable {
   /// reaches a sleep at every rest point of its loop, so this is where a test can act on it.
   func untilSleeping(for length: Duration? = nil) async {
     while !isSleeping(for: length) {
-      await nextSleep()
+      await nextSleep(for: length)
       if Task.isCancelled { return }
     }
   }
@@ -105,10 +105,12 @@ final class ManualWaiterTimekeeper: WaiterTimekeeper, @unchecked Sendable {
   }
 
   private func isSleeping(for length: Duration?) -> Bool {
-    lock.withLock {
-      guard let length else { return !sleepers.isEmpty }
-      return sleepers.values.contains { $0.length == length }
-    }
+    lock.withLock { isSleepingLocked(for: length) }
+  }
+
+  private func isSleepingLocked(for length: Duration?) -> Bool {
+    guard let length else { return !sleepers.isEmpty }
+    return sleepers.values.contains { $0.length == length }
   }
 
   private func newID() -> Int {
@@ -118,13 +120,15 @@ final class ManualWaiterTimekeeper: WaiterTimekeeper, @unchecked Sendable {
     }
   }
 
-  /// Returns when the next sleep starts, or when the task is cancelled.
-  private func nextSleep() async {
+  /// Returns when a sleep of `length` is in progress or starts, or when the task is cancelled. The
+  /// check and the registration of the arrival are one step under the lock: a sleep that began
+  /// between a caller's own check and this registration would otherwise be missed for good.
+  private func nextSleep(for length: Duration?) async {
     let id = newID()
     await withTaskCancellationHandler {
       await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
         let resumeAtOnce = lock.withLock { () -> Bool in
-          if cancelledArrivals.remove(id) != nil { return true }
+          if cancelledArrivals.remove(id) != nil || isSleepingLocked(for: length) { return true }
           arrivals[id] = continuation
           return false
         }

@@ -178,6 +178,57 @@ private let realHome = FileManager.default.homeDirectoryForCurrentUser.path
       "the line says why: \(inbox.stderr)")
   }
 
+  private static let retiredMaster =
+    #"{"version":1,"families":{"fam":{"retired":true}},"agents":{"alice":{"family":"fam"}}}"#
+
+  /// The master is newer than the cache, or older than it and says the family is retired.
+  @Test(arguments: [
+    (#"{"version":1,"families":{"fam":{}},"agents":{"alice":{"family":"fam"}}}"#, false),
+    (Self.retiredMaster, false), (Self.retiredMaster, true),
+  ])
+  func aSendNeverUsesCachedSettingsThatTheMasterHasOvertaken(
+    master: String, writtenBeforeTheCache: Bool
+  ) async throws {
+    let world = try await World(bobMode: "commline", aliceMode: "commline")
+    let settings = "\(world.home)/.config/agent-mail"
+    func writeMaster() throws {
+      try master.write(
+        toFile: "\(settings)/agents_settings.json", atomically: true, encoding: .utf8)
+    }
+    if writtenBeforeTheCache { try writeMaster() }
+    await #expect(try world.run(["--as", "alice", "status"]).status == 0, "the cache is written")
+    if !writtenBeforeTheCache { try writeMaster() }
+    try "#!/bin/bash\nexit 1\n".write(
+      toFile: "\(settings)/agents_settings_alice.sh", atomically: true, encoding: .utf8)
+    let before = world.folder.read("box/MAILBOX.md")
+
+    let sent = try await world.run(
+      ["--as", "alice", "send", "--to", "bob", "--tag", "T", "--subject", "s", "--body-file", "-"],
+      stdin: "body\n")
+
+    #expect(sent.status == 1, "the send fails: \(sent.stdout) \(sent.stderr)")
+    #expect(sent.stderr.contains("nothing was sent"), "and says so: \(sent.stderr)")
+    #expect(world.folder.read("box/MAILBOX.md") == before, "nothing reaches the mailbox")
+  }
+
+  @Test func anAgentWithoutAFileMailboxSendsThroughCachedSettings() async throws {
+    let world = try await World(bobMode: "commline", aliceMode: "commline")
+    try world.writeSettings(agent: "alice", mode: "commline", peerMode: "commline", file: false)
+    await #expect(try world.run(["--as", "alice", "status"]).status == 0, "the cache is written")
+    let settings = "\(world.home)/.config/agent-mail"
+    try Self.retiredMaster.write(
+      toFile: "\(settings)/agents_settings.json", atomically: true, encoding: .utf8)
+    try "#!/bin/bash\nexit 1\n".write(
+      toFile: "\(settings)/agents_settings_alice.sh", atomically: true, encoding: .utf8)
+
+    let sent = try await world.run(
+      ["--as", "alice", "send", "--to", "bob", "--tag", "T", "--subject", "s", "--body-file", "-"],
+      stdin: "body\n")
+
+    #expect(!sent.stderr.contains("nothing was sent"), "no mailbox to protect: \(sent.stderr)")
+    #expect(sent.stdout.contains("commline"), "commline carries it: \(sent.stdout) \(sent.stderr)")
+  }
+
   @Test func aBrokenSettingsScriptRoutesASendToTheFileMailboxAndSaysSoInJSON() async throws {
     let world = try await World(bobMode: "commline", aliceMode: "commline")
     await #expect(try world.run(["--as", "alice", "status"]).status == 0, "the cache is written")
@@ -249,6 +300,57 @@ private let realHome = FileManager.default.homeDirectoryForCurrentUser.path
       ["--as", "alice", "--settings-dir", moved, "--state-dir", moved, "status"])
     #expect(status.status == 4, "status still answers without settings, degraded: \(status.stderr)")
     #expect(status.stdout.contains("settings none"), "and says there are none: \(status.stdout)")
+  }
+
+  @Test func agentsThatShareAStateFolderKeepTheirOwnSettingsCache() async throws {
+    let world = try await World()
+    let shared = world.folder.file("shared")
+    try FileManager.default.createDirectory(
+      atPath: shared, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+    for agent in ["alice", "bob"] {
+      _ = try await world.run(["--as", agent, "--state-dir", shared, "status"])
+    }
+    try "#!/bin/bash\nexit 1\n".write(
+      toFile: "\(world.home)/.config/agent-mail/agents_settings_alice.sh", atomically: false,
+      encoding: .utf8)
+
+    let status = try await world.run(["--as", "alice", "--state-dir", shared, "--json", "status"])
+
+    #expect(status.stdout.contains("cache"), "alice still has a cache of her own: \(status.stdout)")
+    #expect(status.stdout.contains("\"agent\":\"alice\""), "and it is hers: \(status.stdout)")
+  }
+
+  @Test(arguments: ["others can write it", "it is a link"])
+  func anUntrustedStateFolderStopsTheFacade(fault: String) async throws {
+    let world = try await World()
+    let state = world.folder.file("state/alice")
+    let elsewhere = world.folder.file("state/real")
+    try FileManager.default.createDirectory(
+      atPath: fault == "it is a link" ? elsewhere : state, withIntermediateDirectories: true,
+      attributes: [.posixPermissions: 0o700])
+    if fault == "it is a link" {
+      try FileManager.default.createSymbolicLink(atPath: state, withDestinationPath: elsewhere)
+    } else {
+      #expect(chmod(state, 0o777) == 0, "the folder is opened to everyone")
+    }
+
+    let result = try await world.run(["--as", "alice", "--json", "inbox"])
+
+    #expect(result.status == 1, "exit 1: \(result.stdout)")
+    #expect(result.stderr.contains("state_dir_untrusted"), "the code: \(result.stderr)")
+  }
+
+  @Test func nothingIsWrittenIntoAChosenStateFolderThatOthersCanWrite() async throws {
+    let world = try await World()
+    let state = world.folder.file("state/alice")
+    try FileManager.default.createDirectory(atPath: state, withIntermediateDirectories: true)
+    #expect(chmod(state, 0o777) == 0, "the folder is opened to everyone")
+
+    let result = try await world.run(["--as", "alice", "--state-dir", state, "--json", "inbox"])
+
+    #expect(result.stderr.contains("state_dir_untrusted"), "refused: \(result.stderr)")
+    let left = try FileManager.default.contentsOfDirectory(atPath: state)
+    #expect(left.isEmpty, "and no cache or event log is written there: \(left)")
   }
 
   @Test func theRealHomeIsNeverTouched() async throws {

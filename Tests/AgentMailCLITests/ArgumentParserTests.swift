@@ -57,6 +57,19 @@ private func parse(_ arguments: [String], environment: [String: String] = [:]) t
     #expect(fromFlag.settingsDir == "/flag-s" && fromFlag.stateDir == "/flag-t", "the flag wins")
   }
 
+  @Test func aRepeatedSendOptionIsAUsageError() {
+    let line = [
+      "--as", "a", "send", "--to", "b", "--to", "c", "--tag", "T", "--subject", "s",
+      "--body-file", "-",
+    ]
+    #expect(
+      throws: UsageError("send takes --to only once"),
+      "the second --to must not silently replace the first"
+    ) {
+      _ = try ArgumentParser.parse(line, environment: [:])
+    }
+  }
+
   @Test func wrongCommandLinesAreUsageErrors() {
     let bad: [[String]] = [
       [],
@@ -89,4 +102,13 @@ private func parse(_ arguments: [String], environment: [String: String] = [:]) t
       }
     }
   }
+  @Test(arguments: ["", "a:b", "a[b", "a]b", "a\nb"])
+  func aTagThatWouldBreakAHeaderIsAUsageError(tag: String) {
+    #expect(throws: UsageError.self) {
+      try ArgumentParser.parse(
+        ["--as", "a", "send", "--to", "b", "--tag", tag, "--subject", "s", "--body-file", "f"],
+        environment: [:])
+    }
+  }
+
 }

@@ -48,17 +48,24 @@ public struct Reconciler: Sendable {
 
     var fileEntries: [MailboxEntry] = []
     for path in Set(members.compactMap { $0.file?.mailbox }).sorted() {
-      guard NoFollow.exists(path) else {
-        degraded.append(AgentDegradation(agent: "mailbox", reason: "\(path) does not exist"))
-        continue
-      }
       do {
+        guard try NoFollow.exists(path) else {
+          degraded.append(AgentDegradation(agent: "mailbox", reason: "\(path) does not exist"))
+          continue
+        }
         fileEntries += MailboxParser.parse(try NoFollow.readString(path))
       } catch {
         degraded.append(AgentDegradation(agent: "mailbox", reason: "\(path): \(error)"))
       }
     }
-    let fileIDs = Set(fileEntries.compactMap { $0.mailID?.lowercased() })
+    // A Mail-Id belongs to its sender, so an entry of one sender is not the copy of another's.
+    let inMailbox = Set(
+      fileEntries.compactMap { entry -> ItemKey? in
+        guard let id = entry.mailID?.lowercased() else { return nil }
+        let from = entry.header?.from
+        let sender = members.first(where: { $0.file?.role == from })?.name ?? from ?? "?"
+        return ItemKey(mailID: id, sender: sender)
+      })
 
     var pending: [String: [ChannelCopy]] = [:]
     var ledgers: [String: LedgerSnapshot] = [:]
@@ -108,8 +115,11 @@ public struct Reconciler: Sendable {
       // Degraded above: nothing can be said about a channel or ledger that could not be read.
       guard let waiting = pending[recipient.name], !unreadableLedgers.contains(recipient.name)
       else { continue }
-      let handled = ledgers[recipient.name]?.contains(ItemKey(mailID: id)) == true
-      if !waiting.contains(where: { $0.key.value == id }) && !handled {
+      // The sender as the recipient's facade names it, because a Mail-Id alone is not a message.
+      let from = entry.header?.from
+      let sender = members.first(where: { $0.file?.role == from })?.name ?? from ?? "?"
+      let handled = ledgers[recipient.name]?.contains(ItemKey(mailID: id, sender: sender)) == true
+      if !waiting.contains(where: { $0.key.value == id && $0.from == sender }) && !handled {
         findings.append(
           Finding(
             kind: "missing_commline_copy", mailID: id, agent: recipient.name,
@@ -120,7 +130,8 @@ public struct Reconciler: Sendable {
     for recipient in members {
       for copy in pending[recipient.name] ?? [] where !copy.key.isPositional {
         let id = copy.key.value
-        guard !fileIDs.contains(id), let sender = members.first(where: { $0.name == copy.from })
+        guard !inMailbox.contains(ItemKey(mailID: id, sender: copy.from)),
+          let sender = members.first(where: { $0.name == copy.from })
         else { continue }
         let record: OutboxRecord?
         do {

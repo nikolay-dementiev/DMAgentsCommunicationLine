@@ -16,6 +16,7 @@ extension AgentMailApp {
       do {
         let record = try JSONOutbox(directory: "\(context.stateDir)/outbox").load(mailID: mailID)
         guard let record else { throw SendError.unknownMailID(mailID) }
+        if let refusal = context.fileSendRefusal { return staleSettings(refusal, json: json) }
         let report = try await context.set.resend(mailID: mailID)
         return result(
           Renderers.send(
@@ -60,6 +61,7 @@ extension AgentMailApp {
     } catch {
       return fail("usage", "cannot read the body: \(error)", status: .usage, json: json)
     }
+    if let refusal = context.fileSendRefusal { return staleSettings(refusal, json: json) }
     let mode = context.resolution.source == .script ? peer.mode ?? .file : .file
     let route = RouteTable.route(for: mode)
     if route.contains(.file), MailboxParser.containsHeaderLine(body) {

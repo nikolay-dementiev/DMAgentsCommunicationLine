@@ -14,9 +14,20 @@ import Testing
     #expect(!DisplayNameRule.isAccepted(text), "\(text.debugDescription) is refused")
   }
 
+  /// Format characters (bidirectional controls, zero-width characters) and line or paragraph
+  /// separators change how a name reads without showing, so they are refused like controls.
+  @Test(arguments: [
+    "a\u{200B}b", "a\u{200E}b", "a\u{202E}b", "a\u{2066}b", "a\u{FEFF}b", "a\u{00AD}b",
+    "a\u{2028}b", "a\u{2029}b",
+  ])
+  func test_accepted_formatOrSeparatorCharacter_isRefused(text: String) {
+    #expect(!DisplayNameRule.isAccepted(text), "\(text.debugDescription) is refused")
+  }
+
   @Test func test_description_namesTheRule() {
     #expect(
-      DisplayNameRule.description == "must not contain control characters or backticks",
+      DisplayNameRule.description
+        == "must not contain control, format or line separator characters, or backticks",
       "the sentence the service and the command line share")
   }
 }

@@ -45,6 +45,31 @@ import Testing
       .map { String(format: "%02x", $0) }.joined()
   }
 
+  /// Types the family name, but only after something happened while the question was open.
+  private struct SlowTerminal: Terminal {
+    let meanwhile: @Sendable () -> Void
+    var isInteractive: Bool { true }
+    func ask(_ prompt: String) -> String? {
+      meanwhile()
+      return "fam"
+    }
+  }
+
+  @Test func mailThatArrivesWhileTheQuestionIsOpenStopsTheRetirement() async throws {
+    let family = try await readyFamily()
+    let path = family.folder.file("box/MAILBOX.md")
+    let terminal = SlowTerminal {
+      let entry = "## 2026-12-02 09:30 [BETA -> ALPHA: INFO] Late\n\nbody\n"
+      let before = (try? String(contentsOfFile: path, encoding: .utf8)) ?? ""
+      try? (before + entry).write(toFile: path, atomically: true, encoding: .utf8)
+    }
+
+    let result = try await retire(family, terminal: terminal)
+
+    #expect(result.status == 3, "refused: \(result.stdout) \(result.stderr)")
+    #expect(try refusals(result).contains("unhandled_file_entry"), "the late entry is seen")
+  }
+
   // MARK: - Refusals
 
   @Test func anAgentThatIsNotOnCommlineBlocksTheRetirement() async throws {

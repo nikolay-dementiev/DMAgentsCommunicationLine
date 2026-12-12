@@ -71,6 +71,22 @@ import Testing
     #expect(report.findings.first?.mailID == RealFamily.id1, "the Mail-Id")
   }
 
+  @Test func anotherSendersEntryDoesNotHideAMissingFileCopy() async throws {
+    let family = try await RealFamily()
+    try await family.send(RealFamily.id1)
+    // bob uses the same Mail-Id towards alice, and only the commline copy arrives.
+    try await family.sendBack(RealFamily.id1)
+    try JSONOutbox(directory: "\(family.folder.path)/state/bob/outbox").save(
+      OutboxRecord(
+        mailID: RealFamily.id1, to: "alice", tag: "INFO", subject: "S", body: "B", route: .dual,
+        results: ["file": .pending, "commline": .delivered], createdMs: 1))
+
+    let report = await family.reconcile()
+
+    #expect(report.findings.map(\.kind) == ["missing_file_copy"], "flagged: \(report.findings)")
+    #expect(report.findings.first?.agent == "alice", "the recipient of bob's message")
+  }
+
   @Test func aStoppedServiceDegradesTheRecipientAndHidesNoMail() async throws {
     let family = try await RealFamily()
     try await family.send(RealFamily.id1)

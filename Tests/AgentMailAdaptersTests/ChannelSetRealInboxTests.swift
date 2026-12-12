@@ -113,7 +113,8 @@ private struct World {
     let ack = try await set.acknowledge(mailID)
     #expect(ack.exitStatus == .partial, "exit 3: handled, commline copy not acknowledged")
     #expect(
-      world.bobLedger.snapshot().contains(ItemKey(mailID: mailID)), "the ledger line is durable")
+      world.bobLedger.snapshot().contains(ItemKey(mailID: mailID, sender: "alice")),
+      "the ledger line is durable")
     #expect(world.bobEvents.kinds.contains("ack_copy_failed"), "the failed copy is an event")
     try await world.service.restart()
     #expect(try await set.inbox().items.isEmpty, "the handled item is not shown again")

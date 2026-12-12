@@ -54,6 +54,11 @@ public final class CommlineTestService: @unchecked Sendable {
     let suffix = UUID().uuidString.prefix(8).lowercased()
     let service = CommlineTestService(root: "/tmp/am-\(suffix)")
     let manager = FileManager.default
+    // Without intermediate folders: an existing folder of that name is an error, and the folder
+    // is private from the start.
+    try manager.createDirectory(
+      atPath: service.root, withIntermediateDirectories: false,
+      attributes: [.posixPermissions: 0o700])
     for sub in ["bin", "home", "agents"] {
       try manager.createDirectory(
         atPath: "\(service.root)/\(sub)", withIntermediateDirectories: true)
@@ -89,14 +94,37 @@ public final class CommlineTestService: @unchecked Sendable {
       guard lstat(folder, &info) == 0, info.st_mode & S_IFMT == S_IFDIR, info.st_uid == getuid()
       else { continue }
       guard let owner = pid(in: "\(folder)/owner.pid"), !isAlive(owner) else { continue }
-      if let service = pid(in: "\(folder)/service.pid"), service > 1, isAlive(service),
-        let line = try? execute(
-          "/bin/ps", ["-o", "command=", "-p", "\(service)"], environment: [:]),
-        line.stdout.contains("\(folder)/bin/commline-service")
-      {
-        Foundation.kill(service, SIGKILL)
+      if let service = pid(in: "\(folder)/service.pid"), service > 1, isAlive(service) {
+        let line: (status: Int32, stdout: String, stderr: String)
+        do {
+          line = try execute("/bin/ps", ["-o", "command=", "-p", "\(service)"], environment: [:])
+        } catch {
+          // The service may still run: the folder stays, so a later run can try again.
+          note("cannot tell what process \(service) of \(folder) is (\(error)); left alone")
+          continue
+        }
+        guard line.status == 0 else {
+          note("ps failed for process \(service) of \(folder): \(line.stderr); left alone")
+          continue
+        }
+        if line.stdout.contains("\(folder)/bin/commline-service") {
+          Foundation.kill(service, SIGKILL)
+        }
       }
-      try? manager.removeItem(atPath: folder)
+      remove(folder)
+    }
+  }
+
+  /// A line on standard error for a problem of the harness that must not pass unseen.
+  private static func note(_ text: String) {
+    FileHandle.standardError.write(Data("commline test harness: \(text)\n".utf8))
+  }
+
+  private static func remove(_ folder: String) {
+    do {
+      try FileManager.default.removeItem(atPath: folder)
+    } catch {
+      note("cannot remove \(folder): \(error)")
     }
   }
 
@@ -131,7 +159,7 @@ public final class CommlineTestService: @unchecked Sendable {
   deinit {
     // Only a signal: waiting for the exit belongs to an explicit `await stop()`.
     if let process, process.isRunning { Foundation.kill(process.processIdentifier, SIGKILL) }
-    try? FileManager.default.removeItem(atPath: root)
+    Self.remove(root)
   }
 
   public func addAgent(family: String, name: String) async throws -> Agent {
@@ -180,8 +208,7 @@ public final class CommlineTestService: @unchecked Sendable {
   }
 
   public func stop() async {
-    // The work cannot fail, so the error of `run` is only the type system's.
-    _ = try? await OffPool.run { self.stopBlocking() }
+    await OffPool.blocking { self.stopBlocking() }
   }
 
   private func stopBlocking() {
@@ -191,18 +218,18 @@ public final class CommlineTestService: @unchecked Sendable {
     // to hang after a kill, so the exit is polled and a test never waits on it for long.
     if !waitForExit(process, seconds: 3) {
       Foundation.kill(process.processIdentifier, SIGKILL)
-      _ = waitForExit(process, seconds: 3)
+      if !waitForExit(process, seconds: 3) { Self.note("the service did not exit after SIGKILL") }
     }
   }
 
   public func kill() async {
-    _ = try? await OffPool.run { self.killBlocking() }
+    await OffPool.blocking { self.killBlocking() }
   }
 
   private func killBlocking() {
     guard let process, process.isRunning else { return }
     Foundation.kill(process.processIdentifier, SIGKILL)
-    _ = waitForExit(process, seconds: 3)
+    if !waitForExit(process, seconds: 3) { Self.note("the service did not exit after SIGKILL") }
   }
 
   private func waitForExit(_ process: Process, seconds: Double) -> Bool {
@@ -255,6 +282,9 @@ public final class CommlineTestService: @unchecked Sendable {
         FileManager.default.createFile(atPath: "\(root)/service.log", contents: nil)
         return FileHandle(forWritingAtPath: "\(root)/service.log") ?? FileHandle.nullDevice
       }()
+    // A restart appends to the log of the run before; a line says where this run starts.
+    log.seekToEndOfFile()
+    log.write(Data("--- service start ---\n".utf8))
     child.standardOutput = log
     child.standardError = log
     try child.run()
@@ -300,7 +330,8 @@ public final class CommlineTestService: @unchecked Sendable {
     let child = Process()
     child.executableURL = URL(fileURLWithPath: executable)
     child.arguments = arguments
-    child.environment = ["PATH": "/usr/bin:/bin"].merging(environment) { $1 }
+    // A HOME that is not the account's: a program that looks there finds nothing of the user's.
+    child.environment = ["PATH": "/usr/bin:/bin", "HOME": "/var/empty"].merging(environment) { $1 }
     let out = Pipe()
     let err = Pipe()
     child.standardOutput = out
@@ -308,6 +339,10 @@ public final class CommlineTestService: @unchecked Sendable {
     child.standardInput = FileHandle.nullDevice
     try child.run()
     let (outData, errData) = Blocking.collect(child, out: out, err: err)
+    if child.terminationReason == .uncaughtSignal {
+      throw HarnessError(
+        description: "\(executable) was ended by signal \(child.terminationStatus)")
+    }
     return (
       child.terminationStatus, String(decoding: outData, as: UTF8.self),
       String(decoding: errData, as: UTF8.self)

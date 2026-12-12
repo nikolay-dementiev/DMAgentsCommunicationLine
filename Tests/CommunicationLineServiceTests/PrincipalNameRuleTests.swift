@@ -16,7 +16,7 @@ struct PrincipalNameRuleTests {
     #expect(response.failure?.code == .invalidName, "the service refuses it as invalid_name")
     #expect(
       response.failure?.message
-        == "\(field) must not contain control characters or backticks",
+        == "\(field) must not contain control, format or line separator characters, or backticks",
       "the message names the field and the rule")
   }
 }

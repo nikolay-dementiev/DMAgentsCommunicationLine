@@ -58,9 +58,12 @@ enum RetireTool {
       ])
     }
     let timeout = Duration.seconds(options.channelTimeoutSeconds)
-    let list = try await RetireChecks(
-      runner: dependencies.runner, timeout: timeout, nowMs: Int(dependencies.clock.nowMs())
-    ).refusals(master: master, family: family)
+    func checks() async throws -> [RetireRefusal] {
+      try await RetireChecks(
+        runner: dependencies.runner, timeout: timeout, nowMs: Int(dependencies.clock.nowMs())
+      ).refusals(master: master, family: family)
+    }
+    let list = try await checks()
     if !list.isEmpty { return refuse(list) }
 
     let answer = dependencies.terminal.ask("Retire \(family)? Type the family name to confirm: ")
@@ -69,6 +72,10 @@ enum RetireTool {
         RetireRefusal(code: "declined", agent: nil, detail: "the family name was not typed")
       ])
     }
+
+    // The question can stay open for a long time: mail may have arrived in the meantime.
+    let changed = try await checks()
+    if !changed.isEmpty { return refuse(changed) }
 
     let settingsDir = options.settingsDir
     let runner = dependencies.runner

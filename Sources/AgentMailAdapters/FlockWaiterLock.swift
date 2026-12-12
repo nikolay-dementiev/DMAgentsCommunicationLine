@@ -37,14 +37,14 @@ public struct FlockWaiterLock: WaiterLock {
     // `isHeld` probes with a shared lock for a moment; a few short retries keep that probe from
     // being mistaken for a running waiter, while a real waiter still answers "held" at once.
     var refused: Int32 = 0
-    for attempt in 0..<4 {
+    for attempt in 0..<20 {
       if flock(descriptor, LOCK_EX | LOCK_NB) == 0 {
         refused = 0
         break
       }
       refused = errno
-      guard refused == EWOULDBLOCK, attempt < 3 else { break }
-      usleep(25_000)
+      guard refused == EWOULDBLOCK, attempt < 19 else { break }
+      usleep(5_000)
     }
     guard refused == 0 else {
       close(descriptor)
@@ -58,10 +58,22 @@ public struct FlockWaiterLock: WaiterLock {
     return Lease(descriptor: descriptor)
   }
 
-  /// `true` while some waiter holds the lock.
+  /// `true` while some waiter holds the lock. Asking creates nothing: without the file nobody
+  /// waits.
   public func isHeld() throws -> Bool {
-    let descriptor = try openLockFile()
+    var info = stat()
+    if lstat(path, &info) != 0, errno == ENOENT { return false }
+    let descriptor: Int32
+    do {
+      // A pipe planted here would be waited for without O_NONBLOCK.
+      descriptor = try NoFollow.open(path, flags: O_RDONLY | O_NONBLOCK)
+    } catch {
+      throw Failure(description: "cannot open lock: \(error)")
+    }
     defer { close(descriptor) }
+    guard fstat(descriptor, &info) == 0, info.st_mode & S_IFMT == S_IFREG else {
+      throw Failure(description: "\(path) is not a regular file")
+    }
     if flock(descriptor, LOCK_SH | LOCK_NB) == 0 {
       flock(descriptor, LOCK_UN)
       return false

@@ -56,13 +56,13 @@ final class World: @unchecked Sendable {
   }
 
   /// Writes the settings document and the script that prints it, in the default settings folder.
-  func writeSettings(agent: String, mode: String, peerMode: String) throws {
+  func writeSettings(agent: String, mode: String, peerMode: String, file: Bool = true) throws {
     let isAlice = agent == "alice"
     let me = isAlice ? alice : bob
     let other = isAlice ? bob : alice
     let role = isAlice ? "ALPHA" : "BETA"
     let otherRole = isAlice ? "BETA" : "ALPHA"
-    let document: [String: Any] = [
+    var document: [String: Any] = [
       "version": 1, "agent": agent, "family": "fam", "mode": mode,
       "state_dir": folder.file("state/\(agent)"),
       "file": [
@@ -81,6 +81,7 @@ final class World: @unchecked Sendable {
         ]
       ],
     ]
+    if !file { document["file"] = nil }
     let data = try JSONSerialization.data(withJSONObject: document, options: [.sortedKeys])
     let documentPath = folder.file("docs/\(agent).json")
     try FileManager.default.createDirectory(
@@ -98,6 +99,10 @@ final class World: @unchecked Sendable {
     ["HOME": home, "PATH": "/usr/bin:/bin", "LC_ALL": "C"].merging(extra) { _, new in new }
   }
 
+  func run(_ arguments: [String], umask: String) async throws -> Outcome {
+    try await start(arguments, umask: umask).finish()
+  }
+
   @discardableResult
   func run(
     _ arguments: [String], stdin: String? = nil, extraEnvironment: [String: String] = [:]
@@ -108,11 +113,18 @@ final class World: @unchecked Sendable {
 
   func start(
     _ arguments: [String], stdin: String? = nil, extraEnvironment: [String: String] = [:],
-    keepStdinOpen: Bool = false
+    keepStdinOpen: Bool = false, umask: String? = nil
   ) throws -> RunningProcess {
     let process = Process()
-    process.executableURL = URL(fileURLWithPath: try Self.binaryPath())
-    process.arguments = arguments
+    if let umask {
+      // The mask of a test process is shared by every test, so only a child gets another one.
+      process.executableURL = URL(fileURLWithPath: "/bin/sh")
+      process.arguments =
+        ["-c", "umask \(umask); exec \"$0\" \"$@\"", try Self.binaryPath()] + arguments
+    } else {
+      process.executableURL = URL(fileURLWithPath: try Self.binaryPath())
+      process.arguments = arguments
+    }
     process.environment = environment(extra: extraEnvironment)
     let out = Pipe()
     let err = Pipe()

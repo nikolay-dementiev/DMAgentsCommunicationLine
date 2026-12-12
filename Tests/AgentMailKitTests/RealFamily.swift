@@ -80,6 +80,16 @@ final class RealFamily: @unchecked Sendable {
     }
   }
 
+  /// Sends from bob to alice on commline only.
+  func sendBack(_ id: String) async throws {
+    let peer = Peer(name: "alice", role: "ALPHA", principalID: alice.principalID, mode: .dual)
+    let mail = OutgoingMail(mailID: id, tag: "INFO", subject: "Back", body: "B", route: .dual)
+    guard let channel = master.agents["bob"]?.commline else { return }
+    _ = try await CommlineChannel(
+      config: channel, peers: [peer], runner: FoundationProcessRunner(), timeout: .seconds(5)
+    ).deliver(mail, to: peer)
+  }
+
   /// Sets the mode of every agent in the master.
   func setModes(_ mode: String) {
     guard
@@ -89,6 +99,22 @@ final class RealFamily: @unchecked Sendable {
     for (name, value) in agents {
       guard var entry = value as? [String: Any] else { continue }
       entry["mode"] = mode
+      agents[name] = entry
+    }
+    object["agents"] = agents
+    rawMaster = (try? JSONSerialization.data(withJSONObject: object)) ?? rawMaster
+    if let parsed = try? MasterFile.parse(rawMaster) { master = parsed }
+  }
+
+  /// Gives every agent the marker of a verified facade, which a flip away from `file` asks for.
+  func markFacades() {
+    guard
+      var object = (try? JSONSerialization.jsonObject(with: rawMaster)) as? [String: Any],
+      var agents = object["agents"] as? [String: Any]
+    else { return }
+    for (name, value) in agents {
+      guard var entry = value as? [String: Any] else { continue }
+      entry["facade"] = ["reference_ms": 1000, "verified_ms": 2000]
       agents[name] = entry
     }
     object["agents"] = agents
@@ -115,6 +141,22 @@ final class RealFamily: @unchecked Sendable {
     try FileManager.default.setAttributes(
       [.posixPermissions: 0o600], ofItemAtPath: "\(directory)/agents_settings.json")
     return directory
+  }
+
+  /// Makes every agent a file-only one.
+  func removeCommline() {
+    guard
+      var object = (try? JSONSerialization.jsonObject(with: rawMaster)) as? [String: Any],
+      var agents = object["agents"] as? [String: Any]
+    else { return }
+    for (name, value) in agents {
+      guard var entry = value as? [String: Any] else { continue }
+      entry["commline"] = NSNull()
+      agents[name] = entry
+    }
+    object["agents"] = agents
+    rawMaster = (try? JSONSerialization.data(withJSONObject: object)) ?? rawMaster
+    if let parsed = try? MasterFile.parse(rawMaster) { master = parsed }
   }
 
   /// Points every agent's commline channel at another program.

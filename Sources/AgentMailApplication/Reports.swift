@@ -3,6 +3,8 @@ import AgentMailDomain
 public enum ItemError: Error, Equatable, CustomStringConvertible {
   case unknownKey(String)
   case invalidKey(String)
+  /// Several senders used this Mail-Id; the names that tell their messages apart.
+  case ambiguousKey(String, [String])
   case ledgerUnavailable(String)
   case unavailable(String)
 
@@ -10,6 +12,8 @@ public enum ItemError: Error, Equatable, CustomStringConvertible {
     switch self {
     case .unknownKey(let key): return "no pending item \(key)"
     case .invalidKey(let key): return "not an item key: \(key)"
+    case .ambiguousKey(let key, let names):
+      return "\(key) was sent by several senders; name one of: \(names.joined(separator: ", "))"
     case .ledgerUnavailable(let reason): return "ledger unavailable: \(reason)"
     case .unavailable(let reason): return reason
     }
@@ -49,6 +53,8 @@ public struct ReadReport: Sendable, Equatable {
 
 public struct AckReport: Sendable, Equatable {
   public let key: ItemKey
+  /// What a person types to name the handled message.
+  public let shownKey: String
   /// The ledger already held this key before the call.
   public let alreadyHandled: Bool
   /// Channels whose copy is acknowledged.
@@ -57,8 +63,10 @@ public struct AckReport: Sendable, Equatable {
   public let degraded: [Degradation]
 
   public init(
-    key: ItemKey, alreadyHandled: Bool, acknowledged: [ChannelID], degraded: [Degradation]
+    key: ItemKey, alreadyHandled: Bool, acknowledged: [ChannelID], degraded: [Degradation],
+    shownKey: String? = nil
   ) {
+    self.shownKey = shownKey ?? key.value
     self.key = key
     self.alreadyHandled = alreadyHandled
     self.acknowledged = acknowledged

@@ -1,3 +1,4 @@
+import AgentMailAdapters
 import AgentMailApplication
 import AgentMailDomain
 import Foundation
@@ -16,6 +17,12 @@ final class Complaints: @unchecked Sendable {
 }
 
 extension AgentMailApp {
+  func staleSettings(_ reason: String, json: Bool) -> RunResult {
+    fail(
+      "stale_settings",
+      "the settings script failed and \(reason); nothing was sent", status: .failed, json: json)
+  }
+
   func sendFailure(_ error: SendError, json: Bool) -> RunResult {
     switch error {
     case .unknownPeer: return fail("usage", "\(error)", status: .usage, json: json)
@@ -29,6 +36,7 @@ extension AgentMailApp {
     switch error {
     case .invalidKey: return fail("usage", "\(error)", status: .usage, json: json)
     case .unknownKey: return fail("unknown_key", "\(error)", status: .failed, json: json)
+    case .ambiguousKey: return fail("ambiguous_key", "\(error)", status: .usage, json: json)
     case .ledgerUnavailable:
       return fail("ledger_unavailable", "\(error)", status: .failed, json: json)
     case .unavailable: return fail("unavailable", "\(error)", status: .failed, json: json)
@@ -39,6 +47,19 @@ extension AgentMailApp {
     RunResult(
       rendered: Renderers.failure(code: code, message: message, json: json), status: status.rawValue
     )
+  }
+
+  /// Why the state folder cannot hold this agent's ledger, outbox and locks: it must be a real
+  /// folder of the caller that nobody else can write. A missing one is made later, private.
+  static func refusal(ofStateFolder path: String) -> String? {
+    var info = stat()
+    if lstat(path, &info) != 0, errno == ENOENT { return nil }
+    do {
+      try FileTrust.check(path: path, kind: .directory, label: "state folder", callerID: getuid())
+      return nil
+    } catch {
+      return "\(error); nothing was read or written there"
+    }
   }
 
   static func name(of command: Command) -> String {

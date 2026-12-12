@@ -18,7 +18,7 @@ could read it. `--token <value>` and `--token=<value>` are a usage error and not
 A token file must be a regular file (not a link) owned by the caller, and must not be readable or
 writable by group or others (mode 0600). Otherwise the command stops before it connects, with status 10.
 
-`owner init` is the only service command that needs no token. The host commands `install`, `uninstall` and
+`owner init` is the only command that asks the service without a token. The host commands `install`, `uninstall` and
 `owner recover` read none either; `agent add` and `family migrate` read the owner token.
 
 ### Commands that issue a token
@@ -234,7 +234,7 @@ error carries ids and paths only, never a token. A failed check lists every faul
 
 A JSON object with `family` and `agents`; each agent has `role` (`head` or `agent`), `name` and, optionally,
 `client` (`claude-code`). A plan has exactly one head and at least one other agent. A field that is not in the
-format is refused. `family` and every `name` must not be empty, must not contain control characters or backticks,
+format is refused. `family` and every `name` must not be empty, must not contain control, format or line separator characters, or backticks,
 and must not start or end with whitespace: the service stores them trimmed, so a padded name would be taken for a
 new name by the check for an enabled principal of the same name and then be created as a second one. Two names
 that give the same mail command file name are refused. Every refusal exits 2 and names the file and the field,

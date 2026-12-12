@@ -152,7 +152,8 @@ public struct FamilyPlan: Equatable, Sendable {
         throw refuse(field, "must not start or end with whitespace")
       }
       guard AgentRequest.isAcceptedText(text) else {
-        throw refuse(field, "must not contain control characters or backticks")
+        throw refuse(
+          field, "must not contain control, format or line separator characters, or backticks")
       }
       return text
     }

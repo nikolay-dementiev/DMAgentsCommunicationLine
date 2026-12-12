@@ -65,9 +65,10 @@ import Testing
     let typed = Array("y\n".utf8)
     _ = typed.withUnsafeBufferPointer { write(input.write, $0.baseAddress, $0.count) }
     let errors = pipeDescriptors()
-    // A descriptor that is closed: writing the question to it fails.
-    let closed = open("/dev/null", O_WRONLY)
-    close(closed)
+    // A descriptor opened for reading only: writing the question to it fails. A closed number
+    // would race with other tests that open descriptors at the same time.
+    let closed = open("/dev/null", O_RDONLY)
+    defer { close(closed) }
     let terminal = PosixTerminal(
       input: input.read, output: closed, controllingTerminal: "/dev/tty",
       errorOutput: errors.write)

@@ -117,7 +117,9 @@ An agent's address book is derived: the other agents of its family, in name orde
 are identical except for one line that names the agent. Each call reads the master with
 `/usr/bin/osascript -l JavaScript`, prints the agent's own settings document (see
 [configuration.md](configuration.md)) and nothing else, and needs only `PATH=/usr/bin:/bin`: no
-`HOME`, no GUI session. On any fault it prints nothing and exits non-zero, so the facade routes
+`HOME`, no GUI session. It reads the master only when that is a regular file of the caller, no
+link, writable by nobody else; scripts written by an earlier release do not ask this, so run
+`mail-settings generate` again after an upgrade. On any fault it prints nothing and exits non-zero, so the facade routes
 `file` and uses its cache. The scripts never call commline.
 
 ## The facade marker
@@ -148,7 +150,10 @@ failure: `commline_entry_missing`, `facade_marker_missing`, `token_file_missing`
 (`family_retired`); a flip to a mode that needs a channel the agent does not have is refused
 (`file_channel_missing`) before anything is asked. The master must be owned by the caller and not
 writable by others (`master_untrusted`), and a master that changed while the tool worked is never
-overwritten (`master_changed`). If the change took effect but `flips.log` cannot be written, the
+overwritten (`master_changed`). The comparison and the write happen under `master.lock`, and so does
+the undo of a failed change. When another writer changed the master after this change, the change is
+not undone and the tool fails with `superseded`: check the current master. A master that cannot be read after
+the change (gone, unreadable or replaced by a link) is not restored over either; the tool fails with `not_undone`. If the change took effect but `flips.log` cannot be written, the
 tool still exits 0 and prints a warning on standard error. After the write the tool reads the agent's own view script back; a mismatch
 restores the previous master (the rejected bytes stay as `.rejected.json`) and exits 1.
 
@@ -189,7 +194,8 @@ cannot be made or parsed is degraded with the reason (`settings: ...`), and a se
 record that exists but cannot be read is degraded with its mail id (`outbox record <id>: ...`);
 an absent record is not a failure. A recipient's ledger that cannot be read degrades the agent
 (`ledger: ...`) and no `missing_commline_copy` is claimed for it. An event log that exists but
-cannot be read degrades the agent (`events: ...`); an absent log is an empty one. In the agent rows too, an agent whose settings view cannot be
+cannot be read degrades the agent (`events: ...`), as does an event whose time cannot be compared
+with now; an absent log is an empty one. Every agent's ledger is checked, a file-only agent's too. In the agent rows too, an agent whose settings view cannot be
 made is degraded (`settings: ...`, no channel) and the remarks of a channel are appended to its
 degraded reason.
 
@@ -226,7 +232,8 @@ mailbox or outbox file exists but cannot be read; the detail names the path, and
 outbox is no activity), `already_retired`, `no_terminal`, `declined`. The
 detail of `file_unreadable` and `commline_unreadable` ends with the remarks the channel made (for
 example the unreadable path). The confirmation is the typed family name. One atomic write removes every file channel of the
-family and sets `retired: true`; the read-back checks every agent's script. The mailboxes and
+family and sets `retired: true`; the read-back checks every agent's script. All checks run again
+after the confirmation, so what arrived while the question was open refuses the retirement. The mailboxes and
 cursors are not touched.
 
 | Field | Type | Meaning |

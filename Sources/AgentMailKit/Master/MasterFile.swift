@@ -175,6 +175,9 @@ extension MasterFile {
     guard ["->", "→"].contains(try text("arrow")) else {
       throw MasterError.invalid("agent \(agent) file.arrow must be -> or →")
     }
+    guard HeaderGrammar.isRole(try text("role")) else {
+      throw MasterError.invalid("agent \(agent) file.role: \(HeaderGrammar.roleRule)")
+    }
     return AgentSettings.FileChannel(
       format: try text("format"), arrow: try text("arrow"),
       mailbox: try absolute(object["mailbox"] as Any, "agent \(agent) file.mailbox"),

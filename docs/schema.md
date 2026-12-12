@@ -1,6 +1,6 @@
 # Database schema
 
-The schema is open until the v0.2 release: it may still change. Since 0.1.0 every change is a new numbered
+The schema is settled as of the v0.2 release. Since 0.1.0 every change is a new numbered
 migration, which the store applies to an existing database when it opens it.
 The schema version is kept in `PRAGMA user_version`. Migrations are numbered `1, 2, 3, ...` without gaps and
 live in `SchemaMigrations`. Each string of a migration holds exactly one statement; a string with more is

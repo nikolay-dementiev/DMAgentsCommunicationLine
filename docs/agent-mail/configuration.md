@@ -3,7 +3,8 @@
 The facade reads no settings file of its own. For `--as <name>` it runs
 `<settings-dir>/agents_settings_<name>.sh` (through `/bin/bash`) and reads one JSON document from
 its standard output. The last good document is cached in the bootstrap state folder
-(`channels.cache.json`) and used when the script fails.
+(`channels.cache.json`, or `channels.<name>.cache.json` in a state folder chosen with
+`--state-dir` or `AGENT_MAIL_STATE_DIR`) and used when the script fails.
 
 ## Fail-safe behaviour
 
@@ -19,13 +20,18 @@ shown by `status`. With no cache, `status` exits 4 and the other operations exit
 | `agent` | string | The agent name |
 | `family` | string | The family |
 | `mode` | string | `file`, `dual` or `commline` |
-| `state_dir` | string | Absolute path of the facade's state folder |
+| `state_dir` | string | Absolute path of the facade's state folder. An existing one must be a real folder (no link), owned by the caller and not writable by group or others, else `state_dir_untrusted` |
 | `file` | object or null | The file mailbox channel |
 | `commline` | object or null | The commline channel |
 | `peers` | array | The agents this agent writes to |
 
 `file` object: `format` (`markdown-headers`), `arrow` (`->` or the arrow character, default `->`),
 `mailbox`, `role`, `seen`, `lock` (absolute paths except `role`).
+
+A role goes into the mailbox header `[FROM -> TO: TAG]`, so neither an own role nor a peer's may be
+empty or hold `:`, `[`, `]`, an arrow (`->`, `→`) or a line break; the same holds for `file.role`
+in the master file. A tag given to `send --tag` follows the same rule, except that an arrow is
+allowed.
 
 `commline` object: `binary`, `store`, `principal_id`, `token_file` (absolute paths except
 `principal_id`). The facade passes the token file path to commline and never reads it.

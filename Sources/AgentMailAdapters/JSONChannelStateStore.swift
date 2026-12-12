@@ -58,7 +58,7 @@ public struct JSONChannelStateStore: ChannelStateStore {
   /// replaces it, so one damaged file cannot stop every later wait.
   private func load() throws -> Document {
     let empty = Document(v: 1, channels: [:])
-    guard NoFollow.exists(path) else { return empty }
+    guard try NoFollow.exists(path) else { return empty }
     let data = try NoFollow.readData(path)
     do {
       let document = try JSONDecoder().decode(Document.self, from: data)

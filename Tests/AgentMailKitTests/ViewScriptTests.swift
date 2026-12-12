@@ -122,6 +122,29 @@ import Testing
     #expect(!alice.contains("pid-"), "no principal id of the master is copied into the script")
   }
 
+  @Test(arguments: ["others can write it", "it is a link", "it is a folder"])
+  func aMasterThatCannotBeTrustedIsNotRead(fault: String) async throws {
+    try plant()
+    let master = "\(settingsDir)/agents_settings.json"
+    let moved = folder.file("moved.json")
+    switch fault {
+    case "others can write it":
+      try FileManager.default.setAttributes([.posixPermissions: 0o666], ofItemAtPath: master)
+    case "it is a link":
+      try FileManager.default.moveItem(atPath: master, toPath: moved)
+      try FileManager.default.createSymbolicLink(atPath: master, withDestinationPath: moved)
+    default:
+      try FileManager.default.removeItem(atPath: master)
+      try FileManager.default.createDirectory(atPath: master, withIntermediateDirectories: false)
+    }
+
+    let output = try await run("alice")
+
+    #expect(output.status != 0, "refused")
+    #expect(output.stdout.isEmpty, "nothing is printed: \(output.stdout)")
+    #expect(output.stderr.contains("is not a file to trust"), "and why: \(output.stderr)")
+  }
+
   @Test func anUnsafeAgentNameCannotBecomeAScript() {
     #expect(throws: KitFailure.self, "a quote would end the shell string") {
       _ = try ViewScript.text(agent: "o'neil")

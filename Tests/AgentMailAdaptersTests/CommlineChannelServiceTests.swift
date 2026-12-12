@@ -37,6 +37,22 @@ private struct Pair {
     mailID: mailID, tag: "INFO", subject: "Hello there", body: "line one\n\nline three  ",
     route: .commline)
 
+  @Test func aBodyOfControlCharactersNearTheLimitIsReadWhole() async throws {
+    let pair = try await Pair()
+    // Each of these bytes takes six in JSON, so the answer is far longer than the body.
+    let body = String(repeating: "\u{01}", count: 250_000)
+    let large = OutgoingMail(
+      mailID: mailID, tag: "INFO", subject: "Large", body: body, route: .commline)
+    let sender = pair.channel(for: pair.alice, peers: [pair.bobPeer])
+    let receiver = pair.channel(for: pair.bob, peers: [pair.alicePeer])
+    #expect(try await sender.deliver(large, to: pair.bobPeer) == .delivered, "sent")
+    let pending = try await receiver.pending()
+
+    let full = try await receiver.readCopy(try #require(pending.first, "one pending"))
+
+    #expect(full.body == body, "the body arrives whole")
+  }
+
   @Test func aMessageTravelsWithItsMailIDAndBodyAndIsAcknowledged() async throws {
     let pair = try await Pair()
     let sender = pair.channel(for: pair.alice, peers: [pair.bobPeer])
@@ -46,7 +62,9 @@ private struct Pair {
       try await sender.deliver(mail, to: pair.bobPeer) == .delivered, "first send is delivered")
     let pending = try await receiver.pending()
     try #require(pending.count == 1, "bob has one pending message")
-    #expect(pending[0].key == ItemKey(mailID: mailID), "commline carries the Mail-Id itself")
+    #expect(
+      pending[0].key == ItemKey(mailID: mailID, sender: "alice"),
+      "commline carries the Mail-Id itself")
     #expect(
       pending[0].from == "alice" && pending[0].fromResolved, "sender resolved through the book")
     #expect(pending[0].tag == "INFO" && pending[0].subject == "Hello there", "subject split")
@@ -54,7 +72,7 @@ private struct Pair {
     #expect(full.body == "line one\n\nline three  ", "the body is exact and has no Mail-Id line")
 
     let acked = try await receiver.acknowledge(handled: LedgerSnapshot(handled: ["mid:\(mailID)"]))
-    #expect(acked == [ItemKey(mailID: mailID)], "the copy was acknowledged")
+    #expect(acked == [ItemKey(mailID: mailID, sender: "alice")], "the copy was acknowledged")
     #expect(try await receiver.pending().isEmpty, "commline pending is 0 afterwards")
     let raw = try await pair.service.run(["inbox"], as: pair.bob)
     #expect(!raw.stdout.contains(mailID), "the service agrees")

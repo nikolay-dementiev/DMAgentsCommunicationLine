@@ -10,6 +10,7 @@ private final class ScriptedRunner: ProcessRunner, @unchecked Sendable {
     var stdout = ""
     var stderr = ""
     var timedOut = false
+    var truncated = false
   }
   private let lock = NSLock()
   private var replies: [Reply]
@@ -35,7 +36,7 @@ private final class ScriptedRunner: ProcessRunner, @unchecked Sendable {
       let reply = replies.isEmpty ? Reply() : replies.removeFirst()
       return ProcessResult(
         status: reply.status, stdout: Data(reply.stdout.utf8), stderr: Data(reply.stderr.utf8),
-        timedOut: reply.timedOut, truncated: false)
+        timedOut: reply.timedOut, truncated: reply.truncated)
     }
   }
 }
@@ -67,6 +68,17 @@ private func entry(
 @Suite struct CommlineChannelArgvTests {
   private let mail = OutgoingMail(
     mailID: idX, tag: "INFO", subject: "Hello", body: "line1\nline2", route: .dual)
+
+  @Test func anAnswerThatWasCutSaysSo() async throws {
+    let runner = ScriptedRunner([.init(stdout: "{\"version\":1,\"entr", truncated: true)])
+
+    do {
+      _ = try await channel(runner).pending()
+      Issue.record("a cut answer was accepted")
+    } catch {
+      #expect("\(error)".contains("longer than"), "the cause is named: \(error)")
+    }
+  }
 
   @Test func sendUsesTheDocumentedCommandWithMailIDAndABodyFile() async throws {
     let runner = ScriptedRunner([
@@ -156,7 +168,7 @@ private func entry(
       runner.specs[1].arguments == base + ["inbox", "--after", "7"],
       "second page follows the cursor")
     #expect(
-      copies[0].key == ItemKey(mailID: idX) && copies[0].reference == "m1",
+      copies[0].key == ItemKey(mailID: idX, sender: "bob") && copies[0].reference == "m1",
       "key by Mail-Id, reference is the message id")
     #expect(
       copies[0].from == "bob" && copies[0].fromResolved, "the sender principal resolves to the peer"

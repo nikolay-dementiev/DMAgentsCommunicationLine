@@ -19,25 +19,48 @@ struct BlockingPrimitiveGuardTests {
       "the off-pool helpers of the install tests",
     "Tests/CommunicationLineStoreTests/OffPool.swift": "the off-pool helpers of the store tests",
     "Tests/CommunicationLineCLITests/OffPool.swift": "the off-pool helpers of the CLI tests",
-    "Tests/CommunicationLineServiceTests/DeadlineIndependenceTests.swift":
-      "fills the shared dispatch queue on purpose; it never blocks the concurrency pool",
     "Tests/PackageBoundaryTests/OffPool.swift": "the off-pool helper of the boundary tests",
     "Tests/PackageBoundaryTests/BlockingPrimitiveGuardTests.swift": "this guard names them",
-    "Tests/CommunicationLineInstallTests/HostServicesTests.swift":
-      "the fake server waits on its own serving threads; one join of a thread that ends at once",
-    "Tests/CommunicationLineInstallTests/ManifestLockTests.swift":
-      "waits only inside offPool closures or on the listing thread under test",
-    "Tests/CommunicationLineServiceTests/ParkedWaitReauthenticationTests.swift":
-      "waits only inside offPool closures",
-    "Tests/CommunicationLineServiceTests/ServiceHostTests.swift":
-      "waits only inside offPool closures, detached threads, or the stop of the trickle thread",
-    "Tests/CommunicationLineStoreTests/InboxQuotaTests.swift":
-      "waits only on detached threads or inside offPool closures",
-    "Tests/CommunicationLineStoreTests/MessageConcurrencyTests.swift":
-      "waits only on detached threads or inside offPool closures",
-    "Tests/CommunicationLineStoreTests/MessageWaitTests.swift":
-      "the signal helper sleeps on a detached thread",
   ]
+
+  /// Single lines that may name a blocking primitive, by file: the text of the line, trimmed, and
+  /// the reason the call is not on the pool. A new blocking call in one of these files is still
+  /// reported, because only these exact lines are allowed.
+  static let lineAllowList: [String: [String: String]] = [
+    "Tests/CommunicationLineInstallTests/HostServicesTests.swift": [
+      "func waitUntilIdle() { serving.wait() }":
+        "joins the serving threads of the fake server; it is called from offPool closures",
+      "release.wait()": "runs on a serving thread of the fake server",
+    ],
+    "Tests/CommunicationLineInstallTests/ManifestLockTests.swift": [
+      "releaseFirst.wait()": "runs on the detached thread that holds the lock under test"
+    ],
+    "Tests/CommunicationLineServiceTests/ServiceHostTests.swift": [
+      "Thread.sleep(forTimeInterval: 0.2)": "the body of a detached thread",
+      "Thread.sleep(forTimeInterval: 0.02)": "the trickle thread paces its own writes",
+      "finished.wait()": "the stop of the trickle thread, called from a detached thread",
+    ],
+    "Tests/CommunicationLineStoreTests/InboxQuotaTests.swift": [
+      "release.wait()": "runs on a detached thread that holds a write transaction open",
+      "let early = second.finished.wait(timeout: .now() + 0.4) == .success":
+        "inside the off-pool closure that also releases the first sender",
+    ],
+    "Tests/CommunicationLineStoreTests/MessageConcurrencyTests.swift": [
+      "proceed.wait()": "runs on a detached thread that holds a send transaction open",
+      "let early = reading.wait(timeout: .now() + 0.3) == .success":
+        "inside the off-pool closure that also lets the sender commit",
+    ],
+    "Tests/CommunicationLineStoreTests/MessageWaitTests.swift": [
+      "Thread.sleep(forTimeInterval: 0.05)": "the signal helper sleeps on a detached thread"
+    ],
+    "Tests/CommunicationLineServiceTests/DeadlineIndependenceTests.swift": [
+      "DispatchQueue.global().async { [release] in _ = release.wait(timeout: .now() + 60) }":
+        "fills the shared dispatch queue on purpose; it never blocks the concurrency pool"
+    ],
+  ]
+
+  /// A line that hands the blocking call to a helper that runs it on a thread of its own.
+  private static let helperMarkers = ["offPool {", "OffPool.run {", "OffPool.blocking {"]
 
   private static let primitives: [(name: String, pattern: String)] = [
     ("Thread.sleep", #"Thread\.sleep"#),
@@ -59,6 +82,7 @@ struct BlockingPrimitiveGuardTests {
     for (index, line) in lines.enumerated() {
       let trimmed = line.drop { $0 == " " }
       if trimmed.hasPrefix("//") { continue }
+      if helperMarkers.contains(where: { line.contains($0) }) { continue }
       for primitive in primitives
       where line.range(of: primitive.pattern, options: .regularExpression) != nil {
         found.append("line \(index + 1): \(primitive.name)")
@@ -91,11 +115,19 @@ struct BlockingPrimitiveGuardTests {
 
   struct GuardError: Error, CustomStringConvertible { let description: String }
 
-  static func violations(root: URL, allowList: [String: String]) throws -> [String] {
+  static func violations(
+    root: URL, allowList: [String: String], lines allowedLines: [String: [String: String]] = [:]
+  ) throws -> [String] {
     var found: [String] = []
     for path in try scannedFiles(root: root) where allowList[path] == nil {
       let text = try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
-      found += hits(in: text).map { "\(path) \($0)" }
+      let allowed = allowedLines[path] ?? [:]
+      let source = text.split(separator: "\n", omittingEmptySubsequences: false)
+      for hit in hits(in: text) {
+        let number = Int(hit.split(separator: ":")[0].dropFirst("line ".count)) ?? 0
+        let lineText = source[number - 1].trimmingCharacters(in: .whitespaces)
+        if allowed[lineText] == nil { found.append("\(path) \(hit)") }
+      }
     }
     return found
   }
@@ -111,12 +143,21 @@ struct BlockingPrimitiveGuardTests {
     #expect(
       scanned.contains("Sources/AgentMailTestSupport/OffPool.swift"),
       "the scan reads the shared test support too")
-    let found = try Self.violations(root: root, allowList: Self.allowList)
+    let found = try Self.violations(
+      root: root, allowList: Self.allowList, lines: Self.lineAllowList)
     #expect(found == [], "blocking primitives on the pool: \(found)")
   }
 
-  @Test func test_everyAllowListedFile_exists() throws {
+  @Test func test_everyAllowListedFileAndLine_exists() throws {
     let root = Self.packageRoot()
+    for (path, lines) in Self.lineAllowList {
+      let text = try String(
+        contentsOf: root.appendingPathComponent(path), encoding: .utf8)
+      let present = Set(text.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) })
+      for line in lines.keys {
+        #expect(present.contains(line), "\(path) no longer has the allowed line: \(line)")
+      }
+    }
     for path in Self.allowList.keys {
       #expect(
         FileManager.default.fileExists(atPath: root.appendingPathComponent(path).path),
@@ -165,5 +206,30 @@ struct BlockingPrimitiveGuardTests {
     let allowed = try Self.violations(
       root: root, allowList: ["Tests/Some/A.swift": "an off-pool helper"])
     #expect(allowed == [], "an allow-listed file is not reported")
+  }
+
+  @Test func test_aLineAllowance_coversOnlyThatLine() throws {
+    let root = FileManager.default.temporaryDirectory.resolvingSymlinksInPath()
+      .appendingPathComponent("guard-\(UUID().uuidString)")
+    let tests = root.appendingPathComponent("Tests/Some")
+    try FileManager.default.createDirectory(at: tests, withIntermediateDirectories: true)
+    try FileManager.default.createDirectory(
+      at: root.appendingPathComponent("Sources/AgentMailTestSupport"),
+      withIntermediateDirectories: true)
+    defer {
+      do { try FileManager.default.removeItem(at: root) } catch {
+        Issue.record("could not remove \(root.path): \(error)")
+      }
+    }
+    try "func f() {\n  Thread.sleep(forTimeInterval: 1)\n  Thread.sleep(forTimeInterval: 2)\n}\n"
+      .write(to: tests.appendingPathComponent("A.swift"), atomically: true, encoding: .utf8)
+
+    let found = try Self.violations(
+      root: root, allowList: [:],
+      lines: ["Tests/Some/A.swift": ["Thread.sleep(forTimeInterval: 1)": "a detached thread"]])
+
+    #expect(
+      found == ["Tests/Some/A.swift line 3: Thread.sleep"],
+      "the allowed line passes and a new sleep in the same file is named")
   }
 }

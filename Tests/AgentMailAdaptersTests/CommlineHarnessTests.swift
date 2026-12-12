@@ -47,6 +47,22 @@ import Testing
       after.stdout.contains("11111111-1111-4111-8111-111111111111"), "mail survives a restart")
   }
 
+  @Test func theFolderOfARunIsPrivateAndARestartMarksItsPlaceInTheServiceLog() async throws {
+    let service = try await CommlineTestService.start()
+    let attributes = try FileManager.default.attributesOfItem(atPath: service.root)
+    #expect(
+      (attributes[.posixPermissions] as? Int) == 0o700,
+      "the folder of a run is owner-only from its creation")
+
+    await service.kill()
+    try await service.restart()
+
+    let log = try String(contentsOfFile: "\(service.root)/service.log", encoding: .utf8)
+    #expect(
+      log.components(separatedBy: "--- service start ---").count == 3,
+      "the log says where each of the two runs starts: \(log)")
+  }
+
   @Test func theHarnessNeverUsesTheInstalledStore() async throws {
     let service = try await CommlineTestService.start()
     #expect(service.store.hasPrefix("/tmp/am-"), "the store is a temporary folder")

@@ -27,7 +27,7 @@ enum AgentActivity {
       let stack = ChannelSetBuilder(
         runner: FoundationProcessRunner(), timeout: timeout, complain: complain
       ).build(settings: settings, events: NoEvents(), routeOverride: nil)
-      let report = try await stack.set.inbox()
+      let report = await stack.set.peek()
       guard !report.unreachable else {
         complain(
           "the file channel of \(agent) did not answer: "

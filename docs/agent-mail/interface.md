@@ -33,7 +33,21 @@ means "refused, nothing changed": see [kit.md](kit.md#exit-statuses).
 A failure prints one document on standard error and nothing on standard output:
 `{"error":{"code":"...","message":"..."}}`. It has the one key `error`, with no `version`. The codes
 are `usage`, `settings_unavailable`, `unknown_mail_id`, `outbox_unavailable`, `unknown_key`,
-`ledger_unavailable` and `unavailable`. The message is for a person.
+`ambiguous_key`, `stale_settings`, `state_dir_untrusted`, `ledger_unavailable` and `unavailable`.
+The message is for a person.
+
+| Code | Status | Meaning |
+|---|---|---|
+| `ambiguous_key` | 2 | Several senders have unhandled mail with this Mail-Id; type one of the `<mail-id>@<sender>` names the message lists |
+| `stale_settings` | 1 | `send` or `resend` of an agent with a file mailbox while the settings script fails and the cached settings are older than the master file or name a retired family; nothing was sent |
+| `state_dir_untrusted` | 1 | `state_dir` is a link, is not a folder, is not the caller's or is writable by group or others |
+
+## Item keys
+
+A Mail-Id belongs to its sender: two senders may use the same one, and they are two items. An item
+is keyed by its Mail-Id; where one Mail-Id has several senders each key is shown as
+`<mail-id>@<sender>`. `read` and `ack` take either form, and the bare Mail-Id is accepted while one
+item with it is unhandled. An entry without a Mail-Id is keyed `file:<line>:<hash8>`.
 
 ## JSON documents
 

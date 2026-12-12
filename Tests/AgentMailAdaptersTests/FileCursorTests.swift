@@ -28,10 +28,11 @@ private func mailbox(_ entries: [(String, String?)], to folder: TemporaryFolder)
 }
 
 private func handled(_ keys: ItemKey...) -> LedgerSnapshot {
-  LedgerSnapshot(handled: Set(keys.map(\.ledgerValue)))
+  keys.reduce(LedgerSnapshot.empty) { $0.adding($1) }
 }
 
-private func key(_ id: String) -> ItemKey { ItemKey(mailID: id) }
+/// Every entry of these mailboxes comes from BETA, which the address book names bob.
+private func key(_ id: String) -> ItemKey { ItemKey(mailID: id, sender: "bob") }
 
 @Suite struct FileCursorTests {
   private let folder = TemporaryFolder()
