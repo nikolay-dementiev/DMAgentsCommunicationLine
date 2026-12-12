@@ -24,9 +24,9 @@ public struct JSONLLedger: Ledger {
   }
 
   public func snapshot() -> LedgerSnapshot {
-    guard NoFollow.exists(path) else { return .empty }
     let data: Data
     do {
+      guard try NoFollow.exists(path) else { return .empty }
       data = try NoFollow.readData(path)
     } catch {
       return LedgerSnapshot(handled: [], unreadableReason: "ledger unreadable: \(error)")

@@ -310,7 +310,7 @@ public struct MasterStore: Sendable {
     let name = "agents_settings.\(clock.nowMs()).\(Self.sha256(data).prefix(8))\(suffix).json"
     let path = "\(historyDirectory)/\(name)"
     // A version that is already kept is never written again, so history only grows.
-    if NoFollow.exists(path) { return }
+    if try NoFollow.exists(path) { return }
     do {
       try AtomicFile.replace(path: path, with: data)
     } catch {

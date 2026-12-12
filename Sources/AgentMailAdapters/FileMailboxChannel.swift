@@ -161,10 +161,12 @@ public struct FileMailboxChannel: Channel {
   }
 
   private func requireMailbox() throws {
-    guard NoFollow.exists(config.mailbox) else {
-      throw ChannelError.unavailable(
-        "the mailbox \(config.mailbox) does not exist or cannot be examined")
+    do {
+      if try NoFollow.exists(config.mailbox) { return }
+    } catch {
+      throw ChannelError.unavailable("the mailbox cannot be used: \(error)")
     }
+    throw ChannelError.unavailable("the mailbox \(config.mailbox) does not exist")
   }
 
   private func readMailbox() throws -> [MailboxEntry] {
@@ -185,7 +187,14 @@ public struct FileMailboxChannel: Channel {
   /// The line of the newest header the role has read. A cursor that cannot be used shows every
   /// entry again and says so: hiding mail is the worse failure.
   private func cursor(lines: Int) -> Int {
-    guard NoFollow.exists(config.seen) else {
+    let present: Bool
+    do {
+      present = try NoFollow.exists(config.seen)
+    } catch {
+      complain("cursor \(config.seen) cannot be read (\(error)); every entry is shown")
+      return 0
+    }
+    guard present else {
       // Said once per channel: a waiting agent polls, and a cursor that was never written is a
       // state, not a new fault each time.
       if missingCursorSaid.claim() {

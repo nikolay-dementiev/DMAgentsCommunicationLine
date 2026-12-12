@@ -44,7 +44,7 @@ public struct JSONOutbox: Outbox {
 
   public func load(mailID: String) throws -> OutboxRecord? {
     let file = try path(for: mailID)
-    guard NoFollow.exists(file) else { return nil }
+    guard try NoFollow.exists(file) else { return nil }
     let document = try JSONDecoder().decode(
       Document.self, from: NoFollow.readData(file))
     guard document.v == 1 else { throw Failure(description: "\(file): version \(document.v)") }

@@ -48,11 +48,11 @@ public struct Reconciler: Sendable {
 
     var fileEntries: [MailboxEntry] = []
     for path in Set(members.compactMap { $0.file?.mailbox }).sorted() {
-      guard NoFollow.exists(path) else {
-        degraded.append(AgentDegradation(agent: "mailbox", reason: "\(path) does not exist"))
-        continue
-      }
       do {
+        guard try NoFollow.exists(path) else {
+          degraded.append(AgentDegradation(agent: "mailbox", reason: "\(path) does not exist"))
+          continue
+        }
         fileEntries += MailboxParser.parse(try NoFollow.readString(path))
       } catch {
         degraded.append(AgentDegradation(agent: "mailbox", reason: "\(path): \(error)"))

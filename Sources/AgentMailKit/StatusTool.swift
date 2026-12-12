@@ -109,6 +109,10 @@ enum StatusTool {
       )
       .build(settings: settings, events: NoEvents(), routeOverride: nil)
       let report = await stack.set.peek()
+      // What belongs to the agent and to no channel: its ledger.
+      for part in report.degraded where part.channel == nil {
+        degraded.append(["agent": agent.name, "channel": NSNull(), "reason": part.reason])
+      }
       for id in ChannelID.allCases where settings.configuredChannels.contains(id) {
         let failure = report.degraded.first { $0.channel == id }?.reason
         let unreachable = report.unreachable && failure == nil
@@ -167,25 +171,32 @@ enum StatusTool {
     var lastFallback: Int?
     let eventsPath = "\(agent.stateDir)/events.jsonl"
     var text: String?
-    if NoFollow.exists(eventsPath) {
-      do {
-        text = try NoFollow.readString(eventsPath)
-      } catch {
-        degraded.append(
-          ["agent": agent.name, "channel": NSNull(), "reason": "events: \(eventsPath): \(error)"])
-      }
+    func report(_ reason: String) {
+      degraded.append(["agent": agent.name, "channel": NSNull(), "reason": "events: \(reason)"])
     }
+    do {
+      if try NoFollow.exists(eventsPath) { text = try NoFollow.readString(eventsPath) }
+    } catch {
+      report("\(eventsPath): \(error)")
+    }
+    var badTimes = 0
     if let text {
       for line in text.split(separator: "\n") {
         guard let object = try? JSONSerialization.jsonObject(with: Data(line.utf8)),
           let event = object as? [String: Any], let kind = event["kind"] as? String,
-          let at = event["at_ms"] as? Int
+          let time = event["at_ms"]
         else { continue }
+        // A time before the epoch, or one that is no number, cannot be compared with now.
+        guard let at = time as? Int, at >= 0 else {
+          badTimes += 1
+          continue
+        }
         if now - at <= 3_600_000 { recent[kind, default: 0] += 1 }
         if kind == "wake_channel_failure" { lastWake = max(lastWake ?? at, at) }
         if kind == "settings_fallback" { lastFallback = max(lastFallback ?? at, at) }
       }
     }
+    if badTimes > 0 { report("\(badTimes) events with an impossible time") }
     return [
       "last_hour": recent, "last_wake_channel_failure_ms": lastWake ?? NSNull(),
       "last_settings_fallback_ms": lastFallback ?? NSNull(),

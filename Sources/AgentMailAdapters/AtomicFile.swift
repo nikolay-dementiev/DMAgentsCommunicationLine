@@ -81,9 +81,14 @@ public enum NoFollow {
     return descriptor
   }
 
+  /// Reads a regular file only: a pipe or a device planted there would be waited for.
   public static func readData(_ path: String) throws -> Data {
-    let descriptor = try open(path, flags: O_RDONLY)
+    let descriptor = try open(path, flags: O_RDONLY | O_NONBLOCK)
     defer { close(descriptor) }
+    var info = stat()
+    guard fstat(descriptor, &info) == 0, info.st_mode & S_IFMT == S_IFREG else {
+      throw Refusal(description: "\(path) is not a regular file")
+    }
     var data = Data()
     var buffer = [UInt8](repeating: 0, count: 65_536)
     while true {
@@ -103,9 +108,14 @@ public enum NoFollow {
   }
 
   /// `exists` that does not look through a link: a dangling or live link counts as present, so the
-  /// read that follows refuses it instead of treating it as an empty file.
-  public static func exists(_ path: String) -> Bool {
+  /// read that follows refuses it instead of treating it as an empty file. Only "no such file"
+  /// means absent; a path that cannot be examined is a failure, never an empty file.
+  public static func exists(_ path: String) throws -> Bool {
     var info = stat()
-    return lstat(path, &info) == 0
+    if lstat(path, &info) == 0 { return true }
+    guard errno == ENOENT else {
+      throw Refusal(description: "\(path) cannot be examined (errno \(errno))")
+    }
+    return false
   }
 }
