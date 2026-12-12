@@ -98,6 +98,10 @@ final class World: @unchecked Sendable {
     ["HOME": home, "PATH": "/usr/bin:/bin", "LC_ALL": "C"].merging(extra) { _, new in new }
   }
 
+  func run(_ arguments: [String], umask: String) async throws -> Outcome {
+    await try start(arguments, umask: umask).finish()
+  }
+
   @discardableResult
   func run(
     _ arguments: [String], stdin: String? = nil, extraEnvironment: [String: String] = [:]
@@ -108,11 +112,18 @@ final class World: @unchecked Sendable {
 
   func start(
     _ arguments: [String], stdin: String? = nil, extraEnvironment: [String: String] = [:],
-    keepStdinOpen: Bool = false
+    keepStdinOpen: Bool = false, umask: String? = nil
   ) throws -> RunningProcess {
     let process = Process()
-    process.executableURL = URL(fileURLWithPath: try Self.binaryPath())
-    process.arguments = arguments
+    if let umask {
+      // The mask of a test process is shared by every test, so only a child gets another one.
+      process.executableURL = URL(fileURLWithPath: "/bin/sh")
+      process.arguments =
+        ["-c", "umask \(umask); exec \"$0\" \"$@\"", try Self.binaryPath()] + arguments
+    } else {
+      process.executableURL = URL(fileURLWithPath: try Self.binaryPath())
+      process.arguments = arguments
+    }
     process.environment = environment(extra: extraEnvironment)
     let out = Pipe()
     let err = Pipe()
