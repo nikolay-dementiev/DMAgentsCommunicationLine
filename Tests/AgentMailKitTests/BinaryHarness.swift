@@ -1,5 +1,6 @@
 import AgentMailTestSupport
 import Foundation
+import Testing
 
 struct BinaryMissing: Error, CustomStringConvertible {
   let description: String
@@ -60,19 +61,39 @@ final class TerminalRun: @unchecked Sendable {
   private let output = Pipe()
   private let lock = NSLock()
   private var collected = ""
+  private let reading = DispatchGroup()
 
-  init(_ name: String, _ arguments: [String], environment: [String: String]) throws {
+  convenience init(_ name: String, _ arguments: [String], environment: [String: String]) throws {
+    try self.init(
+      executable: try Binaries.path(name), arguments: arguments, environment: environment)
+  }
+
+  /// `readDelay` holds back each read of the terminal, so a test can make the reader slower than
+  /// the exit of the child.
+  init(
+    executable: String, arguments: [String], environment: [String: String],
+    readDelay: Duration = .zero
+  ) throws {
+    let delayMilliseconds = Int(readDelay / .milliseconds(1))
     process.executableURL = URL(fileURLWithPath: "/usr/bin/script")
-    process.arguments = ["-q", "/dev/null", try Binaries.path(name)] + arguments
+    process.arguments = ["-q", "/dev/null", executable] + arguments
     process.environment = environment
     process.standardInput = input
     process.standardOutput = output
     process.standardError = output
     try process.run()
-    output.fileHandleForReading.readabilityHandler = { [weak self] handle in
-      let data = Blocking.available(handle)
-      guard let self, !data.isEmpty else { return }
-      self.lock.withLock { self.collected += String(decoding: data, as: UTF8.self) }
+    // A thread of its own reads to the end of file, so nothing the child wrote can be left in the
+    // pipe when `finish` returns.
+    reading.enter()
+    let handle = output.fileHandleForReading
+    Thread.detachNewThread { [weak self, reading] in
+      while true {
+        if delayMilliseconds > 0 { Blocking.pause(milliseconds: delayMilliseconds) }
+        let data = Blocking.available(handle)
+        if data.isEmpty { break }
+        self?.lock.withLock { self?.collected += String(decoding: data, as: UTF8.self) }
+      }
+      reading.leave()
     }
   }
 
@@ -89,11 +110,13 @@ final class TerminalRun: @unchecked Sendable {
 
   func finish(seconds: Double = 30) async -> (status: Int32, printed: String) {
     let process = process
-    await OffPool.blocking {
+    let reading = reading
+    let complete = await OffPool.blocking {
       if !Blocking.waitForExit(process, seconds: seconds) { process.terminate() }
       _ = Blocking.waitForExit(process, seconds: 30)
+      return Blocking.join(reading, seconds: 30)
     }
-    output.fileHandleForReading.readabilityHandler = nil
+    if !complete { Issue.record("the terminal output of \(process.arguments ?? []) did not end") }
     return (process.terminationStatus, printed)
   }
 }
