@@ -33,13 +33,13 @@ public final class SQLiteDirectoryStore: PrincipalDirectoryStore {
       values
     ).map { row in
       guard case .text(let id) = row[0], case .text(let family) = row[1],
-        case .text(let roleName) = row[2], let role = RoleKind(rawValue: roleName),
+        let role = SQLiteIdentityStore.role(row[2]),
         case .text(let name) = row[3], case .integer(let enabled) = row[4],
         case .integer(let pending) = row[5], let count = Int(exactly: pending)
       else { throw StoreError.invalidStoredIdentity("principal listing") }
       return PrincipalSummary(
         principal: Principal(
-          id: PrincipalID(id), family: family, role: role, displayName: name,
+          id: PrincipalID(id), family: family, role: role.label, displayName: name,
           isEnabled: enabled == 1), pending: count)
     }
   }

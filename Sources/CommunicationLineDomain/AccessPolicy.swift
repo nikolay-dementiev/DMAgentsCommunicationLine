@@ -68,14 +68,13 @@ public enum AccessPolicy {
     return rules.contains(SendRule(fromFamily: sender.family, toFamily: recipient.family))
   }
 
-  /// The sender, the original recipients and the head of the sender's family may read; an owner
-  /// grant that is neither revoked nor expired widens that, but only to the mail its target names.
+  /// The sender and the original recipients may read; an owner grant that is neither revoked nor
+  /// expired widens that, but only to the mail its target names. The role label plays no part.
   public static func canRead(
     principal: Principal, meta: MessageMeta, grants: [ReadGrant], now: Date
   ) -> Bool {
     guard principal.isEnabled else { return false }
     if principal.id == meta.sender || meta.recipients.contains(principal.id) { return true }
-    if principal.role == .head && principal.family == meta.family { return true }
     return grants.contains { grant in
       guard !grant.isRevoked else { return false }
       if let expiry = grant.expiresAt, expiry <= now { return false }

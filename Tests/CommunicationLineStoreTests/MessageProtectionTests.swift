@@ -145,9 +145,9 @@ import Testing
       let first = try Stack(path: scratch.storePath)
       let owner = try first.identity.issueOwnerCredential(replacing: nil)
       let sender = try first.identity.createPrincipal(
-        family: "A", role: .agent, displayName: "sender", ownerToken: owner)
+        family: "A", role: "agent", displayName: "sender", ownerToken: owner)
       let recipient = try first.identity.createPrincipal(
-        family: "A", role: .agent, displayName: "recipient", ownerToken: owner)
+        family: "A", role: "agent", displayName: "recipient", ownerToken: owner)
       let senderToken = try first.identity.issueCredential(for: sender.id, ownerToken: owner)
       recipientToken = try first.identity.issueCredential(for: recipient.id, ownerToken: owner)
       sent = try first.messages.send(

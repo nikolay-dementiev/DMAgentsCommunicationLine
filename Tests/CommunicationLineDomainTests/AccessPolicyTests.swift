@@ -7,7 +7,7 @@ private let past = now.addingTimeInterval(-60)
 private let future = now.addingTimeInterval(3600)
 
 private func make(
-  _ id: String, _ family: String, _ role: RoleKind = .agent, enabled: Bool = true
+  _ id: String, _ family: String, _ role: String? = "agent", enabled: Bool = true
 ) -> Principal {
   Principal(
     id: PrincipalID(id), family: family, role: role, displayName: id, isEnabled: enabled)
@@ -15,9 +15,9 @@ private func make(
 
 private let alpha = make("alpha", "A")
 private let alphaPeer = make("alpha-peer", "A")
-private let alphaHead = make("alpha-head", "A", .head)
+private let alphaHead = make("alpha-head", "A", "head")
 private let beta = make("beta", "B")
-private let betaHead = make("beta-head", "B", .head)
+private let betaHead = make("beta-head", "B", "head")
 private let stranger = make("stranger", "C")
 
 /// A message sent by `alpha` to `beta`, so it belongs to family A.
@@ -39,6 +39,12 @@ struct ReadCase: CustomTestStringConvertible, Sendable {
   let grants: [ReadGrant]
   let allowed: Bool
   var testDescription: String { name }
+}
+
+private func grantOfOwnFamily(_ principal: Principal) -> ReadGrant {
+  ReadGrant(
+    reader: .principal(principal.id), target: .family(principal.family), expiresAt: nil,
+    isRevoked: false)
 }
 
 private let sendCases: [SendCase] = [
@@ -64,8 +70,13 @@ private let sendCases: [SendCase] = [
 private let readCases: [ReadCase] = [
   ReadCase(name: "sender", reader: alpha, grants: [], allowed: true),
   ReadCase(name: "original recipient", reader: beta, grants: [], allowed: true),
-  ReadCase(name: "head of the sender's family", reader: alphaHead, grants: [], allowed: true),
-  ReadCase(name: "head of another family", reader: betaHead, grants: [], allowed: false),
+  ReadCase(name: "a label of the sender's family", reader: alphaHead, grants: [], allowed: false),
+  ReadCase(
+    name: "a grant on the sender's family", reader: alphaHead,
+    grants: [grantOfOwnFamily(alphaHead)], allowed: true),
+  ReadCase(
+    name: "a family grant opens nothing of another family", reader: betaHead,
+    grants: [grantOfOwnFamily(betaHead)], allowed: false),
   ReadCase(name: "agent of the sender's family", reader: alphaPeer, grants: [], allowed: false),
   ReadCase(name: "unrelated principal", reader: stranger, grants: [], allowed: false),
   ReadCase(
@@ -219,4 +230,29 @@ private let readCases: [ReadCase] = [
   #expect(
     !AccessPolicy.canRead(principal: alphaHead, meta: sentByAPeer, grants: [], now: now),
     "a label gives no right")
+}
+
+@Test(arguments: [nil, "head", "agent", "lead"])
+func test_aLabelNeverChangesSending(label: String?) {
+  let sender = make("s", "A", label)
+  #expect(AccessPolicy.canSend(from: sender, to: alphaPeer, rules: []), "within the family")
+  #expect(!AccessPolicy.canSend(from: sender, to: beta, rules: []), "not across, without a rule")
+}
+
+@Test func test_aFamilyGrantReproducesTheOldLeadRuleOverEveryPrincipalAndMessage() {
+  let everyone = [alpha, alphaPeer, alphaHead, beta, betaHead, stranger]
+  for reader in [alphaHead, betaHead] {
+    for sender in everyone {
+      for recipient in everyone {
+        let meta = MessageMeta(
+          sender: sender.id, recipients: [recipient.id], family: sender.family)
+        let old =
+          reader.id == sender.id || reader.id == recipient.id || reader.family == sender.family
+        #expect(
+          AccessPolicy.canRead(
+            principal: reader, meta: meta, grants: [grantOfOwnFamily(reader)], now: now) == old,
+          "\(reader.id.rawValue) on \(sender.id.rawValue) to \(recipient.id.rawValue)")
+      }
+    }
+  }
 }

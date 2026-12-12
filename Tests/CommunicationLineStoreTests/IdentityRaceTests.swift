@@ -107,7 +107,7 @@ import Testing
   @Test func test_insertCredential_forADisabledPrincipal_isRefusedInTheSameTransaction() throws {
     let fixture = try IdentityFixture()
     let principal = try fixture.service.createPrincipal(
-      family: "ops", role: .agent, displayName: "x", ownerToken: fixture.owner)
+      family: "ops", role: "agent", displayName: "x", ownerToken: fixture.owner)
     try fixture.service.disablePrincipal(principal.id, ownerToken: fixture.owner)
     let store = SQLiteIdentityStore(store: fixture.store)
     let token = try #require(CredentialToken(bytes: [UInt8](repeating: 77, count: 32)))
@@ -123,7 +123,7 @@ import Testing
   @Test func test_enable_revokesAnyCredentialThatSurvivedTheDisable() throws {
     let fixture = try IdentityFixture()
     let principal = try fixture.service.createPrincipal(
-      family: "ops", role: .agent, displayName: "x", ownerToken: fixture.owner)
+      family: "ops", role: "agent", displayName: "x", ownerToken: fixture.owner)
     try fixture.service.disablePrincipal(principal.id, ownerToken: fixture.owner)
     let stray = try #require(CredentialToken(bytes: [UInt8](repeating: 78, count: 32)))
     try fixture.raw().execute(

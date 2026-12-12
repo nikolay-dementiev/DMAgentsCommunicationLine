@@ -14,7 +14,8 @@ extension RequestDispatcher {
   {
     switch operation {
     case .principalCreate:
-      guard let role = RoleKind(rawValue: try arguments.string("role")) else {
+      let role = try arguments.string("role")
+      guard role == "head" || role == "agent" else {
         throw RequestError.badRequest("role must be head or agent")
       }
       return WireMapping.principal(

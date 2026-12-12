@@ -17,10 +17,22 @@ public final class SQLiteIdentityStore: IdentityStore {
       VALUES (?1, ?2, ?3, ?4, ?5, ?6)
       """,
       [
-        .text(principal.id.rawValue), .text(principal.family), .text(principal.role.rawValue),
+        .text(principal.id.rawValue), .text(principal.family),
+        principal.role.map(SQLiteValue.text) ?? .null,
         .text(principal.displayName), .integer(principal.isEnabled ? 1 : 0),
         .integer(try StoreTime.milliseconds(of: instant)),
       ])
+  }
+
+  struct StoredRole { let label: String? }
+
+  /// The stored role column: a label, or nothing. `nil` for a value of any other kind.
+  static func role(_ value: SQLiteValue) -> StoredRole? {
+    switch value {
+    case .text(let label): return StoredRole(label: label)
+    case .null: return StoredRole(label: nil)
+    case .integer: return nil
+    }
   }
 
   public func principal(id: PrincipalID) throws -> Principal? {
@@ -29,11 +41,11 @@ public final class SQLiteIdentityStore: IdentityStore {
       [.text(id.rawValue)])
     guard let row = rows.first else { return nil }
     guard case .text(let rawID) = row[0], case .text(let family) = row[1],
-      case .text(let roleName) = row[2], let role = RoleKind(rawValue: roleName),
+      let role = Self.role(row[2]),
       case .text(let name) = row[3], case .integer(let enabled) = row[4]
     else { throw StoreError.invalidStoredIdentity("principal \(id.rawValue)") }
     return Principal(
-      id: PrincipalID(rawID), family: family, role: role, displayName: name,
+      id: PrincipalID(rawID), family: family, role: role.label, displayName: name,
       isEnabled: enabled == 1)
   }
 

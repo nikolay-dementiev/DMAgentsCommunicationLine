@@ -11,7 +11,7 @@ import Testing
 
     #expect(throws: IdentityError.invalidCharacters(field: field)) {
       _ = try fixture.service.createPrincipal(
-        family: family, role: .agent, displayName: name, ownerToken: fixture.owner)
+        family: family, role: "agent", displayName: name, ownerToken: fixture.owner)
     }
   }
 
@@ -19,7 +19,7 @@ import Testing
     let fixture = try IdentityFixture()
 
     _ = try? fixture.service.createPrincipal(
-      family: "ops", role: .agent, displayName: "x`y", ownerToken: fixture.owner)
+      family: "ops", role: "agent", displayName: "x`y", ownerToken: fixture.owner)
 
     #expect(
       try fixture.raw().integer("SELECT COUNT(*) FROM principals") == 0,
@@ -30,7 +30,7 @@ import Testing
     let fixture = try IdentityFixture()
 
     let principal = try fixture.service.createPrincipal(
-      family: " ops\n", role: .agent, displayName: "x ", ownerToken: fixture.owner)
+      family: " ops\n", role: "agent", displayName: "x ", ownerToken: fixture.owner)
 
     #expect(principal.family == "ops", "the stored family is trimmed")
     #expect(principal.displayName == "x", "the stored name is trimmed")

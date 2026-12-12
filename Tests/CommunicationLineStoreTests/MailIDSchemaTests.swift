@@ -20,8 +20,8 @@ import Testing
       """)
   }
 
-  @Test func test_theLatestVersion_isNine() {
-    #expect(SchemaMigrations.all.last?.version == 9, "the Mail-Id is schema version 9")
+  @Test func test_theMailIDStep_isVersionNine() {
+    #expect(SchemaMigrations.all[8].version == 9, "the Mail-Id is schema version 9")
   }
 
   @Test func test_migratingFromEveryVersionThatHasMessages_givesEachOldMessageItsOwnIDAsMailID()

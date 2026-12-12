@@ -12,7 +12,7 @@ enum WireMapping {
   static func principal(_ principal: Principal) -> WireValue {
     .object([
       "id": .string(principal.id.rawValue), "family": .string(principal.family),
-      "role": .string(principal.role.rawValue), "name": .string(principal.displayName),
+      "role": principal.role.map(WireValue.string) ?? .null, "name": .string(principal.displayName),
       "enabled": .bool(principal.isEnabled),
     ])
   }
@@ -34,7 +34,7 @@ enum WireMapping {
       "version": .integer(1), "kind": .string(described.kind.rawValue),
       "principal_id": principal.map { .string($0.id.rawValue) } ?? .null,
       "family": principal.map { .string($0.family) } ?? .null,
-      "role": principal.map { .string($0.role.rawValue) } ?? .null,
+      "role": principal?.role.map(WireValue.string) ?? .null,
       "name": principal.map { .string($0.displayName) } ?? .null,
       "listening_since_ms": described.listeningSince.map(milliseconds) ?? .null,
       "pending": described.pending.map { .integer(Int64($0)) } ?? .null,
@@ -71,7 +71,7 @@ enum WireMapping {
     let principal = listing.principal
     return .object([
       "id": .string(principal.id.rawValue), "family": .string(principal.family),
-      "role": .string(principal.role.rawValue), "name": .string(principal.displayName),
+      "role": principal.role.map(WireValue.string) ?? .null, "name": .string(principal.displayName),
       "enabled": .bool(principal.isEnabled), "pending": .integer(Int64(listing.pending)),
       "listening_since_ms": listing.listeningSince.map(milliseconds) ?? .null,
     ])
