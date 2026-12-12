@@ -29,30 +29,33 @@ import Testing
 
   @Test func aHungChildIsStoppedAtTheDeadline() async throws {
     let started = ContinuousClock.now
-    let r = try await runner.run(sh("sleep 30"), timeout: .milliseconds(400))
+    let r = try await runner.run(sh("sleep 120"), timeout: .milliseconds(400))
     #expect(r.timedOut, "the deadline is reported")
-    #expect(ContinuousClock.now - started < .seconds(25), "returns promptly, not after 30 s")
+    #expect(ContinuousClock.now - started < .seconds(100), "returns promptly, not after 120 s")
   }
 
   @Test func cancellingTheTaskStopsTheChildAtOnce() async throws {
-    let spec = sh("exec sleep 30")
+    let spec = sh("exec sleep 120")
     let task = Task { try await runner.run(spec, timeout: .seconds(60)) }
     try await Task.sleep(for: .milliseconds(300))
     let started = ContinuousClock.now
     task.cancel()
     let result = try await task.value
     #expect(
-      ContinuousClock.now - started < .seconds(25), "returned promptly after cancel, not after 30 s"
-    )
+      ContinuousClock.now - started < .seconds(100),
+      "returned promptly after cancel, not after 120 s")
     #expect(!result.timedOut, "a cancel is not a deadline")
     #expect(result.status != 0, "the child did not finish its sleep: status \(result.status)")
   }
 
   @Test func aChildThatIgnoresTermIsKilled() async throws {
     let started = ContinuousClock.now
-    let r = try await runner.run(sh("trap '' TERM; sleep 30"), timeout: .milliseconds(300))
+    let r = try await runner.run(sh("trap '' TERM; sleep 120"), timeout: .milliseconds(300))
     #expect(r.timedOut, "timed out")
-    #expect(ContinuousClock.now - started < .seconds(25), "SIGKILL follows SIGTERM, not after 30 s")
+    // The child would live 120 s: a result well before that proves the kill, and the margin
+    // absorbs the time a starved concurrency pool needs to resume this test.
+    #expect(
+      ContinuousClock.now - started < .seconds(100), "SIGKILL follows SIGTERM, not after 120 s")
   }
 
   @Test func outputBeyondTheLimitIsDroppedAndReported() async throws {

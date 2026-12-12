@@ -122,7 +122,7 @@ struct EndToEndTests {
   @Test func test_aTokenNeverAppearsInTheCommandLineOrTheEnvironmentOfAProcess() async throws {
     let world = try await EndToEndWorld.make()
     let bob = try await world.enrol(family: "A", name: "bob")
-    let parked = try world.spawn(["wait", "--timeout", "5"], token: bob.token)
+    let parked = try world.spawn(["wait", "--timeout", "300"], token: bob.token)
     try await Task.sleep(for: .seconds(0.5))
 
     let listing = try Child(
