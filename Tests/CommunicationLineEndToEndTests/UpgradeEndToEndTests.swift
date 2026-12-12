@@ -18,6 +18,8 @@ import Testing
     let acknowledged: [String]
     let pending: [String: [String]]
     let subjects: [String: String]
+    /// The Mail-Ids that senders chose; absent for a revision that had none to choose.
+    let mail_ids: [String: String]?
   }
 
   /// The fixture copied to a short temporary folder, with the modes a real store has (git keeps
@@ -147,9 +149,13 @@ import Testing
     let read = try await run(copy, ["read", waitingID], as: "bob")
     #expect(
       read.out.contains("Subject: \(manifest.subjects[waiting] ?? "")"), "the subject: \(read.out)")
-    #expect(
-      read.out.contains("Mail-Id: \(waitingID)"),
-      "an old message has its own id as its Mail-Id: \(read.out)")
+    // A store of schema 9 or later holds a Mail-Id that its sender chose; it must come through.
+    let chosen = manifest.mail_ids?[waiting]
+    if manifest.schema_version >= 9 {
+      #expect(chosen != nil && chosen != waitingID, "the fixture has a Mail-Id of its own")
+    }
+    let mailID = chosen ?? waitingID
+    #expect(read.out.contains("Mail-Id: \(mailID)"), "the Mail-Id is kept: \(read.out)")
     let acknowledge = try await run(copy, ["acknowledge", waitingID], as: "bob")
     #expect(acknowledge.status == 0, "acknowledging an old delivery works: \(acknowledge.err)")
     let afterAck = try await run(copy, ["whoami"], as: "bob")
