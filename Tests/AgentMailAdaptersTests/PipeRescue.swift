@@ -6,19 +6,19 @@ final class PipeRescue: @unchecked Sendable {
   private let lock = NSLock()
   private var finished = false
   private var needed = false
+  private let queue = DispatchQueue(label: "pipe-rescue")
 
   init(_ pipe: String) {
-    Thread.detachNewThread { [self] in
-      Thread.sleep(forTimeInterval: 10)
-      while !lock.withLock({ finished }) {
-        let writer = open(pipe, O_WRONLY | O_NONBLOCK)
-        if writer >= 0 {
-          lock.withLock { needed = true }
-          close(writer)
-          return
-        }
-        Thread.sleep(forTimeInterval: 0.1)
-      }
+    watch(pipe, after: .seconds(10))
+  }
+
+  private func watch(_ pipe: String, after delay: DispatchTimeInterval) {
+    queue.asyncAfter(deadline: .now() + delay) { [self] in
+      if lock.withLock({ finished }) { return }
+      let writer = open(pipe, O_WRONLY | O_NONBLOCK)
+      guard writer >= 0 else { return watch(pipe, after: .milliseconds(100)) }
+      lock.withLock { needed = true }
+      close(writer)
     }
   }
 
