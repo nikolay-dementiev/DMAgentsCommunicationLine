@@ -1,3 +1,4 @@
+import AgentMailAdapters
 import AgentMailApplication
 import AgentMailDomain
 import Foundation
@@ -52,7 +53,8 @@ public struct ProcessCommlineDirectory: CommlineDirectory {
         "--store", channel.store, "--token-file", observerTokenFile, "--json", "principal",
         "list", "--family", family,
       ],
-      environment: ["PATH": "/usr/bin:/bin", "LC_ALL": "C"])
+      environment: ["PATH": "/usr/bin:/bin", "LC_ALL": "C"],
+      outputLimit: CommlineChannel.outputLimit)
     let result: ProcessResult
     do {
       result = try await runner.run(spec, timeout: timeout)
@@ -61,6 +63,11 @@ public struct ProcessCommlineDirectory: CommlineDirectory {
     }
     if result.timedOut {
       throw KitFailure(code: "commline_timeout", message: "commline did not answer in time")
+    }
+    if result.truncated {
+      throw KitFailure(
+        code: "commline_failed",
+        message: "commline answered with more than \(CommlineChannel.outputLimit) bytes")
     }
     switch result.status {
     case 0: return try parse(result.stdout)

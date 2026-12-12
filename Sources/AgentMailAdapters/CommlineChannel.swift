@@ -22,6 +22,9 @@ public struct CommlineChannel: Channel {
     self.timeout = timeout
   }
 
+  /// The largest frame the service may be set to send, so that no answer of its own is cut.
+  public static let outputLimit = 16_777_216
+
   public func deliver(_ mail: OutgoingMail, to peer: Peer) async throws -> DeliveryResult {
     guard let principal = peer.principalID else {
       throw ChannelError.refused("peer \(peer.name) has no principal id, so no commline identity")
@@ -111,12 +114,18 @@ public struct CommlineChannel: Channel {
       ["--store", config.store, "--token-file", config.tokenFile, "--json"] + command
     let spec = ProcessSpec(
       executable: config.binary, arguments: arguments,
-      environment: ["PATH": "/usr/bin:/bin", "LC_ALL": "C"])
+      environment: ["PATH": "/usr/bin:/bin", "LC_ALL": "C"], outputLimit: Self.outputLimit)
+    let result: ProcessResult
     do {
-      return try await runner.run(spec, timeout: limit ?? timeout)
+      result = try await runner.run(spec, timeout: limit ?? timeout)
     } catch {
       throw ChannelError.unavailable("cannot run commline: \(error)")
     }
+    if result.truncated {
+      throw ChannelError.unavailable(
+        "commline answered with more than can be read: longer than \(Self.outputLimit) bytes")
+    }
+    return result
   }
 
   func json(_ command: [String]) async throws -> [String: Any] {
