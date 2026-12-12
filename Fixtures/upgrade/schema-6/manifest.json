@@ -1,0 +1,41 @@
+{
+  "acknowledged": [
+    "m1",
+    "m3"
+  ],
+  "mail_ids": {},
+  "messages": {
+    "m1": "7b90a1fc-0919-428e-b09d-f6042d9eae8d",
+    "m2": "b8032d5a-d686-49e1-90b5-d06aaaf4d463",
+    "m3": "692b49fe-fe98-4ddf-8fe5-0abc67230e79",
+    "m4": "7e6a70fa-6596-4aa1-96b0-40ec5f35ba9f",
+    "m5": "1c86afe4-8d19-469b-82cd-7b1d1f4953c2"
+  },
+  "observer": false,
+  "pending": {
+    "alice": [],
+    "bob": [
+      "m2"
+    ],
+    "carol": [
+      "m4"
+    ],
+    "lead": [
+      "m5"
+    ]
+  },
+  "principals": {
+    "alice": "c0882d76-cbc8-4d9c-acc4-ec151afc7eed",
+    "bob": "8734c1a9-55ce-4ce4-bef8-30ffe806f138",
+    "carol": "2c1a32e2-3e96-4beb-97c0-54c7c2f8df36",
+    "lead": "134c7508-a81d-4e07-96e7-224caee3bb6a"
+  },
+  "schema_version": 6,
+  "subjects": {
+    "m1": "first",
+    "m2": "second",
+    "m3": "third",
+    "m4": "fourth",
+    "m5": "fifth"
+  }
+}
