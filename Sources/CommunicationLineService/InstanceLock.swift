@@ -11,6 +11,14 @@ final class InstanceLock {
     guard descriptor >= 0 else {
       throw ServiceHostError.system(operation: "open lock", code: errno)
     }
+    // The mode given to open is cut by the umask, and a strict one leaves a file that the next
+    // instance cannot open; the lock file's mode is set explicitly instead.
+    guard fchmod(descriptor, 0o600) == 0 else {
+      let code = errno
+      close(descriptor)
+      descriptor = -1
+      throw ServiceHostError.system(operation: "chmod lock", code: code)
+    }
     guard flock(descriptor, LOCK_EX | LOCK_NB) == 0 else {
       let code = errno
       close(descriptor)
