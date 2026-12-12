@@ -38,8 +38,10 @@ struct PackageBoundaryTests {
 
   // MARK: - The manifest of this package
 
-  @Test func test_theManifest_hasNoDependencyBetweenTheMailTargetsAndTheCommlineTargets() throws {
-    let targets = try Self.targetsOfThisPackage()
+  @Test func test_theManifest_hasNoDependencyBetweenTheMailTargetsAndTheCommlineTargets()
+    async throws
+  {
+    let targets = try await Self.targetsOfThisPackage()
 
     #expect(
       targets.contains { $0.name == Self.programConsumer },
@@ -114,7 +116,7 @@ struct PackageBoundaryTests {
 
   /// `swift package dump-package` with its own scratch folder, so it does not wait for the build
   /// folder that the running `swift test` holds.
-  private static func targetsOfThisPackage() throws -> [ManifestTarget] {
+  private static func targetsOfThisPackage() async throws -> [ManifestTarget] {
     let scratch = FileManager.default.temporaryDirectory
       .appendingPathComponent("boundary-\(UUID().uuidString)")
     defer {
@@ -150,9 +152,7 @@ struct PackageBoundaryTests {
     }
     process.standardOutput = out
     process.standardError = errHandle
-    try process.run()
-    let outData = out.fileHandleForReading.readDataToEndOfFile()
-    process.waitUntilExit()
+    let outData = try await OffPool.read(from: process, out: out)
     let errData = (try? Data(contentsOf: errURL)) ?? Data()
     guard process.terminationStatus == 0 else {
       throw ManifestError(
