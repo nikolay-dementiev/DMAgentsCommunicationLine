@@ -41,9 +41,12 @@ struct DeadlineIndependenceTests {
       path: host.socketPath, deadline: Date().addingTimeInterval(15))
     defer { silent.close() }
 
-    let started = Date()
-    let read = await offPool { try? silent.read(upTo: 1) }
-    let elapsed = Date().timeIntervalSince(started)
+    // Timed inside the helper thread, not including the return to a pool that is blocked.
+    let (read, elapsed) = await offPool { () -> (Data?, TimeInterval) in
+      let started = Date()
+      let data = try? silent.read(upTo: 1)
+      return (data, Date().timeIntervalSince(started))
+    }
 
     #expect(read?.isEmpty == true, "the service closed the connection that had sent nothing")
     #expect(elapsed < 5, "it was cut after \(elapsed) s although the deadline is 0.5 s")

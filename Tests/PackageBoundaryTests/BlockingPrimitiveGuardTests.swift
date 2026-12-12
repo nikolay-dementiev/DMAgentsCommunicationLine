@@ -41,10 +41,14 @@ struct BlockingPrimitiveGuardTests {
       "finished.wait()": "the stop of the trickle thread, called from a detached thread",
     ],
     "Tests/CommunicationLineStoreTests/InboxQuotaTests.swift": [
-      "release.wait()": "runs on a detached thread that holds a write transaction open"
+      "release.wait()": "runs on a detached thread that holds a write transaction open",
+      "let early = second.finished.wait(timeout: .now() + 0.4) == .success":
+        "inside the off-pool closure that also releases the first sender",
     ],
     "Tests/CommunicationLineStoreTests/MessageConcurrencyTests.swift": [
-      "proceed.wait()": "runs on a detached thread that holds a send transaction open"
+      "proceed.wait()": "runs on a detached thread that holds a send transaction open",
+      "let early = reading.wait(timeout: .now() + 0.3) == .success":
+        "inside the off-pool closure that also lets the sender commit",
     ],
     "Tests/CommunicationLineStoreTests/MessageWaitTests.swift": [
       "Thread.sleep(forTimeInterval: 0.05)": "the signal helper sleeps on a detached thread"

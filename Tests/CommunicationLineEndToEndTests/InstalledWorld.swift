@@ -54,6 +54,23 @@ final class ProcessLaunchd: LaunchdControl, @unchecked Sendable {
   }
 }
 
+/// The real socket readiness, with the duration of each wait recorded.
+final class TimedReadiness: ServiceReadiness, @unchecked Sendable {
+  private let lock = NSLock()
+  private var recorded: [TimeInterval] = []
+  var durations: [TimeInterval] { lock.withLock { recorded } }
+
+  func waitUntilAnswering(socket: URL, within seconds: TimeInterval) throws {
+    let started = ContinuousClock.now
+    defer {
+      let elapsed = ContinuousClock.now - started
+      let value = Double(elapsed.components.seconds) + Double(elapsed.components.attoseconds) / 1e18
+      lock.withLock { recorded.append(value) }
+    }
+    try SocketReadiness().waitUntilAnswering(socket: socket, within: seconds)
+  }
+}
+
 /// A temporary home with the built programs to install from, and the real installer on it.
 final class InstalledWorld: @unchecked Sendable {
   let home = ShortFolder()
@@ -70,6 +87,10 @@ final class InstalledWorld: @unchecked Sendable {
     self.readinessSeconds = readinessSeconds
   }
 
+  /// The time `waitUntilAnswering` of the installer took, so a test can bound the wait itself and
+  /// not the folder set-up, the registration and the pool queue around it.
+  let readinessWait = TimedReadiness()
+
   private let connect: (String) -> any ServiceConnection = {
     SocketServiceConnection(socketPath: $0)
   }
@@ -77,7 +98,7 @@ final class InstalledWorld: @unchecked Sendable {
   private func installBlocking() throws -> InstallReport {
     try Installer(
       layout: layout, executableFolder: programs, userID: 501, launchd: launchd,
-      readiness: SocketReadiness(), connect: connect, readinessSeconds: readinessSeconds
+      readiness: readinessWait, connect: connect, readinessSeconds: readinessSeconds
     ).install()
   }
 
