@@ -86,6 +86,8 @@ public struct AgentMailApp: Sendable {
     let stateDir: String
     let commline: CommlineChannel?
     let complaints: Complaints
+    /// Set when the settings come from a cache that may no longer name the file mailbox.
+    let fileSendRefusal: String?
   }
 
   func execute(_ invocation: Invocation, complaints: Complaints) async throws -> RunResult {
@@ -130,7 +132,12 @@ public struct AgentMailApp: Sendable {
     let context = Context(
       invocation: invocation, settings: settings, resolution: resolution, set: stack.set,
       ledger: stack.ledger,
-      events: events, stateDir: stateDir, commline: stack.commline, complaints: complaints)
+      events: events, stateDir: stateDir, commline: stack.commline, complaints: complaints,
+      fileSendRefusal: resolution.source == .script
+        ? nil
+        : CachedRouteCheck(
+          master: "\(settingsDir)/agents_settings.json", cache: "\(bootstrap)/channels.cache.json"
+        ).refusal(agent: invocation.agent))
     return try await dispatch(context)
   }
 }

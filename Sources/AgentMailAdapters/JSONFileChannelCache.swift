@@ -25,4 +25,14 @@ public struct JSONFileChannelCache: ChannelCache {
   public func store(_ document: Data) throws {
     try AtomicFile.replace(path: path, with: document)
   }
+
+  public func confirmUnchanged() throws {
+    guard utimes(path, nil) == 0 else {
+      throw CacheFailure(description: "cannot touch \(path): errno \(errno)")
+    }
+  }
+
+  private struct CacheFailure: Error, CustomStringConvertible {
+    let description: String
+  }
 }

@@ -10,6 +10,8 @@ public protocol SettingsScript: Sendable {
 public protocol ChannelCache: Sendable {
   func loadLastGood() throws -> Data?
   func store(_ document: Data) throws
+  /// The script still prints the stored document: the cache is as current as this moment.
+  func confirmUnchanged() throws
 }
 
 public struct SettingsResolution: Sendable, Equatable {
@@ -48,7 +50,7 @@ public struct SettingsResolver: Sendable {
     } catch {
       return fallback(reason: "settings document rejected: \(error)", cached: cached)
     }
-    if cached.data != output { storeInCache(output) }
+    if cached.data != output { storeInCache(output) } else { confirmCache() }
     return SettingsResolution(
       settings: settings, effectiveMode: settings.mode, source: .script, fallbackReason: nil)
   }
@@ -73,6 +75,15 @@ public struct SettingsResolver: Sendable {
       try cache.store(document)
     } catch {
       events.record(Event(kind: "settings_fallback", detail: "channel cache not written: \(error)"))
+    }
+  }
+
+  private func confirmCache() {
+    do {
+      try cache.confirmUnchanged()
+    } catch {
+      events.record(
+        Event(kind: "settings_fallback", detail: "channel cache not confirmed: \(error)"))
     }
   }
 

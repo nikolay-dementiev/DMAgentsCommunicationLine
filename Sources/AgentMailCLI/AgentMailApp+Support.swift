@@ -16,6 +16,12 @@ final class Complaints: @unchecked Sendable {
 }
 
 extension AgentMailApp {
+  func staleSettings(_ reason: String, json: Bool) -> RunResult {
+    fail(
+      "stale_settings",
+      "the settings script failed and \(reason); nothing was sent", status: .failed, json: json)
+  }
+
   func sendFailure(_ error: SendError, json: Bool) -> RunResult {
     switch error {
     case .unknownPeer: return fail("usage", "\(error)", status: .usage, json: json)

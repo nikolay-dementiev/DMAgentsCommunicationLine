@@ -17,6 +17,7 @@ private final class MemoryCache: ChannelCache, @unchecked Sendable {
   var storeCount = 0
   init(_ stored: Data? = nil) { self.stored = stored }
   func loadLastGood() throws -> Data? { stored }
+  func confirmUnchanged() throws {}
   func store(_ document: Data) throws {
     stored = document
     storeCount += 1
