@@ -26,6 +26,8 @@ public enum AtomicFile {
       throw WriteFailure(description: "\(path) is a symbolic link")
     }
     var failure: String?
+    // The umask cuts the mode given to open; the file is published with the mode that was meant.
+    if fchmod(descriptor, mode) != 0 { failure = "chmod failed: errno \(errno)" }
     let written = data.withUnsafeBytes { buffer -> Int in
       guard let base = buffer.baseAddress else { return 0 }
       var done = 0
@@ -54,11 +56,27 @@ public enum NoFollow {
     public let description: String
   }
 
+  /// A file that this call creates gets `mode` whatever the umask is.
   public static func open(_ path: String, flags: Int32, mode: mode_t = 0o600) throws -> Int32 {
+    if flags & O_CREAT != 0, let created = try create(path, flags: flags, mode: mode) {
+      return created
+    }
     let descriptor = Foundation.open(path, flags | O_NOFOLLOW | O_CLOEXEC, mode)
     guard descriptor >= 0 else {
       let reason = errno == ELOOP ? "is a symbolic link" : "cannot be opened (errno \(errno))"
       throw Refusal(description: "\(path) \(reason)")
+    }
+    return descriptor
+  }
+
+  /// `nil` when the file is there already or cannot be made: the plain open then answers.
+  private static func create(_ path: String, flags: Int32, mode: mode_t) throws -> Int32? {
+    let descriptor = Foundation.open(path, flags | O_EXCL | O_NOFOLLOW | O_CLOEXEC, mode)
+    guard descriptor >= 0 else { return nil }
+    guard fchmod(descriptor, mode) == 0 else {
+      let code = errno
+      close(descriptor)
+      throw Refusal(description: "\(path) cannot be given its mode (errno \(code))")
     }
     return descriptor
   }

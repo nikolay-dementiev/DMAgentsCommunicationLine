@@ -28,10 +28,11 @@ public struct CommlineChannel: Channel {
     }
     let bodyFile = FileManager.default.temporaryDirectory
       .appendingPathComponent("agent-mail-\(UUID().uuidString)").path
-    guard
-      FileManager.default.createFile(
-        atPath: bodyFile, contents: Data(mail.body.utf8), attributes: [.posixPermissions: 0o600])
-    else { throw ChannelError.unavailable("cannot write a temporary body file") }
+    do {
+      try AtomicFile.replace(path: bodyFile, with: Data(mail.body.utf8))
+    } catch {
+      throw ChannelError.unavailable("cannot write a temporary body file: \(error)")
+    }
     defer { try? FileManager.default.removeItem(atPath: bodyFile) }
     let result = try await execute([
       "send", "--to", principal, "--subject", "[\(mail.tag)] \(mail.subject)",
