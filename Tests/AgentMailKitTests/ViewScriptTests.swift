@@ -49,13 +49,16 @@ import Testing
     let started = Date()
     let child = process
     try child.run()
-    let (outData, errData) = await OffPool.blocking {
-      Blocking.collect(child, out: out, err: err)
+    // The time is taken on the thread that waits for the child, so a busy concurrency pool is not
+    // counted as time of the script.
+    let (outData, errData, seconds) = await OffPool.blocking { () -> (Data, Data, TimeInterval) in
+      let (outData, errData) = Blocking.collect(child, out: out, err: err)
+      return (outData, errData, Date().timeIntervalSince(started))
     }
     return Output(
       status: process.terminationStatus, stdout: String(decoding: outData, as: UTF8.self),
       stderr: String(decoding: errData, as: UTF8.self),
-      seconds: Date().timeIntervalSince(started))
+      seconds: seconds)
   }
 
   private func document(_ output: Output) throws -> [String: Any] {

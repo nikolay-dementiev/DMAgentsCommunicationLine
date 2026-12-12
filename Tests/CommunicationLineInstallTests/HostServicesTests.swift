@@ -234,6 +234,19 @@ struct SocketReadinessTests {
     try ScriptedResponder(path: path) { _ in behavior }
   }
 
+  /// Whether readiness was refused, and how long the thread that waited for it was held.
+  private static func timedRefusal(
+    of socket: URL, within seconds: TimeInterval
+  ) -> (Bool, TimeInterval) {
+    let started = Date()
+    do {
+      try SocketReadiness(interval: 0.01).waitUntilAnswering(socket: socket, within: seconds)
+      return (false, Date().timeIntervalSince(started))
+    } catch {
+      return (error is InstallError, Date().timeIntervalSince(started))
+    }
+  }
+
   @Test func test_aSocketThatAnswersARequest_isReady() throws {
     let home = try TemporaryHome()
     let socket = home.url.appendingPathComponent("s.sock")
@@ -248,15 +261,10 @@ struct SocketReadinessTests {
     let socket = home.url.appendingPathComponent("silent.sock")
     let responder = try respond(at: socket.path, .silent)
     defer { responder.stop() }
-    let started = Date()
+    let (refused, elapsed) = await offPool { Self.timedRefusal(of: socket, within: 0.5) }
 
-    await #expect(throws: InstallError.self, "a listener that says nothing is not a service") {
-      try await offPool {
-        try SocketReadiness(interval: 0.01).waitUntilAnswering(socket: socket, within: 0.5)
-      }
-    }
-
-    #expect(Date().timeIntervalSince(started) < 60, "it gives up at the deadline")
+    #expect(refused, "a listener that says nothing is not a service")
+    #expect(elapsed < 60, "it gives up at the deadline")
   }
 
   @Test func test_aSocketThatAnswersWithSomethingElse_isNotReady() async throws {
@@ -274,16 +282,12 @@ struct SocketReadinessTests {
 
   @Test func test_aSocketThatNeverAppears_failsWithinTheTimeLimit() async throws {
     let home = try TemporaryHome()
-    let started = Date()
 
     let missing = home.url.appendingPathComponent("none.sock")
-    await #expect(throws: InstallError.self) {
-      try await offPool {
-        try SocketReadiness(interval: 0.01).waitUntilAnswering(socket: missing, within: 0.3)
-      }
-    }
+    let (refused, elapsed) = await offPool { Self.timedRefusal(of: missing, within: 0.3) }
 
-    #expect(Date().timeIntervalSince(started) < 60, "it gives up instead of hanging")
+    #expect(refused, "a socket that never appears is not a service")
+    #expect(elapsed < 60, "it gives up instead of hanging")
   }
 
   @Test func test_aSocketThatAppearsLate_isWaitedFor() throws {
