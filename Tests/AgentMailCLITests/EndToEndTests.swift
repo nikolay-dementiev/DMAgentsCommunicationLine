@@ -302,6 +302,26 @@ private let realHome = FileManager.default.homeDirectoryForCurrentUser.path
     #expect(status.stdout.contains("\"agent\":\"alice\""), "and it is hers: \(status.stdout)")
   }
 
+  @Test(arguments: ["others can write it", "it is a link"])
+  func anUntrustedStateFolderStopsTheFacade(fault: String) async throws {
+    let world = try await World()
+    let state = world.folder.file("state/alice")
+    let elsewhere = world.folder.file("state/real")
+    try FileManager.default.createDirectory(
+      atPath: fault == "it is a link" ? elsewhere : state, withIntermediateDirectories: true,
+      attributes: [.posixPermissions: 0o700])
+    if fault == "it is a link" {
+      try FileManager.default.createSymbolicLink(atPath: state, withDestinationPath: elsewhere)
+    } else {
+      #expect(chmod(state, 0o777) == 0, "the folder is opened to everyone")
+    }
+
+    let result = try await world.run(["--as", "alice", "--json", "inbox"])
+
+    #expect(result.status == 1, "exit 1: \(result.stdout)")
+    #expect(result.stderr.contains("state_dir_untrusted"), "the code: \(result.stderr)")
+  }
+
   @Test func theRealHomeIsNeverTouched() async throws {
     let before = [".config/agent-mail", ".local/state/agent-mail"].map {
       FileManager.default.fileExists(atPath: "\(realHome)/\($0)")
