@@ -65,15 +65,15 @@ import Testing
       defer { services.forEach { $0.terminate() } }
 
       // One of them wins the folder and keeps running; the others stop at the lock, after they
-      // have opened the store. A refusal that names anything else is a failed open.
+      // have opened the store. A refusal that names anything else, such as an unreadable lock file, is a failed start.
       let losers = try await sequentially(services) { service in
         let status = await service.waitForExit(seconds: 0.5)
         return status == nil ? nil : service.standardError
       }
       for refusal in losers.compactMap({ $0 }) {
         #expect(
-          refusal.contains("already running") || refusal.contains("open lock"),
-          "round \(round): a service that did not win stops at the lock, not at the store: \(refusal)"
+          refusal.contains("already running"),
+          "round \(round): a service that did not win says another instance is running: \(refusal)"
         )
       }
       #expect(
