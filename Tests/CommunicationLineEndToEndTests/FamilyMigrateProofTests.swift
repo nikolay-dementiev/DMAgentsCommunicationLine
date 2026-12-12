@@ -190,6 +190,9 @@ struct FamilyMigrateProofTests {
       #expect(
         failures.contains { $0.text.contains("enabled principal named example-head") },
         "the enabled principals are named: \(failures)")
+      #expect(
+        failures.contains { $0.text.contains("revoke its grants and disable it first") },
+        "and the way out of an interrupted run: \(failures)")
     }
   }
 
