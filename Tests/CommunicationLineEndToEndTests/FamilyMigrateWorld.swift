@@ -84,11 +84,23 @@ final class FamilyMigrateWorld: @unchecked Sendable {
     let client = clients ? ", \"client\": \"claude-code\"" : ""
     let json = """
       {"family": "example", "agents": [
-        {"role": "head", "name": "example-head"\(client)},
+        {"role": "head", "name": "example-head"\(client), "reads_family": true},
         {"role": "agent", "name": "example-builder"\(client)},
         {"role": "agent", "name": "example-reviewer"\(client)}]}
       """
     return try FamilyPlan.parse(Data(json.utf8), file: "plan.json")
+  }
+
+  /// The grants as `grant.list` shows them.
+  func grants() throws -> [[String: WireValue]] {
+    let response = try SocketServiceConnection(socketPath: layout.socketURL.path).exchange(
+      WireRequest(token: ownerToken, operation: "grant.list", arguments: [:]))
+    guard case .object(let fields)? = response.result, case .array(let items)? = fields["grants"]
+    else { throw ProcessError.didNotStart("grant.list answered: \(response)") }
+    return items.compactMap { item in
+      guard case .object(let entry) = item else { return nil }
+      return entry
+    }
   }
 
   func commandFile(_ name: String) -> URL {

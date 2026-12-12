@@ -3,7 +3,7 @@ import CommunicationLineWire
 import Foundation
 import Testing
 
-/// The agents of a plan are created head first. A run that cannot finish leaves nothing enabled.
+/// The agents of a plan are created in plan order. A run that cannot finish leaves nothing enabled.
 struct FamilyMigrateCreateTests {
   /// A foreign file appears at the mail command of `name` once the first credential was issued:
   /// after the checks, so only the creation can meet it. With `refuseDisable` the service also
@@ -45,22 +45,22 @@ struct FamilyMigrateCreateTests {
     return nil
   }
 
-  @Test func test_everyAgentIsCreated_theHeadFirst_withItsFiles() async throws {
+  @Test func test_everyAgentIsCreated_inPlanOrder_withItsFiles() async throws {
     let world = try await FamilyMigrateWorld()
     let plan = try FamilyPlan.parse(
       Data(
         """
         {"family": "example", "agents": [
           {"role": "agent", "name": "example-builder", "client": "claude-code"},
-          {"role": "head", "name": "example-head", "client": "claude-code"},
+          {"role": "head", "name": "example-head", "client": "claude-code", "reads_family": true},
           {"role": "agent", "name": "example-reviewer"}]}
         """.utf8), file: "plan.json")
 
     let created = try world.migration().create(plan, ownerToken: world.ownerToken)
 
     #expect(
-      created.map(\.name) == ["example-head", "example-builder", "example-reviewer"],
-      "the head first, then the others in file order")
+      created.map(\.name) == ["example-builder", "example-head", "example-reviewer"],
+      "the order of the plan")
     #expect(
       try world.principals(family: "example").allSatisfy { $0["enabled"] == .bool(true) },
       "every principal is enabled")
@@ -127,5 +127,41 @@ struct FamilyMigrateCreateTests {
 
     #expect(failure?.agent == "example-head", "the head is the one named")
     #expect(try world.principals(family: "example").isEmpty, "no principal was created")
+  }
+
+  @Test func test_aRefusedGrant_disablesEveryPrincipalOfTheRun() async throws {
+    let world = try await FamilyMigrateWorld()
+    let refusing: (any ServiceConnection) -> any ServiceConnection = { inner in
+      InterceptingConnection(
+        inner,
+        replace: { request in
+          request.operation == "grant.add"
+            ? .failure(code: .internal, message: "refused for the test") : nil
+        })
+    }
+
+    let failure = await creationFailure {
+      _ = try world.migration(wrapping: refusing).create(
+        world.plan(), ownerToken: world.ownerToken)
+    }
+
+    #expect(failure?.agent == "example-head", "the agent whose grant was refused")
+    #expect(failure?.text.contains("grant.add") == true, "and what was refused")
+    let principals = try world.principals(family: "example")
+    #expect(principals.count == 1, "nothing was created after it")
+    #expect(principals.allSatisfy { $0["enabled"] == .bool(false) }, "and it is disabled")
+  }
+
+  @Test func test_aFailureAfterAGrant_revokesTheGrantOfTheRun() async throws {
+    let world = try await FamilyMigrateWorld()
+    let migration = world.migration(wrapping: foreignFile(after: world, named: "example-builder"))
+
+    _ = await creationFailure {
+      _ = try migration.create(world.plan(), ownerToken: world.ownerToken)
+    }
+
+    let grants = try world.grants()
+    #expect(grants.count == 1, "the grant of the head was made")
+    #expect(grants.allSatisfy { $0["revoked"] == .bool(true) }, "and is revoked: \(grants)")
   }
 }

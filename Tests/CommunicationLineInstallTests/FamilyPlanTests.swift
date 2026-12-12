@@ -43,14 +43,15 @@ struct FamilyPlanTests {
     "{\"family\": \(family), \"agents\": [\(agents)]}"
   }
 
-  private let head = "{\"role\": \"head\", \"name\": \"example-head\"}"
+  private let head =
+    "{\"role\": \"head\", \"name\": \"example-head\", \"reads_family\": true}"
   private let builder = "{\"role\": \"agent\", \"name\": \"example-builder\"}"
 
   @Test func test_aPlanWithAHeadAndAgents_isRead_inFileOrder_withTheirClients() throws {
     let parsed = try parse(
       plan(
         agents: """
-          {"role": "head", "name": "example-head", "client": "claude-code"},
+          {"role": "head", "name": "example-head", "client": "claude-code", "reads_family": true},
           {"role": "agent", "name": "example-builder", "client": "claude-code"},
           {"role": "agent", "name": "example-reviewer"}
           """))
@@ -126,21 +127,49 @@ struct FamilyPlanTests {
       field: "agents[0].name")
   }
 
-  @Test func test_aPlanNeedsExactlyOneHead() {
-    expectRefused(plan(agents: builder), field: "agents")
-    expectRefused(
-      plan(agents: "\(head), {\"role\": \"head\", \"name\": \"second\"}, \(builder)"),
-      field: "agents[1].role")
+  @Test func test_anyRoleOrNone_andOneAgentIsEnough() throws {
+    let parsed = try parse(
+      plan(
+        agents: """
+          {"name": "plain"}, {"role": "reviewer", "name": "second"},
+          {"role": "head", "name": "third", "reads_family": false},
+          {"role": "head", "name": "fourth", "reads_family": true}
+          """))
+
+    #expect(parsed.agents.map(\.role) == [nil, "reviewer", "head", "head"], "any label or none")
+    #expect(
+      parsed.agents.map(\.readsFamily) == [false, false, false, true],
+      "a family grant only where the plan asks for it")
+    #expect(try parse(plan(agents: "{\"name\": \"only\"}")).agents.count == 1, "one agent")
   }
 
-  @Test func test_aPlanNeedsAtLeastOneAgentBesidesTheHead() {
-    expectRefused(plan(agents: head), field: "agents")
+  @Test func test_aPlanWithoutAgents_isRefused() {
     expectRefused(plan(agents: ""), field: "agents")
   }
 
-  @Test func test_aRoleThatIsNeitherHeadNorAgent_isRefused() {
-    expectRefused(
-      plan(agents: "\(head), {\"role\": \"owner\", \"name\": \"x\"}"), field: "agents[1].role")
+  @Test func test_aRoleIsANonEmptyText_withoutSpacesAtAnEnd() {
+    for role in ["\"\"", "\" lead\"", "\"a`b\"", "3", "null"] {
+      expectRefused(plan(agents: "{\"role\": \(role), \"name\": \"x\"}"), field: "agents[0].role")
+    }
+  }
+
+  @Test func test_readsFamily_isABoolean() {
+    for value in ["1", "0", "\"yes\"", "null"] {
+      expectRefused(
+        plan(agents: "{\"name\": \"x\", \"reads_family\": \(value)}"),
+        field: "agents[0].reads_family")
+    }
+  }
+
+  @Test func test_aHeadThatDoesNotSayWhetherItReadsItsFamily_isRefusedWithTheWayToSayIt() {
+    let error = refusal(
+      of: plan(agents: "{\"name\": \"x\"}, {\"role\": \"head\", \"name\": \"lead\"}"))
+
+    #expect(error?.field == "agents[1].reads_family", "the field to add")
+    #expect(
+      error?.reason.contains("gives no right") == true
+        && error?.reason.contains("\"reads_family\": true") == true,
+      "the reason says what changed and what to write: \(error?.reason ?? "")")
   }
 
   @Test func test_aClientIsOptional_butWhenGivenItIsOneAgentAddAccepts() {

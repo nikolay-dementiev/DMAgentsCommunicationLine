@@ -6,7 +6,7 @@ import Testing
 struct FamilyMigrateCommandEndToEndTests {
   private static let planJSON = """
     {"family": "example", "agents": [
-      {"role": "head", "name": "example-head", "client": "claude-code"},
+      {"role": "head", "name": "example-head", "client": "claude-code", "reads_family": true},
       {"role": "agent", "name": "example-builder", "client": "claude-code"},
       {"role": "agent", "name": "example-reviewer"}]}
     """
@@ -43,7 +43,7 @@ struct FamilyMigrateCommandEndToEndTests {
     #expect(
       agents.map { $0["name"] as? String }
         == ["example-head", "example-builder", "example-reviewer"],
-      "the head first, then the others in file order")
+      "the order of the plan")
     #expect(agents.map { $0["role"] as? String } == ["head", "agent", "agent"], "their roles")
     for agent in agents {
       for key in ["principal_id", "token_file", "instruction_file"] {
@@ -87,7 +87,7 @@ struct FamilyMigrateCommandEndToEndTests {
     let plan = try writePlan(
       """
       {"family": "example", "agents": [
-        {"role": "head", "name": "example-head"},
+        {"role": "head", "name": "example-head", "reads_family": true},
         {"role": "agent", "name": ""}]}
       """, in: world)
 
@@ -109,7 +109,7 @@ struct FamilyMigrateCommandEndToEndTests {
     let plan = try writePlan(
       """
       {"family": "example", "agents": [
-        {"role": "head", "name": "example-head "},
+        {"role": "head", "name": "example-head ", "reads_family": true},
         {"role": "agent", "name": "example-builder"}]}
       """, in: world)
 

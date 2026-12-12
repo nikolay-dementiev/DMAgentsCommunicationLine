@@ -2,14 +2,17 @@ import Foundation
 
 /// One agent of a plan, as the plan file names it.
 public struct PlannedAgent: Equatable, Sendable {
-  public let role: String
+  public let role: String?
   public let name: String
   public let client: AgentClient?
+  /// Ask for a read grant of this agent on its own family.
+  public let readsFamily: Bool
 
-  public init(role: String, name: String, client: AgentClient?) {
+  public init(role: String?, name: String, client: AgentClient?, readsFamily: Bool = false) {
     self.role = role
     self.name = name
     self.client = client
+    self.readsFamily = readsFamily
   }
 }
 

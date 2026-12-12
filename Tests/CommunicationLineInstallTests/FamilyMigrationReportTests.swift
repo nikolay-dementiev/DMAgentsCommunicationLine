@@ -75,4 +75,25 @@ struct FamilyMigrationReportTests {
 
     #expect(lines.isEmpty, "no command file is named for the agent without a client")
   }
+
+  @Test func test_anAgentWithoutARole_isNamedAloneInTheText_andNullInTheDocument() {
+    let plain = CreatedAgent(
+      name: "example-plain", role: nil, principalID: "p-plain", tokenFile: "/s/t",
+      instructionFile: "/s/i", commandFile: nil)
+    let report = FamilyMigrationReport(
+      family: "example", agents: [plain],
+      counts: FamilyMigrationCounts(
+        agentsPlanned: 1, agentsCreated: 1, agentsEnabled: 1, messagesSent: 1,
+        messagesAcknowledged: 1, pendingAtEnd: 0))
+
+    #expect(report.textLines.contains("example-plain: principal p-plain"), "the name alone")
+    guard case .object(let document) = report.jsonValue,
+      case .array(let agents)? = document["agents"],
+      case .object(let agent)? = agents.first
+    else {
+      Issue.record("the document lists the agent")
+      return
+    }
+    #expect(agent["role"] == .null, "null in the document")
+  }
 }
