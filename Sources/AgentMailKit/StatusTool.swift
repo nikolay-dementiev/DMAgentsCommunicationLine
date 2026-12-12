@@ -108,17 +108,11 @@ enum StatusTool {
         runner: dependencies.runner, timeout: timeout, complain: { complaints.add($0) }
       )
       .build(settings: settings, events: NoEvents(), routeOverride: nil)
-      var report: InboxReport?
-      var inboxFailure: String?
-      do {
-        report = try await stack.set.inbox()
-      } catch {
-        inboxFailure = "inbox: \(error)"
-      }
+      let report = await stack.set.peek()
       for id in ChannelID.allCases where settings.configuredChannels.contains(id) {
-        let failure = report?.degraded.first { $0.channel == id }?.reason
-        let unreachable = report == nil || (report?.unreachable == true && failure == nil)
-        let problem = failure ?? inboxFailure ?? (unreachable ? "the channel did not answer" : nil)
+        let failure = report.degraded.first { $0.channel == id }?.reason
+        let unreachable = report.unreachable && failure == nil
+        let problem = failure ?? (unreachable ? "the channel did not answer" : nil)
         if let problem {
           degraded.append(
             ["agent": agent.name, "channel": id.rawValue, "reason": problem + complaints.suffix])
@@ -126,7 +120,7 @@ enum StatusTool {
         channels.append([
           "id": id.rawValue, "health": problem == nil ? "ok" : "degraded",
           "detail": problem ?? NSNull(),
-          "unhandled": report?.items.filter { $0.channels.contains(id) }.count ?? NSNull(),
+          "unhandled": report.items.filter { $0.channels.contains(id) }.count,
         ])
       }
     }

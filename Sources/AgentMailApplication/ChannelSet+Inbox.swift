@@ -3,6 +3,12 @@ import AgentMailDomain
 extension ChannelSet {
   public func inbox() async throws -> InboxReport {
     _ = await reconcile()
+    return await peek()
+  }
+
+  /// What is waiting, without changing it: nothing is acknowledged and no cursor moves. A handled
+  /// item whose copy still waits is left out all the same.
+  public func peek() async -> InboxReport {
     let gathered = await gatherPending()
     let snapshot = ledger.snapshot()
     let items = ItemMerger.naming(
