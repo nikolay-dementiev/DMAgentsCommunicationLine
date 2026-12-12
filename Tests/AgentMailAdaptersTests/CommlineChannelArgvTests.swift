@@ -10,6 +10,7 @@ private final class ScriptedRunner: ProcessRunner, @unchecked Sendable {
     var stdout = ""
     var stderr = ""
     var timedOut = false
+    var truncated = false
   }
   private let lock = NSLock()
   private var replies: [Reply]
@@ -35,7 +36,7 @@ private final class ScriptedRunner: ProcessRunner, @unchecked Sendable {
       let reply = replies.isEmpty ? Reply() : replies.removeFirst()
       return ProcessResult(
         status: reply.status, stdout: Data(reply.stdout.utf8), stderr: Data(reply.stderr.utf8),
-        timedOut: reply.timedOut, truncated: false)
+        timedOut: reply.timedOut, truncated: reply.truncated)
     }
   }
 }
@@ -67,6 +68,17 @@ private func entry(
 @Suite struct CommlineChannelArgvTests {
   private let mail = OutgoingMail(
     mailID: idX, tag: "INFO", subject: "Hello", body: "line1\nline2", route: .dual)
+
+  @Test func anAnswerThatWasCutSaysSo() async throws {
+    let runner = ScriptedRunner([.init(stdout: "{\"version\":1,\"entr", truncated: true)])
+
+    do {
+      _ = try await channel(runner).pending()
+      Issue.record("a cut answer was accepted")
+    } catch {
+      #expect("\(error)".contains("longer than"), "the cause is named: \(error)")
+    }
+  }
 
   @Test func sendUsesTheDocumentedCommandWithMailIDAndABodyFile() async throws {
     let runner = ScriptedRunner([

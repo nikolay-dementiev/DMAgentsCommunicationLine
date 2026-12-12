@@ -37,6 +37,22 @@ private struct Pair {
     mailID: mailID, tag: "INFO", subject: "Hello there", body: "line one\n\nline three  ",
     route: .commline)
 
+  @Test func aBodyOfControlCharactersNearTheLimitIsReadWhole() async throws {
+    let pair = try await Pair()
+    // Each of these bytes takes six in JSON, so the answer is far longer than the body.
+    let body = String(repeating: "\u{01}", count: 250_000)
+    let large = OutgoingMail(
+      mailID: mailID, tag: "INFO", subject: "Large", body: body, route: .commline)
+    let sender = pair.channel(for: pair.alice, peers: [pair.bobPeer])
+    let receiver = pair.channel(for: pair.bob, peers: [pair.alicePeer])
+    #expect(try await sender.deliver(large, to: pair.bobPeer) == .delivered, "sent")
+    let pending = try await receiver.pending()
+
+    let full = try await receiver.readCopy(try #require(pending.first, "one pending"))
+
+    #expect(full.body == body, "the body arrives whole")
+  }
+
   @Test func aMessageTravelsWithItsMailIDAndBodyAndIsAcknowledged() async throws {
     let pair = try await Pair()
     let sender = pair.channel(for: pair.alice, peers: [pair.bobPeer])
