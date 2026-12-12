@@ -133,6 +133,22 @@ final class RealFamily: @unchecked Sendable {
     return directory
   }
 
+  /// Makes every agent a file-only one.
+  func removeCommline() {
+    guard
+      var object = (try? JSONSerialization.jsonObject(with: rawMaster)) as? [String: Any],
+      var agents = object["agents"] as? [String: Any]
+    else { return }
+    for (name, value) in agents {
+      guard var entry = value as? [String: Any] else { continue }
+      entry["commline"] = NSNull()
+      agents[name] = entry
+    }
+    object["agents"] = agents
+    rawMaster = (try? JSONSerialization.data(withJSONObject: object)) ?? rawMaster
+    if let parsed = try? MasterFile.parse(rawMaster) { master = parsed }
+  }
+
   /// Points every agent's commline channel at another program.
   func useCommlineBinary(_ path: String) {
     guard
