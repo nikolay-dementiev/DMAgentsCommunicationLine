@@ -37,14 +37,14 @@ public struct FlockWaiterLock: WaiterLock {
     // `isHeld` probes with a shared lock for a moment; a few short retries keep that probe from
     // being mistaken for a running waiter, while a real waiter still answers "held" at once.
     var refused: Int32 = 0
-    for attempt in 0..<4 {
+    for attempt in 0..<20 {
       if flock(descriptor, LOCK_EX | LOCK_NB) == 0 {
         refused = 0
         break
       }
       refused = errno
-      guard refused == EWOULDBLOCK, attempt < 3 else { break }
-      usleep(25_000)
+      guard refused == EWOULDBLOCK, attempt < 19 else { break }
+      usleep(5_000)
     }
     guard refused == 0 else {
       close(descriptor)
