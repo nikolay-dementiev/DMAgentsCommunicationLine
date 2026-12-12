@@ -65,10 +65,11 @@ enum FlipTool {
       let verdict = try await checks.verdict(master: master, agent: name, to: mode)
       if let blocked = verdict.refusal { return refuse(blocked.code, blocked.message) }
       unhandled["commline"] = verdict.commlinePending
+      let complaints = Complaints()
       unhandled["file"] = await AgentActivity.unhandledFileEntries(
-        master: master, agent: name, timeout: timeout, complain: { _ in })
+        master: master, agent: name, timeout: timeout, complain: { complaints.add($0) })
       let summary =
-        "file \(unhandled["file"].flatMap { $0 as? Int }.map(String.init) ?? "unknown"), commline \(verdict.commlinePending.map(String.init) ?? "unknown")"
+        "file \(unhandled["file"].flatMap { $0 as? Int }.map(String.init) ?? "unknown\(complaints.suffix)"), commline \(verdict.commlinePending.map(String.init) ?? "unknown")"
       let answer = dependencies.terminal.ask(
         "Flip \(name) from \(agent.mode.rawValue) to \(mode.rawValue)? Unhandled: \(summary). [y/N] "
       )
@@ -113,14 +114,14 @@ enum FlipTool {
 
   private static func flipped(
     _ name: String, from: Mode, to: Mode, result: String, unhandled: [String: Any?],
-    readback: Mode?, bytes: Data, _ options: KitArguments
+    readback: Mode?, bytes: Data?, _ options: KitArguments
   ) -> KitResult {
     if options.json {
       return KitRender.document([
         "agent": name, "from": from.rawValue, "to": to.rawValue, "result": result,
         "refusal": NSNull(), "unhandled": unhandledDocument(unhandled),
         "readback": readback.map { ["mode": $0.rawValue] as [String: Any] } ?? NSNull(),
-        "master_sha256": FlipsLog.sha256(bytes),
+        "master_sha256": FlipsLog.digest(bytes),
       ])
     }
     return KitRender.done(

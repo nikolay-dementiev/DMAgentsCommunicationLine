@@ -15,12 +15,12 @@ public struct FlipsLog: Sendable {
   }
 
   public func append(
-    _ entry: FlipEntry, result: String, failure: KitFailure?, before: Data, after: Data
+    _ entry: FlipEntry, result: String, failure: KitFailure?, before: Data?, after: Data?
   ) throws {
     let line: [String: Any] = [
       "v": 1, "at_ms": Int(clock.nowMs()), "tool": entry.tool, "from": entry.from,
-      "to": entry.to, "result": result, "master_sha256_before": Self.sha256(before),
-      "master_sha256_after": Self.sha256(after),
+      "to": entry.to, "result": result, "master_sha256_before": Self.digest(before),
+      "master_sha256_after": Self.digest(after),
       "agent": entry.agent ?? NSNull(), "family": entry.family ?? NSNull(),
       "code": failure?.code ?? NSNull(),
       "detail": (failure?.message ?? "").replacingOccurrences(of: "\n", with: " "),
@@ -47,7 +47,7 @@ public struct FlipsLog: Sendable {
   /// Appends a line and returns a warning instead of throwing: used where the outcome is already
   /// decided and a missing log line must be reported, not turned into a failure.
   public func tryAppend(
-    _ entry: FlipEntry, result: String, failure: KitFailure?, before: Data, after: Data
+    _ entry: FlipEntry, result: String, failure: KitFailure?, before: Data?, after: Data?
   ) -> String? {
     do {
       try append(entry, result: result, failure: failure, before: before, after: after)
@@ -55,6 +55,13 @@ public struct FlipsLog: Sendable {
     } catch {
       return "flips.log was not written: \(error)"
     }
+  }
+
+  /// The word logged in place of a hash when the master could not be read.
+  static let unreadable = "unreadable"
+
+  static func digest(_ data: Data?) -> String {
+    data.map(sha256) ?? unreadable
   }
 
   static func sha256(_ data: Data) -> String {

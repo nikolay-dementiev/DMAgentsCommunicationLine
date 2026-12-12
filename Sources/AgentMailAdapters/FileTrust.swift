@@ -3,16 +3,16 @@ import Foundation
 /// The checks that decide whether a file or folder may be trusted: owned by the caller (or, for a
 /// program, by root), and not writable by group or others. The caller id is a parameter so that a
 /// test can stand in for "owned by somebody else".
-enum FileTrust {
-  struct Refusal: Error, CustomStringConvertible {
-    let description: String
+public enum FileTrust {
+  public struct Refusal: Error, CustomStringConvertible {
+    public let description: String
   }
 
-  enum Kind { case regularFile, directory }
+  public enum Kind { case regularFile, directory }
 
   /// `follow` decides whether a link is looked through (a program installed behind a link) or
   /// refused (state, settings and cache).
-  static func check(
+  public static func check(
     path: String, kind: Kind, label: String, callerID: UInt32, follow: Bool = false,
     rootMayOwn: Bool = false, mustExecute: Bool = false
   ) throws {

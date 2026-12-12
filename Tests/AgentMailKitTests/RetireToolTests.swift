@@ -55,6 +55,61 @@ import Testing
     #expect(try refusals(result).contains("not_on_commline"), "named by its code")
   }
 
+  @Test func anOutboxThatCannotBeListedBlocksTheRetirementAndNamesThePath() async throws {
+    let family = try await readyFamily()
+    let outbox = family.folder.file("state/alice/outbox")
+    try FileManager.default.createDirectory(atPath: outbox, withIntermediateDirectories: true)
+    family.folder.write("state/alice/outbox/\(RealFamily.id1).json", "{}")
+    try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: outbox)
+    defer {
+      try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: outbox)
+    }
+
+    let result = try await retire(family)
+
+    #expect(result.status == 3, "refused, not passed as quiet: \(result.stdout) \(result.stderr)")
+    #expect(try refusals(result).contains("activity_unreadable"), "named by its code")
+    let document = try #require(
+      try JSONSerialization.jsonObject(with: Data(result.stdout.utf8)) as? [String: Any],
+      "stdout is JSON: \(result.stdout)")
+    let details = (document["refusals"] as? [[String: Any]] ?? []).compactMap {
+      $0["detail"] as? String
+    }
+    #expect(
+      details.contains { $0.contains("state/alice/outbox") },
+      "the path is named in the detail: \(details)")
+  }
+
+  @Test func anUnreadableMailboxRefusesWithTheCauseInTheDetail() async throws {
+    let family = try await readyFamily()
+    let mailbox = family.folder.file("box/MAILBOX.md")
+    try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: mailbox)
+    defer {
+      try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: mailbox)
+    }
+
+    let result = try await retire(family)
+
+    #expect(result.status == 3, "refused: \(result.stdout) \(result.stderr)")
+    let document = try #require(
+      try JSONSerialization.jsonObject(with: Data(result.stdout.utf8)) as? [String: Any],
+      "stdout is JSON: \(result.stdout)")
+    let details = (document["refusals"] as? [[String: Any]] ?? [])
+      .filter { $0["code"] as? String == "file_unreadable" }.compactMap { $0["detail"] as? String }
+    #expect(!details.isEmpty, "file_unreadable is reported: \(result.stdout)")
+    #expect(
+      details.contains { $0.contains("MAILBOX.md") },
+      "the cause names the unreadable path: \(details)")
+  }
+
+  @Test func aFamilyWithNoOutboxFolderStillRetiresWhenQuiet() async throws {
+    let family = try await readyFamily()
+
+    let result = try await retire(family)
+
+    #expect(try refusals(result).isEmpty, "an absent outbox is no activity: \(result.stdout)")
+  }
+
   @Test func anUnhandledFileEntryBlocksTheRetirement() async throws {
     let family = try await readyFamily()
     family.folder.write(

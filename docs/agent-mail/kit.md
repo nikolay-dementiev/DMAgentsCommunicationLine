@@ -23,9 +23,9 @@ but not on every channel of the route" and its `6` is a different fault; the kit
 | Status | Meaning |
 |---|---|
 | `0` | Done (or already so: a flip to the mode the agent has is a no-op) |
-| `1` | Failed: an error, or a change that was written and then undone |
+| `1` | Failed: an error (including a JSON document that cannot be encoded: `encode_failed`), or a change that was written and then undone |
 | `2` | Usage error |
-| `3` | Refused, nothing changed (no terminal, a failed check, a declined question) |
+| `3` | Refused, nothing changed (no terminal, a failed check, a declined question, or a question that could not be shown: standard error says so) |
 | `4` | `mail-status` only: something is degraded or a finding was made |
 
 With `--json` a failure is `{"error":{"code":...,"message":...}}` on standard error and nothing
@@ -39,8 +39,9 @@ on standard output. A refusal that is an outcome prints its document on standard
 |---|---|
 | `agents_settings.json` | The master file (below). Mode 0600, owned by the caller |
 | `agents_settings_<name>.sh` | One view script per agent, written by `mail-settings generate` |
-| `history/agents_settings.<ms>.<sha8>.json` | Every previous version of the master. Nothing in it is ever deleted or renamed by the kit |
+| `history/agents_settings.<ms>.<sha8>.json` | Every previous version of the master. Nothing in it is ever deleted or renamed by the kit. The folder is owner-only (an existing folder with wider rights is tightened to 0700) and must not be a link or belong to someone else (`history_failed`) |
 | `flips.log`, `flips.lock` | The log of changes (below) and its lock |
+| `master.lock` | Held while a change compares the master with the version it was based on and writes it, so that two tools cannot both win (`master_changed` for the second; `master_locked` when the lock cannot be taken within 5 s) |
 
 ## The master file
 
@@ -161,7 +162,7 @@ restores the previous master (the rejected bytes stay as `.rejected.json`) and e
 | `refusal` | object or null | `code` and `message` when refused |
 | `unhandled` | object | `file` and `commline`: counts of unhandled items, or null when unknown |
 | `readback` | object or null | `mode` as the view script printed it |
-| `master_sha256` | string or null | Hash of the master after the change |
+| `master_sha256` | string or null | Hash of the master after the change, or `unreadable` |
 
 ## mail-settings mark-facade
 
@@ -183,7 +184,14 @@ mail-status [<family>] [--json] [--settings-dir <dir>] [--channel-timeout <s>]
 Exit 4 when anything is degraded or a finding was made. Findings are `missing_commline_copy` (a
 `route=dual` file entry whose recipient has neither a waiting commline copy nor a handled record)
 and `missing_file_copy` (a commline item with no file entry whose sender's outbox says dual). An
-unreachable commline degrades its agents and produces no findings.
+unreachable commline degrades its agents and produces no findings. An agent whose settings view
+cannot be made or parsed is degraded with the reason (`settings: ...`), and a sender's outbox
+record that exists but cannot be read is degraded with its mail id (`outbox record <id>: ...`);
+an absent record is not a failure. A recipient's ledger that cannot be read degrades the agent
+(`ledger: ...`) and no `missing_commline_copy` is claimed for it. An event log that exists but
+cannot be read degrades the agent (`events: ...`); an absent log is an empty one. In the agent rows too, an agent whose settings view cannot be
+made is degraded (`settings: ...`, no channel) and the remarks of a channel are appended to its
+degraded reason.
 
 | Field | Type | Meaning |
 |---|---|---|
@@ -213,8 +221,11 @@ mail-retire <family> [--json] [--settings-dir <dir>] [--channel-timeout <s>]
 
 Needs a terminal. Lists every failing check at once: `not_on_commline`, `unhandled_file_entry`,
 `file_unreadable`, `unacknowledged_copy`, `commline_unreadable`, `quiet_window` (the newest mailbox or outbox file is
-younger than the family's `quiet_window_s`), `already_retired`, `no_terminal`, `declined`. The
-confirmation is the typed family name. One atomic write removes every file channel of the
+younger than the family's `quiet_window_s`), `activity_unreadable` (an outbox folder or a
+mailbox or outbox file exists but cannot be read; the detail names the path, and an absent
+outbox is no activity), `already_retired`, `no_terminal`, `declined`. The
+detail of `file_unreadable` and `commline_unreadable` ends with the remarks the channel made (for
+example the unreadable path). The confirmation is the typed family name. One atomic write removes every file channel of the
 family and sets `retired: true`; the read-back checks every agent's script. The mailboxes and
 cursors are not touched.
 
@@ -243,5 +254,5 @@ token, a token path or a message body.
 | `result` | `ok`, `refused` or `failed` |
 | `code` | The refusal or failure code; null when `ok` |
 | `detail` | The refusal or failure text; empty when `ok` |
-| `master_sha256_before` | Hash of the master before the attempt |
-| `master_sha256_after` | Hash of the master after the attempt |
+| `master_sha256_before` | Hash of the master before the attempt, or `unreadable` |
+| `master_sha256_after` | Hash of the master after the attempt, or `unreadable` when it could not be read then |

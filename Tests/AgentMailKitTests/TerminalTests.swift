@@ -59,4 +59,26 @@ import Testing
     pty.type("\u{04}")  // Ctrl-D at the start of a line
     #expect(terminal.ask("? ") == nil, "end of file is not a yes")
   }
+
+  @Test func aQuestionThatCannotBeShownIsDeclinedWithAMessageOnStandardError() {
+    let input = pipeDescriptors()
+    let typed = Array("y\n".utf8)
+    _ = typed.withUnsafeBufferPointer { write(input.write, $0.baseAddress, $0.count) }
+    let errors = pipeDescriptors()
+    // A descriptor that is closed: writing the question to it fails.
+    let closed = open("/dev/null", O_WRONLY)
+    close(closed)
+    let terminal = PosixTerminal(
+      input: input.read, output: closed, controllingTerminal: "/dev/tty",
+      errorOutput: errors.write)
+
+    let answer = terminal.ask("Flip alice to dual? [y/N] ")
+
+    #expect(answer == nil, "no question was shown, so a typed line is not an answer")
+    close(errors.write)
+    var buffer = [UInt8](repeating: 0, count: 512)
+    let count = read(errors.read, &buffer, buffer.count)
+    let message = String(decoding: buffer.prefix(max(count, 0)), as: UTF8.self)
+    #expect(message.contains("question"), "standard error says why: \(message)")
+  }
 }

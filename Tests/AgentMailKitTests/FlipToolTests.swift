@@ -126,6 +126,22 @@ import Testing
     #expect(terminal.asked.first?.contains("file 1") == true, "and shown in the question")
   }
 
+  @Test func anUnreadableMailboxIsShownAsUnknownWithItsCauseInTheQuestion() async throws {
+    let world = try ToolWorld()
+    let mailbox = world.folder.file("box/MAILBOX.md")
+    try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: mailbox)
+    defer {
+      try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: mailbox)
+    }
+    let terminal = ScriptedTerminal(answers: ["n"])
+
+    _ = await world.run(.flip, ["bob", "commline", "--json"], terminal: terminal)
+
+    let question = terminal.asked.first ?? ""
+    #expect(question.contains("file unknown"), "the count is unknown: \(question)")
+    #expect(question.contains("MAILBOX.md"), "the cause names the unreadable path: \(question)")
+  }
+
   @Test func aFailedCheckRefusesWithItsCodeBeforeAnyQuestion() async throws {
     let world = try ToolWorld()  // alice has no facade marker
     let terminal = ScriptedTerminal(answers: ["y"])

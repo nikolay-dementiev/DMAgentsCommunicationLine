@@ -2,6 +2,7 @@ import AgentMailApplication
 import AgentMailDomain
 import AgentMailKit
 import AgentMailTestSupport
+import CryptoKit
 import Foundation
 import Testing
 
@@ -61,6 +62,14 @@ private struct InPlaceWriter: MasterWriter {
     Blocking.pause(microseconds: 1500)
     _ = data.withUnsafeBytes { write(descriptor, $0.baseAddress, $0.count) }
     close(descriptor)
+  }
+}
+
+/// Writes correctly but slowly, so that two commits overlap when nothing serialises them.
+private struct SlowWriter: MasterWriter {
+  func replace(master path: String, with data: Data) throws {
+    Blocking.pause(milliseconds: 300)
+    try AtomicMasterWriter().replace(master: path, with: data)
   }
 }
 
@@ -298,6 +307,140 @@ private struct InPlaceWriter: MasterWriter {
     try await store().commit(try flipTo(.dual), entry: entry()) { _ in }
     let text = folder.read("flips.log") ?? ""
     #expect(!text.contains("token"), "no token path or word in the log")
+  }
+
+  // MARK: - An unreadable master is recorded as unreadable
+
+  @Test func aMasterThatCannotBeReadAfterACommitIsLoggedAsUnreadableNotAsAHashOfNothing()
+    async throws
+  {
+    _ = try seed()
+    let new = try flipTo(.dual)
+    let path = masterPath
+
+    try await store().commit(new, entry: entry()) { _ in
+      try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: path)
+    }
+    defer { try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: path) }
+
+    let line = try #require(logLines().last, "the attempt is logged")
+    let emptyHash = SHA256.hash(data: Data()).map { String(format: "%02x", $0) }.joined()
+    #expect(line["master_sha256_after"] as? String == "unreadable", "the marker, not a hash")
+    #expect(line["master_sha256_after"] as? String != emptyHash, "never the hash of nothing")
+    #expect(
+      (line["master_sha256_before"] as? String)?.count == 64, "the version before is still hashed")
+  }
+
+  @Test func aFailedCheckOnAnUnreadableMasterRestoresItAndSaysItWasUnreadable() async throws {
+    let old = try seed()
+    let new = try flipTo(.dual)
+    let path = masterPath
+
+    do {
+      try await store().commit(new, entry: entry()) { _ in
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: path)
+        throw KitFailure(code: "readback_mismatch", message: "the view shows the old mode")
+      }
+      Issue.record("the failed check must throw")
+    } catch let failure as KitFailure {
+      #expect(failure.code == "readback_mismatch", "the cause keeps its code")
+      #expect(
+        failure.message.contains("unreadable"), "the unreadable master is said: \(failure.message)")
+    }
+    #expect(try Data(contentsOf: URL(fileURLWithPath: path)) == old, "the previous master is back")
+  }
+
+  @Test func aRejectedCopyThatCannotBeReadIsSaid() async throws {
+    _ = try seed()
+    let path = masterPath
+
+    do {
+      try await store().commit(try flipTo(.dual), entry: entry()) { _ in
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: path)
+        throw KitFailure(code: "readback_mismatch", message: "the view shows the old mode")
+      }
+      Issue.record("the failed check must throw")
+    } catch let failure as KitFailure {
+      #expect(
+        failure.message.contains("rejected copy"),
+        "the missing rejected copy is said: \(failure.message)")
+    }
+  }
+
+  // MARK: - Two writers and the history folder
+
+  @Test func twoCommitsBasedOnTheSameVersionLetOneWinAndRefuseTheOther() async throws {
+    let old = try seed()
+    let first = try flipTo(.dual, agent: "alice")
+    let second = try flipTo(.commline, agent: "bob")
+    let store = store(writer: SlowWriter())
+
+    async let one: Result<String?, KitFailure> = commit(store, first, basedOn: old, agent: "alice")
+    async let two: Result<String?, KitFailure> = commit(store, second, basedOn: old, agent: "bob")
+    let results = await [one, two]
+
+    let failures = results.compactMap { result -> KitFailure? in
+      if case .failure(let failure) = result { return failure }
+      return nil
+    }
+    #expect(failures.count == 1, "exactly one commit is refused: \(results)")
+    #expect(failures.first?.code == "master_changed", "the refused one says master_changed")
+    let final = try Data(contentsOf: URL(fileURLWithPath: masterPath))
+    #expect(final == first || final == second, "the master is one winner's version, not a mix")
+  }
+
+  private func commit(_ store: MasterStore, _ data: Data, basedOn: Data, agent: String) async
+    -> Result<String?, KitFailure>
+  {
+    do {
+      let warning = try await store.commit(
+        data,
+        entry: FlipEntry(
+          tool: "mail-flip", agent: agent, family: "fam", from: "file", to: "dual"),
+        basedOn: basedOn
+      ) { _ in }
+      return .success(warning)
+    } catch let failure as KitFailure {
+      return .failure(failure)
+    } catch {
+      return .failure(KitFailure(code: "other", message: "\(error)"))
+    }
+  }
+
+  @Test func anExistingHistoryFolderIsTightenedToOwnerOnly() async throws {
+    _ = try seed()
+    let history = folder.file("history")
+    try FileManager.default.createDirectory(
+      atPath: history, withIntermediateDirectories: true,
+      attributes: [.posixPermissions: 0o777])
+    try FileManager.default.setAttributes([.posixPermissions: 0o777], ofItemAtPath: history)
+
+    try await store().commit(try flipTo(.dual), entry: entry()) { _ in }
+
+    let mode =
+      (try FileManager.default.attributesOfItem(atPath: history)[.posixPermissions] as? Int ?? 0)
+      & 0o777
+    #expect(mode == 0o700, "history is owner-only after a commit: \(String(mode, radix: 8))")
+  }
+
+  @Test func aHistoryFolderThatIsALinkRefusesTheChangeAndWritesNothing() async throws {
+    let old = try seed()
+    let elsewhere = folder.file("elsewhere")
+    try FileManager.default.createDirectory(atPath: elsewhere, withIntermediateDirectories: true)
+    try FileManager.default.createSymbolicLink(
+      atPath: folder.file("history"), withDestinationPath: elsewhere)
+
+    do {
+      try await store().commit(try flipTo(.dual), entry: entry()) { _ in }
+      Issue.record("a link as the history folder must refuse the change")
+    } catch let failure as KitFailure {
+      #expect(failure.code == "history_failed", "named by its code: \(failure.code)")
+    }
+    #expect(
+      try Data(contentsOf: URL(fileURLWithPath: masterPath)) == old, "the master is untouched")
+    #expect(
+      try FileManager.default.contentsOfDirectory(atPath: elsewhere).isEmpty,
+      "nothing was written through the link")
   }
 }
 
