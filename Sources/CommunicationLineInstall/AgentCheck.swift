@@ -30,7 +30,7 @@ public struct CheckedFile: Equatable, Sendable {
 public struct AgentCheckReport: Equatable, Sendable, CustomStringConvertible {
   public let principalID: String
   public let family: String
-  public let role: String
+  public let role: String?
   public let name: String
   public let instruction: CheckedFile
   /// Nil when no client was named, so that no command file was looked at.
@@ -125,7 +125,7 @@ public struct AgentCheck {
   private struct Identity {
     let id: String
     let family: String
-    let role: String
+    let role: String?
     let name: String
   }
 
@@ -159,8 +159,9 @@ public struct AgentCheck {
       }
       return value
     }
+    let role = fields["role"] == .null ? nil : try text("role")
     return Identity(
-      id: try text("principal_id"), family: try text("family"), role: try text("role"),
+      id: try text("principal_id"), family: try text("family"), role: role,
       name: try text("name"))
   }
 
@@ -265,7 +266,8 @@ extension AgentCheckReport {
   public var jsonValue: WireValue {
     .object([
       "version": .integer(HostDocument.version), "principal_id": .string(principalID),
-      "family": .string(family), "role": .string(role), "name": .string(name),
+      "family": .string(family), "role": role.map(WireValue.string) ?? .null,
+      "name": .string(name),
       "ok": .bool(allSame), "instruction": instruction.documentValue,
       "command": command?.documentValue ?? .null,
     ])

@@ -59,14 +59,14 @@ extension FamilyMigrationError: CustomStringConvertible {
 /// An agent that exists after a run: its principal and the files that belong to it.
 public struct CreatedAgent: Equatable, Sendable {
   public let name: String
-  public let role: String
+  public let role: String?
   public let principalID: String
   public let tokenFile: String
   public let instructionFile: String
   public let commandFile: String?
 
   public init(
-    name: String, role: String, principalID: String, tokenFile: String, instructionFile: String,
+    name: String, role: String?, principalID: String, tokenFile: String, instructionFile: String,
     commandFile: String?
   ) {
     self.name = name
@@ -79,6 +79,11 @@ public struct CreatedAgent: Equatable, Sendable {
 
   /// The files, for a message that says what was left behind.
   var files: [String] { [tokenFile, instructionFile] + (commandFile.map { [$0] } ?? []) }
+}
+
+extension CreatedAgent {
+  /// The role, when the agent has one, and the name, as the text reports name an agent.
+  var label: String { (role.map { "\($0) " } ?? "") + name }
 }
 
 /// Moves one family of agents to commline: its checks, its dry run, and the creation of its

@@ -146,7 +146,7 @@ struct AgentRoleTests {
   func test_theAgentAddDocument_matchesItsFieldTable(role: String?) throws {
     let world = try World(role: role)
     try Self.compare(
-      world.report.jsonValue, page: "agents.md", heading: "### The agent add document")
+      world.report.jsonValue, page: "json.md", heading: "### `agent add`")
   }
 
   // MARK: - The field tables

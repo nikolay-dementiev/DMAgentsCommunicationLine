@@ -7,7 +7,8 @@ extension CreatedAgent {
   /// The fields of one agent, in the migration report and in the document of `agent add`.
   var documentFields: [String: WireValue] {
     [
-      "name": .string(name), "role": .string(role), "principal_id": .string(principalID),
+      "name": .string(name), "role": role.map(WireValue.string) ?? .null,
+      "principal_id": .string(principalID),
       "token_file": .string(tokenFile), "instruction_file": .string(instructionFile),
       "command_file": commandFile.map { .string($0) } ?? .null,
     ]

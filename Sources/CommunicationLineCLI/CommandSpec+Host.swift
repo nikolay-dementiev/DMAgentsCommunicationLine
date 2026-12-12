@@ -40,7 +40,7 @@ extension CommandSpecs {
       options: [
         store, ownerTokenFile,
         .value("family", "name", "the family of the agent", required: true),
-        .value("role", "head|agent", "its role", required: true),
+        .value("role", "label", "a free label; it gives no right"),
         .value("name", "name", "its name", required: true),
         .value("client", "claude-code", "also write the mail command of this client"),
         home, jsonFlag,

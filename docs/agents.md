@@ -3,7 +3,7 @@
 Status: open until the v0.2 release. The file names are working names.
 
 ```
-commline agent add --store <folder> --family <f> --role head|agent --name <n>
+commline agent add --store <folder> --family <f> --name <n> [--role <label>]
                    [--client claude-code] [--home <folder>] [--token-file <path>]
 ```
 
@@ -86,7 +86,7 @@ document of that page, and exit 12 prints this document on standard output.
 | `version` | integer | `1` |
 | `principal_id` | string | The id of the agent, from `whoami` |
 | `family` | string | Its family |
-| `role` | string | `head` or `agent` |
+| `role` | string or null | Its role, a free label; `null` without one |
 | `name` | string | Its name |
 | `ok` | boolean | `true` when every checked file is `same` |
 | `instruction` | object | The instruction file |

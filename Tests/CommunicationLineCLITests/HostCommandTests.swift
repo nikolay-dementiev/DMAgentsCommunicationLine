@@ -204,7 +204,6 @@ struct HostCommandTests {
   @Test func test_agentAdd_badArguments_areUsageErrors_andAddNothing() {
     let bad: [[String]] = [
       ["--role", "agent", "--name", "a"],
-      ["--family", "f", "--name", "a"],
       ["--family", "f", "--role", "agent"],
       ["--family", "f", "--role", "a\nb", "--name", "a"],
       ["--family", "f", "--role", "agent", "--name", "a", "--client", "vim"],

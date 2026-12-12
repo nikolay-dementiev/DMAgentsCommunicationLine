@@ -153,7 +153,7 @@ agent token, and `invalid_name`, 7). The text form of every command is unchanged
 | `version` | integer | `1` |
 | `family` | string | The family of the agent |
 | `name` | string | The agent name |
-| `role` | string | `head` or `agent` |
+| `role` | string or null | A free label that gives no right |
 | `principal_id` | string | The principal id |
 | `token_file` | string | Path of the token file (mode 0600) |
 | `instruction_file` | string | Path of the instruction file (mode 0600) |

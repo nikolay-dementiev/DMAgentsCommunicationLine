@@ -14,13 +14,9 @@ extension RequestDispatcher {
   {
     switch operation {
     case .principalCreate:
-      let role = try arguments.string("role")
-      guard role == "head" || role == "agent" else {
-        throw RequestError.badRequest("role must be head or agent")
-      }
       return WireMapping.principal(
         try identity.createPrincipal(
-          family: try arguments.string("family"), role: role,
+          family: try arguments.string("family"), role: try arguments.optionalString("role"),
           displayName: try arguments.string("name"), ownerToken: token))
     case .principalDisable:
       try identity.disablePrincipal(
