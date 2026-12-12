@@ -32,6 +32,7 @@ Proven to fail:
 - A schema 10 that skips disabled heads, creates global grants or creates no grant: `RoleMigrationTests` fails.
 - A role label that is not checked: `IdentityServiceNameRuleTests` fails.
 - A changed sentence of the instruction file: `AgentRoleTests` fails.
-- A failed `family migrate` that leaves its grants: `FamilyMigrateCreateTests` fails.
+- A failed `family migrate` that leaves its grants, also one whose reply was lost: `FamilyMigrateCreateTests` fails.
+- A schema 10 that counts a revoked or expired grant as the new one: `RoleMigrationTests` fails.
 - A header parser that takes only Latin letters for a recipient: `HeaderRoundTripTests` fails.
 - A lock that is opened in a way that waits for a pipe: `InstanceLockFileTests` fails.
