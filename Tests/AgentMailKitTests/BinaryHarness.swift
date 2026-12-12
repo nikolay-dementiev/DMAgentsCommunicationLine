@@ -8,6 +8,7 @@ struct BinaryMissing: Error, CustomStringConvertible {
 enum Binaries {
   /// The built executable `name`, found next to the other products of this package.
   static func path(_ name: String, file: String = #filePath) throws -> String {
+    if let built = BuiltProducts.program(name) { return built }
     var url = URL(fileURLWithPath: file)
     for _ in 0..<3 { url.deleteLastPathComponent() }
     for relative in [".build/out/Products/Debug/\(name)", ".build/debug/\(name)"] {

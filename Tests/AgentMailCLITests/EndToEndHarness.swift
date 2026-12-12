@@ -45,6 +45,7 @@ final class World: @unchecked Sendable {
   }
 
   static func binaryPath(file: String = #filePath) throws -> String {
+    if let built = BuiltProducts.program("agent-mail") { return built }
     var url = URL(fileURLWithPath: file)
     for _ in 0..<3 { url.deleteLastPathComponent() }
     for relative in [".build/out/Products/Debug/agent-mail", ".build/debug/agent-mail"] {
