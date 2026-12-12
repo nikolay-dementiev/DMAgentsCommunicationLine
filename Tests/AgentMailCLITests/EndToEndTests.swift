@@ -178,6 +178,39 @@ private let realHome = FileManager.default.homeDirectoryForCurrentUser.path
       "the line says why: \(inbox.stderr)")
   }
 
+  private static let retiredMaster =
+    #"{"version":1,"families":{"fam":{"retired":true}},"agents":{"alice":{"family":"fam"}}}"#
+
+  /// The master is newer than the cache, or older than it and says the family is retired.
+  @Test(arguments: [
+    (#"{"version":1,"families":{"fam":{}},"agents":{"alice":{"family":"fam"}}}"#, false),
+    (Self.retiredMaster, false), (Self.retiredMaster, true),
+  ])
+  func aSendNeverUsesCachedSettingsThatTheMasterHasOvertaken(
+    master: String, writtenBeforeTheCache: Bool
+  ) async throws {
+    let world = try await World(bobMode: "commline", aliceMode: "commline")
+    let settings = "\(world.home)/.config/agent-mail"
+    func writeMaster() throws {
+      try master.write(
+        toFile: "\(settings)/agents_settings.json", atomically: true, encoding: .utf8)
+    }
+    if writtenBeforeTheCache { try writeMaster() }
+    await #expect(try world.run(["--as", "alice", "status"]).status == 0, "the cache is written")
+    if !writtenBeforeTheCache { try writeMaster() }
+    try "#!/bin/bash\nexit 1\n".write(
+      toFile: "\(settings)/agents_settings_alice.sh", atomically: true, encoding: .utf8)
+    let before = world.folder.read("box/MAILBOX.md")
+
+    let sent = try await world.run(
+      ["--as", "alice", "send", "--to", "bob", "--tag", "T", "--subject", "s", "--body-file", "-"],
+      stdin: "body\n")
+
+    #expect(sent.status == 1, "the send fails: \(sent.stdout) \(sent.stderr)")
+    #expect(sent.stderr.contains("nothing was sent"), "and says so: \(sent.stderr)")
+    #expect(world.folder.read("box/MAILBOX.md") == before, "nothing reaches the mailbox")
+  }
+
   @Test func aBrokenSettingsScriptRoutesASendToTheFileMailboxAndSaysSoInJSON() async throws {
     let world = try await World(bobMode: "commline", aliceMode: "commline")
     await #expect(try world.run(["--as", "alice", "status"]).status == 0, "the cache is written")
