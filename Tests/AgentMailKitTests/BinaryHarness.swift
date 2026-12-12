@@ -56,6 +56,13 @@ private func runPlainBlocking(
 /// Runs a built tool on a real terminal: BSD `script` gives the child a pseudo-terminal as
 /// standard input, output and controlling terminal. The tool's own terminal check is unchanged.
 final class TerminalRun: @unchecked Sendable {
+  /// `script` can drop what a child printed just before it ended. The shell below stays on the
+  /// terminal after the tool: it prints this line, so every byte of the tool is already through
+  /// when the harness sees it, and then waits for the harness to let it go with the tool's status.
+  private static let endOfTool = "__tool_ended__"
+  private static let holdOpen =
+    "\"$@\"; status=$?; echo \(endOfTool); read -r _; exit $status"
+
   private let process = Process()
   private let input = Pipe()
   private let output = Pipe()
@@ -76,7 +83,8 @@ final class TerminalRun: @unchecked Sendable {
   ) throws {
     let delayMilliseconds = Int(readDelay / .milliseconds(1))
     process.executableURL = URL(fileURLWithPath: "/usr/bin/script")
-    process.arguments = ["-q", "/dev/null", executable] + arguments
+    process.arguments =
+      ["-q", "/dev/null", "/bin/sh", "-c", Self.holdOpen, "sh", executable] + arguments
     process.environment = environment
     process.standardInput = input
     process.standardOutput = output
@@ -99,7 +107,15 @@ final class TerminalRun: @unchecked Sendable {
 
   var isRunning: Bool { process.isRunning }
 
-  var printed: String { lock.withLock { collected } }
+  /// What the tool printed, without the lines of the shell that holds the terminal open.
+  var printed: String {
+    let text = lock.withLock { collected }
+    return text.range(of: Self.endOfTool).map { String(text[..<$0.lowerBound]) } ?? text
+  }
+
+  private var toolHasEnded: Bool {
+    lock.withLock { collected.contains(Self.endOfTool) }
+  }
 
   /// Waits until the terminal shows `text`; `false` when it never does.
   func waitFor(_ text: String, seconds: Double = 15) async -> Bool {
@@ -112,9 +128,12 @@ final class TerminalRun: @unchecked Sendable {
 
   func finish(seconds: Double = 30) async -> (status: Int32, printed: String) {
     let process = process
+    _ = await eventually(within: .seconds(seconds)) { toolHasEnded || !process.isRunning }
+    let released = toolHasEnded
+    if released && process.isRunning { send("\n") }
     let reading = reading
     let complete = await OffPool.blocking {
-      if !Blocking.waitForExit(process, seconds: seconds) { process.terminate() }
+      if !Blocking.waitForExit(process, seconds: released ? seconds : 0) { process.terminate() }
       _ = Blocking.waitForExit(process, seconds: 30)
       return Blocking.join(reading, seconds: 30)
     }
