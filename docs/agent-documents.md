@@ -32,6 +32,8 @@ case; it is stored and returned in lower case.
 - A message sent without one gets its own message id as its Mail-Id, so every message has one.
 - It is unique per sender: two senders may use the same one, one sender may not use it twice. A
   second send with the same Mail-Id fails with `duplicate_mail_id` and stores nothing.
+  The mail programs therefore match a Mail-Id together with its sender
+  (see [their interface](agent-mail/interface.md)).
 - A Mail-Id that is not a UUID fails with `invalid_mail_id` and stores nothing.
 - It never changes. It is seen by exactly those who may read the message.
 - It is held while the message is stored. A repeated send with the same Mail-Id is refused as a
