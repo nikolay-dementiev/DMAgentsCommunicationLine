@@ -1,5 +1,6 @@
 import CommunicationLineApplication
 import CommunicationLineDomain
+import Foundation
 import Testing
 
 @Suite struct IdentityServiceNameRuleTests {
@@ -34,5 +35,30 @@ import Testing
 
     #expect(principal.family == "ops", "the stored family is trimmed")
     #expect(principal.displayName == "x", "the stored name is trimmed")
+  }
+
+  @Test(arguments: [("", false), ("  \n", false), ("a`b", true), ("a\tb", true)])
+  func test_createPrincipal_anEmptyOrUnsafeLabel_isRefused(label: String, unsafe: Bool) throws {
+    let fixture = try IdentityFixture()
+    let refusal: IdentityError =
+      unsafe ? .invalidCharacters(field: "role") : .invalidName(field: "role")
+
+    #expect(throws: refusal) {
+      _ = try fixture.service.createPrincipal(
+        family: "ops", role: label, displayName: "x", ownerToken: fixture.owner)
+    }
+  }
+
+  @Test(arguments: [nil, "reviewer", " planning lead "])
+  func test_createPrincipal_anyOtherLabelOrNone_isStored(label: String?) throws {
+    let fixture = try IdentityFixture()
+
+    let principal = try fixture.service.createPrincipal(
+      family: "ops", role: label, displayName: "x", ownerToken: fixture.owner)
+
+    let trimmed = label?.trimmingCharacters(in: .whitespaces)
+    #expect(principal.role == trimmed, "the label as it is kept")
+    #expect(
+      try fixture.raw().text("SELECT role FROM principals") == trimmed ?? "", "and as it is stored")
   }
 }
