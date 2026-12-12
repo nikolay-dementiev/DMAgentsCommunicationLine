@@ -78,6 +78,19 @@ private struct ReplacingWriter: EntryWriter {
     #expect(folder.read("box/MAILBOX.md.old") == earlier, "and none in the old one")
   }
 
+  @Test func anEntryWrittenToAReplacedMailboxIsNotReportedDelivered() async throws {
+    folder.write("box/MAILBOX.md", earlier)
+    let writer = ReplacingWriter(
+      path: folder.file("box/MAILBOX.md"), replacement: "# new mailbox\n", halfway: false)
+
+    let failure = await #expect(throws: ChannelError.self) {
+      _ = try await makeChannel(folder, writer: writer).deliver(mail(idA, body: body), to: bob)
+    }
+
+    #expect("\(String(describing: failure))".contains("replaced"), "and says why")
+    #expect(folder.read("box/MAILBOX.md") == "# new mailbox\n", "the reader's file has no entry")
+  }
+
   @Test(arguments: ["first line\nsec", "first line\nsecond line\n"])
   func aCutEntryIsNotTakenForTheDeliveredOne(left: String) async throws {
     // What a process that died in the middle of its write leaves.
