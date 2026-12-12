@@ -33,7 +33,8 @@ import Testing
 
     #expect(result.status == 4, "degraded: \(result.stdout)")
     let said = try reasons(result)
-    #expect(said.contains { $0.hasPrefix("bob ledger") }, "bob's ledger is named: \(said)")
+    let named = said.filter { $0.hasPrefix("bob ledger") }
+    #expect(named.count == 1, "bob's ledger is named once: \(said)")
   }
 
   @Test func anImpossibleEventTimeIsReported() async throws {

@@ -7,14 +7,14 @@ import Testing
 
 /// Writes the header, waits, then writes the rest: an unlocked writer interleaves here.
 private struct SplitWriter: EntryWriter {
-  func append(_ data: Data, toFileAt path: String) throws {
+  func append(_ data: Data, to descriptor: Int32) throws {
     let text = String(decoding: data, as: UTF8.self)
     let cut = text.index(text.startIndex, offsetBy: text.count / 2)
     let first = Data(text[..<cut].utf8)
     let second = Data(text[cut...].utf8)
-    try SingleWriteEntryWriter().append(first, toFileAt: path)
+    try SingleWriteEntryWriter().append(first, to: descriptor)
     Blocking.pause(milliseconds: 150)
-    try SingleWriteEntryWriter().append(second, toFileAt: path)
+    try SingleWriteEntryWriter().append(second, to: descriptor)
   }
 }
 

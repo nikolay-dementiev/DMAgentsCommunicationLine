@@ -331,40 +331,66 @@ private struct SlowWriter: MasterWriter {
       (line["master_sha256_before"] as? String)?.count == 64, "the version before is still hashed")
   }
 
-  @Test func aFailedCheckOnAnUnreadableMasterRestoresItAndSaysItWasUnreadable() async throws {
+  /// What happened to the master between the write and the failed check.
+  enum Loss: CaseIterable, Sendable { case unreadable, gone, link }
+
+  @Test(arguments: Loss.allCases)
+  func aFailedCheckOnAMasterThatCannotBeReadDoesNotUndoIt(loss: Loss) async throws {
     let old = try seed()
     let new = try flipTo(.dual)
     let path = masterPath
+    let elsewhere = folder.file("elsewhere.json")
 
-    do {
+    let failure = await #expect(throws: KitFailure.self) {
       try await store().commit(new, entry: entry()) { _ in
-        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: path)
+        switch loss {
+        case .unreadable:
+          try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: path)
+        case .gone: try FileManager.default.removeItem(atPath: path)
+        case .link:
+          try FileManager.default.moveItem(atPath: path, toPath: elsewhere)
+          try FileManager.default.createSymbolicLink(
+            atPath: path, withDestinationPath: elsewhere)
+        }
         throw KitFailure(code: "readback_mismatch", message: "the view shows the old mode")
       }
-      Issue.record("the failed check must throw")
-    } catch let failure as KitFailure {
-      #expect(failure.code == "readback_mismatch", "the cause keeps its code")
-      #expect(
-        failure.message.contains("unreadable"), "the unreadable master is said: \(failure.message)")
     }
-    #expect(try Data(contentsOf: URL(fileURLWithPath: path)) == old, "the previous master is back")
+
+    #expect(failure?.code == "not_undone", "it says the change was not undone")
+    #expect(failure?.message.contains("the view shows the old mode") == true, "and why it failed")
+    switch loss {
+    case .unreadable:
+      try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: path)
+      #expect(try Data(contentsOf: URL(fileURLWithPath: path)) == new, "nothing was renamed over")
+    case .gone:
+      #expect(!FileManager.default.fileExists(atPath: path), "nothing was put back")
+    case .link:
+      #expect(
+        try FileManager.default.destinationOfSymbolicLink(atPath: path) == elsewhere,
+        "the link another tool made is left")
+    }
+    #expect(old != new, "the two versions differ")
   }
 
-  @Test func aRejectedCopyThatCannotBeReadIsSaid() async throws {
-    _ = try seed()
+  @Test func aRejectedCopyThatCannotBeKeptIsSaid() async throws {
+    let old = try seed()
     let path = masterPath
+    let history = folder.file("history")
+    defer {
+      try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: history)
+    }
 
-    do {
+    let failure = await #expect(throws: KitFailure.self) {
       try await store().commit(try flipTo(.dual), entry: entry()) { _ in
-        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: path)
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: history)
         throw KitFailure(code: "readback_mismatch", message: "the view shows the old mode")
       }
-      Issue.record("the failed check must throw")
-    } catch let failure as KitFailure {
-      #expect(
-        failure.message.contains("rejected copy"),
-        "the missing rejected copy is said: \(failure.message)")
     }
+
+    #expect(
+      failure?.message.contains("rejected copy") == true,
+      "the missing rejected copy is said: \(failure?.message ?? "")")
+    #expect(try Data(contentsOf: URL(fileURLWithPath: path)) == old, "the change is still undone")
   }
 
   // MARK: - Two writers and the history folder

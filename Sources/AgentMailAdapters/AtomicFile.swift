@@ -69,16 +69,49 @@ public enum NoFollow {
     return descriptor
   }
 
-  /// `nil` when the file is there already or cannot be made: the plain open then answers.
+  /// Makes the file under a temporary name, gives it its mode and only then its name, so that no
+  /// other process meets it with the mode the umask left.
+  ///
+  /// `nil` when the file is there already or cannot be made: the plain open then answers. A volume
+  /// without an exclusive rename, or a name too long for the temporary one, is served in place.
   private static func create(_ path: String, flags: Int32, mode: mode_t) throws -> Int32? {
+    var info = stat()
+    if lstat(path, &info) == 0 { return nil }
+    let directory = (path as NSString).deletingLastPathComponent
+    let unique = "\(getpid()).\(UUID().uuidString.prefix(8))"
+    let temporary = "\(directory)/.\((path as NSString).lastPathComponent).\(unique).new"
+    let descriptor = Foundation.open(temporary, flags | O_EXCL | O_NOFOLLOW | O_CLOEXEC, mode)
+    guard descriptor >= 0 else { return try createInPlace(path, flags: flags, mode: mode) }
+    do {
+      try give(mode, to: descriptor, at: path)
+    } catch {
+      unlink(temporary)
+      throw error
+    }
+    // Never over a file that another process made in the meantime.
+    guard renamex_np(temporary, path, UInt32(RENAME_EXCL)) == 0 else {
+      let code = errno
+      close(descriptor)
+      unlink(temporary)
+      return code == EEXIST ? nil : try createInPlace(path, flags: flags, mode: mode)
+    }
+    return descriptor
+  }
+
+  private static func createInPlace(_ path: String, flags: Int32, mode: mode_t) throws -> Int32? {
     let descriptor = Foundation.open(path, flags | O_EXCL | O_NOFOLLOW | O_CLOEXEC, mode)
     guard descriptor >= 0 else { return nil }
+    try give(mode, to: descriptor, at: path)
+    return descriptor
+  }
+
+  /// The umask cuts the mode given to open. Closes the descriptor when the mode cannot be set.
+  private static func give(_ mode: mode_t, to descriptor: Int32, at path: String) throws {
     guard fchmod(descriptor, mode) == 0 else {
       let code = errno
       close(descriptor)
       throw Refusal(description: "\(path) cannot be given its mode (errno \(code))")
     }
-    return descriptor
   }
 
   /// Reads a regular file only: a pipe or a device planted there would be waited for.
