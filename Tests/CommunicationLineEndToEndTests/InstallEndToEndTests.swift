@@ -124,8 +124,6 @@ struct InstallEndToEndTests {
     async throws
   {
     let world = try InstalledWorld(startsService: false, readinessSeconds: 1)
-    let started = Date()
-
     var failure: InstallError?
     do {
       _ = try await world.install()
@@ -137,7 +135,11 @@ struct InstallEndToEndTests {
       Issue.record("expected the service-not-ready error, got \(String(describing: failure))")
       return
     }
-    #expect(Date().timeIntervalSince(started) < 10, "the wait is bounded")
+    let waits = world.readinessWait.durations
+    #expect(waits.count == 1, "the installer waited for the service once: \(waits)")
+    #expect(
+      (waits.first ?? .infinity) < 1 + 5,
+      "the wait for a service that never answers ends near its 1 s limit: \(waits)")
     #expect(
       !FileManager.default.fileExists(atPath: world.layout.ownerTokenURL.path),
       "no owner token for a service that never started")

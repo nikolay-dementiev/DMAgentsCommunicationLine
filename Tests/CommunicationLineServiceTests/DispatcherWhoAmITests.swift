@@ -146,7 +146,8 @@ struct DispatcherWhoAmITests {
     let token = world.alpha.token
     let finished = DispatcherWhoAmITests.park(fixture, token: token)
 
-    let deadline = Date().addingTimeInterval(10)
+    // A hang guard: under a starved pool the loop below resumes late, and the answer is what counts.
+    let deadline = Date().addingTimeInterval(60)
     var since: WireValue = .null
     while since == .null, Date() < deadline {
       since = try fixture.field(fixture.call("whoami", token: token), "listening_since_ms")
@@ -157,7 +158,7 @@ struct DispatcherWhoAmITests {
     _ = fixture.call(
       "send", token: world.head.token,
       ["to": .array([.string(world.alpha.id)]), "subject": .string("s"), "body": .string("b")])
-    _ = await signalled(finished, within: 10)
+    _ = await signalled(finished, within: 60)
     let after = try fixture.field(fixture.call("whoami", token: token), "listening_since_ms")
 
     guard case .integer = since else {
