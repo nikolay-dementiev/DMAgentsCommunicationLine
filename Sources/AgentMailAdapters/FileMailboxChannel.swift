@@ -4,7 +4,9 @@ import Foundation
 
 /// Appends one entry to a mailbox file. A seam so that tests can split a write in two.
 public protocol EntryWriter: Sendable {
-  func append(_ data: Data, toFileAt path: String) throws
+  /// `descriptor` is the mailbox, open for appending. The caller measured it, so a write goes to
+  /// the same file even when the path names another one by now.
+  func append(_ data: Data, to descriptor: Int32) throws
 }
 
 /// The whole entry goes out in one `write`, so a writer that ignores the lock (an old script, a
@@ -12,16 +14,7 @@ public protocol EntryWriter: Sendable {
 public struct SingleWriteEntryWriter: EntryWriter {
   public init() {}
 
-  public func append(_ data: Data, toFileAt path: String) throws {
-    // Creating a mailbox is a setup step outside the facade: an entry written to a file that
-    // nobody reads (a typo in the path) would be mail lost without a sign.
-    let descriptor: Int32
-    do {
-      descriptor = try NoFollow.open(path, flags: O_WRONLY | O_APPEND)
-    } catch {
-      throw ChannelError.unavailable("cannot open the mailbox \(path): \(error)")
-    }
-    defer { close(descriptor) }
+  public func append(_ data: Data, to descriptor: Int32) throws {
     let written = data.withUnsafeBytes { write(descriptor, $0.baseAddress, $0.count) }
     guard written == data.count else {
       throw ChannelError.unavailable("mailbox write failed: errno \(errno)")
@@ -125,14 +118,21 @@ public struct FileMailboxChannel: Channel {
   /// mail. Only bytes of this entry are taken back, so a line that a writer without the lock added
   /// meanwhile stays.
   private func appendWhole(_ data: Data) throws {
-    let descriptor = try NoFollow.open(config.mailbox, flags: O_RDWR)
+    // Creating a mailbox is a setup step outside the facade: an entry written to a file that
+    // nobody reads (a typo in the path) would be mail lost without a sign.
+    let descriptor: Int32
+    do {
+      descriptor = try NoFollow.open(config.mailbox, flags: O_RDWR | O_APPEND)
+    } catch {
+      throw ChannelError.unavailable("cannot open the mailbox \(config.mailbox): \(error)")
+    }
     defer { close(descriptor) }
     let before = lseek(descriptor, 0, SEEK_END)
     guard before >= 0 else {
       throw ChannelError.unavailable("cannot measure the mailbox: errno \(errno)")
     }
     do {
-      try writer.append(data, toFileAt: config.mailbox)
+      try writer.append(data, to: descriptor)
     } catch {
       if let left = partLeft(of: data, in: descriptor, after: before) {
         throw ChannelError.unavailable("\(error); \(left)")

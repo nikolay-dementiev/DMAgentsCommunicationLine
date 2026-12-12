@@ -7,16 +7,16 @@ import Testing
 
 /// Gets half of the entry out and then fails, as a full disk does.
 private struct HalfWriter: EntryWriter {
-  func append(_ data: Data, toFileAt path: String) throws {
-    try SingleWriteEntryWriter().append(Data(data.prefix(data.count / 2)), toFileAt: path)
+  func append(_ data: Data, to descriptor: Int32) throws {
+    try SingleWriteEntryWriter().append(Data(data.prefix(data.count / 2)), to: descriptor)
     throw ChannelError.unavailable("mailbox write failed: errno 28")
   }
 }
 
 /// Another writer that ignores the lock gets its line in before the failure.
 private struct InterleavedWriter: EntryWriter {
-  func append(_ data: Data, toFileAt path: String) throws {
-    try SingleWriteEntryWriter().append(Data("\nsomeone else's line\n".utf8), toFileAt: path)
+  func append(_ data: Data, to descriptor: Int32) throws {
+    try SingleWriteEntryWriter().append(Data("\nsomeone else's line\n".utf8), to: descriptor)
     throw ChannelError.unavailable("mailbox write failed: errno 28")
   }
 }
@@ -24,14 +24,15 @@ private struct InterleavedWriter: EntryWriter {
 /// Another tool replaces the mailbox by rename after it was measured; the write then fails halfway
 /// or goes through.
 private struct ReplacingWriter: EntryWriter {
+  let path: String
   let replacement: String
   let halfway: Bool
 
-  func append(_ data: Data, toFileAt path: String) throws {
+  func append(_ data: Data, to descriptor: Int32) throws {
     try FileManager.default.moveItem(atPath: path, toPath: path + ".old")
     try replacement.write(toFile: path, atomically: false, encoding: .utf8)
     let part = halfway ? Data(data.prefix(data.count / 2)) : data
-    try SingleWriteEntryWriter().append(part, toFileAt: path)
+    try SingleWriteEntryWriter().append(part, to: descriptor)
     if halfway { throw ChannelError.unavailable("mailbox write failed: errno 28") }
   }
 }
@@ -66,7 +67,8 @@ private struct ReplacingWriter: EntryWriter {
 
   @Test func aHalfEntryNeverStaysWhenTheMailboxIsReplacedDuringTheWrite() async throws {
     folder.write("box/MAILBOX.md", earlier)
-    let writer = ReplacingWriter(replacement: "# new mailbox\n", halfway: true)
+    let writer = ReplacingWriter(
+      path: folder.file("box/MAILBOX.md"), replacement: "# new mailbox\n", halfway: true)
 
     await #expect(throws: ChannelError.self) {
       _ = try await makeChannel(folder, writer: writer).deliver(mail(idA, body: body), to: bob)
