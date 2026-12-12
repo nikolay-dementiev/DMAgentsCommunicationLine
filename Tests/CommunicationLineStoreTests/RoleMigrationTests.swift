@@ -54,7 +54,9 @@ import Testing
         (reader_kind, reader, target_kind, target, expires_at_ms, created_at_ms, revoked_at_ms)
       VALUES ('principal', 'a-one', 'family', 'beta', NULL, 1, NULL),
              ('principal', 'b-one', 'global', '', NULL, 1, 2),
-             ('family', 'gamma', 'principal', 'a-one', 3, 1, NULL);
+             ('family', 'gamma', 'principal', 'a-one', 3, 1, NULL),
+             ('principal', 'a-head', 'family', 'alpha', NULL, 1, 2),
+             ('principal', 'c-head', 'family', 'gamma', 3, 1, NULL);
       INSERT INTO send_rules (from_family, to_family, created_at_ms) VALUES ('alpha', 'beta', 1)
       """)
     guard version >= 3 else { return raw }

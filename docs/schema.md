@@ -176,4 +176,5 @@ The role is a free label and gives no right.
 The migration is one transaction with foreign keys on. It adds a column, copies the labels into it, drops the
 old column and renames the new one to `role`; `principals` is not rebuilt, so the rows that refer to it are
 untouched. `DROP COLUMN` needs SQLite 3.35 or later and `RENAME COLUMN` 3.25; the programs link the SQLite of
-the system. Every label is kept, and a lead reads after the migration what it read before.
+the system. Every label is kept, and a lead reads after the migration what it read before. A grant the owner had made to a
+lead on its own family stays beside the new one, so such a lead has two rows in `grant list`.
