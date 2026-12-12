@@ -11,7 +11,11 @@ Mail-Id: <uuid> route=<mode>
 
 Every line that starts with `## ` is an entry. The header is the line the existing file-mailbox
 scripts match with `^## .*-> ROLE:`. `Mail-Id:` is the first non-blank line after it. An entry
-without one is shown with the key `file:<line>:<hash8>`.
+without one is shown with the key `file:<line>:<hash8>`. The Mail-Id is a UUID; a `Mail-Id:` line
+anywhere else is part of the body.
+
+An entry is delivered only when it is whole: a write that fails takes its own bytes back, and a cut
+entry does not stop a `resend` from writing the message.
 
 ## Cursor
 
@@ -28,7 +32,8 @@ A body or subject that would put a `## ` line or a line end into an entry is ref
 ## Ledger
 
 `ledger.jsonl` in the state folder: one JSON object per line, append-only. Fields: `v` (1), `key`
-(`mid:<mail-id>` or `pos:file:<line>:<hash8>`), `at_ms`. A line that cannot be read is counted and
+(`mid:<mail-id>` or `pos:file:<line>:<hash8>`), `at_ms`, and `from` (the sender) with a `mid:` key.
+A record without `from`, as earlier releases wrote it, counts for every sender of that Mail-Id. A line that cannot be read is counted and
 shown by `status`; a torn last line gets a newline before the next record; mail is then shown rather than hidden.
 
 ## Outbox

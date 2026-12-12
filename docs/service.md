@@ -23,7 +23,7 @@ Inside the store folder (created with mode 0700 when missing, refused when it is
 | File | Mode | Purpose |
 |---|---|---|
 | `commline.sqlite` (+ `-wal`, `-shm`) | 0600 | The database |
-| `commline.lock` | 0600 | Exclusive `flock`, held for the life of the process |
+| `commline.lock` | 0600 | Exclusive `flock`, held for the life of the process. Anything else at that path (a link, a pipe, a file with a second name) stops the start |
 | `commline.sock` | 0600 | The listening socket |
 
 - **One instance.** The lock is taken before the database is opened. A second instance exits with
