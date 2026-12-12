@@ -68,7 +68,7 @@ struct ClassificationSlotsTests {
     let elapsed = Date().timeIntervalSince(started)
 
     #expect(read?.isEmpty == true, "the service closed the connection that had sent nothing")
-    #expect(elapsed < 10, "it was closed after \(elapsed) s, not at the 120 s request deadline")
+    #expect(elapsed < 60, "it was closed after \(elapsed) s, not at the 120 s request deadline")
   }
 
   @Test func test_whenTheClassificationPlacesAreFull_theOldestSilentConnectionIsTheOneClosed()

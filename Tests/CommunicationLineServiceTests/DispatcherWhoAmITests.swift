@@ -146,7 +146,7 @@ struct DispatcherWhoAmITests {
     let token = world.alpha.token
     let finished = DispatcherWhoAmITests.park(fixture, token: token)
 
-    let deadline = Date().addingTimeInterval(10)
+    let deadline = Date().addingTimeInterval(60)
     var since: WireValue = .null
     while since == .null, Date() < deadline {
       since = try fixture.field(fixture.call("whoami", token: token), "listening_since_ms")

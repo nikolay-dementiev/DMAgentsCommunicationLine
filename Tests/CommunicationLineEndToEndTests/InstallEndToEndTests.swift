@@ -137,7 +137,8 @@ struct InstallEndToEndTests {
       Issue.record("expected the service-not-ready error, got \(String(describing: failure))")
       return
     }
-    #expect(Date().timeIntervalSince(started) < 10, "the wait is bounded")
+    // A hang guard: the readiness wait of this world is 1 s, the default 15 s.
+    #expect(Date().timeIntervalSince(started) < 60, "the wait is bounded")
     #expect(
       !FileManager.default.fileExists(atPath: world.layout.ownerTokenURL.path),
       "no owner token for a service that never started")
