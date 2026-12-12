@@ -86,6 +86,7 @@ public enum ArgumentParser {
       guard ["--to", "--tag", "--subject", "--body-file"].contains(option) else {
         throw UsageError("unknown option \(option) for send")
       }
+      guard fields[option] == nil else { throw UsageError("send takes \(option) only once") }
       fields[option] = try value(of: option, &rest)
     }
     for required in ["--to", "--tag", "--subject", "--body-file"] where fields[required] == nil {

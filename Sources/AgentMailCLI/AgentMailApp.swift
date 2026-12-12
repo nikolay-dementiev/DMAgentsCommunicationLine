@@ -14,6 +14,9 @@ public struct AgentMailApp: Sendable {
   }
 
   public func run(arguments: [String]) async -> RunResult {
+    if let first = arguments.first, first == "--help" || first == "-h" {
+      return RunResult(rendered: Rendered(stdout: Self.usage, stderr: ""), status: 0)
+    }
     let wantsJSON = arguments.contains("--json")
     let invocation: Invocation
     do {
@@ -46,6 +49,30 @@ public struct AgentMailApp: Sendable {
       rendered: Rendered(stdout: result.rendered.stdout, stderr: result.rendered.stderr + text),
       status: result.status)
   }
+
+  /// What `agent-mail --help` prints: the global options and the operations.
+  static let usage = """
+    usage: agent-mail --as <name> [options] <operation> [arguments]
+
+    options:
+      --as <name>              the agent whose mail this is (required)
+      --json                   print one JSON document instead of text
+      --settings-dir <dir>     the folder of the settings master
+      --state-dir <dir>        the folder of the agent's state
+      --channel-timeout <s>    the limit for one channel call (default 5)
+      --help, -h               print this text
+
+    operations:
+      status                   which channels work and what is waiting
+      inbox                    list unread mail
+      read <key>               print one mail
+      ack <key>                mark one mail handled
+      resend <mail-id>         deliver a stored mail again
+      send --to <peer> --tag <tag> --subject <text> --body-file <path|->
+      wait [--running] [--poll-seconds <s>]
+                               wait for mail, or report whether a waiter runs
+
+    """
 
   // MARK: - Wiring
 

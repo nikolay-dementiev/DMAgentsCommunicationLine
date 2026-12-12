@@ -93,7 +93,7 @@ extension FailurePath {
         "--client must be claude-code"),
       wrongAgent(
         "agent name", agent + ["--role", "agent", "--name", "a`b"],
-        "--name must not contain control characters or backticks"),
+        "--name must not contain control, format or line separator characters, or backticks"),
     ]
   }
 }

@@ -104,7 +104,9 @@ struct OwnerToolingEndToEndTests {
 
     #expect(refused.status == 7, "invalid input is status 7: \(refused.status)")
     #expect(
-      refused.err.contains("invalid_name: name must not contain control characters or backticks"),
+      refused.err.contains(
+        "invalid_name: name must not contain control, format or line separator characters, or backticks"
+      ),
       "the wire code and the rule are named: \(refused.err)")
     #expect(try await lines(world).isEmpty, "nothing was created")
   }
