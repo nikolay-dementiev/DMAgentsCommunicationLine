@@ -61,15 +61,27 @@ final class TerminalRun: @unchecked Sendable {
   private let lock = NSLock()
   private var collected = ""
 
-  init(_ name: String, _ arguments: [String], environment: [String: String]) throws {
+  convenience init(_ name: String, _ arguments: [String], environment: [String: String]) throws {
+    try self.init(
+      executable: try Binaries.path(name), arguments: arguments, environment: environment)
+  }
+
+  /// `readDelay` holds back each read of the terminal, so a test can make the reader slower than
+  /// the exit of the child.
+  init(
+    executable: String, arguments: [String], environment: [String: String],
+    readDelay: Duration = .zero
+  ) throws {
+    let delayMilliseconds = Int(readDelay / .milliseconds(1))
     process.executableURL = URL(fileURLWithPath: "/usr/bin/script")
-    process.arguments = ["-q", "/dev/null", try Binaries.path(name)] + arguments
+    process.arguments = ["-q", "/dev/null", executable] + arguments
     process.environment = environment
     process.standardInput = input
     process.standardOutput = output
     process.standardError = output
     try process.run()
     output.fileHandleForReading.readabilityHandler = { [weak self] handle in
+      if delayMilliseconds > 0 { Blocking.pause(milliseconds: delayMilliseconds) }
       let data = Blocking.available(handle)
       guard let self, !data.isEmpty else { return }
       self.lock.withLock { self.collected += String(decoding: data, as: UTF8.self) }
