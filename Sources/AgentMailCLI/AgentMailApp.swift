@@ -109,6 +109,12 @@ public struct AgentMailApp: Sendable {
       script: ScriptSettingsSource(directory: settingsDir, runner: runner, timeout: limit),
       cache: JSONFileChannelCache(path: cache), events: bootstrapEvents
     )
+    // The resolver writes its events and cache into this folder, so an existing one is checked
+    // first. A path that cannot hold a folder takes no write and is reported by the event log.
+    var bootstrapInfo = stat()
+    if lstat(bootstrap, &bootstrapInfo) == 0, let refusal = Self.refusal(ofStateFolder: bootstrap) {
+      return fail("state_dir_untrusted", refusal, status: .failed, json: invocation.json)
+    }
     let resolution = await resolver.resolve(agent: invocation.agent)
     guard let settings = resolution.settings else {
       let script = "\(settingsDir)/agents_settings_\(invocation.agent).sh"
@@ -140,7 +146,8 @@ public struct AgentMailApp: Sendable {
       invocation: invocation, settings: settings, resolution: resolution, set: stack.set,
       ledger: stack.ledger,
       events: events, stateDir: stateDir, commline: stack.commline, complaints: complaints,
-      fileSendRefusal: resolution.source == .script
+      // Without a file mailbox nothing can reach a retired or switched one.
+      fileSendRefusal: resolution.source == .script || settings.file == nil
         ? nil
         : CachedRouteCheck(
           master: "\(settingsDir)/agents_settings.json", cache: cache

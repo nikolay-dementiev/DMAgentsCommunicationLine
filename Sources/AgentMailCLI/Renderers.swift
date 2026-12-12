@@ -180,11 +180,11 @@ public enum Renderers {
         ]
       }
       return document([
-        "key": report.key.value, "ledger": report.alreadyHandled ? "already" : "recorded",
+        "key": report.shownKey, "ledger": report.alreadyHandled ? "already" : "recorded",
         "copies": list, "degraded": degradedJSON(report.degraded),
       ])
     }
-    var text = "acknowledged \(report.key.value)\n"
+    var text = "acknowledged \(report.shownKey)\n"
     for copy in copies {
       if let detail = copy.detail {
         text += "  \(copy.channel.rawValue) failed: \(detail) (retried on the next call)\n"

@@ -43,7 +43,10 @@ extension ChannelSet {
     guard let item = ItemMerger.merge(fetched.copies).first else {
       throw ItemError.unknownKey(text)
     }
-    return ReadReport(item: item, degraded: degraded)
+    let named = MergedItem(
+      key: item.key, copies: item.copies, conflict: item.conflict,
+      shownKey: shownKey(of: key, in: gathered))
+    return ReadReport(item: named, degraded: degraded)
   }
 
   public func acknowledge(_ text: String) async throws -> AckReport {
@@ -61,7 +64,7 @@ extension ChannelSet {
     let outcome = await acknowledgeCopies(handled)
     return AckReport(
       key: key, alreadyHandled: alreadyHandled, acknowledged: outcome.acknowledged,
-      degraded: outcome.degraded)
+      degraded: outcome.degraded, shownKey: shownKey(of: key, in: gathered))
   }
 
   /// Acknowledges every copy whose key is already in the ledger. Failures are retried by the
@@ -196,6 +199,12 @@ extension ChannelSet {
       throw ItemError.ambiguousKey(typed.value, distinct.map(\.qualified).sorted())
     }
     return first
+  }
+
+  /// With the sender when several senders used this Mail-Id, so that the key can be typed back.
+  private func shownKey(of key: ItemKey, in gathered: Gathered) -> String {
+    let shared = gathered.copies.contains { $0.key.value == key.value && $0.key != key }
+    return shared ? key.qualified : key.value
   }
 
   private func missing(_ key: ItemKey, _ gathered: Gathered) -> ItemError {

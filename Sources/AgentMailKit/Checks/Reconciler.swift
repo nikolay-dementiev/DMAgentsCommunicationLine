@@ -58,7 +58,14 @@ public struct Reconciler: Sendable {
         degraded.append(AgentDegradation(agent: "mailbox", reason: "\(path): \(error)"))
       }
     }
-    let fileIDs = Set(fileEntries.compactMap { $0.mailID?.lowercased() })
+    // A Mail-Id belongs to its sender, so an entry of one sender is not the copy of another's.
+    let inMailbox = Set(
+      fileEntries.compactMap { entry -> ItemKey? in
+        guard let id = entry.mailID?.lowercased() else { return nil }
+        let from = entry.header?.from
+        let sender = members.first(where: { $0.file?.role == from })?.name ?? from ?? "?"
+        return ItemKey(mailID: id, sender: sender)
+      })
 
     var pending: [String: [ChannelCopy]] = [:]
     var ledgers: [String: LedgerSnapshot] = [:]
@@ -123,7 +130,8 @@ public struct Reconciler: Sendable {
     for recipient in members {
       for copy in pending[recipient.name] ?? [] where !copy.key.isPositional {
         let id = copy.key.value
-        guard !fileIDs.contains(id), let sender = members.first(where: { $0.name == copy.from })
+        guard !inMailbox.contains(ItemKey(mailID: id, sender: copy.from)),
+          let sender = members.first(where: { $0.name == copy.from })
         else { continue }
         let record: OutboxRecord?
         do {

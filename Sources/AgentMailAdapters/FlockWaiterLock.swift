@@ -65,11 +65,15 @@ public struct FlockWaiterLock: WaiterLock {
     if lstat(path, &info) != 0, errno == ENOENT { return false }
     let descriptor: Int32
     do {
-      descriptor = try NoFollow.open(path, flags: O_RDONLY)
+      // A pipe planted here would be waited for without O_NONBLOCK.
+      descriptor = try NoFollow.open(path, flags: O_RDONLY | O_NONBLOCK)
     } catch {
       throw Failure(description: "cannot open lock: \(error)")
     }
     defer { close(descriptor) }
+    guard fstat(descriptor, &info) == 0, info.st_mode & S_IFMT == S_IFREG else {
+      throw Failure(description: "\(path) is not a regular file")
+    }
     if flock(descriptor, LOCK_SH | LOCK_NB) == 0 {
       flock(descriptor, LOCK_UN)
       return false

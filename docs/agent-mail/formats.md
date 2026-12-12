@@ -10,7 +10,7 @@ Mail-Id: <uuid> route=<mode>
 ```
 
 Every line that starts with `## ` is an entry. The header is the line the existing file-mailbox
-scripts match with `^## .*-> ROLE:`. `Mail-Id:` is the first non-blank line after it. An entry
+scripts match with `^## .*-> ROLE:`. `Mail-Id:` is the line right after it. An entry
 without one is shown with the key `file:<line>:<hash8>`. The Mail-Id is a UUID; a `Mail-Id:` line
 anywhere else is part of the body.
 

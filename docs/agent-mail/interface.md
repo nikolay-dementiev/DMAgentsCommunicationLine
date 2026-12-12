@@ -39,7 +39,7 @@ The message is for a person.
 | Code | Status | Meaning |
 |---|---|---|
 | `ambiguous_key` | 2 | Several senders have unhandled mail with this Mail-Id; type one of the `<mail-id>@<sender>` names the message lists |
-| `stale_settings` | 1 | `send` or `resend` while the settings script fails and the cached settings are older than the master file or name a retired family; nothing was sent |
+| `stale_settings` | 1 | `send` or `resend` of an agent with a file mailbox while the settings script fails and the cached settings are older than the master file or name a retired family; nothing was sent |
 | `state_dir_untrusted` | 1 | `state_dir` is a link, is not a folder, is not the caller's or is writable by group or others |
 
 ## Item keys
