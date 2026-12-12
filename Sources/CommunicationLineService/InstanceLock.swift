@@ -7,7 +7,9 @@ final class InstanceLock {
 
   /// - Throws: ``ServiceHostError/alreadyRunning`` while another instance holds the lock.
   init(path: String) throws {
-    descriptor = open(path, O_RDWR | O_CREAT | O_CLOEXEC, 0o600)
+    // Read-only is enough for a lock, and it stays openable for a second instance in the moment
+    // between the creation of the file under a strict umask and the change of its mode below.
+    descriptor = open(path, O_RDONLY | O_CREAT | O_CLOEXEC, 0o600)
     guard descriptor >= 0 else {
       throw ServiceHostError.system(operation: "open lock", code: errno)
     }
