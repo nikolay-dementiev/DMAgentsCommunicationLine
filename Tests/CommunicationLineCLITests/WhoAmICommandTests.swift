@@ -48,6 +48,13 @@ struct WhoAmICommandTests {
     "rights": rights(operations: ["whoami"], sendTo: ["A"], grants: []),
   ])
 
+  private static let unlabelled = WireValue.object([
+    "version": .integer(1), "kind": .string("principal"), "principal_id": .string("p3"),
+    "family": .string("A"), "role": .null, "name": .string("plain"),
+    "listening_since_ms": .null, "pending": .integer(0),
+    "rights": rights(operations: ["whoami"], sendTo: ["A"], grants: []),
+  ])
+
   private static let owner = WireValue.object([
     "version": .integer(1), "kind": .string("owner"), "principal_id": .null, "family": .null,
     "role": .null, "name": .null, "listening_since_ms": .null, "pending": .null,
@@ -83,6 +90,15 @@ struct WhoAmICommandTests {
 
         """,
       "every fact on its own line, rights last")
+  }
+
+  @Test func test_whoami_printsNoRoleLine_forAPrincipalWithoutARole() {
+    let outcome = run(["whoami"]) { _ in .success(Self.unlabelled) }
+
+    #expect(outcome.status == 0, "a null role is not a problem: \(outcome.harness.standardError)")
+    #expect(
+      outcome.harness.standardOutput.hasPrefix("kind: principal\nid: p3\nfamily: A\nname: plain\n"),
+      "the lines without a role: \(outcome.harness.standardOutput)")
   }
 
   @Test func test_whoami_saysNoWhenThePrincipalIsNotListening_andNoGrantsPrintNoLines() {

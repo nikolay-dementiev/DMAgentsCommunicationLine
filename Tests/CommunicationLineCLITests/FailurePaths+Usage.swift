@@ -87,7 +87,8 @@ extension FailurePath {
         "waiter with a time limit", ["wait", "--until-mail", "--timeout", "1"] + store,
         "--until-mail has no time limit, so it takes no --timeout", see: "wait"),
       wrongAgent(
-        "agent role", agent + ["--role", "boss", "--name", "a"], "--role must be head or agent"),
+        "agent role", agent + ["--role", "a`b", "--name", "a"],
+        "--role must not contain control, format or line separator characters, or backticks"),
       wrongAgent(
         "agent client", agent + ["--role", "agent", "--name", "a", "--client", "x"],
         "--client must be claude-code"),

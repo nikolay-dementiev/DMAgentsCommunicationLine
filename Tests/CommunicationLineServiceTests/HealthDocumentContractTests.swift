@@ -75,6 +75,7 @@ struct HealthDocumentContractTests {
     let owner = try fixture.bootstrapOwner()
     let alice = try fixture.enrol(owner: owner, family: "A", name: "alice")
     let bob = try fixture.enrol(owner: owner, family: "A", name: "bob")
+    _ = try fixture.enrol(owner: owner, family: "A", name: "carol", role: nil)
     _ = fixture.call(
       "send", token: alice.token,
       ["to": .array([.string(bob.id)]), "subject": .string("s"), "body": .string("b")])

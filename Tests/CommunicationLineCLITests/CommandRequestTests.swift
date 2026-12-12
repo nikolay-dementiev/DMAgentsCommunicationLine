@@ -178,4 +178,15 @@ struct CommandRequestTests {
     #expect(cleanup.operation == "health.cleanup", "the owner runs cleanup now")
     #expect(cleanup.arguments.isEmpty, "it takes no argument")
   }
+
+  @Test func test_principalCreate_sendsAnyRole_andNoneWhenOmitted() throws {
+    let labelled = try sent([
+      "principal", "create", "--family", "ops", "--role", "reviewer", "--name", "r",
+    ])
+    let plain = try sent(["principal", "create", "--family", "ops", "--name", "p"])
+
+    #expect(labelled.arguments["role"] == .string("reviewer"), "any label travels as typed")
+    #expect(
+      plain.arguments == ["family": .string("ops"), "name": .string("p")], "no role argument")
+  }
 }
