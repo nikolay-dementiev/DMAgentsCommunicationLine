@@ -9,9 +9,18 @@ final class InstanceLock {
   init(path: String) throws {
     // Read-only is enough for a lock, and it stays openable for a second instance in the moment
     // between the creation of the file under a strict umask and the change of its mode below.
-    descriptor = open(path, O_RDONLY | O_CREAT | O_CLOEXEC, 0o600)
+    // Non-blocking, so that a pipe at the path is opened and then refused, not waited for.
+    descriptor = open(path, O_RDONLY | O_CREAT | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK, 0o600)
     guard descriptor >= 0 else {
+      if errno == ELOOP { throw ServiceHostError.unexpectedFileAtLockPath(path) }
       throw ServiceHostError.system(operation: "open lock", code: errno)
+    }
+    // Checked before the mode is changed: a second name of another file must stay as it is.
+    var info = stat()
+    guard fstat(descriptor, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_nlink == 1 else {
+      close(descriptor)
+      descriptor = -1
+      throw ServiceHostError.unexpectedFileAtLockPath(path)
     }
     // The mode given to open is cut by the umask, and a strict one leaves a file that the next
     // instance cannot open; the lock file's mode is set explicitly instead.

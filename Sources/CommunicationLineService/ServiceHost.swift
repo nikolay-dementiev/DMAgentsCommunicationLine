@@ -10,6 +10,8 @@ public enum ServiceHostError: Error, Equatable {
   case alreadyRunning
   /// The socket path holds something that is not a socket of this user.
   case unexpectedFileAtSocketPath(String)
+  /// The lock path holds something that is not a plain file with one name.
+  case unexpectedFileAtLockPath(String)
   case system(operation: String, code: Int32)
   /// `limits.connections` asks for more connections than the open-file limit leaves room for, so
   /// the service serves `usable` of them.
