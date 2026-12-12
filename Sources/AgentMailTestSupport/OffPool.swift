@@ -30,6 +30,25 @@ public enum Blocking {
     return !process.isRunning
   }
 
+  /// True once a client can connect to the unix socket at `path`. The file appears at `bind`,
+  /// before `listen`, so its existence alone does not mean the service accepts clients.
+  public static func socketAccepts(_ path: String) -> Bool {
+    let descriptor = socket(AF_UNIX, SOCK_STREAM, 0)
+    guard descriptor >= 0 else { return false }
+    defer { close(descriptor) }
+    var address = sockaddr_un()
+    address.sun_family = sa_family_t(AF_UNIX)
+    let bytes = Array(path.utf8CString)
+    guard bytes.count <= MemoryLayout.size(ofValue: address.sun_path) else { return false }
+    withUnsafeMutableBytes(of: &address.sun_path) { raw in
+      for (index, byte) in bytes.enumerated() { raw[index] = UInt8(bitPattern: byte) }
+    }
+    let length = socklen_t(MemoryLayout<sockaddr_un>.size)
+    return withUnsafePointer(to: &address) {
+      $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(descriptor, $0, length) == 0 }
+    }
+  }
+
   /// Reads both pipes of a started child to the end at once (a child that fills one while the
   /// other is read would block), then waits for its exit.
   public static func collect(_ child: Process, out: Pipe, err: Pipe) -> (out: Data, err: Data) {

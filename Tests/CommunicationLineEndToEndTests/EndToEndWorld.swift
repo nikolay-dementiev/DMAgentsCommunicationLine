@@ -54,7 +54,7 @@ final class EndToEndWorld: @unchecked Sendable {
     let child = try Child(serviceExecutable, [store.path])
     service = child
     let deadline = Date().addingTimeInterval(10)
-    while !FileManager.default.fileExists(atPath: socketPath) {
+    while !socketAccepts(socketPath) {
       if !child.isRunning { throw ProcessError.didNotStart(child.standardError) }
       guard Date() < deadline else { throw ProcessError.didNotStart("no socket after 10 s") }
       pause(milliseconds: 20)

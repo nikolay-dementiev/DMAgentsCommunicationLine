@@ -262,7 +262,7 @@ public final class CommlineTestService: @unchecked Sendable {
     try "\(child.processIdentifier)\n".write(
       toFile: "\(root)/service.pid", atomically: true, encoding: .utf8)
     let deadline = Date().addingTimeInterval(10)
-    while !FileManager.default.fileExists(atPath: "\(store)/commline.sock") {
+    while !Blocking.socketAccepts("\(store)/commline.sock") {
       guard child.isRunning, Date() < deadline else {
         throw HarnessError(
           description: "the test commline service did not start; see \(root)/service.log")
