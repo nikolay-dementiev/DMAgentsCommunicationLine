@@ -1,3 +1,4 @@
+import AgentMailDomain
 import Foundation
 
 /// A command line the user got wrong. Nothing was done; the exit status is 2.
@@ -94,8 +95,9 @@ public enum ArgumentParser {
     }
     let tag = fields["--tag"] ?? ""
     let subject = fields["--subject"] ?? ""
-    guard !tag.contains(where: \.isNewline), !subject.contains(where: \.isNewline) else {
-      throw UsageError("the tag and the subject must be a single line")
+    guard HeaderGrammar.isTag(tag) else { throw UsageError(HeaderGrammar.tagRule) }
+    guard !subject.contains(where: \.isNewline) else {
+      throw UsageError("the subject must be a single line")
     }
     return .send(
       to: fields["--to"] ?? "", tag: tag, subject: subject, bodyFile: fields["--body-file"] ?? "")

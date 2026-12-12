@@ -107,9 +107,13 @@ public struct AgentSettings: Sendable, Equatable {
       }
       arrow = given
     }
+    let role = try text(dict, "role")
+    guard HeaderGrammar.isRole(role) else {
+      throw SettingsError.invalid("file.role: \(HeaderGrammar.roleRule)")
+    }
     return FileChannel(
       format: format, arrow: arrow, mailbox: try path(dict, "mailbox"),
-      role: try text(dict, "role"), seen: try path(dict, "seen"), lock: try path(dict, "lock"))
+      role: role, seen: try path(dict, "seen"), lock: try path(dict, "lock"))
   }
 
   private static func commlineChannel(_ value: Any?) throws -> CommlineChannel? {
@@ -141,8 +145,12 @@ public struct AgentSettings: Sendable, Equatable {
         }
         mode = parsed
       }
+      let role = optional("role")
+      guard role.map(HeaderGrammar.isRole) ?? true else {
+        throw SettingsError.invalid("peer \(name) role: \(HeaderGrammar.roleRule)")
+      }
       return Peer(
-        name: name, role: optional("role"), principalID: optional("principal_id"), mode: mode)
+        name: name, role: role, principalID: optional("principal_id"), mode: mode)
     }
   }
 }

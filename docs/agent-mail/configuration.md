@@ -28,6 +28,11 @@ shown by `status`. With no cache, `status` exits 4 and the other operations exit
 `file` object: `format` (`markdown-headers`), `arrow` (`->` or the arrow character, default `->`),
 `mailbox`, `role`, `seen`, `lock` (absolute paths except `role`).
 
+A role goes into the mailbox header `[FROM -> TO: TAG]`, so neither an own role nor a peer's may be
+empty or hold `:`, `[`, `]`, an arrow (`->`, `→`) or a line break; the same holds for `file.role`
+in the master file. A tag given to `send --tag` follows the same rule, except that an arrow is
+allowed.
+
 `commline` object: `binary`, `store`, `principal_id`, `token_file` (absolute paths except
 `principal_id`). The facade passes the token file path to commline and never reads it.
 
