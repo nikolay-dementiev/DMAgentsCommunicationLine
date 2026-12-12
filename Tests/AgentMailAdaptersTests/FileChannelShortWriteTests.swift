@@ -21,6 +21,21 @@ private struct InterleavedWriter: EntryWriter {
   }
 }
 
+/// Another tool replaces the mailbox by rename after it was measured; the write then fails halfway
+/// or goes through.
+private struct ReplacingWriter: EntryWriter {
+  let replacement: String
+  let halfway: Bool
+
+  func append(_ data: Data, toFileAt path: String) throws {
+    try FileManager.default.moveItem(atPath: path, toPath: path + ".old")
+    try replacement.write(toFile: path, atomically: false, encoding: .utf8)
+    let part = halfway ? Data(data.prefix(data.count / 2)) : data
+    try SingleWriteEntryWriter().append(part, toFileAt: path)
+    if halfway { throw ChannelError.unavailable("mailbox write failed: errno 28") }
+  }
+}
+
 @Suite struct FileChannelShortWriteTests {
   private let folder = TemporaryFolder()
   private let earlier = "## 2026-12-01 09:00 [BETA -> ALPHA: OLD] old\nbody\n"
@@ -47,6 +62,18 @@ private struct InterleavedWriter: EntryWriter {
     #expect(
       folder.read("box/MAILBOX.md") == earlier + "\nsomeone else's line\n",
       "only our own bytes may be taken back")
+  }
+
+  @Test func aHalfEntryNeverStaysWhenTheMailboxIsReplacedDuringTheWrite() async throws {
+    folder.write("box/MAILBOX.md", earlier)
+    let writer = ReplacingWriter(replacement: "# new mailbox\n", halfway: true)
+
+    await #expect(throws: ChannelError.self) {
+      _ = try await makeChannel(folder, writer: writer).deliver(mail(idA, body: body), to: bob)
+    }
+
+    #expect(folder.read("box/MAILBOX.md") == "# new mailbox\n", "no half entry in the new file")
+    #expect(folder.read("box/MAILBOX.md.old") == earlier, "and none in the old one")
   }
 
   @Test(arguments: ["first line\nsec", "first line\nsecond line\n"])
