@@ -4,22 +4,32 @@ on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  verify:
+  lint:
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
       - name: Toolchain
-        run: swift --version
-      - name: Build
-        run: swift build -Xswiftc -warnings-as-errors
-      - name: Build tests
-        run: swift build --build-tests -Xswiftc -warnings-as-errors
-      - name: Test
-        run: swift test
+        run: |
+          swift --version
+          swift format --version
       - name: Format lint
         run: swift format lint --strict --recursive Package.swift Sources Tests
+
+  test:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain
+        run: |
+          swift --version
+          xcodebuild -version
+      - name: Build
+        run: swift build -Xswiftc -warnings-as-errors
+      - name: Test
+        run: swift test -Xswiftc -warnings-as-errors
