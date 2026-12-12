@@ -14,13 +14,14 @@ import Testing
     process.arguments = [
       "-c", "umask \(umask); exec \"$0\" \"$@\"", program, "generate", "--settings-dir", settings,
     ]
-    process.standardOutput = FileHandle.nullDevice
-    process.standardError = FileHandle.nullDevice
+    let out = Pipe()
+    let err = Pipe()
+    process.standardOutput = out
+    process.standardError = err
+    let child = process
 
-    try await OffPool.run {
-      try process.run()
-      process.waitUntilExit()
-    }
+    try child.run()
+    _ = await OffPool.blocking { Blocking.collect(child, out: out, err: err) }
 
     #expect(process.terminationStatus == 0, "generated")
     for name in ["alice", "bob"] {
