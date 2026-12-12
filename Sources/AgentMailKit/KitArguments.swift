@@ -63,16 +63,15 @@ enum KitRender {
   static func document(_ fields: [String: Any], status: KitExit = .done) -> KitResult {
     var all = fields
     all["version"] = 1
-    return KitResult(stdout: encode(all), stderr: "", status: status.rawValue)
+    guard let text = encode(all) else { return encodingFailure() }
+    return KitResult(stdout: text, stderr: "", status: status.rawValue)
   }
 
   static func failure(
     code: String, message: String, json: Bool, status: KitExit = .failed
   ) -> KitResult {
-    if json {
-      return KitResult(
-        stdout: "", stderr: encode(["error": ["code": code, "message": message]]),
-        status: status.rawValue)
+    if json, let text = encode(["error": ["code": code, "message": message]]) {
+      return KitResult(stdout: "", stderr: text, status: status.rawValue)
     }
     return KitResult(stdout: "", stderr: "\(code): \(message)\n", status: status.rawValue)
   }
@@ -89,9 +88,17 @@ enum KitRender {
       status: result.status)
   }
 
-  static func encode(_ object: [String: Any]) -> String {
-    let data =
-      (try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])) ?? Data()
+  /// `nil` when the object is not valid JSON; never an empty line standing in for a document.
+  static func encode(_ object: [String: Any]) -> String? {
+    guard JSONSerialization.isValidJSONObject(object),
+      let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
+    else { return nil }
     return String(decoding: data, as: UTF8.self) + "\n"
+  }
+
+  static func encodingFailure() -> KitResult {
+    KitResult(
+      stdout: "", stderr: "encode_failed: the JSON document could not be encoded\n",
+      status: KitExit.failed.rawValue)
   }
 }

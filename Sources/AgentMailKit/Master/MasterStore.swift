@@ -99,8 +99,14 @@ public struct MasterStore: Sendable {
     self.clock = clock
   }
 
-  /// The master as it is on disk now; empty when it cannot be read.
-  func currentBytes() -> Data { (try? NoFollow.readData(masterPath)) ?? Data() }
+  /// The master as it is on disk now; `nil` when it cannot be read.
+  func currentBytes() -> Data? {
+    do {
+      return try NoFollow.readData(masterPath)
+    } catch {
+      return nil
+    }
+  }
 
   public var masterPath: String { "\(directory)/\(Self.masterName)" }
 
@@ -136,37 +142,39 @@ public struct MasterStore: Sendable {
     _ new: Data, entry: FlipEntry, basedOn: Data? = nil,
     verify: @Sendable (String) async throws -> Void
   ) async throws -> String? {
-    let previous = try load().data
-    if let basedOn, basedOn != previous {
+    let locked: LockedWrite
+    do {
+      locked = try FlockLock.withLock(at: "\(directory)/master.lock") {
+        try compareAndWrite(new, basedOn: basedOn)
+      }
+    } catch let failure as FlockLock.Failure {
+      throw KitFailure(code: "master_locked", message: "\(failure)")
+    }
+    let previous = locked.previous
+    switch locked.outcome {
+    case .changed:
       throw record(
         entry, previous: previous,
         failure: KitFailure(
           code: "master_changed",
           message: "the master changed while this tool was working; nothing was written"))
-    }
-    do {
-      _ = try MasterFile.parse(new)
-    } catch {
+    case .invalid(let error):
       throw record(
         entry, previous: previous, failure: KitFailure(code: "master_invalid", message: "\(error)"))
-    }
-    try keep(previous, suffix: "")
-    do {
-      try writer.replace(master: masterPath, with: new)
-    } catch {
+    case .writeFailed(let error):
       throw await undo(entry, previous: previous, cause: asFailure(error, code: "write_failed"))
+    case .written:
+      break
     }
     do {
       try await verify(entry.agent ?? "")
     } catch {
       var cause = asFailure(error, code: "readback_failed")
-      if let current = try? NoFollow.readData(masterPath) {
-        do {
-          try keep(current, suffix: ".rejected")
-        } catch {
-          cause = KitFailure(
-            code: cause.code, message: "\(cause.message); the rejected copy was not kept: \(error)")
-        }
+      do {
+        try keep(try NoFollow.readData(masterPath), suffix: ".rejected")
+      } catch {
+        cause = KitFailure(
+          code: cause.code, message: "\(cause.message); the rejected copy was not kept: \(error)")
       }
       throw await undo(entry, previous: previous, cause: cause)
     }
@@ -180,11 +188,48 @@ public struct MasterStore: Sendable {
 
   // MARK: - Steps
 
+  private struct LockedWrite {
+    enum Outcome {
+      case changed
+      case invalid(Error)
+      case writeFailed(Error)
+      case written
+    }
+
+    let previous: Data
+    let outcome: Outcome
+  }
+
+  /// Runs under `master.lock`, so that two tools (or a tool and a hand edit that takes the same
+  /// lock) cannot both pass the comparison with the same `basedOn` and then both write.
+  private func compareAndWrite(_ new: Data, basedOn: Data?) throws -> LockedWrite {
+    let previous = try load().data
+    if let basedOn, basedOn != previous {
+      return LockedWrite(previous: previous, outcome: .changed)
+    }
+    do {
+      _ = try MasterFile.parse(new)
+    } catch {
+      return LockedWrite(previous: previous, outcome: .invalid(error))
+    }
+    try keep(previous, suffix: "")
+    do {
+      try writer.replace(master: masterPath, with: new)
+    } catch {
+      return LockedWrite(previous: previous, outcome: .writeFailed(error))
+    }
+    return LockedWrite(previous: previous, outcome: .written)
+  }
+
   private func undo(_ entry: FlipEntry, previous: Data, cause: KitFailure) async -> KitFailure {
     var failure = cause
     // A master that cannot be read is the case that most needs the restore.
-    let current = try? NoFollow.readData(masterPath)
+    let current = currentBytes()
     if current != previous {
+      if current == nil {
+        failure = KitFailure(
+          code: cause.code, message: "\(cause.message); the master on disk was unreadable")
+      }
       do {
         // The restore never goes through the writer that just misbehaved.
         try AtomicMasterWriter().replace(master: masterPath, with: previous)
@@ -216,6 +261,7 @@ public struct MasterStore: Sendable {
     try FileManager.default.createDirectory(
       atPath: historyDirectory, withIntermediateDirectories: true,
       attributes: [.posixPermissions: 0o700])
+    try secureHistory(historyDirectory)
     let name = "agents_settings.\(clock.nowMs()).\(Self.sha256(data).prefix(8))\(suffix).json"
     let path = "\(historyDirectory)/\(name)"
     // A version that is already kept is never written again, so history only grows.
@@ -227,10 +273,32 @@ public struct MasterStore: Sendable {
     }
   }
 
+  /// The history folder holds every earlier master, so it must be a real folder of the caller and
+  /// owner-only. A folder that existed before with wider rights is tightened, not trusted.
+  private func secureHistory(_ path: String) throws {
+    var info = stat()
+    guard lstat(path, &info) == 0, info.st_mode & S_IFMT == S_IFDIR, info.st_uid == getuid() else {
+      throw KitFailure(
+        code: "history_failed",
+        message: "\(path) must be a real folder owned by the caller (not a link)")
+    }
+    if info.st_mode & 0o077 != 0, chmod(path, 0o700) != 0 {
+      throw KitFailure(
+        code: "history_failed",
+        message: "\(path) cannot be made owner-only: \(String(cString: strerror(errno)))")
+    }
+    do {
+      try FileTrust.check(
+        path: path, kind: .directory, label: "history", callerID: getuid())
+    } catch {
+      throw KitFailure(code: "history_failed", message: "\(error)")
+    }
+  }
+
   private func append(
     _ entry: FlipEntry, result: String, failure: KitFailure?, before: Data
   ) throws {
-    let after = (try? NoFollow.readData(masterPath)) ?? Data()
+    let after = currentBytes()
     try FlipsLog(directory: directory, clock: clock).append(
       entry, result: result, failure: failure, before: before, after: after)
   }

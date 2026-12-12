@@ -40,22 +40,30 @@ public struct KitDependencies: Sendable {
   public var runner: any ProcessRunner
   /// Replaces the `principal list` call; `nil` means the real one over `runner`.
   public var directory: (any CommlineDirectory)?
+  /// Replaces `MasterFile.viewDocument(for:)`; `nil` means the real one.
+  public var viewDocument: (@Sendable (MasterFile, String) throws -> Data)?
 
   public init(
     clock: any WallClock, writer: any MasterWriter, terminal: any Terminal,
-    runner: any ProcessRunner, directory: (any CommlineDirectory)? = nil
+    runner: any ProcessRunner, directory: (any CommlineDirectory)? = nil,
+    viewDocument: (@Sendable (MasterFile, String) throws -> Data)? = nil
   ) {
     self.clock = clock
     self.writer = writer
     self.terminal = terminal
     self.runner = runner
     self.directory = directory
+    self.viewDocument = viewDocument
   }
 
   public static var live: KitDependencies {
     KitDependencies(
       clock: SystemWallClock(), writer: AtomicMasterWriter(), terminal: PosixTerminal(),
       runner: CommlineBinaryGuard(inner: FoundationProcessRunner()))
+  }
+
+  func makeViewDocument(_ master: MasterFile, _ name: String) throws -> Data {
+    try (viewDocument ?? { try $0.viewDocument(for: $1) })(master, name)
   }
 
   func commlineDirectory(timeout: Duration) -> any CommlineDirectory {

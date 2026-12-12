@@ -34,13 +34,16 @@ public struct RetireChecks: Sendable {
     }
 
     for agent in members where agent.file != nil {
+      let complaints = Complaints()
       let count = await AgentActivity.unhandledFileEntries(
-        master: master, agent: agent.name, timeout: timeout, complain: { _ in })
+        master: master, agent: agent.name, timeout: timeout, complain: { complaints.add($0) })
       guard let count else {
         found.append(
           RetireRefusal(
             code: "file_unreadable", agent: agent.name,
-            detail: "the file mail of \(agent.name) cannot be read, so it cannot be counted"))
+            detail:
+              "the file mail of \(agent.name) cannot be read, so it cannot be counted\(complaints.suffix)"
+          ))
         continue
       }
       if count > 0 {
@@ -72,7 +75,14 @@ public struct RetireChecks: Sendable {
 
     let window =
       (master.families[family]?.quietWindowSeconds ?? MasterFile.defaultQuietWindowSeconds) * 1000
-    if let last = latestWrite(members), nowMs - last < window {
+    let activity = writeActivity(members)
+    for problem in activity.unreadable {
+      found.append(
+        RetireRefusal(
+          code: "activity_unreadable", agent: nil,
+          detail: "\(problem), so recent writes cannot be ruled out"))
+    }
+    if let last = activity.latest, nowMs - last < window {
       found.append(
         RetireRefusal(
           code: "quiet_window", agent: nil,
@@ -92,8 +102,11 @@ public struct RetireChecks: Sendable {
         code: "commline_unreadable",
         message: "the settings of \(agent.name) cannot be built: \(error)")
     }
-    let stack = ChannelSetBuilder(runner: runner, timeout: timeout, complain: { _ in })
-      .build(settings: settings, events: NoEvents(), routeOverride: nil)
+    let complaints = Complaints()
+    let stack = ChannelSetBuilder(
+      runner: runner, timeout: timeout, complain: { complaints.add($0) }
+    )
+    .build(settings: settings, events: NoEvents(), routeOverride: nil)
     do {
       guard let channel = stack.commline else {
         throw KitFailure(code: "commline_unreadable", message: "no commline channel")
@@ -102,28 +115,46 @@ public struct RetireChecks: Sendable {
     } catch {
       throw KitFailure(
         code: "commline_unreachable",
-        message: "the commline copies of \(agent.name) cannot be counted: \(error)")
+        message:
+          "the commline copies of \(agent.name) cannot be counted: \(error)\(complaints.suffix)")
     }
   }
 
   /// The newest modification time, in milliseconds, of the family's mailbox files and of its
-  /// agents' outbox records.
-  private func latestWrite(_ members: [MasterFile.Agent]) -> Int? {
+  /// agents' outbox records. A path that exists but cannot be read is returned in `unreadable`
+  /// (with the reason), never counted as "no activity". A path that does not exist is no activity.
+  private func writeActivity(_ members: [MasterFile.Agent]) -> (
+    latest: Int?, unreadable: [String]
+  ) {
     var paths = Set(members.compactMap { $0.file?.mailbox })
+    var unreadable: [String] = []
     for agent in members {
       let outbox = "\(agent.stateDir)/outbox"
-      for name in (try? FileManager.default.contentsOfDirectory(atPath: outbox)) ?? [] {
-        paths.insert("\(outbox)/\(name)")
+      do {
+        for name in try FileManager.default.contentsOfDirectory(atPath: outbox) {
+          paths.insert("\(outbox)/\(name)")
+        }
+      } catch let error as NSError
+        where error.domain == NSCocoaErrorDomain && error.code == NSFileReadNoSuchFileError
+      {
+        continue
+      } catch {
+        unreadable.append("\(outbox) cannot be listed: \(error.localizedDescription)")
       }
     }
     var latest: Int?
-    for path in paths {
+    for path in paths.sorted() {
       var info = stat()
-      guard lstat(path, &info) == 0 else { continue }
+      guard lstat(path, &info) == 0 else {
+        if errno != ENOENT {
+          unreadable.append("\(path) cannot be read: \(String(cString: strerror(errno)))")
+        }
+        continue
+      }
       let milliseconds =
         Int(info.st_mtimespec.tv_sec) * 1000 + Int(info.st_mtimespec.tv_nsec) / 1_000_000
       latest = max(latest ?? milliseconds, milliseconds)
     }
-    return latest
+    return (latest, unreadable)
   }
 }

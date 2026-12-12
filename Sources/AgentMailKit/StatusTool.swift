@@ -39,8 +39,11 @@ enum StatusTool {
             agent, master: master, directory: directory, dependencies: dependencies,
             timeout: timeout, degraded: &degraded))
       }
-      let report = await Reconciler(runner: dependencies.runner, timeout: timeout)
-        .reconcile(master: master, family: family)
+      let report = await Reconciler(
+        runner: dependencies.runner, timeout: timeout,
+        viewDocument: { try dependencies.makeViewDocument($0, $1) }
+      )
+      .reconcile(master: master, family: family)
       findings += report.findings
       degraded += report.degraded.map {
         ["agent": $0.agent, "channel": NSNull(), "reason": $0.reason]
@@ -91,20 +94,34 @@ enum StatusTool {
     dependencies: KitDependencies, timeout: Duration, degraded: inout [[String: Any]]
   ) async -> [String: Any] {
     var channels: [[String: Any]] = []
-    if let document = try? master.viewDocument(for: agent.name),
-      let settings = try? AgentSettings.parse(document)
-    {
+    let settings: AgentSettings?
+    do {
+      settings = try AgentSettings.parse(try dependencies.makeViewDocument(master, agent.name))
+    } catch {
+      degraded.append(
+        ["agent": agent.name, "channel": NSNull(), "reason": "settings: \(error)"])
+      settings = nil
+    }
+    if let settings {
+      let complaints = Complaints()
       let stack = ChannelSetBuilder(
-        runner: dependencies.runner, timeout: timeout, complain: { _ in }
+        runner: dependencies.runner, timeout: timeout, complain: { complaints.add($0) }
       )
       .build(settings: settings, events: NoEvents(), routeOverride: nil)
-      let report = try? await stack.set.inbox()
+      var report: InboxReport?
+      var inboxFailure: String?
+      do {
+        report = try await stack.set.inbox()
+      } catch {
+        inboxFailure = "inbox: \(error)"
+      }
       for id in ChannelID.allCases where settings.configuredChannels.contains(id) {
         let failure = report?.degraded.first { $0.channel == id }?.reason
         let unreachable = report == nil || (report?.unreachable == true && failure == nil)
-        let problem = failure ?? (unreachable ? "the channel did not answer" : nil)
+        let problem = failure ?? inboxFailure ?? (unreachable ? "the channel did not answer" : nil)
         if let problem {
-          degraded.append(["agent": agent.name, "channel": id.rawValue, "reason": problem])
+          degraded.append(
+            ["agent": agent.name, "channel": id.rawValue, "reason": problem + complaints.suffix])
         }
         channels.append([
           "id": id.rawValue, "health": problem == nil ? "ok" : "degraded",
@@ -130,10 +147,12 @@ enum StatusTool {
           "listening_since_ms": $0.listeningSinceMs ?? NSNull(),
         ] as [String: Any]
       } ?? NSNull()
+    let eventsInfo = events(
+      agent, now: Int(dependencies.clock.nowMs()), degraded: &degraded)
     return [
       "name": agent.name, "family": agent.family, "mode": agent.mode.rawValue,
       "facade": facade(agent.facade), "channels": channels, "waiter": ["running": running],
-      "commline": commline, "events": events(agent, now: Int(dependencies.clock.nowMs())),
+      "commline": commline, "events": eventsInfo,
     ]
   }
 
@@ -146,11 +165,23 @@ enum StatusTool {
     ]
   }
 
-  private static func events(_ agent: MasterFile.Agent, now: Int) -> [String: Any] {
+  private static func events(
+    _ agent: MasterFile.Agent, now: Int, degraded: inout [[String: Any]]
+  ) -> [String: Any] {
     var recent: [String: Int] = [:]
     var lastWake: Int?
     var lastFallback: Int?
-    if let text = try? NoFollow.readString("\(agent.stateDir)/events.jsonl") {
+    let eventsPath = "\(agent.stateDir)/events.jsonl"
+    var text: String?
+    if NoFollow.exists(eventsPath) {
+      do {
+        text = try NoFollow.readString(eventsPath)
+      } catch {
+        degraded.append(
+          ["agent": agent.name, "channel": NSNull(), "reason": "events: \(eventsPath): \(error)"])
+      }
+    }
+    if let text {
       for line in text.split(separator: "\n") {
         guard let object = try? JSONSerialization.jsonObject(with: Data(line.utf8)),
           let event = object as? [String: Any], let kind = event["kind"] as? String,
