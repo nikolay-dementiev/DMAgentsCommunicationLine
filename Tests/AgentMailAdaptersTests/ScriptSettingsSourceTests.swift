@@ -27,6 +27,29 @@ import Testing
     #expect(String(decoding: data, as: UTF8.self) == "{\"version\":1}\n", "stdout is returned")
   }
 
+  private final class RecordingRunner: ProcessRunner, @unchecked Sendable {
+    private let lock = NSLock()
+    private var recorded: [Duration] = []
+    var timeouts: [Duration] { lock.withLock { recorded } }
+
+    func run(_ spec: ProcessSpec, timeout: Duration) async throws -> ProcessResult {
+      lock.withLock { recorded.append(timeout) }
+      return ProcessResult(
+        status: 0, stdout: Data("{}".utf8), stderr: Data(), timedOut: false, truncated: false)
+    }
+  }
+
+  @Test func theConfiguredTimeoutIsTheOneTheRunnerGets() async throws {
+    folder.write("agents_settings_a.sh", "echo '{}'\n", mode: 0o700)
+    let runner = RecordingRunner()
+    let source = ScriptSettingsSource(
+      directory: folder.path, runner: runner, timeout: .milliseconds(400))
+
+    _ = try await source.run(agent: "a")
+
+    #expect(runner.timeouts == [.milliseconds(400)], "the configured deadline: \(runner.timeouts)")
+  }
+
   @Test func theScriptSeesOnlyAMinimalEnvironment() async throws {
     folder.write("agents_settings_a.sh", "echo \"$(env | sort | tr '\\n' ' ')\"\n", mode: 0o700)
     let text = String(decoding: try await source().run(agent: "a"), as: UTF8.self)

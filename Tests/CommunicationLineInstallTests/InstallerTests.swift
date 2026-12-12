@@ -12,7 +12,10 @@ struct InstallerTests {
     let service: FakeOwnerService
     let installer: Installer
 
-    init(userID: UInt32 = 501, readiness: any ServiceReadiness = AlwaysReady()) throws {
+    init(
+      userID: UInt32 = 501, readiness: any ServiceReadiness = AlwaysReady(),
+      readinessSeconds: TimeInterval = Installer.readinessSeconds
+    ) throws {
       home = try TemporaryHome()
       executables = try TemporaryHome()
       layout = HostLayout(home: home.url)
@@ -28,8 +31,34 @@ struct InstallerTests {
       service = FakeOwnerService()
       installer = Installer(
         layout: layout, executableFolder: executables.url, userID: userID, launchd: launchd,
-        readiness: readiness, connect: { [service] _ in service })
+        readiness: readiness, connect: { [service] _ in service },
+        readinessSeconds: readinessSeconds)
     }
+  }
+
+  // MARK: - The readiness wait
+
+  /// Records how long the installer was willing to wait for the service.
+  private final class RecordingReadiness: ServiceReadiness, @unchecked Sendable {
+    private let lock = NSLock()
+    private var recorded: [TimeInterval] = []
+    var within: [TimeInterval] { lock.withLock { recorded } }
+
+    func waitUntilAnswering(socket: URL, within seconds: TimeInterval) throws {
+      lock.withLock { recorded.append(seconds) }
+    }
+  }
+
+  @Test func test_install_waitsForTheServiceNoLongerThanTheConfiguredSeconds() throws {
+    let readiness = RecordingReadiness()
+    let world = try World(readiness: readiness, readinessSeconds: 1)
+
+    _ = try world.installer.install()
+
+    #expect(readiness.within.count == 1, "one wait: \(readiness.within)")
+    #expect(
+      readiness.within.allSatisfy { $0 > 0 && $0 <= 1 },
+      "the configured 1 s bounds the wait, not the 15 s default: \(readiness.within)")
   }
 
   @Test func test_install_asRoot_isRefusedAndWritesNothing() throws {
