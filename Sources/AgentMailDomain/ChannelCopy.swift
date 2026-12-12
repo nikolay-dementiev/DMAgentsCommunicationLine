@@ -21,7 +21,8 @@ public struct ChannelCopy: Sendable, Equatable {
     tag: String, subject: String, receivedMs: Int, body: String?, parsed: Bool
   ) {
     self.channel = channel
-    self.key = key
+    // Every copy knows its sender: a channel cannot forget to bind the key to it.
+    self.key = key.isPositional ? key : ItemKey(mailID: key.value, sender: from)
     self.reference = reference
     self.from = from
     self.fromResolved = fromResolved

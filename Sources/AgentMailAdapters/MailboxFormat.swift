@@ -86,13 +86,15 @@ public enum MailboxParser {
     var body = Array(rest)
     var mailID: String?
     var route: String?
-    if let first = body.firstIndex(where: { !$0.trimmingCharacters(in: .whitespaces).isEmpty }),
-      body[first].hasPrefix("Mail-Id: ")
-    {
-      let fields = body[first].dropFirst("Mail-Id: ".count).split(separator: " ")
-      mailID = fields.first.map { String($0).lowercased() }
-      route = fields.dropFirst().first { $0.hasPrefix("route=") }.map { String($0.dropFirst(6)) }
-      body.removeSubrange(0...first)
+    // The Mail-Id has a fixed place, the line right after the header, and is a UUID: a body that
+    // quotes a `Mail-Id:` line gives the entry none.
+    if let first = body.first, first.hasPrefix("Mail-Id: ") {
+      let fields = first.dropFirst("Mail-Id: ".count).split(separator: " ")
+      if let id = fields.first, UUID(uuidString: String(id)) != nil {
+        mailID = String(id).lowercased()
+        route = fields.dropFirst().first { $0.hasPrefix("route=") }.map { String($0.dropFirst(6)) }
+        body.removeFirst()
+      }
     }
     while let last = body.last, last.trimmingCharacters(in: .whitespaces).isEmpty {
       body.removeLast()

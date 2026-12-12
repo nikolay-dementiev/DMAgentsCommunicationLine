@@ -92,7 +92,10 @@ public struct FileMailboxChannel: Channel {
     do {
       return try FlockLock.withLock(at: config.lock, timeout: lockTimeout) {
         let existing = try readMailbox()
-        if existing.contains(where: { $0.mailID == mail.mailID.lowercased() }) {
+        // Only this sender's own entry counts: another sender may use the same Mail-Id.
+        if existing.contains(where: {
+          $0.mailID == mail.mailID.lowercased() && $0.header?.from == config.role
+        }) {
           return .alreadyThere
         }
         let raw = try NoFollow.readString(config.mailbox)
@@ -184,7 +187,7 @@ public struct FileMailboxChannel: Channel {
   public func readCopy(_ copy: ChannelCopy) async throws -> ChannelCopy {
     let entries = try readMailbox()
     guard let line = Int(copy.reference),
-      let entry = entries.first(where: { $0.line == line && $0.key == copy.key })
+      let entry = entries.first(where: { $0.line == line && key(of: $0) == copy.key })
     else {
       throw ChannelError.unavailable("entry \(copy.key) is no longer at line \(copy.reference)")
     }
@@ -206,14 +209,14 @@ public struct FileMailboxChannel: Channel {
         var handledBeyond = false
         for entry in entries where entry.line > current && isMine(entry) {
           if blockedAt != nil {
-            if handled.contains(entry.key) { handledBeyond = true }
+            if handled.contains(key(of: entry)) { handledBeyond = true }
             continue
           }
-          guard handled.contains(entry.key) else {
+          guard handled.contains(key(of: entry)) else {
             blockedAt = entry.line
             continue
           }
-          acknowledged.append(entry.key)
+          acknowledged.append(key(of: entry))
           if entry.header != nil { target = entry.line }
         }
         if target > current { try CursorStore.write(path: config.seen, line: target) }
@@ -239,11 +242,21 @@ public struct FileMailboxChannel: Channel {
     return header.to == config.role
   }
 
-  private func copy(of entry: MailboxEntry, receivedMs: Int, body: String?) -> ChannelCopy {
+  private func sender(of entry: MailboxEntry) -> (name: String, peer: Peer?) {
     let peer = entry.header.flatMap { header in peers.first { $0.role == header.from } }
+    return (peer?.name ?? entry.header?.from ?? "?", peer)
+  }
+
+  private func key(of entry: MailboxEntry) -> ItemKey {
+    let key = entry.key
+    return key.isPositional ? key : ItemKey(mailID: key.value, sender: sender(of: entry).name)
+  }
+
+  private func copy(of entry: MailboxEntry, receivedMs: Int, body: String?) -> ChannelCopy {
+    let (name, peer) = sender(of: entry)
     return ChannelCopy(
       channel: .file, key: entry.key, reference: String(entry.line),
-      from: peer?.name ?? entry.header?.from ?? "?", fromResolved: peer != nil,
+      from: name, fromResolved: peer != nil,
       tag: entry.header?.tag ?? "", subject: entry.header?.subject ?? entry.headerLine,
       receivedMs: receivedMs, body: body, parsed: entry.header != nil)
   }

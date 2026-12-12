@@ -29,6 +29,7 @@ extension AgentMailApp {
     switch error {
     case .invalidKey: return fail("usage", "\(error)", status: .usage, json: json)
     case .unknownKey: return fail("unknown_key", "\(error)", status: .failed, json: json)
+    case .ambiguousKey: return fail("ambiguous_key", "\(error)", status: .usage, json: json)
     case .ledgerUnavailable:
       return fail("ledger_unavailable", "\(error)", status: .failed, json: json)
     case .unavailable: return fail("unavailable", "\(error)", status: .failed, json: json)

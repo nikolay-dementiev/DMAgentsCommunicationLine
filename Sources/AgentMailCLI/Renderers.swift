@@ -105,7 +105,7 @@ public enum Renderers {
     if json {
       let items = report.items.map { item -> [String: Any] in
         [
-          "key": item.key.value, "mail_id": item.key.isPositional ? NSNull() : item.key.value,
+          "key": item.shownKey, "mail_id": item.key.isPositional ? NSNull() : item.key.value,
           "from": item.primary.from, "tag": item.primary.tag, "subject": item.primary.subject,
           "channels": item.channels.map(\.rawValue), "verified": item.verified,
           "conflict": item.conflict, "unparsed": item.unparsed, "received_ms": item.receivedMs,
@@ -119,7 +119,7 @@ public enum Renderers {
       if item.conflict { flags.append("conflict") }
       if item.unparsed { flags.append("unparsed") }
       let fields = [
-        item.key.value, item.primary.from, item.primary.tag, item.primary.subject,
+        item.shownKey, item.primary.from, item.primary.tag, item.primary.subject,
         item.channels.map(\.rawValue).joined(separator: ","), item.verified ? "yes" : "no",
         flags.isEmpty ? "-" : flags.joined(separator: ","),
       ]
@@ -141,11 +141,11 @@ public enum Renderers {
         ]
       }
       return document([
-        "key": item.key.value, "mail_id": item.key.isPositional ? NSNull() : item.key.value,
+        "key": item.shownKey, "mail_id": item.key.isPositional ? NSNull() : item.key.value,
         "conflict": item.conflict, "copies": copies, "degraded": degradedJSON(report.degraded),
       ])
     }
-    var text = "Key: \(item.key.value)\nFrom: \(item.primary.from)\nTag: \(item.primary.tag)\n"
+    var text = "Key: \(item.shownKey)\nFrom: \(item.primary.from)\nTag: \(item.primary.tag)\n"
     text += "Subject: \(item.primary.subject)\n"
     text += "Channels: \(item.channels.map(\.rawValue).joined(separator: ", "))\n"
     text += "Verified: \(item.verified ? "yes" : "no")\n\n"
@@ -242,13 +242,13 @@ public enum Renderers {
     case .mail(let item):
       if json {
         return document([
-          "outcome": "mail", "key": item.key.value, "channel": NSNull(),
+          "outcome": "mail", "key": item.shownKey, "channel": NSNull(),
           "detail": item.primary.subject, "degraded": degradedJSON(degraded),
         ])
       }
       return Rendered(
         stdout:
-          "MAIL for \(agent): \(item.key.value) from \(item.primary.from): \(item.primary.subject)\n"
+          "MAIL for \(agent): \(item.shownKey) from \(item.primary.from): \(item.primary.subject)\n"
       )
     case .channelFailure(let channel, let reason):
       if json {

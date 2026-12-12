@@ -3,9 +3,13 @@ public struct MergedItem: Sendable, Equatable {
   public let key: ItemKey
   public let copies: [ChannelCopy]
   public let conflict: Bool
+  /// What a person types to name this item: the Mail-Id, with the sender when several senders
+  /// used it.
+  public let shownKey: String
 
-  public init(key: ItemKey, copies: [ChannelCopy], conflict: Bool) {
+  public init(key: ItemKey, copies: [ChannelCopy], conflict: Bool, shownKey: String? = nil) {
     self.key = key
+    self.shownKey = shownKey ?? key.value
     self.copies = copies
     self.conflict = conflict
   }

@@ -156,7 +156,7 @@ private func entry(
       runner.specs[1].arguments == base + ["inbox", "--after", "7"],
       "second page follows the cursor")
     #expect(
-      copies[0].key == ItemKey(mailID: idX) && copies[0].reference == "m1",
+      copies[0].key == ItemKey(mailID: idX, sender: "bob") && copies[0].reference == "m1",
       "key by Mail-Id, reference is the message id")
     #expect(
       copies[0].from == "bob" && copies[0].fromResolved, "the sender principal resolves to the peer"

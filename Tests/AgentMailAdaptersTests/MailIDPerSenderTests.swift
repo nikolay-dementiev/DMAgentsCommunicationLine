@@ -66,6 +66,32 @@ import Testing
     #expect(report.items.count == 2, "one item per sender: \(report.items)")
   }
 
+  @Test func aSharedMailIDIsAcknowledgedOneSenderAtATime() async throws {
+    folder.write("box/MAILBOX.md", "")
+    _ = try await send(from: "ALPHA")
+    _ = try await send(from: "BETA")
+    let mine = set()
+
+    await #expect(throws: ItemError.ambiguousKey(idA, ["\(idA)@alice", "\(idA)@bob"])) {
+      _ = try await mine.acknowledge(idA)
+    }
+    _ = try await mine.acknowledge("\(idA)@bob")
+
+    let report = try await mine.inbox()
+    #expect(report.items.map(\.shownKey) == [idA], "one is left, so the Mail-Id names it again")
+    #expect(report.items.map(\.primary.from) == ["alice"], "alice's message is still waiting")
+  }
+
+  @Test func aLedgerRecordWithoutASenderStillMatchesByMailID() async throws {
+    folder.write("box/MAILBOX.md", "")
+    folder.write("l.jsonl", "{\"at_ms\":1,\"key\":\"mid:\(idA)\",\"v\":1}\n")
+    _ = try await send(from: "ALPHA")
+
+    let report = try await set().inbox()
+
+    #expect(report.items.isEmpty, "a record written by an earlier version stays handled")
+  }
+
   @Test(arguments: [
     "## 2026-12-02 09:30 [ALPHA -> GAMMA: INFO] Quoted\n\nMail-Id: \(idA)\n",
     "## 2026-12-02 09:30 [ALPHA -> GAMMA: INFO] Not a UUID\nMail-Id: nothing\n\nBody\n",

@@ -32,6 +32,7 @@ public struct JSONLLedger: Ledger {
       return LedgerSnapshot(handled: [], unreadableReason: "ledger unreadable: \(error)")
     }
     var handled = Set<String>()
+    var handledFrom = Set<String>()
     var unreadable = 0
     var lines = data.split(separator: UInt8(ascii: "\n"), omittingEmptySubsequences: false)
     // Every line this writer produces ends in a newline, so text after the last one is torn.
@@ -44,15 +45,20 @@ public struct JSONLLedger: Ledger {
         unreadable += 1
         continue
       }
-      handled.insert(key)
+      if let sender = entry["from"] as? String {
+        handledFrom.insert(LedgerSnapshot.bound(key, sender: sender))
+      } else {
+        handled.insert(key)
+      }
     }
-    return LedgerSnapshot(handled: handled, unreadableLines: unreadable)
+    return LedgerSnapshot(handled: handled, handledFrom: handledFrom, unreadableLines: unreadable)
   }
 
   public func markHandled(_ key: ItemKey) throws {
-    let record: [String: Any] = [
+    var record: [String: Any] = [
       "v": 1, "key": key.ledgerValue, "at_ms": Int(now().timeIntervalSince1970 * 1000),
     ]
+    record["from"] = key.sender
     var line = try JSONSerialization.data(withJSONObject: record, options: [.sortedKeys])
     line.append(UInt8(ascii: "\n"))
     try FlockLock.withLock(at: lockPath, timeout: lockTimeout) {

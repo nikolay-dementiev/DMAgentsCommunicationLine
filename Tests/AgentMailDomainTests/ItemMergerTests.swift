@@ -55,15 +55,24 @@ private func copy(
     #expect(items.first?.conflict == false, "normalised bodies are equal")
   }
 
-  @Test func resolvedSendersThatDisagreeAreAConflict() {
-    let items = ItemMerger.merge([
+  @Test func copiesOfDifferentSendersAreNeverOneItem() {
+    let claimed = ItemMerger.merge([
       copy(.file, id: a, from: "alice"), copy(.commline, id: a, from: "bob"),
     ])
-    #expect(items.first?.conflict == true, "header role and authenticated sender differ")
+    #expect(claimed.count == 2, "a header naming another sender is another message")
     let unresolved = ItemMerger.merge([
       copy(.file, id: a, from: "RAW", resolved: false), copy(.commline, id: a, from: "bob"),
     ])
-    #expect(unresolved.first?.conflict == false, "an unresolved name proves nothing")
+    #expect(unresolved.count == 2, "an unresolved name is not taken for a known sender")
+  }
+
+  @Test func theSenderIsNamedOnlyWhereAMailIDHasSeveral() {
+    let items = ItemMerger.naming(
+      ItemMerger.merge([
+        copy(.file, id: a, from: "alice", at: 1), copy(.commline, id: a, from: "bob", at: 2),
+        copy(.file, id: b, from: "alice", at: 3),
+      ]))
+    #expect(items.map(\.shownKey) == ["\(a)@alice", "\(a)@bob", b], "names that tell them apart")
   }
 
   @Test func unreadBodiesAreNotCompared() {

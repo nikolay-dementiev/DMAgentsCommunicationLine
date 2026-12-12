@@ -5,7 +5,8 @@ extension ChannelSet {
     _ = await reconcile()
     let gathered = await gatherPending()
     let snapshot = ledger.snapshot()
-    let items = ItemMerger.merge(gathered.copies).filter { !snapshot.contains($0.key) }
+    let items = ItemMerger.naming(
+      ItemMerger.merge(gathered.copies).filter { !snapshot.contains($0.key) })
     var degraded = gathered.degraded
     if let reason = snapshot.unreadableReason {
       degraded.append(Degradation(channel: nil, reason: reason))
@@ -21,10 +22,10 @@ extension ChannelSet {
   }
 
   public func read(_ text: String) async throws -> ReadReport {
-    let key = try parse(text)
+    let typed = try parse(text)
     let gathered = await gatherPending()
+    let key = try resolve(typed, in: gathered)
     let copies = gathered.copies.filter { $0.key == key }
-    guard !copies.isEmpty else { throw missing(key, gathered) }
 
     let fetched = await readAll(copies)
     guard fetched.copies.contains(where: { $0.body != nil }) else {
@@ -40,9 +41,9 @@ extension ChannelSet {
   }
 
   public func acknowledge(_ text: String) async throws -> AckReport {
-    let key = try parse(text)
+    let typed = try parse(text)
     let gathered = await gatherPending()
-    guard gathered.copies.contains(where: { $0.key == key }) else { throw missing(key, gathered) }
+    let key = try resolve(typed, in: gathered)
     let alreadyHandled = ledger.snapshot().contains(key)
     do {
       try ledger.markHandled(key)
@@ -50,7 +51,7 @@ extension ChannelSet {
       throw ItemError.ledgerUnavailable("\(error)")
     }
     // The key is added by hand so that an unreadable ledger cannot stop its own copies being acked.
-    let handled = LedgerSnapshot(handled: ledger.snapshot().handled.union([key.ledgerValue]))
+    let handled = ledger.snapshot().adding(key)
     let outcome = await acknowledgeCopies(handled)
     return AckReport(
       key: key, alreadyHandled: alreadyHandled, acknowledged: outcome.acknowledged,
@@ -62,7 +63,7 @@ extension ChannelSet {
   @discardableResult
   public func reconcile() async -> [Degradation] {
     let snapshot = ledger.snapshot()
-    guard !snapshot.handled.isEmpty else { return [] }
+    guard !snapshot.isEmpty else { return [] }
     return await acknowledgeCopies(snapshot).degraded
   }
 
@@ -171,6 +172,24 @@ extension ChannelSet {
   private func parse(_ text: String) throws -> ItemKey {
     guard let key = ItemKey(parsing: text) else { throw ItemError.invalidKey(text) }
     return key
+  }
+
+  /// The key of the one message that `typed` names among the pending copies. A message that is
+  /// not handled yet wins over one that is; several of them need the sender to be told apart.
+  private func resolve(_ typed: ItemKey, in gathered: Gathered) throws -> ItemKey {
+    let named = gathered.copies.map(\.key).filter {
+      $0.value == typed.value && (typed.sender == nil || $0.sender == typed.sender)
+    }
+    let snapshot = ledger.snapshot()
+    let unhandled = named.filter { !snapshot.contains($0) }
+    let pool = unhandled.isEmpty ? named : unhandled
+    var distinct: [ItemKey] = []
+    for key in pool where !distinct.contains(key) { distinct.append(key) }
+    guard let first = distinct.first else { throw missing(typed, gathered) }
+    guard distinct.count == 1 else {
+      throw ItemError.ambiguousKey(typed.value, distinct.map(\.qualified).sorted())
+    }
+    return first
   }
 
   private func missing(_ key: ItemKey, _ gathered: Gathered) -> ItemError {

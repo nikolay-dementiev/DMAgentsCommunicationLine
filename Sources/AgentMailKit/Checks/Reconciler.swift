@@ -108,8 +108,11 @@ public struct Reconciler: Sendable {
       // Degraded above: nothing can be said about a channel or ledger that could not be read.
       guard let waiting = pending[recipient.name], !unreadableLedgers.contains(recipient.name)
       else { continue }
-      let handled = ledgers[recipient.name]?.contains(ItemKey(mailID: id)) == true
-      if !waiting.contains(where: { $0.key.value == id }) && !handled {
+      // The sender as the recipient's facade names it, because a Mail-Id alone is not a message.
+      let from = entry.header?.from
+      let sender = members.first(where: { $0.file?.role == from })?.name ?? from ?? "?"
+      let handled = ledgers[recipient.name]?.contains(ItemKey(mailID: id, sender: sender)) == true
+      if !waiting.contains(where: { $0.key.value == id && $0.from == sender }) && !handled {
         findings.append(
           Finding(
             kind: "missing_commline_copy", mailID: id, agent: recipient.name,
