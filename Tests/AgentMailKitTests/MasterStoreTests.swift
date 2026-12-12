@@ -58,7 +58,7 @@ private struct InPlaceWriter: MasterWriter {
   func replace(master path: String, with data: Data) throws {
     let descriptor = open(path, O_WRONLY | O_TRUNC)
     guard descriptor >= 0 else { return }
-    usleep(1500)
+    Blocking.pause(microseconds: 1500)
     _ = data.withUnsafeBytes { write(descriptor, $0.baseAddress, $0.count) }
     close(descriptor)
   }
@@ -152,7 +152,7 @@ private struct InPlaceWriter: MasterWriter {
 
   @Test func aReaderLoopingDuringRepeatedFlipsAlwaysParses() async throws {
     _ = try seed()
-    let atomic = AtomicMasterWriter(pauseBetweenSteps: { usleep(1500) })
+    let atomic = AtomicMasterWriter(pauseBetweenSteps: { Blocking.pause(microseconds: 1500) })
     let failures = try await readerFailures(writer: atomic, flips: 60)
     #expect(failures == 0, "no read ever saw a half-written master")
   }

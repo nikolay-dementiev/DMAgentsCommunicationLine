@@ -100,9 +100,9 @@ final class World: @unchecked Sendable {
   @discardableResult
   func run(
     _ arguments: [String], stdin: String? = nil, extraEnvironment: [String: String] = [:]
-  ) throws -> Outcome {
+  ) async throws -> Outcome {
     let process = try start(arguments, stdin: stdin, extraEnvironment: extraEnvironment)
-    return process.finish()
+    return await process.finish()
   }
 
   func start(
@@ -127,17 +127,8 @@ final class World: @unchecked Sendable {
     return running
   }
 
-  func commlineWaitProcesses() -> Int {
-    let process = Process()
-    process.executableURL = URL(fileURLWithPath: "/bin/ps")
-    process.arguments = ["-ax", "-o", "command"]
-    let pipe = Pipe()
-    process.standardOutput = pipe
-    guard (try? process.run()) != nil else { return -1 }
-    let data = pipe.fileHandleForReading.readDataToEndOfFile()
-    process.pollUntilExit()
-    return String(decoding: data, as: UTF8.self).split(separator: "\n")
-      .filter { $0.contains(service.store) && $0.contains(" wait") }.count
+  func commlineWaitProcesses() async -> Int {
+    (try? await service.waitProcessCount()) ?? -1
   }
 }
 
@@ -162,12 +153,8 @@ final class RunningProcess: @unchecked Sendable {
 
   private func drain(_ pipe: Pipe, _ sink: @escaping @Sendable (Data) -> Void) {
     group.enter()
-    DispatchQueue.global().async {
-      while true {
-        let chunk = pipe.fileHandleForReading.availableData
-        if chunk.isEmpty { break }
-        sink(chunk)
-      }
+    Thread.detachNewThread {
+      Blocking.drain(pipe.fileHandleForReading, into: sink)
       self.group.leave()
     }
   }
@@ -177,15 +164,19 @@ final class RunningProcess: @unchecked Sendable {
   func terminate() { process.terminate() }
 
   /// Waits up to `seconds` for the process to end; `nil` when it is still running.
-  func wait(seconds: Double) -> Outcome? {
-    let deadline = Date().addingTimeInterval(seconds)
-    while process.isRunning && Date() < deadline { usleep(20_000) }
-    return process.isRunning ? nil : finish()
+  func wait(seconds: Double) async -> Outcome? {
+    let process = process
+    let ended = await OffPool.blocking { Blocking.waitForExit(process, seconds: seconds) }
+    return ended ? await finish() : nil
   }
 
-  func finish() -> Outcome {
-    process.pollUntilExit()
-    _ = group.wait(timeout: .now() + 10)
+  func finish() async -> Outcome {
+    let process = process
+    let group = group
+    await OffPool.blocking {
+      _ = Blocking.waitForExit(process, seconds: 30)
+      _ = Blocking.join(group, seconds: 10)
+    }
     return lock.withLock {
       Outcome(
         status: process.terminationStatus, stdout: String(decoding: outData, as: UTF8.self),

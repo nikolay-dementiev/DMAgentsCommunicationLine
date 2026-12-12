@@ -18,14 +18,13 @@ import Testing
   private func terminal(
     _ tool: String, _ arguments: [String], env: [String: String], prompt: String?, answer: String
   ) async throws -> (status: Int32, printed: String) {
-    try await OffPool.run {
-      let run = try TerminalRun(tool, arguments, environment: env)
-      if let prompt {
-        #expect(run.waitFor(prompt), "the tool asks: \(run.printed)")
-        run.send(answer)
-      }
-      return run.finish()
+    let run = try TerminalRun(tool, arguments, environment: env)
+    if let prompt {
+      let asked = await run.waitFor(prompt)
+      #expect(asked, "the tool asks: \(run.printed)")
+      run.send(answer)
     }
+    return await run.finish()
   }
 
   private func json(_ ran: Ran) throws -> [String: Any] {

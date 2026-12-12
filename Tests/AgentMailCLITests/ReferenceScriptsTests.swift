@@ -56,34 +56,35 @@ private enum Reference {
 
   @Test func theReferenceWaitAndSeenScriptsAgreeWithTheFacadeCursor() async throws {
     let world = try await World(bobMode: "file", aliceMode: "file")
-    func sendToAlice(_ subject: String) throws {
-      let sent = try world.run(
+    func sendToAlice(_ subject: String) async throws {
+      let sent = try await world.run(
         [
           "--as", "bob", "send", "--to", "alice", "--tag", "INFO", "--subject", subject,
           "--body-file", "-",
         ], stdin: "body\n")
       #expect(sent.status == 0, "send exit 0: \(sent.stderr)")
     }
-    func inboxSubjects() throws -> [String] {
-      let inbox = try world.run(["--as", "alice", "--json", "inbox"])
+    func inboxSubjects() async throws -> [String] {
+      let inbox = try await world.run(["--as", "alice", "--json", "inbox"])
       #expect(inbox.status == 0, "inbox exit 0: \(inbox.stderr)")
       let items = try #require(try inbox.json()["items"] as? [[String: Any]], "items")
       return items.compactMap { $0["subject"] as? String }
     }
 
-    try sendToAlice("first")
+    try await sendToAlice("first")
     let wake = try Reference.start("file-mailbox-wait.sh", arguments: ["ALPHA"], world: world)
-    let woken = try #require(wake.wait(seconds: 10), "the reference waiter sees the facade entry")
+    let wokenOutcome = await wake.wait(seconds: 10)
+    let woken = try #require(wokenOutcome, "the reference waiter sees the facade entry")
     #expect(woken.status == 0, "reference wait exits 0: \(woken.stderr)")
     #expect(woken.stdout.contains("MAIL for ALPHA:"), "the header is printed: \(woken.stdout)")
     #expect(woken.stdout.contains("first"), "the header carries the subject: \(woken.stdout)")
 
-    let first = try #require(
+    let first = try await #require(
       try world.run(["--as", "alice", "--json", "inbox"]).json()["items"] as? [[String: Any]],
       "items"
     ).first
     let mailID = try #require(first?["key"] as? String, "the Mail-Id of the first entry")
-    #expect(try world.run(["--as", "alice", "ack", mailID]).status == 0, "ack exit 0")
+    await #expect(try world.run(["--as", "alice", "ack", mailID]).status == 0, "ack exit 0")
     let cursor = world.folder.read("box/ALPHA.seen") ?? ""
     #expect(
       Int(cursor.trimmingCharacters(in: .whitespacesAndNewlines)) != nil,
@@ -93,16 +94,18 @@ private enum Reference {
     try await Task.sleep(for: .seconds(3))
     #expect(quiet.isRunning, "after the facade ack the reference waiter has nothing to report")
     quiet.terminate()
-    _ = quiet.finish()
+    _ = await quiet.finish()
 
-    try sendToAlice("second")
+    try await sendToAlice("second")
     let seen = try Reference.start("file-mailbox-seen.sh", arguments: ["ALPHA"], world: world)
-    let marked = try #require(seen.wait(seconds: 10), "the seen script ends")
+    let markedOutcome = await seen.wait(seconds: 10)
+    let marked = try #require(markedOutcome, "the seen script ends")
     #expect(marked.status == 0, "seen exits 0: \(marked.stderr)")
     #expect(
-      try inboxSubjects().isEmpty, "the facade shows nothing up to the line the script marked")
+      try await inboxSubjects().isEmpty, "the facade shows nothing up to the line the script marked"
+    )
 
-    try sendToAlice("third")
-    #expect(try inboxSubjects() == ["third"], "a later entry is still shown")
+    try await sendToAlice("third")
+    #expect(try await inboxSubjects() == ["third"], "a later entry is still shown")
   }
 }

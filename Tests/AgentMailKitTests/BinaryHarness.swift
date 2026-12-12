@@ -45,26 +45,10 @@ private func runPlainBlocking(
   process.standardError = err
   process.standardInput = FileHandle.nullDevice
   try process.run()
-  let errBox = DataBox()
-  let reader = Thread {
-    errBox.set(err.fileHandleForReading.readDataToEndOfFile())
-    errBox.done.signal()
-  }
-  reader.start()
-  let outData = out.fileHandleForReading.readDataToEndOfFile()
-  errBox.done.wait()
-  process.waitUntilExit()
+  let (outData, errData) = Blocking.collect(process, out: out, err: err)
   return Ran(
     status: process.terminationStatus, stdout: String(decoding: outData, as: UTF8.self),
-    stderr: String(decoding: errBox.data, as: UTF8.self))
-}
-
-final class DataBox: @unchecked Sendable {
-  let done = DispatchSemaphore(value: 0)
-  private let lock = NSLock()
-  private var stored = Data()
-  func set(_ data: Data) { lock.withLock { stored = data } }
-  var data: Data { lock.withLock { stored } }
+    stderr: String(decoding: errData, as: UTF8.self))
 }
 
 /// Runs a built tool on a real terminal: BSD `script` gives the child a pseudo-terminal as
@@ -85,7 +69,7 @@ final class TerminalRun: @unchecked Sendable {
     process.standardError = output
     try process.run()
     output.fileHandleForReading.readabilityHandler = { [weak self] handle in
-      let data = handle.availableData
+      let data = Blocking.available(handle)
       guard let self, !data.isEmpty else { return }
       self.lock.withLock { self.collected += String(decoding: data, as: UTF8.self) }
     }
@@ -94,24 +78,20 @@ final class TerminalRun: @unchecked Sendable {
   var printed: String { lock.withLock { collected } }
 
   /// Waits until the terminal shows `text`; `false` when it never does.
-  func waitFor(_ text: String, seconds: Double = 15) -> Bool {
-    let deadline = Date().addingTimeInterval(seconds)
-    while Date() < deadline {
-      if printed.contains(text) { return true }
-      usleep(20_000)
-    }
-    return false
+  func waitFor(_ text: String, seconds: Double = 15) async -> Bool {
+    await eventually(within: .seconds(seconds)) { printed.contains(text) }
   }
 
   func send(_ text: String) {
     input.fileHandleForWriting.write(Data(text.utf8))
   }
 
-  func finish(seconds: Double = 30) -> (status: Int32, printed: String) {
-    let deadline = Date().addingTimeInterval(seconds)
-    while process.isRunning && Date() < deadline { usleep(20_000) }
-    if process.isRunning { process.terminate() }
-    process.waitUntilExit()
+  func finish(seconds: Double = 30) async -> (status: Int32, printed: String) {
+    let process = process
+    await OffPool.blocking {
+      if !Blocking.waitForExit(process, seconds: seconds) { process.terminate() }
+      _ = Blocking.waitForExit(process, seconds: 30)
+    }
     output.fileHandleForReading.readabilityHandler = nil
     return (process.terminationStatus, printed)
   }
