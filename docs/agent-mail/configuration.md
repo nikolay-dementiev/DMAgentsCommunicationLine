@@ -20,7 +20,7 @@ shown by `status`. With no cache, `status` exits 4 and the other operations exit
 | `agent` | string | The agent name |
 | `family` | string | The family |
 | `mode` | string | `file`, `dual` or `commline` |
-| `state_dir` | string | Absolute path of the facade's state folder |
+| `state_dir` | string | Absolute path of the facade's state folder. An existing one must be a real folder (no link), owned by the caller and not writable by group or others, else `state_dir_untrusted` |
 | `file` | object or null | The file mailbox channel |
 | `commline` | object or null | The commline channel |
 | `peers` | array | The agents this agent writes to |

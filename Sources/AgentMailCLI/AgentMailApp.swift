@@ -123,6 +123,9 @@ public struct AgentMailApp: Sendable {
     }
 
     let stateDir = settings.stateDir
+    if let refusal = Self.refusal(ofStateFolder: stateDir) {
+      return fail("state_dir_untrusted", refusal, status: .failed, json: invocation.json)
+    }
     let events = JSONLEventLog(
       path: "\(stateDir)/events.jsonl", op: operation, complain: { complaints.add($0) })
     if stateDir != bootstrap {
