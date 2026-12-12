@@ -139,6 +139,18 @@ public struct FileMailboxChannel: Channel {
       }
       throw error
     }
+    guard isStillAtItsPath(descriptor) else {
+      throw ChannelError.unavailable(
+        "the mailbox was replaced while the entry was written: it is not in the file readers "
+          + "see, send it again")
+    }
+  }
+
+  private func isStillAtItsPath(_ descriptor: Int32) -> Bool {
+    var open = stat()
+    var named = stat()
+    return fstat(descriptor, &open) == 0 && lstat(config.mailbox, &named) == 0
+      && open.st_dev == named.st_dev && open.st_ino == named.st_ino
   }
 
   /// Removes what the failed append wrote; says why when it could not.
