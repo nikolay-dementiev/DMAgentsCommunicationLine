@@ -173,6 +173,9 @@ struct FamilyMigrateProofTests {
     #expect(try !agents.map(token(of:)).contains { text.contains($0) }, "no token in the error")
     #expect(text.contains(agents[0].principalID), "the principal ids are in the error")
     #expect(text.contains(agents[0].tokenFile), "and the files")
+    #expect(
+      text.components(separatedBy: "with a read grant on the family").count == 2,
+      "and the one agent whose read grant stays: \(text)")
   }
 
   @Test func test_afterAFailedProof_aSecondRunIsRefusedWhileThePrincipalsAreEnabled() async throws {

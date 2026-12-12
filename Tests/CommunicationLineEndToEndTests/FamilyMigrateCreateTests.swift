@@ -164,4 +164,60 @@ struct FamilyMigrateCreateTests {
     #expect(grants.count == 1, "the grant of the head was made")
     #expect(grants.allSatisfy { $0["revoked"] == .bool(true) }, "and is revoked: \(grants)")
   }
+
+  /// The service makes the grant and the answer never arrives.
+  private func losingTheGrantReply(listRefused: Bool)
+    -> (any ServiceConnection) -> any ServiceConnection
+  {
+    { inner in LostGrantReply(inner: inner, listRefused: listRefused) }
+  }
+
+  @Test func test_aGrantWhoseReplyIsLost_isRevokedWithTheRest() async throws {
+    let world = try await FamilyMigrateWorld()
+
+    let failure = await creationFailure {
+      _ = try world.migration(wrapping: losingTheGrantReply(listRefused: false)).create(
+        world.plan(), ownerToken: world.ownerToken)
+    }
+
+    let grants = try world.grants()
+    #expect(grants.count == 1, "the service had made it")
+    #expect(grants.allSatisfy { $0["revoked"] == .bool(true) }, "and it is revoked: \(grants)")
+    #expect(failure?.text.contains("revoked") == true, "the error says so: \(failure?.text ?? "")")
+  }
+
+  @Test func test_whenTheGrantsCannotBeListed_theErrorSaysAReadGrantMayExist() async throws {
+    let world = try await FamilyMigrateWorld()
+
+    let failure = await creationFailure {
+      _ = try world.migration(wrapping: losingTheGrantReply(listRefused: true)).create(
+        world.plan(), ownerToken: world.ownerToken)
+    }
+
+    let id = try #require(try world.principals(family: "example").first?["id"])
+    guard case .string(let principal) = id else {
+      Issue.record("a principal has an id")
+      return
+    }
+    let text = failure?.text ?? ""
+    #expect(
+      text.contains("read grant") && text.contains("may exist") && text.contains(principal)
+        && text.contains("commline grant list"), "who, what and how to look: \(text)")
+  }
+}
+
+private struct LostGrantReply: ServiceConnection {
+  struct Lost: Error {}
+
+  let inner: any ServiceConnection
+  let listRefused: Bool
+
+  func exchange(_ request: WireRequest) throws -> WireResponse {
+    if listRefused && request.operation == "grant.list" {
+      return .failure(code: .internal, message: "refused for the test")
+    }
+    let response = try inner.exchange(request)
+    if request.operation == "grant.add" { throw Lost() }
+    return response
+  }
 }
