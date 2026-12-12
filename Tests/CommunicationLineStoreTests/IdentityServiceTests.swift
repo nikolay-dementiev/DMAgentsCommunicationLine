@@ -58,10 +58,10 @@ import Testing
     let fixture = try IdentityFixture()
 
     let principal = try fixture.service.createPrincipal(
-      family: " ops ", role: .head, displayName: "Ops head", ownerToken: fixture.owner)
+      family: " ops ", role: "head", displayName: "Ops head", ownerToken: fixture.owner)
 
     #expect(principal.family == "ops", "the family is trimmed and kept")
-    #expect(principal.role == .head, "the role is kept")
+    #expect(principal.role == "head", "the role is kept")
     #expect(principal.displayName == "Ops head", "the name is kept")
     #expect(principal.isEnabled, "a new principal is enabled")
   }
@@ -72,7 +72,7 @@ import Testing
 
     #expect(throws: IdentityError.ownerCredentialRequired) {
       _ = try fixture.service.createPrincipal(
-        family: "ops", role: .agent, displayName: "x", ownerToken: agent)
+        family: "ops", role: "agent", displayName: "x", ownerToken: agent)
     }
     #expect(
       try fixture.raw().integer("SELECT count(*) FROM principals") == 1,
@@ -85,7 +85,7 @@ import Testing
 
     #expect(throws: IdentityError.unknownToken) {
       _ = try fixture.service.createPrincipal(
-        family: "ops", role: .agent, displayName: "x", ownerToken: stranger)
+        family: "ops", role: "agent", displayName: "x", ownerToken: stranger)
     }
   }
 
@@ -97,14 +97,14 @@ import Testing
 
     #expect(throws: IdentityError.invalidName(field: field)) {
       _ = try fixture.service.createPrincipal(
-        family: family, role: .agent, displayName: name, ownerToken: fixture.owner)
+        family: family, role: "agent", displayName: name, ownerToken: fixture.owner)
     }
   }
 
   @Test func test_principalIdentity_cannotBeChangedAfterCreation() throws {
     let fixture = try IdentityFixture()
     let principal = try fixture.service.createPrincipal(
-      family: "ops", role: .agent, displayName: "x", ownerToken: fixture.owner)
+      family: "ops", role: "agent", displayName: "x", ownerToken: fixture.owner)
     let raw = try fixture.raw()
 
     for column in ["family", "role", "id"] {
@@ -120,7 +120,7 @@ import Testing
   @Test func test_issueCredential_returnsATokenThatAuthenticatesAsThePrincipal() throws {
     let fixture = try IdentityFixture()
     let principal = try fixture.service.createPrincipal(
-      family: "ops", role: .agent, displayName: "x", ownerToken: fixture.owner)
+      family: "ops", role: "agent", displayName: "x", ownerToken: fixture.owner)
 
     let token = try fixture.service.issueCredential(for: principal.id, ownerToken: fixture.owner)
 
@@ -130,7 +130,7 @@ import Testing
   @Test func test_issueCredential_storesOnlyTheDigestNeverTheToken() throws {
     let fixture = try IdentityFixture()
     let principal = try fixture.service.createPrincipal(
-      family: "ops", role: .agent, displayName: "x", ownerToken: fixture.owner)
+      family: "ops", role: "agent", displayName: "x", ownerToken: fixture.owner)
 
     let token = try fixture.service.issueCredential(for: principal.id, ownerToken: fixture.owner)
 
@@ -147,7 +147,7 @@ import Testing
   @Test func test_issueCredential_forADisabledOrUnknownPrincipal_isRefused() throws {
     let fixture = try IdentityFixture()
     let principal = try fixture.service.createPrincipal(
-      family: "ops", role: .agent, displayName: "x", ownerToken: fixture.owner)
+      family: "ops", role: "agent", displayName: "x", ownerToken: fixture.owner)
     try fixture.service.disablePrincipal(principal.id, ownerToken: fixture.owner)
 
     #expect(throws: IdentityError.principalDisabled) {
@@ -162,7 +162,7 @@ import Testing
   @Test func test_issueCredential_randomSourceFails_storesNothing() throws {
     let working = try IdentityFixture()
     let principal = try working.service.createPrincipal(
-      family: "ops", role: .agent, displayName: "x", ownerToken: working.owner)
+      family: "ops", role: "agent", displayName: "x", ownerToken: working.owner)
     let failing = IdentityService(
       store: SQLiteIdentityStore(store: working.store), random: FailingRandom(),
       identifiers: SequentialIdentifiers(), clock: StoreFixedClock(instant: .now))
@@ -178,7 +178,7 @@ import Testing
   @Test func test_issueCredential_sameDigestTwice_isRefusedNotOverwritten() throws {
     let fixture = try IdentityFixture(random: SequenceRandom(repeating: true))
     let principal = try fixture.service.createPrincipal(
-      family: "ops", role: .agent, displayName: "x", ownerToken: fixture.owner)
+      family: "ops", role: "agent", displayName: "x", ownerToken: fixture.owner)
 
     #expect(throws: StoreError.self) {
       _ = try fixture.service.issueCredential(for: principal.id, ownerToken: fixture.owner)
@@ -199,7 +199,7 @@ import Testing
   @Test func test_disable_takesEffectAtOnceAndFailsWithPrincipalDisabled() throws {
     let fixture = try IdentityFixture()
     let principal = try fixture.service.createPrincipal(
-      family: "ops", role: .agent, displayName: "x", ownerToken: fixture.owner)
+      family: "ops", role: "agent", displayName: "x", ownerToken: fixture.owner)
     let first = try fixture.service.issueCredential(for: principal.id, ownerToken: fixture.owner)
     let second = try fixture.service.issueCredential(for: principal.id, ownerToken: fixture.owner)
 
@@ -215,7 +215,7 @@ import Testing
   @Test func test_enable_neverRevivesAnOldToken_aNewCredentialIsRequired() throws {
     let fixture = try IdentityFixture()
     let principal = try fixture.service.createPrincipal(
-      family: "ops", role: .agent, displayName: "x", ownerToken: fixture.owner)
+      family: "ops", role: "agent", displayName: "x", ownerToken: fixture.owner)
     let old = try fixture.service.issueCredential(for: principal.id, ownerToken: fixture.owner)
     try fixture.service.disablePrincipal(principal.id, ownerToken: fixture.owner)
 
@@ -231,7 +231,7 @@ import Testing
   @Test func test_enable_onAnAlreadyEnabledPrincipal_keepsItsLiveToken() throws {
     let fixture = try IdentityFixture()
     let principal = try fixture.service.createPrincipal(
-      family: "ops", role: .agent, displayName: "x", ownerToken: fixture.owner)
+      family: "ops", role: "agent", displayName: "x", ownerToken: fixture.owner)
     let live = try fixture.service.issueCredential(for: principal.id, ownerToken: fixture.owner)
 
     try fixture.service.enablePrincipal(principal.id, ownerToken: fixture.owner)
@@ -271,7 +271,7 @@ import Testing
 
   private func makeAgentToken(_ fixture: IdentityFixture) throws -> CredentialToken {
     let principal = try fixture.service.createPrincipal(
-      family: "ops", role: .agent, displayName: "helper", ownerToken: fixture.owner)
+      family: "ops", role: "agent", displayName: "helper", ownerToken: fixture.owner)
     return try fixture.service.issueCredential(for: principal.id, ownerToken: fixture.owner)
   }
 }

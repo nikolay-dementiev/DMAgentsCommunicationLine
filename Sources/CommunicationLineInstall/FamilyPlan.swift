@@ -2,14 +2,17 @@ import Foundation
 
 /// One agent of a plan, as the plan file names it.
 public struct PlannedAgent: Equatable, Sendable {
-  public let role: String
+  public let role: String?
   public let name: String
   public let client: AgentClient?
+  /// Ask for a read grant of this agent on its own family.
+  public let readsFamily: Bool
 
-  public init(role: String, name: String, client: AgentClient?) {
+  public init(role: String?, name: String, client: AgentClient?, readsFamily: Bool = false) {
     self.role = role
     self.name = name
     self.client = client
+    self.readsFamily = readsFamily
   }
 }
 
@@ -29,19 +32,16 @@ public struct FamilyPlanError: Error, Equatable, CustomStringConvertible, Sendab
   }
 }
 
-/// The plan file of `family migrate`: one family, one head and the agents that work with it.
+/// The plan file of `family migrate`: one family and its agents, none of them special.
 ///
 /// ```json
 /// {"family": "example", "agents": [
-///   {"role": "head", "name": "example-head", "client": "claude-code"},
-///   {"role": "agent", "name": "example-builder"}]}
+///   {"role": "planner", "name": "example-planner", "client": "claude-code", "reads_family": true},
+///   {"name": "example-builder"}]}
 /// ```
 public struct FamilyPlan: Equatable, Sendable {
   public let family: String
   public let agents: [PlannedAgent]
-
-  /// The head, which is created first and receives the messages of the proof.
-  public var head: PlannedAgent? { agents.first { $0.role == "head" } }
 
   /// Reads the plan file at `path`. A file that cannot be read is refused like any other fault of
   /// the plan, with the path in the message.
@@ -85,27 +85,41 @@ public struct FamilyPlan: Equatable, Sendable {
       }
       var agents: [PlannedAgent] = []
       for (index, entry) in entries.enumerated() {
-        agents.append(try agent(entry, at: "agents[\(index)]", alreadyHasHead: hasHead(agents)))
+        agents.append(try agent(entry, at: "agents[\(index)]"))
       }
       try checkShape(of: agents)
       return FamilyPlan(family: family, agents: agents)
     }
 
-    private func hasHead(_ agents: [PlannedAgent]) -> Bool { agents.contains { $0.role == "head" } }
-
-    private func agent(_ entry: Any, at path: String, alreadyHasHead: Bool) throws -> PlannedAgent {
+    private func agent(_ entry: Any, at path: String) throws -> PlannedAgent {
       guard let fields = entry as? [String: Any] else {
-        throw refuse(path, "must be an object with role, name and optionally client")
+        throw refuse(path, "must be an object with name and optionally role, client, reads_family")
       }
-      try refuseUnknown(in: fields, allowed: ["role", "name", "client"], path: path + ".")
-      guard let role = fields["role"] as? String, role == "head" || role == "agent" else {
-        throw refuse("\(path).role", "must be head or agent")
-      }
-      if role == "head" && alreadyHasHead {
-        throw refuse("\(path).role", "a plan has exactly one head")
-      }
+      try refuseUnknown(
+        in: fields, allowed: ["role", "name", "client", "reads_family"], path: path + ".")
+      let role = try fields["role"].map { try text($0, at: "\(path).role") }
       let name = try text(fields["name"], at: "\(path).name")
-      return PlannedAgent(role: role, name: name, client: try client(fields["client"], path: path))
+      let client = try client(fields["client"], path: path)
+      let readsFamily = try flag(fields["reads_family"], at: "\(path).reads_family")
+      // Up to 0.1 the role `head` gave the right to read the family. A plan written then must not
+      // lose that right without its owner saying so.
+      if role == "head" && readsFamily == nil {
+        throw refuse(
+          "\(path).reads_family",
+          "the role head gives no right: add \"reads_family\": true so that this agent reads its "
+            + "family, or false to leave it without that right")
+      }
+      return PlannedAgent(
+        role: role, name: name, client: client, readsFamily: readsFamily ?? false)
+    }
+
+    /// A JSON boolean, or nil when the field is left out. A number is not taken for one.
+    private func flag(_ value: Any?, at field: String) throws -> Bool? {
+      guard let value else { return nil }
+      guard let number = value as? NSNumber, CFGetTypeID(number) == CFBooleanGetTypeID() else {
+        throw refuse(field, "must be true or false, or be left out")
+      }
+      return number.boolValue
     }
 
     private func client(_ value: Any?, path: String) throws -> AgentClient? {
@@ -117,12 +131,7 @@ public struct FamilyPlan: Equatable, Sendable {
     }
 
     private func checkShape(of agents: [PlannedAgent]) throws {
-      guard hasHead(agents) else {
-        throw refuse("agents", "needs exactly one agent with role head")
-      }
-      guard agents.contains(where: { $0.role == "agent" }) else {
-        throw refuse("agents", "needs at least one agent with role agent besides the head")
-      }
+      guard !agents.isEmpty else { throw refuse("agents", "needs at least one agent") }
       var seen: [String: String] = [:]
       for (index, agent) in agents.enumerated() {
         let fileName = AgentSetup.fileSafe(agent.name)

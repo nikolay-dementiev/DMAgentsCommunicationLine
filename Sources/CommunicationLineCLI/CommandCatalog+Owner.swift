@@ -25,19 +25,17 @@ extension CommandCatalog {
         ["principal", "create"], .owner, "create a principal",
         options: [
           .value("family", "name", "the family it belongs to", required: true),
-          .value("role", "head|agent", "its role", required: true),
+          .value("role", "label", "a free label; it gives no right"),
           .value("name", "name", "its name", required: true),
         ]),
       operation: "principal.create", needsToken: true, presentation: .principal,
       arguments: { invocation, _ in
-        let role = try required(invocation, "role")
-        guard role == "head" || role == "agent" else {
-          throw UsageError("--role must be head or agent")
-        }
-        return [
-          "family": .string(try required(invocation, "family")), "role": .string(role),
+        var arguments: [String: WireValue] = [
+          "family": .string(try required(invocation, "family")),
           "name": .string(try required(invocation, "name")),
         ]
+        arguments["role"] = invocation.single("role").map { .string($0) }
+        return arguments
       }),
     Command(
       spec: .service(

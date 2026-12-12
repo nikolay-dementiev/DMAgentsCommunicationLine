@@ -1,6 +1,6 @@
 # Install, upgrade and uninstall
 
-Status: open until the v0.2 release. The label and the paths below are working names.
+Status: settled as of the v0.2 release. The label and the paths below are working names.
 
 ```
 commline install   [--home <folder>]
@@ -152,8 +152,8 @@ activity log.
 
 ## Trust in this release
 
-The basic mode of v0.1 has no separation between agents of one account. Every agent runs as you, so an
-agent can read the token file of any other agent, and the owner token, and act in their name. Use v0.1 for
+The basic mode has no separation between agents of one account. Every agent runs as you, so an
+agent can read the token file of any other agent, and the owner token, and act in their name. Use it for
 mutually trusted local agents only. The tokens are files at mode 0600 in folders at mode 0700: that keeps
 other accounts out, not other agents of the same account.
 

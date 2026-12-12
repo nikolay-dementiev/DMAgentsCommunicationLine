@@ -13,7 +13,7 @@ import Testing
     init() throws {
       identity = try IdentityFixture()
       sender = try identity.service.createPrincipal(
-        family: "A", role: .agent, displayName: "sender", ownerToken: identity.owner)
+        family: "A", role: "agent", displayName: "sender", ownerToken: identity.owner)
       raw = try identity.raw()
       try raw.execute("PRAGMA foreign_keys = ON")
     }

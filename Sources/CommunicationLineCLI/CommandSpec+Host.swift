@@ -40,7 +40,7 @@ extension CommandSpecs {
       options: [
         store, ownerTokenFile,
         .value("family", "name", "the family of the agent", required: true),
-        .value("role", "head|agent", "its role", required: true),
+        .value("role", "label", "a free label; it gives no right"),
         .value("name", "name", "its name", required: true),
         .value("client", "claude-code", "also write the mail command of this client"),
         home, jsonFlag,
@@ -60,7 +60,7 @@ extension CommandSpecs {
       options: [
         store, ownerTokenFile,
         .value(
-          "plan", "file", "the plan file: one family, one head and its agents", required: true),
+          "plan", "file", "the plan file: one family and its agents", required: true),
         .flag("dry-run", "check everything and print what would be created, creating nothing"),
         .flag("json", "print the report as one JSON object"),
         home,

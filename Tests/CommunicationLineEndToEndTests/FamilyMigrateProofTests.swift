@@ -66,13 +66,13 @@ struct FamilyMigrateProofTests {
 
     #expect(
       report.agents.map(\.name) == ["example-head", "example-builder", "example-reviewer"],
-      "the head first")
+      "the order of the plan")
     #expect(
       report.counts
         == FamilyMigrationCounts(
-          agentsPlanned: 3, agentsCreated: 3, agentsEnabled: 3, messagesSent: 4,
-          messagesAcknowledged: 4, pendingAtEnd: 0),
-      "two members to the head and the head to two members, all acknowledged: \(report.counts)")
+          agentsPlanned: 3, agentsCreated: 3, agentsEnabled: 3, messagesSent: 3,
+          messagesAcknowledged: 3, pendingAtEnd: 0),
+      "each agent mails the next, all acknowledged: \(report.counts)")
     let listed = try world.principals(family: "example")
     #expect(listed.count == 3, "exactly the plan's agents")
     #expect(listed.allSatisfy { $0["enabled"] == .bool(true) }, "all enabled")
@@ -85,9 +85,9 @@ struct FamilyMigrateProofTests {
     _ = try world.migration().migrate(world.plan(), ownerToken: world.ownerToken)
 
     let activity = try agentActivity(world)
-    #expect(activity.filter { $0 == "send ok" }.count == 4, "four sends reached the service")
+    #expect(activity.filter { $0 == "send ok" }.count == 3, "three sends reached the service")
     #expect(
-      activity.filter { $0 == "acknowledge ok" }.count == 4, "four acknowledgements did too")
+      activity.filter { $0 == "acknowledge ok" }.count == 3, "three acknowledgements did too")
   }
 
   @Test func test_everyFileIsPrivate_theCommandsAreListed_andNoFileHoldsAToken() async throws {
@@ -119,7 +119,7 @@ struct FamilyMigrateProofTests {
 
     #expect(world.installed.filesOutsideTheStore() == before, "no file outside the store")
     #expect(report.agents.allSatisfy { $0.commandFile == nil }, "no command file is reported")
-    #expect(report.counts.messagesAcknowledged == 4, "and the proof passed")
+    #expect(report.counts.messagesAcknowledged == 3, "and the proof passed")
   }
 
   @Test func test_anExistingMailCommandFile_meansNoPrincipalIsCreatedAtAll() async throws {
@@ -136,7 +136,7 @@ struct FamilyMigrateProofTests {
     #expect(try world.principals(family: "example").isEmpty, "not even the head was created")
   }
 
-  /// The service refuses the third `send`: the first one the head makes to a member.
+  /// The service refuses the third `send`, the one that closes the ring.
   private func refusingTheThirdSend() -> (any ServiceConnection) -> any ServiceConnection {
     let count = Counter()
     return { inner in
@@ -164,7 +164,7 @@ struct FamilyMigrateProofTests {
       Issue.record("not a proof failure: \(String(describing: failure))")
       return
     }
-    #expect(step == "head sends to the members", "the step is named: \(step)")
+    #expect(step == "agents send to the next", "the step is named: \(step)")
     #expect(agents.count == 3, "every agent made is reported")
     #expect(
       try world.principals(family: "example").allSatisfy { $0["enabled"] == .bool(true) },
@@ -173,6 +173,9 @@ struct FamilyMigrateProofTests {
     #expect(try !agents.map(token(of:)).contains { text.contains($0) }, "no token in the error")
     #expect(text.contains(agents[0].principalID), "the principal ids are in the error")
     #expect(text.contains(agents[0].tokenFile), "and the files")
+    #expect(
+      text.components(separatedBy: "with a read grant on the family").count == 2,
+      "and the one agent whose read grant stays: \(text)")
   }
 
   @Test func test_afterAFailedProof_aSecondRunIsRefusedWhileThePrincipalsAreEnabled() async throws {
@@ -187,6 +190,9 @@ struct FamilyMigrateProofTests {
       #expect(
         failures.contains { $0.text.contains("enabled principal named example-head") },
         "the enabled principals are named: \(failures)")
+      #expect(
+        failures.contains { $0.text.contains("revoke its grants and disable it first") },
+        "and the way out of an interrupted run: \(failures)")
     }
   }
 
@@ -387,5 +393,61 @@ struct FamilyMigrateProofTests {
       failure?.reason.contains("cannot be read: ") == true
         && failure?.reason.contains("correct format") == true,
       "the reason of the system is in the text: \(String(describing: failure?.reason))")
+  }
+
+  private func ring(of names: [String], _ world: FamilyMigrateWorld) throws -> FamilyPlan {
+    let agents = names.map { "{\"name\": \"\($0)\"}" }.joined(separator: ",")
+    return try FamilyPlan.parse(
+      Data("{\"family\": \"example\", \"agents\": [\(agents)]}".utf8), file: "plan.json")
+  }
+
+  @Test(arguments: [["a"], ["a", "b"], ["e", "d", "c", "b", "a"]])
+  func test_theProof_isARingInPlanOrder(names: [String]) async throws {
+    let world = try await FamilyMigrateWorld()
+    let sends = Sends()
+    let watch: (any ServiceConnection) -> any ServiceConnection = { inner in
+      InterceptingConnection(inner, after: { request, _ in sends.record(request) })
+    }
+
+    let report = try world.migration(wrapping: watch).migrate(
+      ring(of: names, world), ownerToken: world.ownerToken)
+
+    #expect(report.agents.map(\.name) == names, "the report keeps the order of the plan")
+    let ids = report.agents.map(\.principalID)
+    #expect(
+      sends.recipients == Array(ids.dropFirst()) + ids.prefix(1),
+      "each agent mails the next and the last mails the first")
+    #expect(report.counts.messagesSent == names.count, "one message per agent")
+    #expect(report.counts.messagesAcknowledged == names.count, "each acknowledged")
+    #expect(report.counts.pendingAtEnd == 0, "nothing pending")
+    #expect(try world.grants().isEmpty, "no grant was asked for")
+  }
+
+  @Test func test_readsFamily_isAGrantOfThatAgentOnItsFamily() async throws {
+    let world = try await FamilyMigrateWorld()
+
+    let report = try world.migration().migrate(world.plan(), ownerToken: world.ownerToken)
+
+    let grants = try world.grants()
+    #expect(grants.count == 1, "one agent of the plan reads its family")
+    #expect(grants.first?["reader"] == .string(report.agents[0].principalID), "that agent")
+    #expect(grants.first?["reader_kind"] == .string("principal"), "as a principal")
+    #expect(grants.first?["target_kind"] == .string("family"), "a family")
+    #expect(grants.first?["target"] == .string("example"), "its own")
+  }
+}
+
+/// The recipient of every `send`, in the order the service received them.
+final class Sends: @unchecked Sendable {
+  private let lock = NSLock()
+  private var seen: [String] = []
+
+  var recipients: [String] { lock.withLock { seen } }
+
+  func record(_ request: WireRequest) {
+    guard request.operation == "send", case .array(let to)? = request.arguments["to"],
+      case .string(let id)? = to.first
+    else { return }
+    lock.withLock { seen.append(id) }
   }
 }

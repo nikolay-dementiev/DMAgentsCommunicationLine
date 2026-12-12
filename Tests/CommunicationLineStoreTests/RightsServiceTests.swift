@@ -30,17 +30,17 @@ private struct RightsFixture {
     identity = try IdentityFixture()
     let service = identity.service
     let owner = identity.owner
-    func enrol(_ family: String, _ role: RoleKind, _ name: String) throws -> (
+    func enrol(_ family: String, _ role: String?, _ name: String) throws -> (
       Principal, CredentialToken
     ) {
       let principal = try service.createPrincipal(
         family: family, role: role, displayName: name, ownerToken: owner)
       return (principal, try service.issueCredential(for: principal.id, ownerToken: owner))
     }
-    (alpha, alphaToken) = try enrol("A", .agent, "alpha")
-    (beta, betaToken) = try enrol("B", .agent, "beta")
-    (betaHead, betaHeadToken) = try enrol("B", .head, "beta head")
-    (stranger, strangerToken) = try enrol("C", .agent, "stranger")
+    (alpha, alphaToken) = try enrol("A", "agent", "alpha")
+    (beta, betaToken) = try enrol("B", "agent", "beta")
+    (betaHead, betaHeadToken) = try enrol("B", "head", "beta head")
+    (stranger, strangerToken) = try enrol("C", "agent", "stranger")
     rights = RightsService(
       rights: SQLiteRightsStore(store: identity.store),
       principals: SQLiteIdentityStore(store: identity.store), authenticator: service,

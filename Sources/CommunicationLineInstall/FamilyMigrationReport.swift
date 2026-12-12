@@ -29,7 +29,7 @@ public struct FamilyMigrationReport: Equatable, Sendable {
   public static let documentVersion: Int64 = 1
 
   public let family: String
-  /// The head first, then the others in the order of the plan file.
+  /// In the order of the plan file.
   public let agents: [CreatedAgent]
   public let counts: FamilyMigrationCounts
 
@@ -59,7 +59,7 @@ public struct FamilyMigrationReport: Equatable, Sendable {
   public var textLines: [String] {
     var lines = ["family: \(family)"]
     for agent in agents {
-      lines.append("\(agent.role) \(agent.name): principal \(agent.principalID)")
+      lines.append("\(agent.label): principal \(agent.principalID)")
       lines.append("  token file: \(agent.tokenFile)")
       lines.append("  instructions: \(agent.instructionFile)")
       if let command = agent.commandFile { lines.append("  command: \(command)") }

@@ -60,7 +60,7 @@ final class StubAuthenticator: Authenticating {
 let sampleToken = CredentialToken(bytes: [UInt8](repeating: 1, count: 32))!
 
 let agentPrincipal = Principal(
-  id: PrincipalID("p"), family: "f", role: .agent, displayName: "agent p", isEnabled: true)
+  id: PrincipalID("p"), family: "f", role: "agent", displayName: "agent p", isEnabled: true)
 
 let demoCatalogJSON = Data(
   #"""

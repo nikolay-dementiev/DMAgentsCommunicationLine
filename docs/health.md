@@ -40,7 +40,7 @@ A field marked `(optional)` is absent in some documents, as the meaning says.
 | `principals` | array | Every principal (with `--family`, those of that family), sorted by family, role and name, as `principal.list` shows them |
 | `principals[].id` | string | The id of the principal |
 | `principals[].family` | string | Its family |
-| `principals[].role` | string | `agent` or `head` |
+| `principals[].role` | string or null | A free label that gives no right |
 | `principals[].name` | string | Its display name |
 | `principals[].enabled` | bool | Whether the principal may use its credentials |
 | `principals[].pending` | integer | Deliveries to it that nobody has acknowledged |

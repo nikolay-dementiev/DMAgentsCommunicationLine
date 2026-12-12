@@ -7,23 +7,18 @@ public struct PrincipalID: Hashable, Sendable {
   }
 }
 
-/// What a principal does in its family. A `head` sees the whole history of its family.
-public enum RoleKind: String, Sendable {
-  case head
-  case agent
-}
-
 /// An agent identity. The id, the family and the role are fixed when it is created; only the
-/// enabled flag changes, and only through an owner operation.
+/// enabled flag changes, and only through an owner operation. The role is a free label: it gives no
+/// right, and reading another agent's mail takes a grant.
 public struct Principal: Equatable, Sendable {
   public let id: PrincipalID
   public let family: String
-  public let role: RoleKind
+  public let role: String?
   public let displayName: String
   public let isEnabled: Bool
 
   public init(
-    id: PrincipalID, family: String, role: RoleKind, displayName: String, isEnabled: Bool
+    id: PrincipalID, family: String, role: String?, displayName: String, isEnabled: Bool
   ) {
     self.id = id
     self.family = family

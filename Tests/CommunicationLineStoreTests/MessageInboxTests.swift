@@ -91,15 +91,21 @@ import Testing
       "the mail is still in the inbox")
   }
 
-  @Test func test_read_senderAndHeadOfTheSendersFamilyMayRead_othersMayNot() throws {
+  @Test func test_read_senderAndAGrantedPrincipalMayRead_othersMayNot() throws {
     let fixture = try MessagingFixture()
     let id = try fixture.mail(from: fixture.alphaToken, to: fixture.alphaPeer)
 
     #expect(
       try fixture.messages.read(token: fixture.alphaToken, messageID: id).id == id, "the sender")
+    #expect(throws: MessagingError.messageUnavailable(id), "a label gives no right") {
+      _ = try fixture.messages.read(token: fixture.alphaHeadToken, messageID: id)
+    }
+    _ = try fixture.rights.addReadGrant(
+      reader: .principal(fixture.alphaHead.id), target: .family("A"), expiresAt: nil,
+      ownerToken: fixture.owner)
     #expect(
       try fixture.messages.read(token: fixture.alphaHeadToken, messageID: id).id == id,
-      "the head of the sender's family, decided from the stored sender")
+      "a grant on the sender's family, decided from the stored sender")
     #expect(throws: MessagingError.messageUnavailable(id)) {
       _ = try fixture.messages.read(token: fixture.betaToken, messageID: id)
     }

@@ -75,8 +75,12 @@ enum Renderer {
     guard case .array(let operations)? = rights["operations"], operations.allSatisfy(isString)
     else { return "the operations are not a list of names" }
     guard kind == "principal" else { return nil }
-    for key in ["principal_id", "family", "role", "name"] {
+    for key in ["principal_id", "family", "name"] {
       guard case .string? = fields[key] else { return "\(key) is not a string" }
+    }
+    switch fields["role"] {
+    case .string?, .null?: break
+    default: return "role is not a string or null"
     }
     guard case .integer? = fields["pending"] else { return "pending is not an integer" }
     switch fields["listening_since_ms"] {
@@ -213,7 +217,7 @@ enum Renderer {
     if case .string = fields["principal_id"] {
       lines.append("id: \(string(fields["principal_id"]))")
       lines.append("family: \(string(fields["family"]))")
-      lines.append("role: \(string(fields["role"]))")
+      if case .string = fields["role"] { lines.append("role: \(string(fields["role"]))") }
       lines.append("name: \(string(fields["name"]))")
       if case .integer(let since)? = fields["listening_since_ms"] {
         lines.append("listening: since \(since)")

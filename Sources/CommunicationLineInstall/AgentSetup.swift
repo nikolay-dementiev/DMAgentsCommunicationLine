@@ -8,13 +8,15 @@ public enum AgentClient: String, Sendable {
 
 public struct AgentRequest: Sendable, Equatable {
   public let family: String
-  public let role: String
+  /// A free label, or none. It gives no right.
+  public let role: String?
   public let name: String
   public let client: AgentClient?
 
-  public init(family: String, role: String, name: String, client: AgentClient?) {
+  public init(family: String, role: String?, name: String, client: AgentClient?) {
     self.family = family
-    self.role = role
+    // Trimmed as the service trims it, so that the files of the agent say what `whoami` says.
+    self.role = role?.trimmingCharacters(in: .whitespacesAndNewlines)
     self.name = name
     self.client = client
   }
@@ -31,7 +33,7 @@ extension AgentRequest {
 
 public struct AgentSetupReport: Equatable, Sendable, CustomStringConvertible {
   public let family: String
-  public let role: String
+  public let role: String?
   public let name: String
   public let principalID: String
   public let tokenFile: String
@@ -112,12 +114,11 @@ public struct AgentSetup {
   public func add(_ request: AgentRequest, ownerToken: String) throws -> AgentSetupReport {
     let commandFile = try checkedCommandFile(for: request)
     let service = connect(storeFolder.appendingPathComponent(ServiceFiles.socketName).path)
-    let created = try call(
-      service, "principal.create", token: ownerToken,
-      [
-        "family": .string(request.family), "role": .string(request.role),
-        "name": .string(request.name),
-      ])
+    var principal: [String: WireValue] = [
+      "family": .string(request.family), "name": .string(request.name),
+    ]
+    principal["role"] = request.role.map { .string($0) }
+    let created = try call(service, "principal.create", token: ownerToken, principal)
     let id = try text("id", in: created)
     do {
       let issued = try call(

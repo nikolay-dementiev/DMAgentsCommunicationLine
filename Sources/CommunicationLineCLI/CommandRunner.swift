@@ -225,10 +225,7 @@ public struct CommandRunner {
   private func agentRequest(_ invocation: Invocation) throws -> (store: String, AgentRequest) {
     try check(invocation, positionals: [])
     let store = try CommandCatalog.required(invocation, "store")
-    let role = try CommandCatalog.required(invocation, "role")
-    guard role == "head" || role == "agent" else {
-      throw UsageError("--role must be head or agent")
-    }
+    let role = invocation.single("role")
     var client: AgentClient?
     if let name = invocation.single("client") {
       guard let known = AgentClient(rawValue: name) else {
@@ -238,7 +235,7 @@ public struct CommandRunner {
     }
     let family = try CommandCatalog.required(invocation, "family")
     let name = try CommandCatalog.required(invocation, "name")
-    for (option, value) in [("family", family), ("name", name)]
+    for (option, value) in [("family", family), ("name", name), ("role", role ?? "")]
     where !AgentRequest.isAcceptedText(value) {
       throw UsageError(
         "--\(option) must not contain control, format or line separator characters, or backticks")

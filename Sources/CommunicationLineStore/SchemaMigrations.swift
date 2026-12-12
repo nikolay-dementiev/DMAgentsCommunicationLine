@@ -2,7 +2,7 @@
 public enum SchemaMigrations {
   public static let all: [Migration] = [
     version1, version2, version3, version4, version5, version6, version7, version8,
-    version9,
+    version9, version10,
   ]
 
   /// Version 1: stored settings and their append-only audit trail.
@@ -336,5 +336,29 @@ public enum SchemaMigrations {
       END
       """,
       "CREATE UNIQUE INDEX messages_by_sender_and_mail_id ON messages (sender, mail_id)",
+    ])
+
+  /// Version 10: a role is a free label and gives no right. What a principal with the role `head`
+  /// could read, the whole mail of its family, becomes a grant first. The column carried a CHECK
+  /// that SQLite cannot drop, so a new column takes the labels and the name; a rebuild of
+  /// `principals` would break the foreign keys that point at it.
+  private static let version10 = Migration(
+    version: 10,
+    statements: [
+      """
+      INSERT INTO read_grants
+        (reader_kind, reader, target_kind, target, expires_at_ms, created_at_ms, revoked_at_ms)
+      SELECT 'principal', id, 'family', family, NULL, created_at_ms, NULL
+      FROM principals WHERE role = 'head' ORDER BY created_at_ms, id
+      """,
+      "ALTER TABLE principals ADD COLUMN label TEXT CHECK (label IS NULL OR label <> '')",
+      "UPDATE principals SET label = role",
+      "DROP TRIGGER principals_identity_is_immutable",
+      "ALTER TABLE principals DROP COLUMN role",
+      "ALTER TABLE principals RENAME COLUMN label TO role",
+      """
+      CREATE TRIGGER principals_identity_is_immutable BEFORE UPDATE OF id, family, role ON principals
+      BEGIN SELECT RAISE(ABORT, 'a principal id, family and role never change'); END
+      """,
     ])
 }

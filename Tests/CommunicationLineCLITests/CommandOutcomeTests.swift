@@ -39,7 +39,6 @@ struct CommandOutcomeTests {
       [], ["frobnicate"], ["send"], ["send", "--to", "p1"], ["read"], ["read", "a", "b"],
       ["inbox", "--bogus", "1"], ["inbox", "--after"], ["inbox", "--after", "x"],
       ["principal"], ["principal", "create", "--family", "ops"],
-      ["principal", "create", "--family", "ops", "--role", "boss", "--name", "n"],
       ["grant", "add", "--target-global"], ["grant", "add", "--reader-family", "a"],
       ["wait", "--timeout", "-1"],
     ]

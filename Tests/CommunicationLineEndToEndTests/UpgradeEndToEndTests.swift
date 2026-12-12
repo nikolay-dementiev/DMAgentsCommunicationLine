@@ -7,7 +7,7 @@ import Testing
 /// its fixture to `fixtures` and moves `currentSchema`.
 @Suite struct UpgradeEndToEndTests {
   /// The schema version of the current code.
-  private static let currentSchema = 9
+  private static let currentSchema = 10
   private static let fixtures = ["schema-6", "schema-9"]
 
   private struct Manifest: Decodable {
@@ -184,8 +184,18 @@ import Testing
         issued.status == 0, "an observer token can be issued after the upgrade: \(issued.err)")
     }
 
+    // What the lead of the old store could read is now a grant of its own.
+    let lead = try #require(manifest.principals["lead"], "the fixture has a lead")
+    let readByLead = try await run(copy, ["read", waitingID], as: "lead")
+    #expect(readByLead.status == 0, "the lead still reads its family's mail: \(readByLead.err)")
+
     service.terminate()
     _ = await service.waitForExit(seconds: 10)
+    let grant = """
+      SELECT count(*) FROM read_grants WHERE reader = '\(lead)' AND target_kind = 'family' \
+      AND target = 'fam' AND revoked_at_ms IS NULL AND expires_at_ms IS NULL
+      """
+    #expect(try await sql(copy.database, grant) == "1", "the grant of the lead")
     let after = try await counts(of: copy.database)
     for table in ["principals", "credentials", "messages", "deliveries", "send_rules"] {
       let expected = before[table] ?? -1

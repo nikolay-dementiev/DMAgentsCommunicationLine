@@ -1,9 +1,9 @@
 # Agents: setup, instructions, mail command and waiter
 
-Status: open until the v0.2 release. The file names are working names.
+Status: settled as of the v0.2 release. The file names are working names.
 
 ```
-commline agent add --store <folder> --family <f> --role head|agent --name <n>
+commline agent add --store <folder> --family <f> --name <n> [--role <label>]
                    [--client claude-code] [--home <folder>] [--token-file <path>]
 ```
 
@@ -26,7 +26,7 @@ If a file cannot be written after the principal was created, the principal is di
 
 Neither text contains a token. They name the token file, and every command in them reads the token from it.
 
-To set up a whole family at once (a head and its agents) and prove that their mail works, use
+To set up a whole family at once and prove that their mail works, use
 `commline family migrate` with a plan file instead of one `agent add` per agent. It creates the same files for
 each agent and checks them. See [migration](migration.md) and [the command](cli.md#family-migrate).
 
@@ -86,7 +86,7 @@ document of that page, and exit 12 prints this document on standard output.
 | `version` | integer | `1` |
 | `principal_id` | string | The id of the agent, from `whoami` |
 | `family` | string | Its family |
-| `role` | string | `head` or `agent` |
+| `role` | string or null | Its role, a free label; `null` without one |
 | `name` | string | Its name |
 | `ok` | boolean | `true` when every checked file is `same` |
 | `instruction` | object | The instruction file |

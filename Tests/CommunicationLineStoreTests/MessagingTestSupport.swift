@@ -89,7 +89,7 @@ struct MessagingFixture {
     identity = try IdentityFixture()
     let service = identity.service
     let owner = identity.owner
-    func enrol(_ family: String, _ name: String, _ role: RoleKind = .agent) throws -> (
+    func enrol(_ family: String, _ name: String, _ role: String? = "agent") throws -> (
       Principal, CredentialToken
     ) {
       let principal = try service.createPrincipal(
@@ -98,7 +98,7 @@ struct MessagingFixture {
     }
     (alpha, alphaToken) = try enrol("A", "alpha")
     (alphaPeer, alphaPeerToken) = try enrol("A", "alpha peer")
-    (alphaHead, alphaHeadToken) = try enrol("A", "alpha head", .head)
+    (alphaHead, alphaHeadToken) = try enrol("A", "alpha head", "head")
     (beta, betaToken) = try enrol("B", "beta")
     rights = RightsService(
       rights: SQLiteRightsStore(store: identity.store),

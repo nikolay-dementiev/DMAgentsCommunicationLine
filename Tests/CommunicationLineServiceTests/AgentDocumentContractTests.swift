@@ -116,13 +116,14 @@ struct AgentDocumentContractTests {
       [
         "reader_kind": .string("family"), "reader": .string("A"), "target_kind": .string("global"),
       ])
+    let plain = try fixture.enrol(owner: owner, family: "A", name: "carol", role: nil)
     let observer = try fixture.string(fixture.call("observer.issue", token: owner), "token")
     return Documents(
       sent: try result(sent),
       inbox: try result(fixture.call("inbox", token: bob.token)),
       read: try result(fixture.call("read", token: bob.token, ["id": .string(id)])),
       wait: try result(fixture.call("wait", token: bob.token, ["timeout": .integer(0)])),
-      whoami: try [bob.token, owner, observer].map {
+      whoami: try [bob.token, owner, observer, plain.token].map {
         try result(fixture.call("whoami", token: $0))
       },
       mailID: mailID)

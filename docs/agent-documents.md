@@ -101,7 +101,7 @@ or the observer's. One shape for every kind of caller; a part that does not appl
 | `kind` | string | `principal`, `owner` or `observer` |
 | `principal_id` | string or null | The id of the principal; `null` for the owner and the observer |
 | `family` | string or null | Its family |
-| `role` | string or null | Its role, `head` or `agent` |
+| `role` | string or null | Its role, a free label; `null` without one |
 | `name` | string or null | Its display name |
 | `listening_since_ms` | integer or null | The start of its oldest parked `wait`, in milliseconds since 1970-01-01 UTC; `null` when it is not listening |
 | `pending` | integer or null | How many messages wait in its inbox: the same count `inbox` lists and `principal list` shows |
@@ -115,7 +115,7 @@ or the observer's. One shape for every kind of caller; a part that does not appl
 | `rights.read_grants[].target` | string or null | The id of the principal or the name of the family; `null` for `global` |
 | `rights.read_grants[].expires_at_ms` | integer or null | When the grant ends; `null` when it does not |
 
-`rights.read_grants` lists the grants the owner made; it does not list the right of a `head` to read the mail its own family sent, which comes with the role. The document never names another principal's token, inbox or settings, and never says who holds a grant. The
+`rights.read_grants` lists every grant the owner made, those that schema 10 made for former heads included. The document never names another principal's token, inbox or settings, and never says who holds a grant. The
 operations of each kind:
 
 | Kind | Operations |

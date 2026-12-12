@@ -1,6 +1,6 @@
 # The `commline` command
 
-Status: open until the v0.2 release. The name is a working name.
+Status: settled as of the v0.2 release. The name is a working name.
 
 ```
 commline (--store <folder> | --socket <path>) [--token-file <path>] [--json] <command> [options]
@@ -38,7 +38,7 @@ when the service fails or answers without a token. Standard output carries only 
 |---|---|---|
 | `owner init` | none | `--token-out <path>` (required). Issues the first owner credential and writes the token to that file |
 | `owner rotate` | owner | `--token-out <path>` (required). Replaces the owner credential and writes the new token to that file |
-| `principal create` | owner | `--family`, `--role head\|agent`, `--name`. Prints `id`, `family`, `role`, `name` |
+| `principal create` | owner | `--family`, `--name` and optionally `--role <label>`, a free label that gives no right. Prints `id`, `family`, `role` (empty without one), `name` |
 | `principal list` | owner | `--family <name>`. One line per principal, see [Principal list](#principal-list) |
 | `principal disable <id>`, `principal enable <id>` | owner | |
 | `credential issue <principal-id>` | owner | `--token-out <path>` (required). Writes the new token (shown once) to that file |
@@ -58,7 +58,7 @@ when the service fails or answers without a token. Standard output carries only 
 | `whoami` | any token | no option. Prints who the token belongs to, what it may do and what waits for it: `kind:` (`principal`, `owner` or `observer`), then for a principal `id:`, `family:`, `role:`, `name:`, `listening:` (`since <ms>` or `no`) and `pending:`, then `operations:` (the operations the kind may call), and for a principal `send to:` (the families it may send to, its own included) and one `read grant:` line per live read grant. The owner and the observer print only `kind:` and `operations:`. With `--json` it prints the [whoami document](agent-documents.md#whoami) |
 | `read <message-id>` | any | Prints `From:`, `To:`, `Subject:`, `Mail-Id:`, an empty line and the body. Does not acknowledge |
 | `acknowledge <message-id>` | any | |
-| `agent add` | owner | `--store`, `--token-file <path>` (the owner token; without it, standard input), `--family`, `--role head\|agent`, `--name`, `--client claude-code`, `--home` (not empty), `--json`. Prints the principal id and the files written, or with `--json` the [document](json.md#host-commands) |
+| `agent add` | owner | `--store`, `--token-file <path>` (the owner token; without it, standard input), `--family`, `--name`, optionally `--role <label>`, `--client claude-code`, `--home` (not empty), `--json`. Prints the principal id and the files written, or with `--json` the [document](json.md#host-commands) |
 | `agent check` | any token | `--store`, `--token-file <path>` (the agent's own token; without it, standard input), `--client claude-code`, `--home` (not empty), `--json`. Compares the instruction file and the mail command of that agent with what the current templates produce, and prints `same`, `differs` (with the line), `missing` or `unreadable` for each. Read-only. Exits 12 when a file is not `same`, with the report on standard output. See [agents](agents.md#checking-the-files-agent-check) |
 | `family migrate` | owner | `--store`, `--token-file <path>` (the owner token; without it, standard input), `--plan <file>`, `--dry-run` or `--json`, `--home` (not empty). Creates the agents of a plan and proves their mail, see [Family migrate](#family-migrate) |
 | `observer issue` | owner | `--token-out <path>`. Issues the read-only observer token, which can call `health` and `principal list` only; replaces the one issued before |
@@ -181,7 +181,7 @@ cleanup has run since the service started.
 ## Principal list
 
 `commline principal list [--family <name>]` is for the owner. It prints one line per principal, sorted by family,
-then role (`agent` before `head`), then name, with tab separated fields:
+then role (no role first, then by label), then name, with tab separated fields (the role field is empty without one):
 
 ```
 <id>  <family>  <role>  <name>  enabled|disabled  pending <n>  listening since <ms>|not listening
@@ -189,8 +189,17 @@ then role (`agent` before `head`), then name, with tab separated fields:
 
 `pending` is the number of deliveries to the principal that nobody has acknowledged. `listening since` carries the
 time (milliseconds since 1970) at which the oldest `wait` of that principal that is parked in the service started.
-With `--json` the output is an array of objects with the fields `id`, `family`, `role`, `name`, `enabled`,
-`pending` and `listening_since_ms` (`null` when the principal is not listening).
+With `--json` the output is an array of objects with these fields:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | string | The principal id |
+| `family` | string | Its family |
+| `role` | string or null | Its role, a free label; `null` without one |
+| `name` | string | Its name |
+| `enabled` | boolean | `false` for a disabled principal |
+| `pending` | integer | Deliveries to it that nobody has acknowledged |
+| `listening_since_ms` | integer or null | Since when it waits for mail; `null` when it is not listening |
 
 The listening state is kept in the memory of the service only. It is not written to the database and does not
 survive a restart of the service; a waiter that reconnects after a restart is listening again. A `wait` that ends
@@ -207,7 +216,7 @@ commline family migrate --store <folder> --plan <file> [--dry-run | --json] [--h
                         [--token-file <path>]
 ```
 
-It needs the owner token, like `agent add`. The plan file names one family, one head and the other agents (see
+It needs the owner token, like `agent add`. The plan file names one family and its agents (see
 [migration](migration.md) for the format and the checklist). The command checks, creates, then proves.
 
 - `--dry-run` runs the checks and prints what would be created, one line per agent. It creates nothing and sends
@@ -215,7 +224,7 @@ It needs the owner token, like `agent add`. The plan file names one family, one 
 - `--json` prints the report below as one JSON object on one line. `--dry-run` with `--json` is a usage error
   (exit 2): the dry run has no report.
 - Without either, the text report is printed: a `family:` line, then for each agent a `<role> <name>: principal
-  <id>` line followed by its `token file:`, `instructions:` and, when it has one, `command:` lines, and a closing
+  <id>` line (only the name without a role) followed by its `token file:`, `instructions:` and, when it has one, `command:` lines, and a closing
   `counts:` line.
 
 Exit statuses of this command, all from the table below:
@@ -232,9 +241,17 @@ error carries ids and paths only, never a token. A failed check lists every faul
 
 ### The plan file
 
-A JSON object with `family` and `agents`; each agent has `role` (`head` or `agent`), `name` and, optionally,
-`client` (`claude-code`). A plan has exactly one head and at least one other agent. A field that is not in the
-format is refused. `family` and every `name` must not be empty, must not contain control, format or line separator characters, or backticks,
+A JSON object with `family` and `agents`. A plan has one agent or more, and none of them is special. Each agent
+has `name` and, optionally:
+
+- `role`: a free label that gives no right; not empty, without spaces at an end;
+- `client`: `claude-code`;
+- `reads_family`: `true` creates a read grant of that agent on its own family, the same as
+  `commline grant add` (see [access](access.md)).
+
+A plan written for 0.1, with one agent of role `head`, still runs once that agent says `reads_family`. Without it
+the plan is refused, because the role no longer gives the right to read the family: write `true` to keep it, or
+`false` to leave it out. A field that is not in the format is refused. `family` and every `name` must not be empty, must not contain control, format or line separator characters, or backticks,
 and must not start or end with whitespace: the service stores them trimmed, so a padded name would be taken for a
 new name by the check for an enabled principal of the same name and then be created as a second one. Two names
 that give the same mail command file name are refused. Every refusal exits 2 and names the file and the field,
@@ -250,9 +267,9 @@ does not know. Renaming or removing a field, or changing its type or meaning, ne
 |---|---|---|
 | `version` | integer | `1` |
 | `family` | string | The family of the plan |
-| `agents` | array | One entry per agent: the head first, then the others in the order of the plan file |
+| `agents` | array | One entry per agent, in the order of the plan file |
 | `agents[].name` | string | The agent name |
-| `agents[].role` | string | `head` or `agent` |
+| `agents[].role` | string or null | Its role, a free label; `null` without one |
 | `agents[].principal_id` | string | The principal id |
 | `agents[].token_file` | string | Path of the token file (mode 0600) |
 | `agents[].instruction_file` | string | Path of the instruction file (mode 0600) |

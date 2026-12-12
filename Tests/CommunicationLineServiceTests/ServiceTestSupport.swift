@@ -38,12 +38,12 @@ final class ServiceFixture: @unchecked Sendable {
   }
 
   /// Creates a principal and issues its credential; returns its id and token.
-  func enrol(owner: String, family: String, name: String, role: String = "agent") throws
+  func enrol(owner: String, family: String, name: String, role: String? = "agent") throws
     -> (id: String, token: String)
   {
-    let created = call(
-      "principal.create", token: owner,
-      ["family": .string(family), "role": .string(role), "name": .string(name)])
+    var arguments = ["family": WireValue.string(family), "name": .string(name)]
+    if let role { arguments["role"] = .string(role) }
+    let created = call("principal.create", token: owner, arguments)
     let id = try string(created, "id")
     let issued = call("credential.issue", token: owner, ["principal": .string(id)])
     return (id, try string(issued, "token"))

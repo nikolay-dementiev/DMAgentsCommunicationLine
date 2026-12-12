@@ -100,7 +100,7 @@ public struct IdentityService: Authenticating {
   // MARK: - Principals
 
   public func createPrincipal(
-    family: String, role: RoleKind, displayName: String, ownerToken: CredentialToken
+    family: String, role: String?, displayName: String, ownerToken: CredentialToken
   ) throws -> Principal {
     try authenticateOwner(ownerToken)
     let trimmedFamily = family.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -113,11 +113,22 @@ public struct IdentityService: Authenticating {
     guard DisplayNameRule.isAccepted(trimmedName) else {
       throw IdentityError.invalidCharacters(field: "name")
     }
+    let label = try role.map { try Self.label($0) }
     let principal = Principal(
-      id: identifiers.newPrincipalID(), family: trimmedFamily, role: role,
+      id: identifiers.newPrincipalID(), family: trimmedFamily, role: label,
       displayName: trimmedName, isEnabled: true)
     try store.insertPrincipal(principal, at: clock.now())
     return principal
+  }
+
+  /// A role label follows the rule of a display name. It may be absent, but not empty.
+  private static func label(_ role: String) throws -> String {
+    let trimmed = role.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmed.isEmpty else { throw IdentityError.invalidName(field: "role") }
+    guard DisplayNameRule.isAccepted(trimmed) else {
+      throw IdentityError.invalidCharacters(field: "role")
+    }
+    return trimmed
   }
 
   /// Issues a credential and returns its token; this is the only time the token exists in the product.

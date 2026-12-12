@@ -42,8 +42,9 @@ shown by what it opens, never by who holds it. See the [whoami document](agent-d
 
 ## Principals
 
-A principal has an immutable id, an immutable family, a role (`head` or `agent`), a display name and an
-enabled flag. Creating, disabling and enabling one are owner operations.
+A principal has an immutable id, an immutable family, a display name, an enabled flag and an optional role.
+The role is a free label, immutable too: it follows the rule of a display name, it is never empty, and it
+gives no right. Creating, disabling and enabling a principal are owner operations.
 
 ## Sending
 
@@ -58,8 +59,7 @@ enabled flag. Creating, disabling and enabling one are owner operations.
 A message is described by its sender, its original recipients and the sender's family. A principal can read it when it is:
 
 1. the sender or an original recipient;
-2. a `head` of the sender's family;
-3. named by a read grant that is not revoked and not expired, either as a principal or by its family, **and**
+2. named by a read grant that is not revoked and not expired, either as a principal or by its family, **and**
    the grant's target covers the message.
 
 A read grant names its reader and its target. The target says which mail the grant opens, and nothing else:
@@ -76,8 +76,9 @@ refused. Observation does not acknowledge mail.
 `canRead` and the policy trust the message description they are given. The code that sends and reads messages
 must build it from the stored message, never from a request.
 
-Limit of v0.1: a `head` sees messages whose sender is in its family. A message sent into its family from
-another family is visible to that head only as a recipient or through a grant.
+A principal that should follow its family's mail needs a grant on that family. Such a grant opens the mail
+sent by members of the family; mail sent into it from another family is visible only to its recipients or
+through another grant.
 
 ## Which settings a caller sees
 

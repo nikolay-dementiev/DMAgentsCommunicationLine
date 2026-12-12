@@ -61,7 +61,7 @@ struct HostCommandTests {
     let status = harness.run(["--version"])
 
     #expect(status == 0, "--version succeeds")
-    #expect(harness.standardOutput == "0.1.0\n", "only the version string")
+    #expect(harness.standardOutput == "0.2.0\n", "only the version string")
     #expect(harness.connectedSockets.isEmpty, "no service is asked")
   }
 
@@ -179,6 +179,18 @@ struct HostCommandTests {
     #expect(outcome.harness.standardOutput == "installed\n", "the host's lines are printed")
   }
 
+  @Test(arguments: [nil, "reviewer"])
+  func test_agentAdd_takesAnyRoleOrNone(role: String?) {
+    let outcome = addAgent(
+      ["--family", "ops", "--name", "alice"] + (role.map { ["--role", $0] } ?? []))
+
+    #expect(outcome.status == 0, "the agent is added: \(outcome.harness.standardError)")
+    #expect(
+      outcome.harness.host.agents.first?.request
+        == AgentRequest(family: "ops", role: role, name: "alice", client: nil),
+      "the role as typed, or none")
+  }
+
   @Test func test_agentAdd_withAClientAndAHome() {
     let outcome = addAgent([
       "--family", "ops", "--role", "head", "--name", "lead", "--client", "claude-code",
@@ -192,9 +204,8 @@ struct HostCommandTests {
   @Test func test_agentAdd_badArguments_areUsageErrors_andAddNothing() {
     let bad: [[String]] = [
       ["--role", "agent", "--name", "a"],
-      ["--family", "f", "--name", "a"],
       ["--family", "f", "--role", "agent"],
-      ["--family", "f", "--role", "boss", "--name", "a"],
+      ["--family", "f", "--role", "a\nb", "--name", "a"],
       ["--family", "f", "--role", "agent", "--name", "a", "--client", "vim"],
     ]
     for arguments in bad {
