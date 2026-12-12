@@ -37,7 +37,7 @@ import Testing
       while !FileManager.default.fileExists(atPath: socket) && service.isRunning
         && Date() < deadline
       {
-        Thread.sleep(forTimeInterval: 0.02)
+        pause(milliseconds: 20)
       }
       return FileManager.default.fileExists(atPath: socket)
     }

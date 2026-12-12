@@ -126,3 +126,7 @@ final class ShortFolder {
 
   var path: String { url.path }
 }
+
+/// Pauses the calling thread. Only for code that runs on a thread of its own (inside `offPool` or a
+/// detached thread); on the pool it would hold back every timer of the test process.
+func pause(milliseconds: Int) { usleep(UInt32(milliseconds) * 1000) }

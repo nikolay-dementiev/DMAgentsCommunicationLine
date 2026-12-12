@@ -13,7 +13,7 @@ private func tokenFile(mode: mode_t, contents: String = "tok-1234\n") throws -> 
 }
 
 struct TokenInputTests {
-  @Test func test_aNamedPipeAsTokenFile_isRefusedInsteadOfHanging() throws {
+  @Test func test_aNamedPipeAsTokenFile_isRefusedInsteadOfHanging() async throws {
     let path = "/tmp/clt-" + UUID().uuidString.prefix(8).lowercased()
     #expect(mkfifo(path, 0o600) == 0, "the pipe was created")
     defer { unlink(path) }
@@ -26,12 +26,12 @@ struct TokenInputTests {
       finished.signal()
     }
 
-    let answered = finished.wait(timeout: .now() + 2) == .success
+    let answered = await signalled(finished, within: 2)
     if !answered {
       // Free the blocked open so the thread ends.
       let rescue = open(path, O_RDWR)
       if rescue >= 0 { close(rescue) }
-      _ = finished.wait(timeout: .now() + 2)
+      _ = await signalled(finished, within: 2)
     }
 
     #expect(answered, "the reader answers without waiting for a writer")

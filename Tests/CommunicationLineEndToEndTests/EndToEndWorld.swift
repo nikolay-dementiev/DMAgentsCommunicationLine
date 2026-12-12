@@ -57,7 +57,7 @@ final class EndToEndWorld: @unchecked Sendable {
     while !FileManager.default.fileExists(atPath: socketPath) {
       if !child.isRunning { throw ProcessError.didNotStart(child.standardError) }
       guard Date() < deadline else { throw ProcessError.didNotStart("no socket after 10 s") }
-      Thread.sleep(forTimeInterval: 0.02)
+      pause(milliseconds: 20)
     }
   }
 

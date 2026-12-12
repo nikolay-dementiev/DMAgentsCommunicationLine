@@ -435,7 +435,7 @@ struct ConnectionLimitTests {
       maximumFrame: host.frameMaximum))?.isSuccess == true
   }
 
-  @Test func test_aConnectionPastTheLimit_isAnsweredAtOnce_andAFreedPlaceIsUsable() throws {
+  @Test func test_aConnectionPastTheLimit_isAnsweredAtOnce_andAFreedPlaceIsUsable() async throws {
     let folder = shortFolder()
     defer { try? FileManager.default.removeItem(at: folder) }
     let host = try ServiceHost.start(
@@ -456,7 +456,7 @@ struct ConnectionLimitTests {
     let deadline = Date().addingTimeInterval(60)
     var served = ownerCredentialSucceeds(host)
     while !served && Date() < deadline {
-      Thread.sleep(forTimeInterval: 0.05)
+      try await Task.sleep(for: .milliseconds(50))
       served = ownerCredentialSucceeds(host)
     }
     #expect(served, "a place that was freed serves the next request")
