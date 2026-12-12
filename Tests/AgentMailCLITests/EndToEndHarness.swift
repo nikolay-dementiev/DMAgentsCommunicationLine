@@ -99,7 +99,7 @@ final class World: @unchecked Sendable {
   }
 
   func run(_ arguments: [String], umask: String) async throws -> Outcome {
-    await try start(arguments, umask: umask).finish()
+    try await start(arguments, umask: umask).finish()
   }
 
   @discardableResult
