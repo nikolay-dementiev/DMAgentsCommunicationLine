@@ -14,7 +14,28 @@ import Testing
     // Ends the wait of a reader that reads the pipe after all, so that the test ends.
     DispatchQueue.global().asyncAfter(deadline: .now() + 1) { close(writer) }
 
+    let error = #expect(throws: NoFollow.Refusal.self) { try NoFollow.readData(pipe) }
+    #expect(
+      "\(String(describing: error))".contains("not a regular file"),
+      "its kind: \(String(describing: error))")
+  }
+
+  @Test func aPipeWithoutAWriterIsNotWaitedFor() {
+    let pipe = folder.file("quiet")
+    #expect(mkfifo(pipe, 0o600) == 0, "planted")
+    let rescue = PipeRescue(pipe)
+
     #expect(throws: NoFollow.Refusal.self) { try NoFollow.readData(pipe) }
+    #expect(!rescue.finish(), "the open returned without a writer")
+  }
+
+  @Test func aPipeAtTheWaiterLockIsRefusedInsteadOfWaitedFor() {
+    let pipe = folder.file("waiter.lock")
+    #expect(mkfifo(pipe, 0o600) == 0, "planted")
+    let rescue = PipeRescue(pipe)
+
+    #expect(throws: (any Error).self) { try FlockWaiterLock(path: pipe).isHeld() }
+    #expect(!rescue.finish(), "the open returned without a writer")
   }
 
   @Test func aFileThatCannotBeExaminedIsNotTakenForAMissingOne() throws {

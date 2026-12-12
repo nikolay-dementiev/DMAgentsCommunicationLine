@@ -211,6 +211,24 @@ private let realHome = FileManager.default.homeDirectoryForCurrentUser.path
     #expect(world.folder.read("box/MAILBOX.md") == before, "nothing reaches the mailbox")
   }
 
+  @Test func anAgentWithoutAFileMailboxSendsThroughCachedSettings() async throws {
+    let world = try await World(bobMode: "commline", aliceMode: "commline")
+    try world.writeSettings(agent: "alice", mode: "commline", peerMode: "commline", file: false)
+    await #expect(try world.run(["--as", "alice", "status"]).status == 0, "the cache is written")
+    let settings = "\(world.home)/.config/agent-mail"
+    try Self.retiredMaster.write(
+      toFile: "\(settings)/agents_settings.json", atomically: true, encoding: .utf8)
+    try "#!/bin/bash\nexit 1\n".write(
+      toFile: "\(settings)/agents_settings_alice.sh", atomically: true, encoding: .utf8)
+
+    let sent = try await world.run(
+      ["--as", "alice", "send", "--to", "bob", "--tag", "T", "--subject", "s", "--body-file", "-"],
+      stdin: "body\n")
+
+    #expect(!sent.stderr.contains("nothing was sent"), "no mailbox to protect: \(sent.stderr)")
+    #expect(sent.stdout.contains("commline"), "commline carries it: \(sent.stdout) \(sent.stderr)")
+  }
+
   @Test func aBrokenSettingsScriptRoutesASendToTheFileMailboxAndSaysSoInJSON() async throws {
     let world = try await World(bobMode: "commline", aliceMode: "commline")
     await #expect(try world.run(["--as", "alice", "status"]).status == 0, "the cache is written")
@@ -320,6 +338,19 @@ private let realHome = FileManager.default.homeDirectoryForCurrentUser.path
 
     #expect(result.status == 1, "exit 1: \(result.stdout)")
     #expect(result.stderr.contains("state_dir_untrusted"), "the code: \(result.stderr)")
+  }
+
+  @Test func nothingIsWrittenIntoAChosenStateFolderThatOthersCanWrite() async throws {
+    let world = try await World()
+    let state = world.folder.file("state/alice")
+    try FileManager.default.createDirectory(atPath: state, withIntermediateDirectories: true)
+    #expect(chmod(state, 0o777) == 0, "the folder is opened to everyone")
+
+    let result = try await world.run(["--as", "alice", "--state-dir", state, "--json", "inbox"])
+
+    #expect(result.stderr.contains("state_dir_untrusted"), "refused: \(result.stderr)")
+    let left = try FileManager.default.contentsOfDirectory(atPath: state)
+    #expect(left.isEmpty, "and no cache or event log is written there: \(left)")
   }
 
   @Test func theRealHomeIsNeverTouched() async throws {

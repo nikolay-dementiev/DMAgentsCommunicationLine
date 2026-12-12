@@ -56,13 +56,13 @@ final class World: @unchecked Sendable {
   }
 
   /// Writes the settings document and the script that prints it, in the default settings folder.
-  func writeSettings(agent: String, mode: String, peerMode: String) throws {
+  func writeSettings(agent: String, mode: String, peerMode: String, file: Bool = true) throws {
     let isAlice = agent == "alice"
     let me = isAlice ? alice : bob
     let other = isAlice ? bob : alice
     let role = isAlice ? "ALPHA" : "BETA"
     let otherRole = isAlice ? "BETA" : "ALPHA"
-    let document: [String: Any] = [
+    var document: [String: Any] = [
       "version": 1, "agent": agent, "family": "fam", "mode": mode,
       "state_dir": folder.file("state/\(agent)"),
       "file": [
@@ -81,6 +81,7 @@ final class World: @unchecked Sendable {
         ]
       ],
     ]
+    if !file { document["file"] = nil }
     let data = try JSONSerialization.data(withJSONObject: document, options: [.sortedKeys])
     let documentPath = folder.file("docs/\(agent).json")
     try FileManager.default.createDirectory(

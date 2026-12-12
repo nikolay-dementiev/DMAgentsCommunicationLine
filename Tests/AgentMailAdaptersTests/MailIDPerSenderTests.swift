@@ -66,6 +66,19 @@ import Testing
     #expect(report.items.count == 2, "one item per sender: \(report.items)")
   }
 
+  @Test func readAndAckNameTheSenderOfASharedMailID() async throws {
+    folder.write("box/MAILBOX.md", "")
+    _ = try await send(from: "ALPHA")
+    _ = try await send(from: "BETA")
+    let mine = set()
+
+    let read = try await mine.read("\(idA)@bob")
+    let acknowledged = try await mine.acknowledge("\(idA)@bob")
+
+    #expect(read.item.shownKey == "\(idA)@bob", "the key that `ack` accepts is shown")
+    #expect(acknowledged.shownKey == "\(idA)@bob", "and the handled message is named")
+  }
+
   @Test func aSharedMailIDIsAcknowledgedOneSenderAtATime() async throws {
     folder.write("box/MAILBOX.md", "")
     _ = try await send(from: "ALPHA")

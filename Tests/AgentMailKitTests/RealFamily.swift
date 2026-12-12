@@ -80,6 +80,16 @@ final class RealFamily: @unchecked Sendable {
     }
   }
 
+  /// Sends from bob to alice on commline only.
+  func sendBack(_ id: String) async throws {
+    let peer = Peer(name: "alice", role: "ALPHA", principalID: alice.principalID, mode: .dual)
+    let mail = OutgoingMail(mailID: id, tag: "INFO", subject: "Back", body: "B", route: .dual)
+    guard let channel = master.agents["bob"]?.commline else { return }
+    _ = try await CommlineChannel(
+      config: channel, peers: [peer], runner: FoundationProcessRunner(), timeout: .seconds(5)
+    ).deliver(mail, to: peer)
+  }
+
   /// Sets the mode of every agent in the master.
   func setModes(_ mode: String) {
     guard

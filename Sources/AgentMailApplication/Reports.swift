@@ -53,6 +53,8 @@ public struct ReadReport: Sendable, Equatable {
 
 public struct AckReport: Sendable, Equatable {
   public let key: ItemKey
+  /// What a person types to name the handled message.
+  public var shownKey: String { key.value }
   /// The ledger already held this key before the call.
   public let alreadyHandled: Bool
   /// Channels whose copy is acknowledged.
