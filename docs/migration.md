@@ -104,6 +104,19 @@ A second run with the same names is refused while those principals are enabled, 
    next run; the new run creates new principals with new ids and new token files. The old token files and
    instruction files stay in the store folder and are harmless.
 
+### When a run is interrupted
+
+The run undoes its work only when a step fails. If it is stopped from outside (Ctrl-C, a closed terminal, a power
+cut), nothing is undone: the principals it had made stay enabled, their files stay, and so do their read grants. A
+second run is then refused because an enabled principal with one of the names exists. To clean up:
+
+1. `commline grant list`, and `commline grant revoke <id>` for every live grant whose reader is one of the
+   left-over principals (`commline principal list` shows their ids).
+2. `commline principal disable <id>` for each of them.
+3. Move aside their mail command files, and run again.
+
+Disabling a principal does not revoke its grants: a later `principal enable` would give it the family's mail back.
+
 ## Parallel run (optional)
 
 A family may keep its old transport next to commline for a while. Which of them carries the mail of each agent is

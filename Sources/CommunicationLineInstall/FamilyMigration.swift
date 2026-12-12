@@ -417,7 +417,8 @@ public struct FamilyMigration {
         entry["enabled"] == .bool(true), planned.contains(name)
       else { return nil }
       return PreflightFailure(
-        "an enabled principal named \(name) already exists in family \(plan.family)")
+        "an enabled principal named \(name) already exists in family \(plan.family); "
+          + "if an earlier run was interrupted, revoke its grants and disable it first")
     }
   }
 }

@@ -8,6 +8,8 @@ Read this first:
 - **A role no longer gives a right** (schema 10, [below](#roles-are-labels)). The one silent narrowing: an older
   `commline` that creates a principal with `--role head` against a 0.2.0 service gets a label and no right to read
   the family. `commline` and `commline-service` are installed together.
+- `--role head` on any 0.2.0 command, `agent add` and `principal create` included, makes a label only and exits 0.
+  Reading the family needs a read grant (`commline grant add`) or `"reads_family": true` in a family plan.
 - The schema goes from 6 (0.1.0) to 10. The new service migrates the store when it starts; there is no way back to
   a 0.1.0 service on the same store.
 
@@ -364,6 +366,9 @@ change of the master file is compared and written under a lock. The statuses are
 - While the settings are stale (`stale_settings`), an agent with a file mailbox cannot `resend` a message either,
   also one whose first route was commline only.
 - The basic mode has no separation between agents of one account (see [install](install.md#trust-in-this-release)).
+
+- A `family migrate` that is stopped from outside undoes nothing: principals and read grants stay. Disabling a
+  principal does not revoke its grants; see [the clean-up](migration.md#when-a-run-is-interrupted).
 
 ## Not in this release
 
