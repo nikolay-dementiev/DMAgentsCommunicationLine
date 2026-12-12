@@ -45,9 +45,14 @@ enum StatusTool {
       )
       .reconcile(master: master, family: family)
       findings += report.findings
-      degraded += report.degraded.map {
-        ["agent": $0.agent, "channel": NSNull(), "reason": $0.reason]
-      }
+      // The row of an agent has said what is wrong with its ledger already.
+      let ledgerSaid = Set(
+        degraded.compactMap {
+          ($0["reason"] as? String)?.hasPrefix("ledger") == true ? $0["agent"] as? String : nil
+        })
+      degraded += report.degraded
+        .filter { !($0.reason.hasPrefix("ledger") && ledgerSaid.contains($0.agent)) }
+        .map { ["agent": $0.agent, "channel": NSNull(), "reason": $0.reason] }
     }
     let clean = degraded.isEmpty && findings.isEmpty
     let status: KitExit = clean ? .done : .findings
