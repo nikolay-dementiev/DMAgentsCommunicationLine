@@ -3,13 +3,16 @@
     "m1",
     "m3"
   ],
-  "mail_ids": {},
+  "mail_ids": {
+    "m1": "11111111-1111-4111-8111-111111111111",
+    "m2": "22222222-2222-4222-8222-222222222222"
+  },
   "messages": {
-    "m1": "cf29204c-0f1c-4931-8ac0-dbae00230ba1",
-    "m2": "d3333d25-33d3-4956-b2fd-b4ecb3138953",
-    "m3": "80a54dd9-51d3-4028-9f13-c03f6554879b",
-    "m4": "3d60cdc7-90f3-4cd5-8fb4-752ca73c5752",
-    "m5": "5e45291f-c9e7-4ae4-b44f-046fed65c46d"
+    "m1": "d4eb25e5-91e5-41b5-9ca4-186797898c18",
+    "m2": "942b8fd6-c685-4ca0-a141-2ee93e435923",
+    "m3": "de7ba19b-861c-44a9-b743-070b3ff459cc",
+    "m4": "2ba1ead1-f69e-4dd0-ae24-9adf9163c586",
+    "m5": "788a340c-6f6a-4082-9ef1-5895b2889547"
   },
   "observer": true,
   "pending": {
@@ -25,10 +28,10 @@
     ]
   },
   "principals": {
-    "alice": "7394347c-2034-44f6-b4ff-3110ef911fe3",
-    "bob": "24a77a7f-7207-4bbb-8846-82078bee0acc",
-    "carol": "f885b925-c5eb-48ff-bfcf-51469599ece8",
-    "lead": "da088173-39f7-4b4b-a0c1-7cf8a2c41143"
+    "alice": "086e2a29-a22d-4f77-ab79-1f611a8fdb25",
+    "bob": "0fb9c72b-f76b-409f-8f95-b370bb89ddfb",
+    "carol": "4c68d781-d4c8-47a2-a437-87988ff3a2f2",
+    "lead": "e08e3b2e-c69c-4efc-b21c-d86f92984630"
   },
   "schema_version": 9,
   "subjects": {
