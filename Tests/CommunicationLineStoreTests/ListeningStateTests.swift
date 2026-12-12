@@ -7,11 +7,13 @@ import Testing
 @Suite struct ListeningStateTests {
   /// Parks `token` in a wait on another thread; returns once the quota counts one more place.
   ///
-  /// The wait lasts `seconds` (long by default) or until the returned token is cancelled, so what a
-  /// test asserts while it is parked never depends on how fast the test gets back to run.
+  /// The wait lasts `seconds` or until the returned token is cancelled, so what a
+  /// test asserts while it is parked never depends on how fast the test gets back to run. The
+  /// default is longer than any step a test moves the fixture clock by: a wait whose time has run
+  /// out on that clock ends at its next look, which is the race this value closes.
   @discardableResult
   private func park(
-    _ fixture: MessagingFixture, token: CredentialToken, seconds: TimeInterval = 60
+    _ fixture: MessagingFixture, token: CredentialToken, seconds: TimeInterval = 600
   ) async throws -> WaitCancellation {
     nonisolated(unsafe) let messages = fixture.messages
     let cancellation = WaitCancellation()
