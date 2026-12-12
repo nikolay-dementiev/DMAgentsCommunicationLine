@@ -129,7 +129,8 @@ public final class CommlineTestService: @unchecked Sendable {
   init(root: String) { self.root = root }
 
   deinit {
-    stopBlocking()
+    // Only a signal: waiting for the exit belongs to an explicit `await stop()`.
+    if let process, process.isRunning { Foundation.kill(process.processIdentifier, SIGKILL) }
     try? FileManager.default.removeItem(atPath: root)
   }
 
@@ -205,9 +206,17 @@ public final class CommlineTestService: @unchecked Sendable {
   }
 
   private func waitForExit(_ process: Process, seconds: Double) -> Bool {
-    let deadline = Date().addingTimeInterval(seconds)
-    while process.isRunning && Date() < deadline { usleep(20_000) }
-    return !process.isRunning
+    Blocking.waitForExit(process, seconds: seconds)
+  }
+
+  /// The number of `commline wait` processes of this service's store, listed with `ps`.
+  public func waitProcessCount() async throws -> Int {
+    let table = try await OffPool.run {
+      try Self.execute("/bin/ps", ["-ax", "-o", "command"], environment: [:]).stdout
+    }
+    return table.split(separator: "\n").filter {
+      $0.contains(self.store) && $0.contains(" wait")
+    }.count
   }
 
   public func restart() async throws {
@@ -258,7 +267,7 @@ public final class CommlineTestService: @unchecked Sendable {
         throw HarnessError(
           description: "the test commline service did not start; see \(root)/service.log")
       }
-      usleep(50_000)
+      Blocking.pause(milliseconds: 50)
     }
   }
 
@@ -273,7 +282,7 @@ public final class CommlineTestService: @unchecked Sendable {
       guard Date() < deadline else {
         throw HarnessError(description: "owner init failed: \(result.stderr)")
       }
-      usleep(100_000)
+      Blocking.pause(milliseconds: 100)
     }
   }
 
@@ -298,28 +307,10 @@ public final class CommlineTestService: @unchecked Sendable {
     child.standardError = err
     child.standardInput = FileHandle.nullDevice
     try child.run()
-    // Both pipes are drained at once: a child that fills one while the other is read would block.
-    let errBox = DataBox()
-    let errThread = Thread {
-      errBox.set(err.fileHandleForReading.readDataToEndOfFile())
-      errBox.done.signal()
-    }
-    errThread.start()
-    let outData = out.fileHandleForReading.readDataToEndOfFile()
-    errBox.done.wait()
-    let errData = errBox.data
-    child.pollUntilExit()
+    let (outData, errData) = Blocking.collect(child, out: out, err: err)
     return (
       child.terminationStatus, String(decoding: outData, as: UTF8.self),
       String(decoding: errData, as: UTF8.self)
     )
   }
-}
-
-private final class DataBox: @unchecked Sendable {
-  let done = DispatchSemaphore(value: 0)
-  private let lock = NSLock()
-  private var stored = Data()
-  func set(_ data: Data) { lock.withLock { stored = data } }
-  var data: Data { lock.withLock { stored } }
 }
