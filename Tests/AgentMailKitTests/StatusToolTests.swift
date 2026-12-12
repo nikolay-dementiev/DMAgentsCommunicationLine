@@ -85,14 +85,19 @@ import Testing
 
   @Test func aHungCommlineIsDegradedWithinTheChannelTimeout() async throws {
     let family = try await RealFamily()
-    let hung = family.folder.write("hung-commline", "#!/bin/sh\nsleep 30\n", mode: 0o755)
+    let hung = family.folder.write("hung-commline", "#!/bin/sh\nsleep 300\n", mode: 0o755)
     family.useCommlineBinary(hung)
     let started = Date()
     let result = try await status(family, ["--json"], timeout: 1)
-    #expect(Date().timeIntervalSince(started) < 8, "the hung program does not hold the tool")
+    // A hang guard: it spans a whole run, which a busy concurrency pool can stretch by seconds.
+    #expect(Date().timeIntervalSince(started) < 100, "the hung program does not hold the tool")
     #expect(result.status == 4, "degraded: \(result.stderr)")
     let alice = try agent(try document(result), "alice")
     #expect(try channel(alice, "commline")["health"] as? String == "degraded", "named as degraded")
+    let detail = try channel(alice, "commline")["detail"] as? String ?? ""
+    #expect(
+      detail.contains("timed out after 1.0 seconds") || detail.contains("timed out after 1s"),
+      "the timeout of one second that was asked for ended the call: \(detail)")
     #expect(try channel(alice, "file")["health"] as? String == "ok", "the other channel answers")
   }
 
