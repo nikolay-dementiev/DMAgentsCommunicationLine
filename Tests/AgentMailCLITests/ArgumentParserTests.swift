@@ -102,4 +102,13 @@ private func parse(_ arguments: [String], environment: [String: String] = [:]) t
       }
     }
   }
+  @Test(arguments: ["", "a:b", "a[b", "a]b", "a\nb"])
+  func aTagThatWouldBreakAHeaderIsAUsageError(tag: String) {
+    #expect(throws: UsageError.self) {
+      try ArgumentParser.parse(
+        ["--as", "a", "send", "--to", "b", "--tag", tag, "--subject", "s", "--body-file", "f"],
+        environment: [:])
+    }
+  }
+
 }
