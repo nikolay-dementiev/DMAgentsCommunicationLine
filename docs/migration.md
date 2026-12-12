@@ -1,6 +1,6 @@
 # Moving an agent family to commline
 
-Status: open until the v0.2 release.
+Status: settled as of the v0.2 release.
 
 A family is a group of agents that work together. This page is the checklist for moving one family from
 another way of passing messages (files, a shared folder, a chat) to commline. `commline family migrate` does the

@@ -61,7 +61,7 @@ A change writes the value and its audit row in one transaction.
 
 ## Version 2
 
-Principals, credentials and owner-managed rights. All of it is new and open until the v0.2 release.
+Principals, credentials and owner-managed rights.
 
 | Table | Columns | Rules |
 |---|---|---|
@@ -75,7 +75,7 @@ Enabling it again sets `enabled` and, in the same transaction, revokes any crede
 
 ## Version 3
 
-Messages and their deliveries. All of it is new and open until the v0.2 release.
+Messages and their deliveries.
 
 | Table | Columns | Rules |
 |---|---|---|
@@ -92,7 +92,7 @@ deleted, which is how retention will reclaim it. Index `deliveries_by_recipient`
 
 ## Version 4
 
-The activity log. New and open until the v0.2 release.
+The activity log.
 
 | Table | Columns | Rules |
 |---|---|---|
@@ -114,15 +114,11 @@ The activity log. New and open until the v0.2 release.
 
 ## Version 5
 
-New and open until the v0.2 release.
-
 | Trigger | Rule |
 |---|---|
 | `settings_audit_cannot_be_replaced` | An insert into `settings_audit` that reuses a stored id is refused, so `INSERT OR REPLACE` cannot rewrite an audit record. The same guarantee as the activity log: it holds against the service and ordinary SQL, not against someone who can edit the file and drop triggers. |
 
 ## Version 6
-
-New and open until the v0.2 release.
 
 | Trigger | Rule |
 |---|---|
@@ -132,8 +128,6 @@ New and open until the v0.2 release.
 Version 6 does not repair a database that already holds a row with id -1 in `activity` or `settings_audit`. Such a row could only be written by an explicit insert, and versions 4 and 5 were never released, so only a development database can carry one; it has to be recreated.
 
 ## Version 7
-
-New and open until the v0.2 release.
 
 | Object | Rule |
 |---|---|
@@ -145,8 +139,6 @@ The migration fills `pending_counts` from the deliveries that are pending when i
 
 ## Version 8
 
-New and open until the v0.2 release.
-
 | Object | Rule |
 |---|---|
 | table `observer_credential` | One row per observer token ever issued: `id`, `kind` (always `observer`), `digest` (SHA-256 of the token, 64 hex characters, unique), `issued_at_ms` and `revoked_at_ms` (`NULL` while the token is live) |
@@ -156,7 +148,7 @@ The observer token is kept apart from `credentials` because every row there othe
 
 ## Version 9
 
-The Mail-Id of a message. New and open until the v0.2 release.
+The Mail-Id of a message.
 
 | Object | Rule |
 |---|---|
@@ -173,7 +165,7 @@ that sender.
 
 ## Version 10
 
-The role is a free label and gives no right. New and open until the v0.2 release.
+The role is a free label and gives no right.
 
 | Object | Rule |
 |---|---|

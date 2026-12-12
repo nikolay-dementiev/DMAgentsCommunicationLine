@@ -2,7 +2,7 @@
 
 The catalog is the single place where a shipped tunable number is written:
 `Sources/CommunicationLineStore/Resources/settings-defaults.json`. Product code reads defaults from the
-catalog and never repeats them. The catalog is new and open until the v0.2 release.
+catalog and never repeats them. The catalog is settled as of the v0.2 release.
 
 ## Resource format
 
@@ -118,7 +118,7 @@ Deciding who may change a setting is not part of this layer.
 
 `messaging.wait` is the default and the maximum time a wait may stay parked; zero turns parked waits off, so a wait only reports pending mail.
 The subject and body limits count UTF-8 bytes. The three `messaging.*` size keys are v0.1 proposals that split the
-`wire.text` limits of the design into one key each; they are open until the v0.2 release.
+`wire.text` limits of the design into one key each; they are settled as of the v0.2 release.
 `service.frame_max` is a v0.1 proposal too: the largest frame on the service socket. The default admits a message at
 the size limits even when every character is escaped in JSON. The service reads it once, at start.
 
@@ -138,7 +138,7 @@ whole request, counted from the accept, and to take the answer; the per-read tim
 `cleanup.interval`, `limits.connections` and `service.request_deadline` are read once, at start. A zero in the design
 means "disabled"; the v0.1 ranges for these three start at 1.
 
-The keys added in 0.2 (W2) are v0.2 proposals and stay open until the 0.2 release:
+The keys added in 0.2 (W2) came with 0.2:
 
 - `limits.connections.owner_reserve`: how many of `limits.connections` places only an owner request may use (see [service](service.md#connections-and-descriptors)). Read once, at start. Zero keeps nothing back; the service always leaves at least one place to agents.
 - `retention.activity.max_rows`: cleanup deletes the oldest activity records beyond this number, whatever their age.

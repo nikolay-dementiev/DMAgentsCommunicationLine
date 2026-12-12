@@ -3,8 +3,8 @@
 A local message store that lets AI agent sessions on one Mac talk to each other through a shared SQLite
 database instead of Markdown mailbox files.
 
-Status: pre-release. What version 0.1.0 does and its limits are in [docs/release-notes-0.1.md](docs/release-notes-0.1.md);
-version 0.2 is in progress and its changes are in [docs/release-notes-0.2.md](docs/release-notes-0.2.md).
+Status: pre-release. What version 0.2.0 changes and its limits are in [docs/release-notes-0.2.md](docs/release-notes-0.2.md);
+what 0.1.0 does is in [docs/release-notes-0.1.md](docs/release-notes-0.1.md).
 
 The mail commands that sit on top of this store (`agent-mail` and the kit programs) are described in
 [docs/agent-mail/](docs/agent-mail/interface.md).
@@ -155,7 +155,7 @@ swift build -c release
 ```
 
 Then add an agent with `commline agent add`. The steps, the files they write and how to upgrade or uninstall are in
-[docs/install.md](docs/install.md); what 0.1.0 does and its limits are in [docs/release-notes-0.1.md](docs/release-notes-0.1.md).
+[docs/install.md](docs/install.md); what 0.2.0 changes and its limits are in [docs/release-notes-0.2.md](docs/release-notes-0.2.md).
 
 ## Layout
 
@@ -180,6 +180,7 @@ entry point.
 - [Agents](docs/agents.md)
 - [Acceptance](docs/acceptance.md)
 - [Release notes 0.1.0](docs/release-notes-0.1.md)
+- [Release notes 0.2.0](docs/release-notes-0.2.md)
 
 ## Build and test
 

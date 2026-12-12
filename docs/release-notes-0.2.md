@@ -1,7 +1,15 @@
-# CommunicationLine 0.2.0 (in progress)
+# CommunicationLine 0.2.0
 
-Version 0.2 moves every agent family onto commline. This file grows with each step; the version number in the
-programs does not change until the release.
+Version 0.2 moves every agent family onto commline. `commline --version` and `commline-service --version` print
+`0.2.0`. The sections follow the order in which the work was done.
+
+Read this first:
+
+- **A role no longer gives a right** (schema 10, [below](#roles-are-labels)). The one silent narrowing: an older
+  `commline` that creates a principal with `--role head` against a 0.2.0 service gets a label and no right to read
+  the family. `commline` and `commline-service` are installed together.
+- The schema goes from 6 (0.1.0) to 10. The new service migrates the store when it starts; there is no way back to
+  a 0.1.0 service on the same store.
 
 ## W1: who exists and who listens
 
@@ -51,7 +59,7 @@ The service keeps working with many agents, and the owner can always reach it.
 
 New error codes, both of class request (exit status 8): `too_many_connections`, `storage_full`. New settings keys:
 `limits.connections.owner_reserve`, `retention.activity.max_rows`, `limits.activity.refusal_window`,
-`storage.refusal_percent`, `messaging.wait_recheck`. Contracts stay open until the 0.2 release.
+`storage.refusal_percent`, `messaging.wait_recheck`.
 
 Known limits of v0.1 that this closes: no flood control for the activity log; no reserve of connection slots for the
 owner; no storage budget that refuses writes; parked waits not re-authenticated; the pending count not taken under
@@ -89,7 +97,7 @@ A program that is not an agent can watch the system.
   `limits.connections` minus `limits.connections.owner_reserve` waits.
 
 No new error codes and no new settings keys. Every request of an observer is recorded in the activity log under
-the actor `observer`, a successful read included. Contracts stay open until the 0.2 release.
+the actor `observer`, a successful read included.
 - The connection deadlines (`service.request_deadline` and the classification deadline) run on a timer thread of the
   service, not on the shared dispatch pool, so a busy or blocked pool can no longer delay a cut. Before this a
   runner with the pool full of blocked work never cut a silent connection.
@@ -122,8 +130,7 @@ Known limits of W3:
 
 Contracts added in W4: the command and its flags, the plan file format, the text and JSON reports, and the use of
 exit statuses 0, 1, 2 and 10 by this command (a plan problem is 2; a failed check, creation or proof is 1).
-No new exit status, error code, settings key, wire operation or schema change. Contracts stay open until the 0.2
-release.
+No new exit status, error code, settings key, wire operation or schema change.
 
 ## W4a: the Mail-Id and the agent documents
 
@@ -148,8 +155,7 @@ Contracts added in W4a: schema version 9; the optional wire argument `mail_id` o
 `duplicate_mail_id` and `invalid_mail_id`; the documents of `send`, `inbox`, `read` and `wait`; `send --mail-id`, the
 Mail-Id in the text of `inbox` and `read`, and exit status 8 for an answer that lacks the Mail-Id that was asked for.
 Unchanged: the exit statuses and their meanings, every other error code, wire operation and command, the settings
-keys, the text of `send`, `wait` and `acknowledge`, and the files `agent add` writes. Contracts stay open until the
-0.2 release.
+keys, the text of `send`, `wait` and `acknowledge`, and the files `agent add` writes.
 
 ## CLI-1: one catalog, help, and the command section of the README
 
@@ -175,7 +181,6 @@ Unchanged: what any command line does apart from help and the pointer line, the 
 the error codes, the wire, the schema and the settings keys. Required options and groups of which exactly one is needed are now checked before the socket is looked up and the token is read, so a command line that
 lacks one exits 2 where an unreadable token used to exit 10 first. A usage error that used to print a hand-written usage
 line for a host command now says which option does not apply and prints the usage line generated from the catalog.
-Contracts stay open until the 0.2 release.
 
 ## CLI-3: the JSON convention
 
@@ -190,7 +195,7 @@ exceptions.
   `invalid_response`, `mail_id_not_honoured`, `socket_path_too_long`, `not_installed`, `host_command_failed` and
   `commline_failed`; none is spelled like a code of the service.
 - `wait --until-mail --json` prints the `wait` document, `{"outcome":"mail","version":1}`, and exits 0.
-- `--version --json` prints `{"program_version":"0.1.0","version":1}`, only as exactly those two arguments, in
+- `--version --json` prints `{"program_version":"0.2.0","version":1}`, only as exactly those two arguments, in
   either order. `--version` alone is unchanged.
 - `--home` must be an absolute path, as a usage error (exit status 2): `--home rel`, `--home ./x` and `--home=~/x`
   are refused, in both forms of the option.
@@ -199,7 +204,7 @@ exceptions.
 
 Contracts added in CLI-3: the error document and its codes, the document of `wait --until-mail --json`, the
 document of `--version --json`, and the rule for `--home`. Unchanged: the text of every command, the exit status
-numbers, every success document, the wire codes, the wire and the schema. Contracts stay open until the 0.2 release.
+numbers, every success document, the wire codes, the wire and the schema.
 
 ## Host commands and their own home
 
@@ -216,7 +221,7 @@ whatever the file named. See [install](install.md#recovering-the-owner-token).
 An empty `--home`, or one of whitespace only, is now a usage error (exit status 2) for every command that takes the
 option; before this change it was accepted as a path.
 
-No new exit status, setting, wire operation or schema change. Contracts stay open until the 0.2 release.
+No new exit status, setting, wire operation or schema change.
 
 ## CLI-5: JSON for the host commands, exit statuses by class, bounded waiter
 
@@ -241,7 +246,7 @@ Contracts added in CLI-5: the four host documents, the exit statuses of `agent a
 the refusal of control characters and backticks by the service, the bound of the waiter, and the text of the
 token-file failure and of the host failures above. Unchanged: the wire, the schema, the instruction and command
 file templates, every existing success document and text of the service commands, and the codes and statuses of
-[the JSON convention](json.md) except the rows that were widened. Contracts stay open until the 0.2 release.
+[the JSON convention](json.md) except the rows that were widened.
 
 ## CLI-6: whoami, inbox --all, and the owner check of family migrate
 
@@ -263,8 +268,7 @@ file templates, every existing success document and text of the service commands
 
 Contracts added in CLI-6: the operation and document `whoami`, `commline whoami`, the option `--all` of
 `commline inbox`, and the usage line of `inbox`. Unchanged: the schema, every other operation, document and text,
-the instruction and command file templates, and the exit statuses and codes of `family migrate`. Contracts stay
-open until the 0.2 release.
+the instruction and command file templates, and the exit statuses and codes of `family migrate`.
 
 ## CLI-7: setting list, setting audit, help --json, agent check
 
@@ -293,8 +297,7 @@ open until the 0.2 release.
 Contracts added in CLI-7: the wire operations `setting.list` and `setting.audit` (the operation lists of
 `whoami` gain them), the commands `setting list`, `setting audit` and `agent check`, the form `--json` of `help`,
 four documents (version 1), and the exit status 12. Unchanged: the schema, every other operation, document and
-text, the instruction and command file templates, and the exit statuses 0 to 11. Contracts stay open until the
-0.2 release.
+text, the instruction and command file templates, and the exit statuses 0 to 11.
 
 ## Corrections before the release
 
@@ -315,3 +318,54 @@ text, the instruction and command file templates, and the exit statuses 0 to 11.
   run `mail-settings generate` again after the upgrade.
 - Long commline answers are read whole, and a cut one is reported as cut. `mail-status` reports the ledger of
   every agent and events with impossible times; unexaminable paths and pipes are failures, not empty files.
+- The follow-up to these: a master that cannot be read is not restored over (`not_undone`); a role or tag is checked
+  character by character, and one that would join the header's delimiters is refused; a created file has its mode
+  before it has its name; `commline-service` says in words why it cannot start; `mail-status` names a corrupt
+  ledger once; a send into a mailbox that was replaced meanwhile fails and says to send again.
+
+## The mail programs and the switch kit
+
+New in this release, built from the same package; `commline install` does not install them.
+
+- `agent-mail` is one set of mail operations for an agent (status, inbox, read, send, acknowledge, resend, wait)
+  over a Markdown mailbox file, commline, or both, as that agent's settings say. See
+  [its interface](agent-mail/interface.md), [configuration](agent-mail/configuration.md) and
+  [formats](agent-mail/formats.md).
+- The switch kit (`mail-settings`, `mail-flip`, `mail-status`, `mail-retire`) keeps the settings of every agent in
+  one master file and changes which channel carries an agent's mail, with checks and a log. See
+  [the kit](agent-mail/kit.md).
+
+## The kit never hides a failure
+
+What cannot be read is now said and is never taken for "nothing": an agent's settings view, outbox records, ledger,
+event log, outbox folder and the master file are reported as degraded or refuse the operation; the reason of a
+failed step is kept; a JSON document that cannot be encoded and a question that cannot be shown are failures; the
+change of the master file is compared and written under a lock. The statuses are in
+[the kit](agent-mail/kit.md#exit-statuses).
+
+## Roles are labels
+
+- A principal's role is an optional free label. It gives no right to send or to read. `--role` of
+  `commline principal create` and `commline agent add` is optional; `principal create` accepts any label; without
+  one the JSON documents show `"role": null`, `whoami` prints no `role:` line and the list of principals leaves
+  the column empty.
+- What a head could read because it was a head is now a read grant of that principal on its family. Schema version
+  10 creates one for every principal with the role `head`, disabled ones included, and keeps the role as its label.
+  `commline grant list` shows them and `commline grant revoke` removes one.
+- `commline family migrate` needs no lead: a plan lists one agent or more, `role` is optional, and
+  `"reads_family": true` creates the grant. The proof is a ring in plan order, with the step names
+  `agents send to the next` and `agents read and acknowledge`; the report lists the agents in plan order. A plan
+  that labels an agent `head` without saying `reads_family` is refused. See [the command](cli.md#family-migrate).
+- The public type `RoleKind` of `CommunicationLineDomain` is gone.
+
+## Known limits of 0.2.0
+
+- A message sent on both channels whose sender is not among the reader's peers stays two items, one per channel.
+- While the settings are stale (`stale_settings`), an agent with a file mailbox cannot `resend` a message either,
+  also one whose first route was commline only.
+- The basic mode has no separation between agents of one account (see [install](install.md#trust-in-this-release)).
+
+## Not in this release
+
+These come later: a setup that agents lead, waking an idle agent, an install of the mail programs alone, and the
+replacement of a mail installation made by hand while it is in use.
