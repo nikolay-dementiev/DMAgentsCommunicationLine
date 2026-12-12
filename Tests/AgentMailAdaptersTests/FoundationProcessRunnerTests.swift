@@ -50,9 +50,12 @@ import Testing
 
   @Test func aChildThatIgnoresTermIsKilled() async throws {
     let started = ContinuousClock.now
-    let r = try await runner.run(sh("trap '' TERM; sleep 30"), timeout: .milliseconds(300))
+    let r = try await runner.run(sh("trap '' TERM; sleep 120"), timeout: .milliseconds(300))
     #expect(r.timedOut, "timed out")
-    #expect(ContinuousClock.now - started < .seconds(25), "SIGKILL follows SIGTERM, not after 30 s")
+    // The child would live 120 s: a result well before that proves the kill, and the margin
+    // absorbs the time a starved concurrency pool needs to resume this test.
+    #expect(
+      ContinuousClock.now - started < .seconds(100), "SIGKILL follows SIGTERM, not after 120 s")
   }
 
   @Test func outputBeyondTheLimitIsDroppedAndReported() async throws {
