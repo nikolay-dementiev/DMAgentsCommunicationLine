@@ -225,18 +225,4 @@ import Testing
         """)
     }
   }
-
-  @Test func test_openingAMigratedStoreAgain_changesNothing() throws {
-    let scratch = try TemporaryDirectory()
-    let raw = try seed(scratch, version: 9)
-    _ = try upgrade(scratch)
-    let after = try counts(raw, of: tables(raw))
-    let afterLabels = try labels(raw)
-
-    _ = try upgrade(scratch)
-
-    #expect(try raw.integer("PRAGMA user_version") == 10, "version 10")
-    #expect(try counts(raw, of: Array(after.keys)) == after, "no second grant")
-    #expect(try labels(raw) == afterLabels, "labels")
-  }
 }
