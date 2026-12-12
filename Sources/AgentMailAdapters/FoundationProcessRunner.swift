@@ -31,12 +31,11 @@ public struct FoundationProcessRunner: ProcessRunner {
     try? errPipe.fileHandleForWriting.close()
 
     let deadline = DeadlineState()
-    let timer = Task {
-      do { try await Task.sleep(for: timeout) } catch { return }
+    let timer = DeadlineThread(timeout: timeout, grace: .seconds(1)) {
       guard process.isRunning else { return }
       deadline.markTimedOut()
       process.terminate()
-      do { try await Task.sleep(for: .seconds(1)) } catch { return }
+    } kill: {
       if process.isRunning { kill(process.processIdentifier, SIGKILL) }
     }
     // A cancelled caller (the waiter being stopped) must never leave its child running.
@@ -113,9 +112,37 @@ private final class ChildHandle: @unchecked Sendable {
     guard process.isRunning else { return }
     let pid = process.processIdentifier
     process.terminate()
-    DispatchQueue.global().asyncAfter(deadline: .now() + 1) { [process] in
+    Thread.detachNewThread { [process] in
+      Thread.sleep(forTimeInterval: 1)
       if process.isRunning { kill(pid, SIGKILL) }
     }
+  }
+}
+
+/// Ends a child at its deadline: `expire` (SIGTERM) at the timeout, `kill` after the grace period.
+/// It runs on a thread of its own, so a busy concurrency pool or dispatch pool cannot delay the
+/// deadline of a child that must be stopped.
+private final class DeadlineThread: @unchecked Sendable {
+  private let cancelled = DispatchSemaphore(value: 0)
+
+  init(
+    timeout: Duration, grace: Duration, expire: @escaping @Sendable () -> Void,
+    kill: @escaping @Sendable () -> Void
+  ) {
+    Thread.detachNewThread { [cancelled] in
+      guard cancelled.wait(timeout: .now() + timeout.seconds) == .timedOut else { return }
+      expire()
+      guard cancelled.wait(timeout: .now() + grace.seconds) == .timedOut else { return }
+      kill()
+    }
+  }
+
+  func cancel() { cancelled.signal() }
+}
+
+extension Duration {
+  fileprivate var seconds: Double {
+    Double(components.seconds) + Double(components.attoseconds) / 1e18
   }
 }
 
