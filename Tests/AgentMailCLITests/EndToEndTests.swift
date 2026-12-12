@@ -284,6 +284,24 @@ private let realHome = FileManager.default.homeDirectoryForCurrentUser.path
     #expect(status.stdout.contains("settings none"), "and says there are none: \(status.stdout)")
   }
 
+  @Test func agentsThatShareAStateFolderKeepTheirOwnSettingsCache() async throws {
+    let world = try await World()
+    let shared = world.folder.file("shared")
+    try FileManager.default.createDirectory(
+      atPath: shared, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+    for agent in ["alice", "bob"] {
+      _ = try await world.run(["--as", agent, "--state-dir", shared, "status"])
+    }
+    try "#!/bin/bash\nexit 1\n".write(
+      toFile: "\(world.home)/.config/agent-mail/agents_settings_alice.sh", atomically: false,
+      encoding: .utf8)
+
+    let status = try await world.run(["--as", "alice", "--state-dir", shared, "--json", "status"])
+
+    #expect(status.stdout.contains("cache"), "alice still has a cache of her own: \(status.stdout)")
+    #expect(status.stdout.contains("ALPHA"), "and it is hers: \(status.stdout)")
+  }
+
   @Test func theRealHomeIsNeverTouched() async throws {
     let before = [".config/agent-mail", ".local/state/agent-mail"].map {
       FileManager.default.fileExists(atPath: "\(realHome)/\($0)")
