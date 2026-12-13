@@ -170,4 +170,23 @@ struct ClosedStandardErrorEndToEndTests {
 
     #expect(status == 2, "a usage error, not a crash")
   }
+
+  /// `2>&1 | tee log`, where Ctrl-C has ended the reader first.
+  @Test func test_aFailureWithABrokenPipeAsStandardError_keepsItsExitStatus() async throws {
+    let commline = try builtExecutable("commline")
+
+    let status = try await offPool { () throws -> Int32 in
+      let pipe = Pipe()
+      try pipe.fileHandleForReading.close()
+      let process = Process()
+      process.executableURL = commline
+      process.arguments = ["no-such-command"]
+      process.standardError = pipe
+      try process.run()
+      process.waitUntilExit()
+      return process.terminationStatus
+    }
+
+    #expect(status == 2, "a usage error, not the signal of the pipe")
+  }
 }

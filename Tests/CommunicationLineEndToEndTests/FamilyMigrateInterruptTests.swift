@@ -121,6 +121,22 @@ struct FamilyMigrateInterruptTests {
     }
   }
 
+  /// `nohup` and a background job of a script start a program with a signal ignored: that signal
+  /// asks for nothing.
+  @Test func test_aSignalTheCallerHadIgnored_doesNotStopTheRun() async {
+    await #expect(processExitsWith: .success) {
+      _ = Darwin.signal(SIGHUP, SIG_IGN)
+      let world = try await InterruptedWorld()
+
+      let run = try await world.migrate(SIGHUP, at: [.answer("credential.issue", 2)])
+
+      #expect(run.status == 0, "the run finishes: \(run.err)")
+      #expect(
+        try world.runPrincipals().map { $0["enabled"] } == Array(repeating: .bool(true), count: 3),
+        "and keeps what it made")
+    }
+  }
+
   /// A dry run creates nothing, so it keeps the default of every signal.
   @Test func test_aSignalDuringADryRun_endsTheProcess() async {
     await #expect(processExitsWith: .signal(SIGINT)) {
