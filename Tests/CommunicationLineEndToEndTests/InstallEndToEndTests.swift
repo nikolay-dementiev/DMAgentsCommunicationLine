@@ -210,6 +210,8 @@ struct MailProgramsEndToEndTests {
       input: "x\n", environment: environment)
     #expect(await send.waitForExit(seconds: 30) == 0, "sent: \(send.standardError)")
     #expect(await waiter.waitForExit(seconds: 20) == 0, "it woke: \(waiter.standardError)")
+    #expect(
+      waiter.standardOutput.contains("from alice: s"), "for that mail: \(waiter.standardOutput)")
     _ = try await world.uninstall(deleteData: true)
   }
 

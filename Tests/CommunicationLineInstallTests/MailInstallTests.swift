@@ -302,7 +302,11 @@ struct MailUninstallTests {
     _ = try world.installer.installMailPrograms()
     let before = try world.snapshot()
 
-    #expect(throws: UninstallError.noStore) { _ = try uninstall(world, deleteData: true) }
+    let error = #expect(throws: UninstallError.noStore) {
+      _ = try uninstall(world, deleteData: true)
+    }
+    let message = "\(try #require(error))"
+    #expect(message.contains("a store kept by an earlier uninstall"), "not \"no data\": \(message)")
     #expect(try world.snapshot() == before, "nothing is removed")
   }
 

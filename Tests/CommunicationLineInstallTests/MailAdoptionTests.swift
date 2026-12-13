@@ -14,6 +14,13 @@ extension MailWorld {
       launchd: launchd, readiness: AlwaysReady(), connect: { _ in service })
   }
 
+  func installer(at time: Date) -> Installer {
+    let service = FakeOwnerService()
+    return Installer(
+      layout: HostLayout(home: home.url), executableFolder: executables.url, userID: 501,
+      launchd: launchd, readiness: AlwaysReady(), connect: { _ in service }, now: { time })
+  }
+
   static func handMadeManifestText(of names: [String] = MailWorld.names) -> String {
     let lines = names.map { "\(sha256("old \($0)"))  \($0)" }
     return (["commit 0000000000000000000000000000000000000000", "built 2000-01-01 make"] + lines)
@@ -180,6 +187,22 @@ struct MailAdoptionTests {
     #expect(try world.snapshot() == before, "nothing is written through it")
   }
 
+  @Test func test_twoTakeOversInOneSecond_keepTwoRollbackFolders() throws {
+    let world = try MailWorld()
+    var folders: [String] = []
+    for _ in 0..<2 {
+      try world.installByHand()
+      try? FileManager.default.removeItem(at: world.manifest)
+      let installer = world.installer(at: Date(timeIntervalSince1970: 0))
+      folders.append(try #require(try installer.installMailPrograms().rollbackFolder))
+    }
+
+    #expect(
+      folders.map { URL(fileURLWithPath: $0).lastPathComponent }
+        == ["rollback-19700101-000000", "rollback-19700101-000000-2"],
+      "the second does not write into the first")
+  }
+
   @Test func test_everyDifferenceIsNamedAtOnce() throws {
     let world = try MailWorld()
     try world.installByHand()
@@ -248,6 +271,64 @@ struct MailAdoptionTests {
     let kept = try world.snapshot().keys.filter { $0.hasSuffix("manifest.txt") }
     #expect(kept.count == 1 && kept.allSatisfy { $0.contains("rollback-") }, "kept: \(kept)")
     _ = try world.healthyInstaller().installMailPrograms()
+  }
+
+  @Test func test_aTakeOverThatFails_saysWhereTheOldFilesAreKept() throws {
+    let world = try MailWorld(files: StoppingFiles(allowed: 10))
+    try world.installByHand()
+
+    let error = #expect(throws: InstallError.self) {
+      _ = try world.installer.installMailPrograms()
+    }
+
+    let message = "\(try #require(error))"
+    #expect(message.contains(world.folder.path + "/rollback-"), "where they are: \(message)")
+  }
+
+  private func setMode(_ mode: Int, _ folder: URL) throws {
+    try FileManager.default.setAttributes([.posixPermissions: mode], ofItemAtPath: folder.path)
+  }
+
+  @Test func test_aMailFolderThatCannotBeRead_refusesInstallAndUninstallAndSaysSo() throws {
+    let world = try MailWorld()
+    _ = try world.installer.installMailPrograms()
+    try setMode(0o000, world.bin)
+    defer { try? setMode(0o700, world.bin) }
+
+    let install = #expect(throws: InstallError.self) {
+      _ = try world.installer.installMailPrograms()
+    }
+    let removal = #expect(throws: UninstallError.self) { try uninstall(world) }
+
+    let installMessage = "\(try #require(install))"
+    #expect(installMessage.contains("could not be checked"), "what failed: \(installMessage)")
+    #expect(installMessage.contains("nothing was changed"), "nothing was: \(installMessage)")
+    let removalMessage = "\(try #require(removal))"
+    #expect(removalMessage.contains("could not be checked"), "what failed: \(removalMessage)")
+    #expect(removalMessage.contains("nothing was removed"), "nothing was: \(removalMessage)")
+  }
+
+  /// The message of a failed uninstall says to run `commline install`, so commline must still be there.
+  @Test func test_uninstallThatCannotRemoveAMailProgram_leavesCommlineInPlace() throws {
+    let world = try MailWorld()
+    _ = try world.installer.install()
+    try setMode(0o500, world.bin)
+    defer { try? setMode(0o700, world.bin) }
+
+    #expect(throws: (any Error).self) { try uninstall(world) }
+
+    let client = HostLayout(home: world.home.url).clientBinary
+    #expect(FileManager.default.fileExists(atPath: client.path), "commline was not removed first")
+  }
+
+  @Test func test_uninstallWithoutTheCommlineManifest_whileItsAgentIsThere_removesNothing() throws {
+    let world = try MailWorld()
+    _ = try world.installer.install()
+    try FileManager.default.removeItem(at: HostLayout(home: world.home.url).manifestURL)
+    let before = try world.snapshot()
+
+    #expect(throws: UninstallError.notInstalled) { try uninstall(world) }
+    #expect(try world.snapshot() == before, "it is not taken for a mail-only install")
   }
 
   @Test(arguments: [false, true])

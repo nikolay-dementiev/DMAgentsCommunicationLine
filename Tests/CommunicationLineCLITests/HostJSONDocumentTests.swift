@@ -66,6 +66,21 @@ struct HostJSONDocumentTests {
       ).run(withToken + ["--home", home])
     }
 
+    /// The same command as the installed `commline` runs it: from the folder it was placed in.
+    func runInstalled(_ arguments: [String]) -> Int32 {
+      output = ""
+      errors = ""
+      let installed = SystemHostCommands(
+        executableFolder: layout.binFolder, userID: 501, defaultHome: layout.home,
+        launchd: launchd, readiness: Ready(), connect: { _ in Service { _ in .success() } })
+      return CommandRunner(
+        connect: { _ in FakeConnection() },
+        tokenReader: TokenReader(standardInput: { nil }, userID: UInt32(geteuid())),
+        standardOutput: { self.output += $0 + "\n" }, standardError: { self.errors += $0 + "\n" },
+        host: installed
+      ).run(arguments + ["--home", home])
+    }
+
     func document() throws -> [String: Any] {
       let line = output.trimmingCharacters(in: .newlines)
       #expect(!line.contains("\n"), "exactly one line: \(output)")
@@ -155,6 +170,18 @@ struct HostJSONDocumentTests {
     let mail = MailLayout(home: URL(fileURLWithPath: world.home))
     #expect(status == 0, "placed: \(world.errors)")
     #expect(world.output == "installed\nmail programs: \(mail.binFolder.path)\n", "two lines")
+  }
+
+  @Test func test_install_byTheInstalledCommline_saysTheMailProgramsWereLeft() throws {
+    let world = try World()
+    _ = world.run(["install"])
+    world.output = ""
+
+    _ = world.runInstalled(["install"])
+
+    #expect(
+      world.output.contains("mail programs: left as they are"),
+      "it is said: \(world.output) \(world.errors)")
   }
 
   @Test func test_install_text_isUnchanged() throws {
