@@ -49,7 +49,9 @@ public struct ScriptSettingsSource: SettingsScript {
       throw Fault(description: "could not start \(path): \(error)")
     }
     if result.timedOut { throw Fault(description: "\(path) timed out") }
-    if result.truncated { throw Fault(description: "\(path) printed more than 256 KiB") }
+    if result.truncated {
+      throw Fault(description: "\(path) printed more than 256 KiB or left its output open")
+    }
     guard result.status == 0 else {
       let note = String(decoding: result.stderr.prefix(200), as: UTF8.self)
       throw Fault(description: "\(path) exited \(result.status): \(note)")

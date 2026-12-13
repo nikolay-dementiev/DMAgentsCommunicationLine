@@ -128,7 +128,7 @@ public struct CommlineChannel: Channel {
     }
     if result.truncated {
       throw ChannelError.unavailable(
-        "commline answered with more than can be read: longer than \(Self.outputLimit) bytes")
+        "the commline answer is cut: longer than \(Self.outputLimit) bytes, or left open")
     }
     return result
   }

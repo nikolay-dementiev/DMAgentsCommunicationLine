@@ -155,10 +155,15 @@ public struct Waiter: Sendable {
   private func probeSucceeds(_ source: any MailWaitSource) async -> Bool {
     do {
       try await source.probe()
+    } catch {
+      noteFailedProbe(source.channel, error)
+      return false
+    }
+    do {
       try state.set(nil, for: source.channel)
       return true
     } catch {
-      noteFailedProbe(source.channel, error)
+      noteStateNotSaved(source.channel, error)
       return false
     }
   }
@@ -170,9 +175,13 @@ public struct Waiter: Sendable {
       health.reason = "\(error)"
       try state.set(health, for: channel)
     } catch {
-      events.record(
-        Event(kind: "degraded", channel: channel, detail: "channel state not saved: \(error)"))
+      noteStateNotSaved(channel, error)
     }
+  }
+
+  private func noteStateNotSaved(_ channel: ChannelID, _ error: Error) {
+    events.record(
+      Event(kind: "degraded", channel: channel, detail: "channel state not saved: \(error)"))
   }
 
   private func wake(_ channel: ChannelID, reason: String) -> WaitOutcome {
@@ -181,8 +190,7 @@ public struct Waiter: Sendable {
     do {
       try state.set(health, for: channel)
     } catch {
-      events.record(
-        Event(kind: "degraded", channel: channel, detail: "channel state not saved: \(error)"))
+      noteStateNotSaved(channel, error)
     }
     events.record(Event(kind: "wake_channel_failure", channel: channel, detail: reason))
     return .channelFailure(channel, reason)
