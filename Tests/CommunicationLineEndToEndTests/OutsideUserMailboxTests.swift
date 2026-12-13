@@ -49,6 +49,8 @@ struct OutsideUserMailboxTests {
     #expect(try String(contentsOf: user.mailbox, encoding: .utf8).contains(cut), "cut one kept")
   }
 
+  /// Shown and warned about, with exit 0: the channel answered and nothing is missing, and a read
+  /// can meet another writer in the middle of an entry.
   @Test func test_aCutLastEntry_isReported() async throws {
     let user = try await OutsideUser.start(.file)
     let cut = "## 2026-12-13 10:05 [ROLE0 -> ROLE1: T] cut\n\nthe first half of a sen"
@@ -57,10 +59,12 @@ struct OutsideUserMailboxTests {
 
     let listed = try await user.run("bob", ["inbox"])
     #expect(listed.out.contains("cut"), "it is shown, not dropped: \(listed.out)")
-    #expect(listed.status == 0 || !listed.err.isEmpty, "a failure would say why")
-    withKnownIssue("PLAN-31 row 7: a cut last entry is listed with exit 0 and no message") {
-      #expect(listed.status != 0 && !listed.err.isEmpty, "status \(listed.status)")
-    }
+    #expect(listed.status == 0, "the read is complete: \(listed.status) \(listed.err)")
+    #expect(listed.err.contains("may be cut"), "and it says so: \(listed.err)")
+
+    try Data((cut + "\n").utf8).write(to: user.mailbox)
+    let whole = try await user.run("bob", ["inbox"])
+    #expect(!whole.err.contains("may be cut"), "an ended line is not warned about: \(whole.err)")
   }
 
   /// Entries of one minute keep the order of the file: the cursor can only be moved in that order.
