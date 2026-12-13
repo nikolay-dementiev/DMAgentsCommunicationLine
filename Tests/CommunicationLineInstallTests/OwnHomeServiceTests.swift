@@ -38,6 +38,7 @@ struct OwnHomeServiceTests {
       for name in [HostLayout.clientName, HostLayout.serviceName] {
         try Data("binary \(name)".utf8).write(to: programs.url.appendingPathComponent(name))
       }
+      try writeFakeMailPrograms(in: programs.url)
     }
 
     var otherJob: LoadedJob {

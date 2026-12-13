@@ -186,7 +186,25 @@ struct FullInstallMailTests {
     }
     #expect(FileManager.default.fileExists(atPath: commline.manifestURL.path), "commline's own")
     #expect(FileManager.default.fileExists(atPath: world.manifest.path), "the mail one")
-    #expect(report.mail.programsFolder == world.bin.path, "the report names the mail programs")
+    #expect(report.mail?.programsFolder == world.bin.path, "the report names the mail programs")
+  }
+
+  @Test func test_install_byTheInstalledCommline_repairsTheServiceAndLeavesTheMailPrograms()
+    throws
+  {
+    let world = try MailWorld()
+    _ = try world.installer.install()
+    let mail = try world.snapshot().filter { $0.key.contains("agent-mail") }
+    let layout = HostLayout(home: world.home.url)
+    let service = FakeOwnerService()
+
+    let report = try Installer(
+      layout: layout, executableFolder: layout.binFolder, userID: 501, launchd: world.launchd,
+      readiness: AlwaysReady(), connect: { _ in service }
+    ).install()
+
+    #expect(report.mail == nil, "there is nothing next to the installed commline to place")
+    #expect(try world.snapshot().filter { $0.key.contains("agent-mail") } == mail, "they stay")
   }
 
   @Test func test_install_withAMailProgramMissing_writesNothingAndAsksLaunchdNothing() throws {
