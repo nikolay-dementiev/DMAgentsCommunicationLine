@@ -32,13 +32,13 @@ struct HookInputTests {
   func test_anythingButFalse_countsAsAnActiveStopHook(value: String) throws {
     let input = try HookInput.stop(changed("stop_hook_active", value), client: .claudeCode)
 
-    #expect(input.stopHookActive, "\(value)")
+    #expect(input.stopHookActive != false, "\(value)")
   }
 
   @Test func test_codexWithoutTheField_countsAsActive() throws {
     let input = try HookInput.stop(changed("stop_hook_active", nil), client: .codex)
 
-    #expect(input.stopHookActive, "no field, no block")
+    #expect(input.stopHookActive == nil, "no field, no block")
   }
 
   @Test(arguments: [

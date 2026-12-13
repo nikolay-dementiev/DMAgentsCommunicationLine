@@ -37,6 +37,13 @@ struct HookStateTests {
     try FileManager.default.contentsOfDirectory(atPath: hook).sorted()
   }
 
+  @Test func test_claim_overAStateOfAnotherVersion_refuses() throws {
+    _ = try claim(["m1"])
+    folder.write("state/hook/agent.json", "{\"version\":2,\"blocks\":[]}")
+
+    #expect(throws: (any Error).self) { try claim(["m2"]) }
+  }
+
   @Test func test_claim_blocksOnceForTheSameItems() throws {
     #expect(try claim(["m1", "m2"]) == .block, "new mail")
     #expect(try claim(["m1", "m2"]) == .nothingNew, "the same again")

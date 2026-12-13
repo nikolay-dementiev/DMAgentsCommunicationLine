@@ -18,7 +18,8 @@ private struct Program {
   var config: String { world.folder.file("cfg/wake.json") }
 
   func run(
-    _ arguments: [String], input: String? = "", environment: [String: String] = [:]
+    _ arguments: [String], input: String? = "", environment: [String: String] = [:],
+    deaf: Bool = false
   ) async throws -> Outcome {
     let path = try #require(BuiltProducts.program("mail-hook"), "mail-hook is built")
     let process = Process()
@@ -30,12 +31,16 @@ private struct Program {
     process.standardOutput = out
     process.standardError = err
     let started = ContinuousClock.now
+    // A client that stopped listening: nobody is left to read what the program says.
+    if deaf { try out.fileHandleForReading.close() }
     try process.run()
     if let input {
       try stdin.fileHandleForWriting.write(contentsOf: Data(input.utf8))
       try stdin.fileHandleForWriting.close()
     }
-    let result = await OffPool.blocking { Blocking.collect(process, out: out, err: err) }
+    let answer = deaf ? Pipe() : out
+    if deaf { try answer.fileHandleForWriting.close() }
+    let result = await OffPool.blocking { Blocking.collect(process, out: answer, err: err) }
     let elapsed = started.duration(to: .now).components
     return Outcome(
       status: process.terminationStatus, out: String(decoding: result.out, as: UTF8.self),
@@ -85,10 +90,27 @@ struct HookProgramTests {
   }
 
   @Test(.timeLimit(.minutes(1))) func test_inputThatNeverEnds_isLeftAtTheDeadline() async throws {
+    try FileManager.default.createDirectory(
+      atPath: program.world.folder.file("cfg"), withIntermediateDirectories: true,
+      attributes: [.posixPermissions: 0o700])
     let result = try await program.run(program.stopArguments, input: nil)
 
     #expect(result.status == 0 && result.out.isEmpty, "\(result)")
     #expect(result.seconds < 20, "not held: \(result.seconds)")
+    let log = program.world.folder.read("cfg/hook-events.jsonl") ?? ""
+    #expect(log.contains("deadline"), "and it leaves a trace: \(log)")
+  }
+
+  @Test(.timeLimit(.minutes(1))) func test_anAnswerNobodyReads_isLogged() async throws {
+    try await program.bind()
+    try program.world.deliver("one")
+
+    let result = try await program.run(
+      program.stopArguments, input: program.input(session: "s1"), deaf: true)
+
+    #expect(result.status == 0, "\(result)")
+    let log = program.world.folder.read("cfg/hook-events.jsonl") ?? ""
+    #expect(log.contains("could not be written"), "\(log)")
   }
 
   @Test(.timeLimit(.minutes(1))) func test_aSlowSettingsScript_doesNotHoldTheTurn() async throws {

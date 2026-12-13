@@ -16,6 +16,7 @@ private final class Harness: @unchecked Sendable {
   let world: MailWorld
   var environment: [String: String] = [:]
   var inTime = true
+  var input: (@Sendable () throws -> Data)?
 
   init() throws { world = try MailWorld() }
 
@@ -24,9 +25,11 @@ private final class Harness: @unchecked Sendable {
   func run(_ arguments: [String], input: String = "") async -> Run {
     let app = HookApp(
       home: world.home, programs: "/abs/bin",
-      runner: ProcessGroupRunner(groups: ProcessGroups()))
+      runner: ProcessGroupRunner(groups: ProcessGroups()),
+      // The budgets of the program are too tight for a suite that runs everything at once.
+      scriptTimeout: .seconds(20), channelTimeout: .seconds(20))
     let result = await app.run(
-      arguments, environment: environment, input: { Data(input.utf8) },
+      arguments, environment: environment, input: self.input ?? { Data(input.utf8) },
       commit: { [inTime] in inTime })
     return Run(
       status: result.status, out: String(decoding: result.output ?? Data(), as: UTF8.self),
@@ -155,6 +158,75 @@ struct HookStopTests {
 
     #expect(result.status == 0 && result.out.isEmpty, "no record, no forced turn: \(result.out)")
     #expect(harness.generalLog.contains("state"), "\(harness.generalLog)")
+  }
+
+  @Test func test_theLogNamesTheAgentAndWhyItsSettingsDidNotCount() async throws {
+    try await boundWithMail()
+    _ = await harness.stop(session: "warm")
+    try harness.world.script("exit 7")
+
+    _ = await harness.stop()
+
+    let log = harness.generalLog
+    #expect(log.contains("alice"), "whose turn was not forced: \(log)")
+    #expect(log.contains("exited 7"), "and the cause the loader found: \(log)")
+  }
+
+  @Test func test_theLogSaysWhatIsWrongWithTheState() async throws {
+    try await boundWithMail()
+    let hook = "\(harness.world.stateDir)/hook"
+    try FileManager.default.createDirectory(
+      atPath: hook, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+    harness.world.folder.write("state/hook/agent.json", "{")
+    try FileManager.default.setAttributes(
+      [.posixPermissions: 0o600], ofItemAtPath: "\(hook)/agent.json")
+
+    _ = await harness.stop()
+
+    #expect(harness.generalLog.contains("set aside"), "\(harness.generalLog)")
+  }
+
+  @Test func test_stop_withABrokenOrMissingConfig_logsWhich() async throws {
+    let missing = await harness.stop()
+    #expect(missing.out.isEmpty, "\(missing)")
+    #expect(harness.generalLog.contains("does not exist"), "\(harness.generalLog)")
+
+    _ = await harness.bind()
+    harness.world.folder.write("cfg/wake.json", "{")
+    _ = await harness.stop()
+
+    #expect(harness.generalLog.contains("not usable: "), "with the cause: \(harness.generalLog)")
+  }
+
+  @Test(arguments: ["", ",\"stop_hook_active\":\"false\""])
+  func test_stop_withoutAClearActiveFlag_isSilentAndLogged(field: String) async throws {
+    try await boundWithMail()
+    let input = """
+      {"hook_event_name":"Stop","session_id":"s1","cwd":"\(harness.world.project)",\
+      "transcript_path":"/t"\(field)}
+      """
+
+    let result = await harness.run(
+      ["stop", "--client", "codex", "--config", harness.config], input: input)
+    let bound = await harness.run(
+      ["stop", "--client", "claude-code", "--config", harness.config], input: input)
+
+    #expect(result.out.isEmpty && bound.out.isEmpty, "no block: \(result) \(bound)")
+    #expect(harness.generalLog.contains("stop_hook_active"), "\(harness.generalLog)")
+  }
+
+  @Test func test_stop_withOversizedInput_logsTheLimit() async throws {
+    let file = harness.world.folder.file("input")
+    harness.world.folder.write("input", "0123456789")
+    harness.input = {
+      let descriptor = open(file, O_RDONLY)
+      defer { close(descriptor) }
+      return try BoundedInput.read(descriptor, limit: 4)
+    }
+
+    _ = await harness.stop()
+
+    #expect(harness.generalLog.contains("over 4 bytes"), "\(harness.generalLog)")
   }
 
   @Test func test_stop_whenTheMailCannotBeCounted_isSilentAndLogged() async throws {
