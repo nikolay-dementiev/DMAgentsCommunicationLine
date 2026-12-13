@@ -6,6 +6,7 @@ import Foundation
 /// The operations of the protocol. The raw values are the names on the wire.
 enum Operation: String, CaseIterable {
   case send, inbox, read, acknowledge, wait
+  case presenceReport = "presence.report"
   case ownerCredential = "owner.credential"
   case principalCreate = "principal.create"
   case principalDisable = "principal.disable"
@@ -36,7 +37,7 @@ extension Operation {
   /// cannot be added without saying who may call it.
   var callers: Set<CallerKind> {
     switch self {
-    case .send, .inbox, .read, .acknowledge, .wait: return [.principal]
+    case .send, .inbox, .read, .acknowledge, .wait, .presenceReport: return [.principal]
     case .settingGet, .settingList: return [.owner, .principal]
     case .health, .principalList: return [.owner, .observer]
     case .whoami: return [.owner, .observer, .principal]
@@ -67,6 +68,7 @@ public struct RequestDispatcher: @unchecked Sendable {
   let health: HealthService
   let directory: DirectoryService
   let caller: CallerService
+  let presence: PresenceService
   private let transactions: any TransactionRunner
   let reporter: any FailureReporter
 
@@ -74,10 +76,11 @@ public struct RequestDispatcher: @unchecked Sendable {
     identity: IdentityService, rights: RightsService, settings: SettingsService,
     messages: MessageService, activity: ActivityService, cleanup: CleanupRunner,
     health: HealthService, directory: DirectoryService, caller: CallerService,
-    transactions: any TransactionRunner, reporter: any FailureReporter
+    presence: PresenceService, transactions: any TransactionRunner, reporter: any FailureReporter
   ) {
     self.directory = directory
     self.caller = caller
+    self.presence = presence
     self.identity = identity
     self.rights = rights
     self.settings = settings
@@ -176,7 +179,7 @@ public struct RequestDispatcher: @unchecked Sendable {
     cancellation: WaitCancellation? = nil
   ) throws -> WireValue {
     switch operation {
-    case .send, .inbox, .read, .acknowledge, .wait:
+    case .send, .inbox, .read, .acknowledge, .wait, .presenceReport:
       return try performAgent(
         operation, token: try token(of: request), arguments: arguments, cancellation: cancellation)
     case .ownerCredential:

@@ -1,0 +1,121 @@
+import CommunicationLineDomain
+import Foundation
+
+/// What a client session says about itself. The principal is not part of it: it is the one the token
+/// belongs to.
+public struct SessionReport: Equatable, Sendable {
+  public let client: String
+  public let coverage: ClientCoverage
+  public let notify: Bool
+  public let sessionID: String
+  public let state: SessionState
+  public let turn: TurnState
+  public let processID: Int64?
+
+  public init(
+    client: String, coverage: ClientCoverage, notify: Bool, sessionID: String,
+    state: SessionState, turn: TurnState, processID: Int64?
+  ) {
+    self.client = client
+    self.coverage = coverage
+    self.notify = notify
+    self.sessionID = sessionID
+    self.state = state
+    self.turn = turn
+    self.processID = processID
+  }
+}
+
+public enum PresenceError: Error, Equatable {
+  /// A value of the report that is not accepted; the text says which and why.
+  case invalid(String)
+}
+
+/// Keeps what the client sessions of the principals report, and says which of them still run.
+public struct PresenceService {
+  public static let clientLimit = 40
+  public static let sessionIDLimit = 200
+
+  private let store: any PresenceStore
+  private let authenticator: any Authenticating
+  private let processes: any ProcessInspecting
+  private let userID: UInt32
+  private let clock: any WallClock
+
+  /// Only a process of `userID` can stand for a session.
+  public init(
+    store: any PresenceStore, authenticator: any Authenticating,
+    processes: any ProcessInspecting, userID: UInt32, clock: any WallClock
+  ) {
+    self.store = store
+    self.authenticator = authenticator
+    self.processes = processes
+    self.userID = userID
+    self.clock = clock
+  }
+
+  /// Stores `report` for the principal of `token`, replacing its last one. The start time of the
+  /// process is read here, so a client cannot claim one.
+  public func report(_ report: SessionReport, token: CredentialToken) throws {
+    guard case .principal(let principal) = try authenticator.authenticate(token) else {
+      throw IdentityError.principalCredentialRequired
+    }
+    try Self.check(report)
+    try store.save(
+      Presence(
+        client: report.client, coverage: report.coverage, notify: report.notify,
+        sessionID: report.sessionID, state: report.state, turn: report.turn,
+        process: try process(of: report), reportedAt: clock.now()),
+      of: principal.id)
+  }
+
+  /// Every stored session as it is now: an `open` one whose process is gone, or whose process id
+  /// runs something else since, is `ended`. Nothing is written.
+  public func current() throws -> [PrincipalID: Presence] {
+    try store.presences().mapValues(current)
+  }
+
+  private func current(_ presence: Presence) throws -> Presence {
+    guard presence.state == .open else { return presence }
+    if let process = presence.process,
+      try processes.process(of: process.id)?.startMilliseconds == process.startMilliseconds
+    {
+      return presence
+    }
+    return Presence(
+      client: presence.client, coverage: presence.coverage, notify: presence.notify,
+      sessionID: presence.sessionID, state: .ended, turn: presence.turn,
+      process: presence.process, reportedAt: presence.reportedAt)
+  }
+
+  private func process(of report: SessionReport) throws -> ClientProcess? {
+    guard let number = report.processID else {
+      guard report.state == .ended else {
+        throw PresenceError.invalid("an open session needs client_pid")
+      }
+      return nil
+    }
+    guard let id = Int32(exactly: number), let running = try processes.process(of: id),
+      running.userID == userID
+    else {
+      throw PresenceError.invalid("client_pid names no running process of the service's user")
+    }
+    return ClientProcess(id: id, startMilliseconds: running.startMilliseconds)
+  }
+
+  private static func check(_ report: SessionReport) throws {
+    let allowed = "abcdefghijklmnopqrstuvwxyz0123456789-".unicodeScalars
+    guard (1...clientLimit).contains(report.client.utf8.count),
+      report.client.unicodeScalars.allSatisfy({ allowed.contains($0) })
+    else {
+      throw PresenceError.invalid("client must be 1 to \(clientLimit) of a-z, 0-9 and hyphen")
+    }
+    guard (1...sessionIDLimit).contains(report.sessionID.utf8.count),
+      !report.sessionID.unicodeScalars.contains(where: { $0.properties.generalCategory == .control }
+      )
+    else {
+      throw PresenceError.invalid(
+        "session_id must be 1 to \(sessionIDLimit) bytes without control characters")
+    }
+  }
+}
