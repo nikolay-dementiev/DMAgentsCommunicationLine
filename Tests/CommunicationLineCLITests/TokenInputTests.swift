@@ -12,7 +12,7 @@ private func tokenFile(mode: mode_t, contents: String = "tok-1234\n") throws -> 
   return path
 }
 
-struct TokenInputTests {
+@Suite(.timeLimit(.minutes(10))) struct TokenInputTests {
   @Test func test_aNamedPipeAsTokenFile_isRefusedInsteadOfHanging() async throws {
     let path = "/tmp/clt-" + UUID().uuidString.prefix(8).lowercased()
     #expect(mkfifo(path, 0o600) == 0, "the pipe was created")
@@ -123,7 +123,7 @@ struct TokenInputTests {
   }
 }
 
-struct CommandExitStatusTests {
+@Suite(.timeLimit(.minutes(10))) struct CommandExitStatusTests {
   @Test func test_theTableIsStable() {
     let table: [(CommandExitStatus, Int32)] = [
       (.success, 0), (.failure, 1), (.usage, 2), (.unreachable, 3), (.authentication, 4),

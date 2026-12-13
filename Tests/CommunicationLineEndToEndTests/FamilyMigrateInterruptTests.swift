@@ -7,7 +7,7 @@ import Testing
 
 /// A run of `family migrate` that a signal stops. Every test sends a real signal to its own
 /// process, so each runs in a child of the test run.
-struct FamilyMigrateInterruptTests {
+@Suite(.timeLimit(.minutes(10))) struct FamilyMigrateInterruptTests {
   @Test(arguments: [SIGINT, SIGTERM, SIGHUP])
   func test_aSignalWhileCreating_undoesTheRun_andLeavesEveryoneElse(signal: Int32) async {
     await #expect(processExitsWith: .success) { [signal = signal as Int32] in

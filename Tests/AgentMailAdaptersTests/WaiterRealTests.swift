@@ -93,7 +93,7 @@ private struct World {
   }
 }
 
-@Suite struct WaiterRealTests {
+@Suite(.timeLimit(.minutes(10))) struct WaiterRealTests {
   @Test func aRefusedTokenWakesOnceTheNextWaiterStaysQuietAndRepairRecovers() async throws {
     let world = try await World()
 

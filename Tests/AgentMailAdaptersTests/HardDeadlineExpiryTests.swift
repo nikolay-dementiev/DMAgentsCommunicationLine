@@ -3,7 +3,7 @@ import AgentMailTestSupport
 import Foundation
 import Testing
 
-struct HardDeadlineExpiryTests {
+@Suite(.timeLimit(.minutes(10))) struct HardDeadlineExpiryTests {
   /// The kill waits on a lock that a spawn may hold: the program has to end all the same.
   @Test func test_expire_endsAlthoughTheKillNeverReturns() async {
     let release = DispatchSemaphore(value: 0)

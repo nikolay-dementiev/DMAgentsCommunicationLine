@@ -14,7 +14,7 @@ private final class Events: EventLog, @unchecked Sendable {
   func record(_ event: Event) { lock.withLock { items.append(event.kind) } }
 }
 
-@Suite struct ChannelTimeoutTests {
+@Suite(.timeLimit(.minutes(10))) struct ChannelTimeoutTests {
   /// A `commline` that accepts the call and never answers, like a service that stopped reading.
   private func hangingCommline(in folder: TemporaryFolder) -> String {
     let path = folder.write("hang/commline", "#!/bin/sh\nexec sleep 3600\n", mode: 0o700)

@@ -117,7 +117,7 @@ private struct Fixture {
   }
 }
 
-@Suite struct ChannelSetInboxTests {
+@Suite(.timeLimit(.minutes(10))) struct ChannelSetInboxTests {
   @Test func aMailIDOnBothChannelsIsOneItemAndTheListFollowsTheFile() async throws {
     let f = Fixture(
       file: [copy(.file, idB, ms: 200), copy(.file, idA, ms: 100)],

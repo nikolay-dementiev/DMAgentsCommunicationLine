@@ -95,7 +95,7 @@ private func send(_ set: ChannelSet) async throws -> SendReport {
   try await set.send(to: "bob", tag: "INFO", subject: "s", body: "b", mailID: mailID)
 }
 
-@Suite struct ChannelSetSendTests {
+@Suite(.timeLimit(.minutes(10))) struct ChannelSetSendTests {
   @Test func aDualPeerGetsFileThenCommlineAndTheOutboxIsWrittenFirst() async throws {
     let recorder = Recorder()
     let outbox = MemoryOutbox()

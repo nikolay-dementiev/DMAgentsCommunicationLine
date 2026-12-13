@@ -5,7 +5,7 @@ import AgentMailTestSupport
 import Foundation
 import Testing
 
-@Suite struct WaiterAdaptersTests {
+@Suite(.timeLimit(.minutes(10))) struct WaiterAdaptersTests {
   @Test func theWaiterLockAdmitsOneHolderAndIsFreedOnRelease() throws {
     let folder = TemporaryFolder()
     let lock = FlockWaiterLock(path: folder.file("state/waiter.lock"))
@@ -65,7 +65,7 @@ private final class ComplaintBox: @unchecked Sendable {
   func add(_ line: String) { lock.withLock { lines.append(line) } }
 }
 
-@Suite struct WaiterLockRaceTests {
+@Suite(.timeLimit(.minutes(10))) struct WaiterLockRaceTests {
   @Test func aStatusProbeNeverMakesAStartingWaiterBelieveAnotherOneRuns() throws {
     let folder = TemporaryFolder()
     let path = folder.file("state/waiter.lock")
@@ -109,7 +109,7 @@ private final class FlagBox: @unchecked Sendable {
   func set() { lock.withLock { value = true } }
 }
 
-@Suite struct CommlineWaitTests {
+@Suite(.timeLimit(.minutes(10))) struct CommlineWaitTests {
   private struct World {
     let service: CommlineTestService
     let alice: CommlineTestService.Agent

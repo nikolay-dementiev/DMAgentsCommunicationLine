@@ -4,7 +4,7 @@ import AgentMailTestSupport
 import Foundation
 import Testing
 
-@Suite struct ScriptSettingsSourceTests {
+@Suite(.timeLimit(.minutes(10))) struct ScriptSettingsSourceTests {
   private let folder = TemporaryFolder()
 
   private func source(timeout: Duration = .seconds(hangGuard)) -> ScriptSettingsSource {
@@ -103,7 +103,7 @@ import Testing
   }
 }
 
-@Suite struct JSONFileChannelCacheTests {
+@Suite(.timeLimit(.minutes(10))) struct JSONFileChannelCacheTests {
   private let folder = TemporaryFolder()
 
   @Test func aMissingFileIsNoCache() throws {

@@ -42,7 +42,7 @@ private enum Reference {
   }
 }
 
-@Suite(.serialized) struct ReferenceScriptsTests {
+@Suite(.serialized, .timeLimit(.minutes(10))) struct ReferenceScriptsTests {
   @Test func theFixturesAreTheReferenceScripts() throws {
     #expect(
       try Reference.sha256("file-mailbox-wait.sh")

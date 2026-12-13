@@ -17,7 +17,7 @@ private func shell(_ script: String, limit: Int = 1_048_576) -> ProcessSpec {
 }
 
 /// A child is a process group of its own, and the whole group ends with it.
-struct ProcessGroupRunnerTests {
+@Suite(.timeLimit(.minutes(10))) struct ProcessGroupRunnerTests {
   private let groups = ProcessGroups()
   private var runner: ProcessGroupRunner { ProcessGroupRunner(groups: groups) }
 
@@ -122,7 +122,7 @@ struct ProcessGroupRunnerTests {
 }
 
 /// Either the deadline ends the program or the program commits to its output, never both.
-struct HardDeadlineTests {
+@Suite(.timeLimit(.minutes(10))) struct HardDeadlineTests {
   private final class Count: @unchecked Sendable {
     private let lock = NSLock()
     private var value = 0

@@ -4,7 +4,7 @@ import Testing
 
 private let realHome = FileManager.default.homeDirectoryForCurrentUser.path
 
-@Suite(.serialized) struct EndToEndTests {
+@Suite(.serialized, .timeLimit(.minutes(10))) struct EndToEndTests {
   @Test func statusReportsBothChannelsOkAndNoWaiter() async throws {
     let world = try await World()
     let text = try await world.run(["--as", "alice", "status"])

@@ -4,7 +4,7 @@ import AgentMailApplication
 import Foundation
 import Testing
 
-@Suite struct FoundationProcessRunnerTests {
+@Suite(.timeLimit(.minutes(10))) struct FoundationProcessRunnerTests {
   private let runner = FoundationProcessRunner()
 
   private func sh(_ script: String, limit: Int = 1_048_576) -> ProcessSpec {
