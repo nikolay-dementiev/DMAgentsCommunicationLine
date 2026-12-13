@@ -14,14 +14,16 @@ public struct ChannelStack: Sendable {
 public struct ChannelSetBuilder: Sendable {
   private let runner: any ProcessRunner
   private let timeout: Duration
+  private let commlinePageLimit: Int?
   private let complain: @Sendable (String) -> Void
 
   public init(
-    runner: any ProcessRunner, timeout: Duration,
+    runner: any ProcessRunner, timeout: Duration, commlinePageLimit: Int? = nil,
     complain: @escaping @Sendable (String) -> Void
   ) {
     self.runner = runner
     self.timeout = timeout
+    self.commlinePageLimit = commlinePageLimit
     self.complain = complain
   }
 
@@ -40,7 +42,7 @@ public struct ChannelSetBuilder: Sendable {
     if let config = settings.commline {
       let channel = CommlineChannel(
         config: config, peers: settings.peers, runner: CommlineBinaryGuard(inner: runner),
-        timeout: timeout)
+        timeout: timeout, pageLimit: commlinePageLimit)
       channels.append(channel)
       commline = channel
     }

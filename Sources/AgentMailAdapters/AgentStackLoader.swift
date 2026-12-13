@@ -16,11 +16,14 @@ public struct AgentStackLoader: Sendable {
     public let operation: String
     public let scriptTimeout: Duration
     public let channelTimeout: Duration
+    /// How many commline inbox pages are enough; nil reads them all.
+    public let commlinePageLimit: Int?
 
     public init(
       agent: String, home: String, settingsDir: String?, stateDir: String?, operation: String,
-      scriptTimeout: Duration, channelTimeout: Duration
+      scriptTimeout: Duration, channelTimeout: Duration, commlinePageLimit: Int? = nil
     ) {
+      self.commlinePageLimit = commlinePageLimit
       self.agent = agent
       self.home = home
       self.settingsDir = settingsDir
@@ -88,7 +91,8 @@ public struct AgentStackLoader: Sendable {
         Event(kind: "settings_fallback", detail: "state_dir differs from the bootstrap folder"))
     }
     let stack = ChannelSetBuilder(
-      runner: runner, timeout: request.channelTimeout, complain: complain
+      runner: runner, timeout: request.channelTimeout,
+      commlinePageLimit: request.commlinePageLimit, complain: complain
     ).build(
       settings: settings, events: log,
       routeOverride: resolution.source == .script ? nil : .file)
