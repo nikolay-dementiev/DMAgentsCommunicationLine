@@ -194,6 +194,27 @@ struct MailAdoptionTests {
     #expect(stops >= 12, "every write of a take-over was a stopping point: \(stops)")
   }
 
+  @Test(arguments: [false, true])
+  func test_aWriteFailureSaysWhatIsInstalledAndToRunAgain(mailOnly: Bool) throws {
+    let world = try MailWorld(files: StoppingFiles(allowed: 3))
+
+    let error = #expect(throws: InstallError.self) {
+      if mailOnly {
+        _ = try world.installer.installMailPrograms()
+      } else {
+        _ = try world.installer.install()
+      }
+    }
+
+    let message = "\(try #require(error))"
+    #expect(message.contains("mail programs were not all placed"), "what failed: \(message)")
+    #expect(message.contains("run the same command again"), "what to do: \(message)")
+    #expect(
+      message.contains("commline and its service are installed") == !mailOnly,
+      "what already works: \(message)")
+    #expect(!message.contains("nothing was changed"), "it is not claimed: \(message)")
+  }
+
   @Test func test_aFirstInstallStoppedAfterAnyWrite_isFinishedByTheNextRun() throws {
     var stops = 0
     while true {
