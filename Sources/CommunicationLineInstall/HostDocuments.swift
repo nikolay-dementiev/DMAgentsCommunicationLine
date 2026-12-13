@@ -21,7 +21,23 @@ extension InstallReport {
       "version": .integer(HostDocument.version), "upgraded": .bool(upgraded),
       "home": .string(home), "programs": .string(binFolder), "store": .string(storeFolder),
       "socket": .string(socketPath), "owner_token_file": .string(ownerTokenPath),
-      "owner_token_issued": .bool(ownerTokenIssued),
+      "owner_token_issued": .bool(ownerTokenIssued), "mail_only": .bool(false),
+      "mail_programs": mail.map { .string($0.programsFolder) } ?? .null,
+      "mail_rollback": mail?.rollbackFolder.map(WireValue.string) ?? .null,
+    ])
+  }
+}
+
+/// The document of `install` when only the mail programs were asked for: the same fields, with
+/// null where there is no service.
+extension MailInstallReport {
+  public var jsonValue: WireValue {
+    .object([
+      "version": .integer(HostDocument.version), "upgraded": .bool(upgraded),
+      "home": .string(home), "programs": .null, "store": .null, "socket": .null,
+      "owner_token_file": .null, "owner_token_issued": .null, "mail_only": .bool(true),
+      "mail_programs": .string(programsFolder),
+      "mail_rollback": rollbackFolder.map(WireValue.string) ?? .null,
     ])
   }
 }
@@ -30,7 +46,9 @@ extension UninstallReport {
   public var jsonValue: WireValue {
     .object([
       "version": .integer(HostDocument.version), "home": .string(home),
-      "store": .string(storeFolder), "store_deleted": .bool(storeDeleted),
+      "store": storeFolder.map(WireValue.string) ?? .null,
+      "store_deleted": .bool(storeDeleted),
+      "mail_rollbacks": .array(mailRollbacks.map { .string($0) }),
       "removed": .array(removed.map { .string($0) }),
     ])
   }

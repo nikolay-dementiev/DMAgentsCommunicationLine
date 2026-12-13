@@ -72,7 +72,7 @@ These act on the machine, not on the service, and need no `--store`, `--socket` 
 
 | Command | Options | What it does |
 |---|---|---|
-| `install` | `--home <folder>` (not empty), `--json` | Installs the service for the caller. See [install](install.md) |
+| `install` | `--home <folder>` (not empty), `--mail-only`, `--json` | Installs the service and the mail programs for the caller; with `--mail-only` the mail programs only. See [install](install.md) |
 | `uninstall` | `--home <folder>` (not empty), `--delete-data`, `--json` | Removes what the install wrote; keeps the store unless `--delete-data` and no mail is pending |
 | `owner recover` | `--home <folder>` (not empty), `--json` | Gives the owner a new token when the token file is lost or was never written. See [install](install.md) |
 

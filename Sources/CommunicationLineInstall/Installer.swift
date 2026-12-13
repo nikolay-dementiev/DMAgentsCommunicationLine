@@ -21,6 +21,10 @@ public enum InstallError: Error, Equatable {
   /// The programs and the plist are written, and launchd did not start the service.
   case serviceNotStarted(target: String, plist: String, reason: String)
   case filesystem(String)
+  /// What is in the mail folder is not something this install may write over.
+  case mailRefused(String)
+  /// The mail programs were checked and then one of the writes failed.
+  case mailIncomplete(reason: String, serviceInstalled: Bool, mailFolder: String?)
   /// The failure came after this run stopped the service of this home and before it started it
   /// again, so the service is not running.
   indirect case serviceStopped(InstallError)
@@ -55,6 +59,15 @@ extension InstallError: CustomStringConvertible {
         + "the programs and the plist are written and the service is not running; "
         + "run commline install again"
     case .filesystem(let reason): return "a file could not be written: \(reason)"
+    case .mailRefused(let reason):
+      return "the mail programs were not installed: \(reason); nothing was changed"
+    case .mailIncomplete(let reason, let serviceInstalled, let mailFolder):
+      let kept = mailFolder.map {
+        "; the files of the install made by hand are kept in \($0)/rollback-*"
+      }
+      return (serviceInstalled ? "commline and its service are installed, but " : "")
+        + "the mail programs were not all placed: \(reason); fix the cause and run the same command "
+        + "again, it finishes them" + (kept ?? "")
     case .serviceStopped(let cause):
       return "\(cause); the service of this home was stopped and is not running: "
         + "run commline install again to start it"
@@ -76,6 +89,8 @@ public struct InstallReport: Equatable, Sendable, CustomStringConvertible {
   public let binFolder: String
   public let home: String
   public let socketPath: String
+  /// Nil when the installed `commline` ran the install: the mail programs stay as they are.
+  public let mail: MailInstallReport?
 
   public var description: String {
     "installed in \(binFolder); store \(storeFolder); owner token file \(ownerTokenPath)"
@@ -98,11 +113,14 @@ public struct Installer {
   private let readiness: any ServiceReadiness
   private let connect: (String) -> any ServiceConnection
   private let readinessSeconds: TimeInterval
+  private let mailFiles: any MailFiles
+  private let now: @Sendable () -> Date
 
   public init(
     layout: HostLayout, executableFolder: URL, userID: UInt32, launchd: any LaunchdControl,
     readiness: any ServiceReadiness, connect: @escaping (String) -> any ServiceConnection,
-    readinessSeconds: TimeInterval = Installer.readinessSeconds
+    readinessSeconds: TimeInterval = Installer.readinessSeconds,
+    mailFiles: any MailFiles = HostMailFiles(), now: @escaping @Sendable () -> Date = { Date() }
   ) {
     self.layout = layout
     self.executableFolder = executableFolder
@@ -111,11 +129,23 @@ public struct Installer {
     self.readiness = readiness
     self.connect = connect
     self.readinessSeconds = readinessSeconds
+    self.mailFiles = mailFiles
+    self.now = now
+  }
+
+  /// Places the five mail programs and their manifest. No store, no token, no launch agent, and
+  /// nothing is asked of launchd.
+  public func installMailPrograms() throws -> MailInstallReport {
+    guard userID != 0 else { throw InstallError.refusedAsRoot }
+    return try placeMail(try preparedMail(), serviceInstalled: false)
   }
 
   public func install() throws -> InstallReport {
     guard userID != 0 else { throw InstallError.refusedAsRoot }
     let programs = try sourcePrograms()
+    // Checked before the first write and before the service is stopped, so a mail folder this
+    // install may not write over leaves the host as it was.
+    let mailPlan = runsFromItsInstallFolder ? nil : try preparedMail()
     var stopped = false
     var started = false
     do {
@@ -134,10 +164,11 @@ public struct Installer {
       try startService()
       started = true
       let issued = try provideOwnerToken()
+      let mailReport = try mailPlan.map { try placeMail($0, serviceInstalled: true) }
       return InstallReport(
         upgraded: upgraded, ownerTokenIssued: issued, ownerTokenPath: layout.ownerTokenURL.path,
         storeFolder: layout.storeFolder.path, binFolder: layout.binFolder.path,
-        home: layout.home.path, socketPath: layout.socketURL.path)
+        home: layout.home.path, socketPath: layout.socketURL.path, mail: mailReport)
     } catch let error as OtherHomeService {
       throw error
     } catch {
@@ -145,6 +176,43 @@ public struct Installer {
       // Once the service answers, or once its own message says it is not running, nothing is added.
       if case .serviceNotStarted = failure { throw failure }
       throw stopped && !started ? InstallError.serviceStopped(failure) : failure
+    }
+  }
+
+  /// The messages of commline tell its user to run `commline install` again. The installed one
+  /// has no mail programs beside it, and the service must still be repairable with it.
+  private var runsFromItsInstallFolder: Bool {
+    executableFolder.resolvingSymlinksInPath().path
+      == layout.binFolder.resolvingSymlinksInPath().path
+  }
+
+  private var mail: MailInstall {
+    MailInstall(
+      layout: MailLayout(home: layout.home), executableFolder: executableFolder, files: mailFiles,
+      now: now)
+  }
+
+  private func preparedMail() throws -> MailInstall.Plan {
+    do {
+      return try mail.plan()
+    } catch let error as InstallError {
+      throw error
+    } catch {
+      throw InstallError.mailRefused("the mail folder could not be checked: \(error)")
+    }
+  }
+
+  /// Past the checks, a failure leaves a part of the mail programs placed, which the next run
+  /// finishes.
+  private func placeMail(_ plan: MailInstall.Plan, serviceInstalled: Bool) throws
+    -> MailInstallReport
+  {
+    do {
+      return try mail.apply(plan)
+    } catch {
+      throw InstallError.mailIncomplete(
+        reason: "\(error)", serviceInstalled: serviceInstalled,
+        mailFolder: plan.handMade == nil ? nil : MailLayout(home: layout.home).folder.path)
     }
   }
 

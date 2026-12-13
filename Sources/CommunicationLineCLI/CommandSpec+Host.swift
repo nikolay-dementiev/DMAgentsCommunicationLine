@@ -23,7 +23,7 @@ extension CommandSpecs {
   static let hostSpecs: [CommandSpec] = [
     .local(
       ["install"], .host, "install the service and the commands, and start the service",
-      options: [home, jsonFlag]),
+      options: [home, .flag("mail-only", "place only the mail programs"), jsonFlag]),
     .local(
       ["uninstall"], .host,
       "remove what install wrote; the store stays unless --delete-data is given",

@@ -1,3 +1,4 @@
+import CommunicationLineDomain
 import CommunicationLineInstall
 import Foundation
 import Testing
@@ -143,5 +144,86 @@ struct InstallEndToEndTests {
     #expect(
       !FileManager.default.fileExists(atPath: world.layout.ownerTokenURL.path),
       "no owner token for a service that never started")
+  }
+}
+
+struct MailProgramsEndToEndTests {
+  /// Two agents who share one mailbox file, so that no service is needed for their mail.
+  private func writeSettings(under home: URL) throws {
+    let manager = FileManager.default
+    let box = home.appendingPathComponent("box", isDirectory: true)
+    let settings = home.appendingPathComponent(".config/agent-mail", isDirectory: true)
+    for folder in [box, settings] {
+      try manager.createDirectory(at: folder, withIntermediateDirectories: true)
+    }
+    try Data().write(to: box.appendingPathComponent("MAILBOX.md"))
+    for (agent, role, peer, peerRole) in [
+      ("alice", "ALPHA", "bob", "BETA"), ("bob", "BETA", "alice", "ALPHA"),
+    ] {
+      let document: [String: Any] = [
+        "version": 1, "agent": agent, "family": "fam", "mode": "file",
+        "state_dir": home.appendingPathComponent("state/\(agent)").path,
+        "file": [
+          "format": "markdown-headers", "arrow": "->",
+          "mailbox": box.appendingPathComponent("MAILBOX.md").path, "role": role,
+          "seen": box.appendingPathComponent("\(role).seen").path,
+          "lock": box.appendingPathComponent("append.lock").path,
+        ],
+        "peers": [["name": peer, "role": peerRole, "mode": "file"]],
+      ]
+      let data = settings.appendingPathComponent("\(agent).json")
+      try JSONSerialization.data(withJSONObject: document).write(to: data)
+      let script = settings.appendingPathComponent("agents_settings_\(agent).sh")
+      try Data("#!/bin/bash\ncat '\(data.path)'\n".utf8).write(to: script)
+      try manager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
+    }
+  }
+
+  private func fileNumber(_ url: URL) throws -> UInt64 {
+    let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
+    return try #require((attributes[.systemFileNumber] as? NSNumber)?.uint64Value)
+  }
+
+  @Test func test_aWaiterOfTheInstalledAgentMail_stillWakes_afterAnUpgrade() async throws {
+    let world = try InstalledWorld()
+    _ = try await world.install()
+    let mail = MailLayout(home: world.home.url)
+    try writeSettings(under: world.home.url)
+    let environment = ["HOME": world.home.url.path, "PATH": "/usr/bin:/bin", "LC_ALL": "C"]
+    let agentMail = mail.program("agent-mail")
+
+    let waiter = try Child(
+      agentMail, ["--as", "bob", "wait", "--poll-seconds", "0.3"], environment: environment)
+    defer { if waiter.isRunning { waiter.terminate() } }
+    try await Task.sleep(for: .seconds(1.5))
+    #expect(waiter.isRunning, "the waiter is parked: \(waiter.standardError)")
+    let before = try fileNumber(agentMail)
+
+    let upgrade = try await world.install()
+
+    #expect(upgrade.mail?.upgraded == true, "the mail programs were upgraded")
+    #expect(try fileNumber(agentMail) != before, "the program is a new file, not a rewritten one")
+    #expect(waiter.isRunning, "the upgrade did not end the waiter")
+    let send = try Child(
+      agentMail,
+      ["--as", "alice", "send", "--to", "bob", "--tag", "T", "--subject", "s", "--body-file", "-"],
+      input: "x\n", environment: environment)
+    #expect(await send.waitForExit(seconds: 30) == 0, "sent: \(send.standardError)")
+    #expect(await waiter.waitForExit(seconds: 20) == 0, "it woke: \(waiter.standardError)")
+    #expect(
+      waiter.standardOutput.contains("from alice: s"), "for that mail: \(waiter.standardOutput)")
+    _ = try await world.uninstall(deleteData: true)
+  }
+
+  @Test func test_everyInstalledMailProgram_printsTheRelease() async throws {
+    let world = try InstalledWorld()
+    _ = try await world.install()
+
+    for name in MailLayout.programNames {
+      let child = try Child(MailLayout(home: world.home.url).program(name), ["--version"])
+      #expect(await child.waitForExit(seconds: 30) == 0, "\(name): \(child.standardError)")
+      #expect(child.standardOutput == "\(ProductVersion.current)\n", "\(name)")
+    }
+    _ = try await world.uninstall(deleteData: true)
   }
 }

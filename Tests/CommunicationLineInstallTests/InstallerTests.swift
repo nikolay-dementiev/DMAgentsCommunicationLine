@@ -24,6 +24,7 @@ struct InstallerTests {
           atPath: executables.url.appendingPathComponent(name).path,
           contents: Data("binary \(name)".utf8))
       }
+      try writeFakeMailPrograms(in: executables.url)
       let plist = layout.plistURL
       launchd = RecordingLaunchd(observe: {
         FileManager.default.fileExists(atPath: plist.path) ? "plist-present" : "plist-missing"

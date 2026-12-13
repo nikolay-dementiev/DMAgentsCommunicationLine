@@ -118,3 +118,10 @@ final class FakeOwnerService: ServiceConnection, @unchecked Sendable {
     return .failure(code: .ownerRequired, message: "the owner token is required")
   }
 }
+
+/// The five mail programs a full install expects next to "commline".
+func writeFakeMailPrograms(in folder: URL) throws {
+  for name in ["agent-mail", "mail-settings", "mail-flip", "mail-status", "mail-retire"] {
+    try Data("binary \(name)".utf8).write(to: folder.appendingPathComponent(name))
+  }
+}

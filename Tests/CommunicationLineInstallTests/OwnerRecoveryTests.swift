@@ -25,6 +25,7 @@ struct OwnerRecoveryTests {
         FileManager.default.createFile(
           atPath: executables.url.appendingPathComponent(name).path, contents: Data("x".utf8))
       }
+      try writeFakeMailPrograms(in: executables.url)
       launchd = RecordingLaunchd()
       let service = FakeOwnerService()
       _ = try Installer(

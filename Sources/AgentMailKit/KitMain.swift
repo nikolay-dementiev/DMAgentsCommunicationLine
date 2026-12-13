@@ -1,5 +1,6 @@
 import AgentMailAdapters
 import AgentMailApplication
+import AgentMailDomain
 import Foundation
 
 /// The four tools of the switch kit.
@@ -87,6 +88,9 @@ public enum KitMain {
   ) async -> KitResult {
     if arguments == ["--help"] {
       return KitResult(stdout: "usage: \(tool.rawValue) [options]\n", stderr: "", status: 0)
+    }
+    if arguments == ["--version"] {
+      return KitResult(stdout: AgentMailVersion.current + "\n", stderr: "", status: 0)
     }
     let wantsJSON = arguments.contains("--json")
     do {

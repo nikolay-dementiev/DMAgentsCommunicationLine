@@ -1,4 +1,5 @@
 import AgentMailCLI
+import AgentMailDomain
 import Foundation
 import Testing
 
@@ -16,5 +17,13 @@ struct HelpTests {
     for word in ["--as", "--json", "status", "send", "inbox", "read", "ack", "resend", "wait"] {
       #expect(result.rendered.stdout.contains(word), "the usage names \(word)")
     }
+  }
+
+  @Test func test_version_printsTheReleaseAndExitsZero() async {
+    let result = await run(["--version"])
+
+    #expect(result.status == 0, "asking the version is not an error: \(result.rendered.stderr)")
+    #expect(result.rendered.stdout == AgentMailVersion.current + "\n", "the version and no more")
+    #expect(result.rendered.stderr.isEmpty, "nothing goes to standard error")
   }
 }

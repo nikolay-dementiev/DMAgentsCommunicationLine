@@ -1,5 +1,9 @@
 # Interface, version 1
 
+`agent-mail --version` prints the release number and exits 0; it takes no other argument. The tools of the
+switch kit answer it in the same way. `commline install` places all five programs, see
+[install](../install.md#the-mail-programs).
+
 Every operation takes the global options before its name. `--as <name>` is required.
 
 | Option | Meaning |

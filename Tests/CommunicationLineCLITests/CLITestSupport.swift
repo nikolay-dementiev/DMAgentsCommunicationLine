@@ -26,6 +26,7 @@ final class FakeConnection: ServiceConnection, @unchecked Sendable {
 final class FakeHost: HostCommands, @unchecked Sendable {
   private let lock = NSLock()
   private var installRecords: [String?] = []
+  private var mailOnlyRecords: [Bool] = []
   private let result: Result<[String], any Error>
 
   private let checkedAllSame: Bool
@@ -84,6 +85,7 @@ final class FakeHost: HostCommands, @unchecked Sendable {
   private var jsonRecords: [String: Bool] = [:]
 
   var installs: [String?] { lock.withLock { installRecords } }
+  var mailOnlyInstalls: [Bool] { lock.withLock { mailOnlyRecords } }
   var agents: [AgentCall] { lock.withLock { agentRecords } }
   var uninstalls: [UninstallCall] { lock.withLock { uninstallRecords } }
   var recoveries: [String?] { lock.withLock { recoveryRecords } }
@@ -120,9 +122,10 @@ final class FakeHost: HostCommands, @unchecked Sendable {
     return try result.get()
   }
 
-  func install(home: String?, asJSON: Bool) throws -> [String] {
+  func install(home: String?, mailOnly: Bool, asJSON: Bool) throws -> [String] {
     lock.withLock {
       installRecords.append(home)
+      mailOnlyRecords.append(mailOnly)
       jsonRecords["install"] = asJSON
     }
     return try result.get()

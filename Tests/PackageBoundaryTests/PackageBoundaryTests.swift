@@ -24,6 +24,10 @@ struct PackageBoundaryTests {
     "AgentMailKitTests": mailPrograms,
   ]
 
+  /// The one edge from a commline target to the mail family: the end-to-end tests run the mail
+  /// programs that `commline install` places.
+  private static let installTests = "CommunicationLineEndToEndTests"
+
   private static func isMail(_ name: String) -> Bool {
     name.hasPrefix(mailPrefix) || mailPrograms.contains(name)
   }
@@ -40,7 +44,9 @@ struct PackageBoundaryTests {
         if isMail(target.name), isCommline(dependency), !allowed {
           found.append("\(target.name) depends on \(dependency): mail may not use commline")
         }
-        if isCommline(target.name), isMail(dependency) {
+        if isCommline(target.name), isMail(dependency),
+          !(target.name == installTests && mailPrograms.contains(dependency))
+        {
           found.append("\(target.name) depends on \(dependency): commline may not use mail")
         }
         if isMail(target.name), mailPrograms.contains(dependency), !allowed {
@@ -75,6 +81,22 @@ struct PackageBoundaryTests {
       "the commline targets are in the manifest too")
     let found = Self.violations(in: targets)
     #expect(found == [], "no edge between the two families: \(found)")
+  }
+
+  /// The two families cannot share a constant, so the two copies are compared here.
+  @Test func test_theMailPrograms_reportTheSameReleaseAsCommline() throws {
+    let commline = try Self.release(in: "Sources/CommunicationLineDomain/ProductVersion.swift")
+    let mail = try Self.release(in: "Sources/AgentMailDomain/AgentMailVersion.swift")
+
+    #expect(mail == commline, "one release, one number: \(mail) and \(commline)")
+  }
+
+  private static func release(in path: String) throws -> String {
+    let text = try String(contentsOf: packageRoot().appendingPathComponent(path), encoding: .utf8)
+    guard let found = text.firstMatch(of: /static let current = "([0-9.]+)"/) else {
+      throw ManifestError(description: "\(path) names no release")
+    }
+    return String(found.1)
   }
 
   // MARK: - The check itself
@@ -122,6 +144,26 @@ struct PackageBoundaryTests {
     ])
 
     #expect(found.count == 1, "the exception covers the two programs only: \(found)")
+  }
+
+  @Test func test_theEndToEndTests_dependingOnTheMailPrograms_isNotAViolation() {
+    let found = Self.violations(in: [
+      ManifestTarget(
+        name: "CommunicationLineEndToEndTests",
+        dependencies: ["commline", "agent-mail", "mail-flip"])
+    ])
+
+    #expect(found == [], "the tests of the install run what it places: \(found)")
+  }
+
+  @Test func test_anyOtherEdgeToTheMailFamily_isStillAViolation() {
+    let found = Self.violations(in: [
+      ManifestTarget(name: "CommunicationLineEndToEndTests", dependencies: ["AgentMailKit"]),
+      ManifestTarget(name: "CommunicationLineInstallTests", dependencies: ["agent-mail"]),
+      ManifestTarget(name: "CommunicationLineInstall", dependencies: ["agent-mail"]),
+    ])
+
+    #expect(found.count == 3, "one target, the five programs, nothing else: \(found)")
   }
 
   @Test func test_aMailProgram_dependingOnACommlineTarget_isAViolation() {

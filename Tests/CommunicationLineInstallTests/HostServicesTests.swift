@@ -319,6 +319,7 @@ struct SocketReadinessTests {
       FileManager.default.createFile(
         atPath: executables.url.appendingPathComponent(name).path, contents: Data(name.utf8))
     }
+    try writeFakeMailPrograms(in: executables.url)
     try FileManager.default.createDirectory(
       at: layout.storeFolder, withIntermediateDirectories: true,
       attributes: [.posixPermissions: 0o700])

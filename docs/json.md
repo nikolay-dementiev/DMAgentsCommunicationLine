@@ -140,6 +140,11 @@ agent token, and `invalid_name`, 7). The text form of every command is unchanged
 | `socket` | string | The path of the service socket |
 | `owner_token_file` | string | The path of the owner token file |
 | `owner_token_issued` | boolean | `true` when this run issued the owner token |
+| `mail_only` | boolean | `true` under `--mail-only` |
+| `mail_programs` | string or null | The folder the mail programs were placed in; `null` when the installed `commline` ran the install and left them as they are |
+| `mail_rollback` | string or null | The folder that keeps the files of a mail install made by hand which this run took over |
+
+Under `--mail-only` there is no service, so `programs`, `store`, `socket`, `owner_token_file` and `owner_token_issued` are `null`.
 
 ### `uninstall`
 
@@ -147,9 +152,10 @@ agent token, and `invalid_name`, 7). The text form of every command is unchanged
 |---|---|---|
 | `version` | integer | `1` |
 | `home` | string | The home folder the command worked in |
-| `store` | string | The store folder |
+| `store` | string or null | The store folder; `null` when only the mail programs were installed |
 | `store_deleted` | boolean | `true` when `--delete-data` removed it |
 | `removed` | array of strings | The paths removed, in the order of removal |
+| `mail_rollbacks` | array of strings | The folders with the files of a mail install made by hand, which are kept |
 
 ### `owner recover`
 

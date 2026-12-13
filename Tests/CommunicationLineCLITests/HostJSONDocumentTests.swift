@@ -24,7 +24,7 @@ struct HostJSONDocumentTests {
     init() throws {
       let programs = URL(fileURLWithPath: root + "/programs", isDirectory: true)
       try FileManager.default.createDirectory(at: programs, withIntermediateDirectories: true)
-      for name in [HostLayout.clientName, HostLayout.serviceName] {
+      for name in [HostLayout.clientName, HostLayout.serviceName] + MailLayout.programNames {
         try Data(name.utf8).write(to: programs.appendingPathComponent(name))
       }
       try FileManager.default.createDirectory(
@@ -64,6 +64,21 @@ struct HostJSONDocumentTests {
         standardOutput: { self.output += $0 + "\n" }, standardError: { self.errors += $0 + "\n" },
         host: host
       ).run(withToken + ["--home", home])
+    }
+
+    /// The same command as the installed `commline` runs it: from the folder it was placed in.
+    func runInstalled(_ arguments: [String]) -> Int32 {
+      output = ""
+      errors = ""
+      let installed = SystemHostCommands(
+        executableFolder: layout.binFolder, userID: 501, defaultHome: layout.home,
+        launchd: launchd, readiness: Ready(), connect: { _ in Service { _ in .success() } })
+      return CommandRunner(
+        connect: { _ in FakeConnection() },
+        tokenReader: TokenReader(standardInput: { nil }, userID: UInt32(geteuid())),
+        standardOutput: { self.output += $0 + "\n" }, standardError: { self.errors += $0 + "\n" },
+        host: installed
+      ).run(arguments + ["--home", home])
     }
 
     func document() throws -> [String: Any] {
@@ -119,6 +134,55 @@ struct HostJSONDocumentTests {
     #expect(document["owner_token_issued"] as? Bool == false, "the token file was kept")
   }
 
+  @Test func test_install_json_namesTheMailProgramsAndNoRollback() throws {
+    let world = try World()
+
+    _ = world.run(["install", "--json"])
+
+    let document = try world.document()
+    let mail = MailLayout(home: URL(fileURLWithPath: world.home))
+    #expect(document["mail_only"] as? Bool == false, "the whole install")
+    #expect(document["mail_programs"] as? String == mail.binFolder.path, "where they are")
+    #expect(document["mail_rollback"] is NSNull, "nothing was taken over")
+  }
+
+  @Test func test_install_mailOnly_json_hasNullWhereThereIsNoService() throws {
+    let world = try World()
+
+    let status = world.run(["install", "--mail-only", "--json"])
+
+    #expect(status == 0, "the mail programs were placed: \(world.errors)")
+    let document = try world.document()
+    #expect(
+      Set(document.keys) == (try JSONConventionPageTests.documentedFields(of: "install")),
+      "the same fields: \(document.keys.sorted())")
+    #expect(document["mail_only"] as? Bool == true, "only the mail programs")
+    for key in ["programs", "store", "socket", "owner_token_file", "owner_token_issued"] {
+      #expect(document[key] is NSNull, "\(key) is null")
+    }
+  }
+
+  @Test func test_install_mailOnly_text_saysWhereTheProgramsAre() throws {
+    let world = try World()
+
+    let status = world.run(["install", "--mail-only"])
+
+    let mail = MailLayout(home: URL(fileURLWithPath: world.home))
+    #expect(status == 0, "placed: \(world.errors)")
+    #expect(world.output == "installed\nmail programs: \(mail.binFolder.path)\n", "two lines")
+  }
+
+  @Test func test_install_byTheInstalledCommline_saysTheMailProgramsWereLeft() throws {
+    let world = try World()
+    _ = world.run(["install"])
+
+    _ = world.runInstalled(["install"])
+
+    #expect(
+      world.output.contains("mail programs: left as they are"),
+      "it is said: \(world.output) \(world.errors)")
+  }
+
   @Test func test_install_text_isUnchanged() throws {
     let world = try World()
 
@@ -132,6 +196,7 @@ struct HostJSONDocumentTests {
         programs: \(world.layout.binFolder.path)
         store: \(world.layout.storeFolder.path)
         owner token file: \(world.layout.ownerTokenURL.path)
+        mail programs: \(MailLayout(home: URL(fileURLWithPath: world.home)).binFolder.path)
 
         """, "the text lines as before")
   }

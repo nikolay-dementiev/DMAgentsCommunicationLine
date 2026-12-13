@@ -19,7 +19,7 @@ final class HostWorld {
     let programs = URL(fileURLWithPath: root + "/programs", isDirectory: true)
     try FileManager.default.createDirectory(at: programs, withIntermediateDirectories: true)
     // An install that did run would then get as far as launchd.
-    for name in [HostLayout.clientName, HostLayout.serviceName] {
+    for name in [HostLayout.clientName, HostLayout.serviceName] + MailLayout.programNames {
       try Data().write(to: programs.appendingPathComponent(name))
     }
     try FileManager.default.createDirectory(
@@ -86,9 +86,9 @@ final class RecordingHost: HostCommands {
 
   init(forwardingTo host: any HostCommands) { self.host = host }
 
-  func install(home: String?, asJSON: Bool) throws -> [String] {
+  func install(home: String?, mailOnly: Bool, asJSON: Bool) throws -> [String] {
     calls.append("install")
-    return try host.install(home: home, asJSON: asJSON)
+    return try host.install(home: home, mailOnly: mailOnly, asJSON: asJSON)
   }
 
   func uninstall(home: String?, deleteData: Bool, asJSON: Bool) throws -> [String] {
