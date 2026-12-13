@@ -110,8 +110,12 @@ public struct AgentStackLoader: Sendable {
   /// folder of the caller that nobody else can write. A missing one is made later, private.
   public static func refusal(ofStateFolder path: String) -> String? {
     var info = stat()
-    if lstat(path, &info) != 0, errno == ENOENT { return nil }
     do {
+      if lstat(path, &info) != 0, errno == ENOENT {
+        // Nothing to check yet but the folders it will be made in.
+        try FileTrust.checkFolders(above: path, of: "state folder \(path)", callerID: getuid())
+        return nil
+      }
       try FileTrust.check(path: path, kind: .directory, label: "state folder", callerID: getuid())
       return nil
     } catch {

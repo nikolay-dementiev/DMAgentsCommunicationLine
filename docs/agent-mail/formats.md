@@ -14,12 +14,14 @@ scripts match with `^## .*-> ROLE:`. `Mail-Id:` is the line right after it. An e
 without one is shown with the key `file:<line>:<hash8>`. The Mail-Id is a UUID; a `Mail-Id:` line
 anywhere else is part of the body.
 
-`sender=` is optional: a sender that has a commline identity writes its principal id there. It is a
+`sender=` is optional: a sender that has a commline identity writes its principal id (a UUID) there;
+any other value is ignored. It is a
 claim of whoever wrote the entry, used only to join the file copy and the commline copy of one message
 when the header's role names none of the reader's peers. commline authenticates the sender of its copy
 and keeps (sender, Mail-Id) unique, so the claim can join only the message of that sender with that
 Mail-Id. Copies that are joined and disagree are a conflict, and `read` shows both. An entry without the
-field, as earlier releases wrote it, stays an item of its own.
+field, as earlier releases wrote it, stays an item of its own. Where the header's role names none of
+the reader's peers, `from`, `tag` and `subject` of a joined item are those of the commline copy.
 
 An entry is delivered only when it is whole: a write that fails takes its own bytes back, and a cut
 entry does not stop a `resend` from writing the message.

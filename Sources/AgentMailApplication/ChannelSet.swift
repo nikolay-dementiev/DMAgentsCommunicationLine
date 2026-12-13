@@ -88,8 +88,10 @@ public struct ChannelSet: Sendable {
     }
     if !results.contains(where: { $0.outcome.isDelivered }) {
       for id in RouteTable.failover(for: peer, route: route, configured: configured) {
-        results.append(
-          try await attempt(id, role: .failover, record: &record, peer: peer, refused: refused))
+        let result = try await attempt(
+          id, role: .failover, record: &record, peer: peer, refused: refused)
+        results.append(result)
+        if case .skipped = result.outcome { continue }
         events.record(Event(kind: "failover", channel: id, mailID: record.mailID))
       }
     }

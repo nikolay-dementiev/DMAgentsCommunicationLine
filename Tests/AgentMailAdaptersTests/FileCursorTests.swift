@@ -150,7 +150,9 @@ private func key(_ id: String) -> ItemKey { ItemKey(mailID: id, sender: "bob") }
     _ = try await channel.pending()
     _ = try await channel.pending()
 
-    #expect(complaints.all.count == 1, "one warning for one entry: \(complaints.all)")
+    #expect(
+      complaints.all.filter { $0.contains("may be cut") }.count == 1,
+      "one warning for one entry: \(complaints.all)")
   }
 
   @Test func aCursorThatIsNotANumberShowsEveryEntryAndIsReported() async throws {

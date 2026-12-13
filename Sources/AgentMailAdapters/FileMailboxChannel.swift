@@ -25,15 +25,12 @@ public struct SingleWriteEntryWriter: EntryWriter {
   }
 }
 
-/// Answers `true` the first time only.
+/// Answers `true` the first time only, for each value asked about.
 private final class OneShot: @unchecked Sendable {
   private let lock = NSLock()
-  private var used = false
-  func claim() -> Bool {
-    lock.withLock {
-      defer { used = true }
-      return !used
-    }
+  private var used: Set<Int> = []
+  func claim(_ value: Int = 0) -> Bool {
+    lock.withLock { used.insert(value).inserted }
   }
 }
 
@@ -52,6 +49,7 @@ public struct FileMailboxChannel: Channel {
   /// A cursor that cannot be used fails the channel instead of showing every entry.
   private let strictCursor: Bool
   private let missingCursorSaid = OneShot()
+  private let cutEntrySaid = OneShot()
 
   public init(
     config: AgentSettings.FileChannel, peers: [Peer], senderID: String? = nil, timeZone: TimeZone,
@@ -259,7 +257,9 @@ public struct FileMailboxChannel: Channel {
       lastMs = receivedMs
       copies.append(copy(of: entry, receivedMs: receivedMs, body: nil))
     }
-    if unended, let last = entries.last, copies.last?.reference == String(last.line) {
+    if unended, let last = entries.last, copies.last?.reference == String(last.line),
+      cutEntrySaid.claim(last.line)
+    {
       complain(
         "the last line of \(config.mailbox) has no line end: the entry at line \(last.line) may be cut"
       )

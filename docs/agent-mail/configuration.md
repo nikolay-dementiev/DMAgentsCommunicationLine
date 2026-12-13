@@ -59,5 +59,9 @@ or others. Every folder above it, up to `/`, must belong to the caller or to roo
 writable by group or others: who can write a folder can replace what is in it. Two folders are
 accepted although others can write them: one with the sticky bit, such as `/tmp`, where nobody can
 rename what another user owns, and one that only the `admin` group can write besides its owner,
-because members of that group can become root. Links in a path are followed, and the folders they
-lead to are checked as well. Access control lists are not read.
+because members of that group can become root. Links in a path are followed one step at a time: every
+link must belong to the caller or to root, and the folder of each step is checked. A relative path is
+taken from the current directory, with every folder above that. Access control lists are not read.
+
+A view script must not leave a background process holding its output: the answer then counts as cut
+and is not used. Redirect the output of such a process.

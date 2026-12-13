@@ -43,6 +43,12 @@ public enum MailboxParser {
   nonisolated(unsafe) private static let headerPattern =
     #/^## (\d{4}-\d{2}-\d{2} \d{2}:\d{2}) \[(.+?) (?:->|→) ([^:\]]+?): (.+?)\] ?(.*)$/#
 
+  /// `value` when it has the form of a principal id. Anything else could name a peer, or carry
+  /// control characters into the output, so it is no claim at all.
+  static func principalID(_ value: String) -> String? {
+    UUID(uuidString: value) == nil ? nil : value
+  }
+
   /// The lines of a text as `grep -n` counts them: split on the LF byte only. A CR LF pair is one
   /// `Character` in Swift, so splitting on `Character` would merge two lines; a trailing CR is
   /// dropped from each line.
@@ -106,7 +112,7 @@ public enum MailboxParser {
         mailID = String(id).lowercased()
         route = fields.dropFirst().first { $0.hasPrefix("route=") }.map { String($0.dropFirst(6)) }
         senderID = fields.dropFirst().first { $0.hasPrefix("sender=") }
-          .map { String($0.dropFirst(7)) }
+          .flatMap { principalID(String($0.dropFirst(7))) }
         body.removeFirst()
       }
     }
@@ -133,8 +139,7 @@ public enum EntryFormatter {
     time: String, from: String, to: String, tag: String, subject: String, arrow: String,
     mailID: String, route: String, senderID: String? = nil, body: String
   ) -> String {
-    // A value with a space would be read as another field.
-    let sender = senderID.flatMap { $0.contains(where: \.isWhitespace) ? nil : " sender=\($0)" }
+    let sender = senderID.flatMap(MailboxParser.principalID).map { " sender=\($0)" }
     return "## \(time) [\(from) \(arrow) \(to): \(tag)] \(subject)\n"
       + "Mail-Id: \(mailID) route=\(route)\(sender ?? "")\n\n\(body)\n"
   }

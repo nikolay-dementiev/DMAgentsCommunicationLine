@@ -150,7 +150,7 @@ private func send(_ set: ChannelSet) async throws -> SendReport {
     let set = makeSet(
       mode: .commline,
       channels: [
-        FakeChannel(.file, recorder: recorder),
+        FakeChannel(.file, recorder: recorder) { _ in throw ChannelError.unavailable("full") },
         FakeChannel(.commline, recorder: recorder) { _ in throw ChannelError.unavailable("down") },
       ], events: events)
     _ = try await set.send(
