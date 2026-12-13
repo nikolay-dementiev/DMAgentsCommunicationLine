@@ -10,13 +10,15 @@ struct OutsideUserDualRecoveryTests {
     let marker = user.home.appendingPathComponent("held.pid")
     // Never reaches the service: the file entry is written, the commline copy is not.
     try hold(user, "alice", onSend: "echo $$ > m.tmp && /bin/mv m.tmp MARKER; exec /bin/sleep 60")
-    let sender = try user.spawn("alice", sendArguments(to: "bob"), input: "body\n")
+    let sender = try user.spawn(
+      "alice", ["--channel-timeout", "60"] + sendArguments(to: "bob"), input: "body\n")
     try await OutsideUser.wait(for: "the commline send starting") {
       FileManager.default.fileExists(atPath: marker.path)
     }
-    kill(sender.identifier, SIGKILL)
+    #expect(kill(sender.identifier, SIGKILL) == 0, "the sender was still sending")
     try killHeld(marker)
-    #expect(await sender.waitForExit(seconds: 10) != nil, "the sender is gone")
+    #expect(await sender.waitForExit(seconds: 10) == SIGKILL, "it ended by the kill")
+    #expect(sender.standardOutput.isEmpty, "and reported nothing: \(sender.standardOutput)")
 
     // The sender printed nothing; the Mail-Id is where an outside user can read it.
     let mailID = try onlyMailID(user)
@@ -39,7 +41,7 @@ struct OutsideUserDualRecoveryTests {
       user, "alice",
       onSend: "REAL \"$@\"; echo $$ > m.tmp && /bin/mv m.tmp MARKER; exec /bin/sleep 60")
     let sent = try await user.send(
-      "alice", to: "bob", subject: "s", body: "body\n", options: ["--channel-timeout", "4"])
+      "alice", to: "bob", subject: "s", body: "body\n", options: ["--channel-timeout", "10"])
     #expect(sent.status == 3, "partial: \(sent.out) \(sent.err)")
     try killHeld(user.home.appendingPathComponent("held.pid"))
     let mailID = try #require(try sent.json()["mail_id"] as? String, "a Mail-Id")
@@ -93,7 +95,8 @@ struct OutsideUserDualRecoveryTests {
     // Every process is started before any is waited for.
     let running = try bodies.map { body in
       let sender = String(body.prefix { $0 != " " })
-      return try user.spawn(sender, sendArguments(to: "bob", subject: body), input: body + "\n")
+      let arguments = ["--channel-timeout", "30"] + sendArguments(to: "bob", subject: body)
+      return try user.spawn(sender, arguments, input: body + "\n")
     }
     for child in running {
       let done = try await user.finish(child)
@@ -109,10 +112,7 @@ struct OutsideUserDualRecoveryTests {
       let key = try #require(item["key"] as? String)
       #expect(item["channels"] as? [String] == ["file", "commline"], "both copies of \(key)")
       #expect(item["conflict"] as? Bool == false, "the copies of \(key) agree")
-      let read = try await user.run("bob", ["--json", "read", key])
-      let copies = try #require(try read.json()["copies"] as? [[String: Any]], "\(read.err)")
-      let texts = Set(
-        copies.compactMap { ($0["body"] as? String)?.trimmingCharacters(in: .newlines) })
+      let texts = Set(try await copyBodies(user, key))
       #expect(texts.count == 1, "one body under \(key): \(texts)")
       let body = try #require(texts.first)
       seen.append(body)
@@ -124,8 +124,8 @@ struct OutsideUserDualRecoveryTests {
       let ack = try await user.run("bob", ["ack", mailID])
       #expect(ack.status == 0, "ack: \(ack.out) \(ack.err)")
     }
+    #expect(try await user.pendingOnCommline("bob") == [], "the ack itself emptied commline")
     #expect(try await user.inbox("bob").isEmpty, "nothing is left")
-    #expect(try await user.pendingOnCommline("bob") == [], "commline is empty")
   }
 
   // MARK: - Helpers
@@ -178,13 +178,25 @@ struct OutsideUserDualRecoveryTests {
     return found[0]
   }
 
+  /// The body of each copy of `key`, read in full: a copy without one fails the test.
+  private func copyBodies(_ user: OutsideUser, _ key: String) async throws -> [String] {
+    let read = try await user.run("bob", ["--json", "read", key])
+    try #require(read.status == 0, "read \(key): \(read.status) \(read.out) \(read.err)")
+    let copies = try #require(try read.json()["copies"] as? [[String: Any]], "\(read.out)")
+    try #require(copies.count == 2, "a copy on each channel: \(copies)")
+    return try copies.map {
+      try #require($0["body"] as? String, "a body: \($0)").trimmingCharacters(in: .newlines)
+    }
+  }
+
   private func expectOneItemThenNone(_ user: OutsideUser, _ mailID: String) async throws {
     let items = try await user.inbox("bob")
     #expect(items.map { $0["key"] as? String } == [mailID], "one item: \(items)")
     #expect(items.first?["channels"] as? [String] == ["file", "commline"], "both copies, merged")
+    #expect(try await copyBodies(user, mailID) == ["body", "body"], "the whole body on each")
     let ack = try await user.run("bob", ["ack", mailID])
     #expect(ack.status == 0, "ack: \(ack.out) \(ack.err)")
+    #expect(try await user.pendingOnCommline("bob") == [], "the ack itself emptied commline")
     #expect(try await user.inbox("bob").isEmpty, "nothing is left")
-    #expect(try await user.pendingOnCommline("bob") == [], "commline is empty")
   }
 }

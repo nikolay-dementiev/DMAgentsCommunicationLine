@@ -45,10 +45,11 @@ struct OutsideUserThreeWaysTests {
 
     let ack = try await user.run("bob", ["ack", mailID])
     #expect(ack.status == 0, "ack: \(ack.err)")
-    #expect(try await user.inbox("bob").isEmpty, "nothing is left")
+    // Before any inbox, which would finish an acknowledgement that the ack had left out.
     if way.usesCommline {
       #expect(try await user.pendingOnCommline("bob") == [], "commline is acknowledged")
     }
+    #expect(try await user.inbox("bob").isEmpty, "nothing is left")
     if way.usesFile {
       let cursor = user.home.appendingPathComponent("box/ROLE1.seen")
       #expect(FileManager.default.fileExists(atPath: cursor.path), "the file cursor moved")

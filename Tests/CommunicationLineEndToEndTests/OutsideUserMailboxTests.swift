@@ -3,7 +3,9 @@ import Testing
 
 /// Mailbox files an outside user can end up with, read and written by the installed program.
 struct OutsideUserMailboxTests {
-  private static let entry = "## 2026-12-13 10:00 [ROLE0 -> ROLE1: T] waiting\n\nbody\n"
+  private static let waiting = "00000000-0000-4000-8000-000000000001"
+  private static let entry =
+    "## 2026-12-13 10:00 [ROLE0 -> ROLE1: T] waiting\nMail-Id: \(waiting) route=file\n\nbody\n"
 
   @Test(arguments: [OutsideUser.Way.file, .dual])
   func test_aMailboxThatIsNotUTF8_isRefusedAndLeftAsItIs(way: OutsideUser.Way) async throws {
@@ -51,9 +53,11 @@ struct OutsideUserMailboxTests {
     let user = try await OutsideUser.start(.file)
     let cut = "## 2026-12-13 10:05 [ROLE0 -> ROLE1: T] cut\n\nthe first half of a sen"
     try Data(cut.utf8).write(to: user.mailbox)
+    try Data("0\n".utf8).write(to: user.home.appendingPathComponent("box/ROLE1.seen"))
 
     let listed = try await user.run("bob", ["inbox"])
     #expect(listed.out.contains("cut"), "it is shown, not dropped: \(listed.out)")
+    #expect(listed.status == 0 || !listed.err.isEmpty, "a failure would say why")
     withKnownIssue("PLAN-31 row 7: a cut last entry is listed with exit 0 and no message") {
       #expect(listed.status != 0 && !listed.err.isEmpty, "status \(listed.status)")
     }
@@ -69,7 +73,7 @@ struct OutsideUserMailboxTests {
     try Data(entries.joined(separator: "\n").utf8).write(to: user.mailbox)
 
     let listed = try await user.inbox("bob").compactMap { $0["key"] as? String }
-    #expect(Set(listed) == Set(ids), "both are listed: \(listed)")
+    #expect(listed.sorted() == ids.sorted(), "each is listed once: \(listed)")
     withKnownIssue("PLAN-31 row 7: inbox orders one minute by Mail-Id, not by place in the file") {
       #expect(listed == ids)
     }
@@ -83,10 +87,20 @@ struct OutsideUserMailboxTests {
       #expect((run.out + run.err).contains(reason), "\(arguments) says why: \(run.out) \(run.err)")
     }
     let sent = try await user.send("alice", to: "bob", subject: "s", body: "body\n")
-    #expect(sent.status != 0, "send exit: \(sent.out)")
+    if user.way.usesCommline {
+      #expect(sent.status == 3, "partial: \(sent.out) \(sent.err)")
+      #expect(try await user.pendingOnCommline("bob").count == 1, "the other copy arrived")
+    } else {
+      #expect(sent.status != 0 && sent.status != 3, "nothing delivered: \(sent.out)")
+    }
     #expect((sent.out + sent.err).contains(reason), "send says why: \(sent.out) \(sent.err)")
-    let ack = try await user.run("bob", ["ack", "00000000-0000-4000-8000-000000000000"])
-    #expect(ack.status != 0, "ack of an item that cannot be looked for: \(ack.out)")
-    #expect(!(ack.out + ack.err).isEmpty, "and it says something")
+    let ack = try await user.run("bob", ["ack", Self.waiting])
+    #expect(ack.status != 0, "the item is in the refused mailbox: \(ack.out)")
+    #expect(!ack.err.isEmpty, "and the failure is said")
+    for state in ["state/bob/ledger.jsonl", "box/ROLE1.seen"] {
+      let written = FileManager.default.fileExists(
+        atPath: user.home.appendingPathComponent(state).path)
+      #expect(!written, "nothing is recorded as handled: \(state)")
+    }
   }
 }
