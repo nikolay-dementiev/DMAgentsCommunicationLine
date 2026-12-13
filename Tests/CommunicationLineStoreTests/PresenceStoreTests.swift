@@ -89,6 +89,16 @@ import Testing
   }
 
   @Test(arguments: [
+    ["reported_at_ms": "'soon'"], ["client_pid": "'abc'"], ["client_pid": "5.5"],
+    ["client_pid_start_ms": "'abc'"], ["client_pid_start_ms": "1.5"], ["notify": "x'00'"],
+    ["client": "x'61'"], ["session_id": "x'61'"], ["coverage": "x'77616b6573'"],
+    ["state": "x'6f70656e'"], ["turn": "x'69646c65'"],
+  ])
+  func test_theTable_refusesAValueOfAnotherType(_ changes: [String: String]) throws {
+    #expect(throws: RawDatabaseError.self, "\(changes)") { try insert(changing: changes) }
+  }
+
+  @Test(arguments: [
     [:], ["state": "'ended'", "client_pid": "NULL", "client_pid_start_ms": "NULL"],
     ["session_id": "'\(String(repeating: "é", count: 100))'"],
   ])
