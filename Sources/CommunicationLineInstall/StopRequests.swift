@@ -27,10 +27,12 @@ public struct StopRequestsError: Error, Equatable, CustomStringConvertible {
 /// SIGINT, SIGTERM and SIGHUP as stop requests, for as long as the object lives. The signals are
 /// ignored as far as their default goes, and a kernel queue keeps them until they are asked for:
 /// no handler and no second thread, and a signal sent to the process is in the queue at once.
+/// A signal that was ignored before, as `nohup` leaves SIGHUP, asks for nothing.
 public final class SignalStopRequests: StopRequests {
   private static let names = [SIGINT: "SIGINT", SIGTERM: "SIGTERM", SIGHUP: "SIGHUP"]
 
   private let queue: Int32
+  private let heeded: Set<Int32>
   private var first: String?
 
   public init() throws {
@@ -48,7 +50,8 @@ public final class SignalStopRequests: StopRequests {
       throw StopRequestsError(call: "kevent", code: code)
     }
     self.queue = queue
-    IgnoredSignals.shared.ignore(Array(Self.names.keys))
+    heeded = Set(Self.names.keys).subtracting(
+      IgnoredSignals.shared.ignore(Array(Self.names.keys)))
   }
 
   deinit {
@@ -57,12 +60,15 @@ public final class SignalStopRequests: StopRequests {
   }
 
   public func pending() throws -> String? {
-    if let first { return first }
     var event = Darwin.kevent()
     var now = timespec()
-    let count = kevent(queue, nil, 0, &event, 1, &now)
-    guard count >= 0 else { throw StopRequestsError(call: "kevent", code: errno) }
-    if count == 1 { first = Self.names[Int32(event.ident)] }
+    while first == nil {
+      let count = kevent(queue, nil, 0, &event, 1, &now)
+      guard count >= 0 else { throw StopRequestsError(call: "kevent", code: errno) }
+      guard count == 1 else { break }
+      let number = Int32(event.ident)
+      if heeded.contains(number) { first = Self.names[number] }
+    }
     return first
   }
 }
@@ -75,12 +81,22 @@ private final class IgnoredSignals: @unchecked Sendable {
   private let lock = NSLock()
   private var watchers = 0
   private var saved: [(number: Int32, handler: sig_t?)] = []
+  private var ignoredBefore: [Int32] = []
 
-  func ignore(_ numbers: [Int32]) {
+  /// Ignores the signals and returns those that were ignored before the first watcher came.
+  func ignore(_ numbers: [Int32]) -> [Int32] {
     lock.withLock {
       watchers += 1
-      guard watchers == 1 else { return }
-      saved = numbers.map { ($0, signal($0, SIG_IGN)) }
+      guard watchers == 1 else { return ignoredBefore }
+      // Compared as each one is returned: the same comparison over the array of saved values
+      // found none, which the test of an ignored signal shows.
+      let ignored = unsafeBitCast(SIG_IGN, to: Int.self)
+      for number in numbers {
+        let previous = signal(number, SIG_IGN)
+        saved.append((number, previous))
+        if unsafeBitCast(previous, to: Int.self) == ignored { ignoredBefore.append(number) }
+      }
+      return ignoredBefore
     }
   }
 
@@ -90,6 +106,7 @@ private final class IgnoredSignals: @unchecked Sendable {
       guard watchers == 0 else { return }
       for entry in saved { _ = signal(entry.number, entry.handler) }
       saved = []
+      ignoredBefore = []
     }
   }
 }
