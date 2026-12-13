@@ -42,6 +42,8 @@ struct MailInstall {
     let programs: [(name: String, data: Data)]
     /// The manifest of an earlier install of ours.
     let earlier: MailManifest?
+    /// An install made by hand that this run takes over, after keeping a copy of it.
+    let handMade: HandMadeInstall?
   }
 
   let layout: MailLayout
@@ -56,42 +58,96 @@ struct MailInstall {
       }
       return (name: name, data: try Data(contentsOf: source))
     }
-    try layout.requirePlainPlaces()
-    guard try FileKind(at: layout.manifestURL) == .file else {
-      try requireNothingInstalled()
-      return Plan(programs: programs, earlier: nil)
+    if try FileKind(at: layout.manifestURL) == .absent,
+      let handMade = try HandMadeInstall.found(in: layout)
+    {
+      return Plan(programs: programs, earlier: nil, handMade: handMade)
     }
-    return Plan(programs: programs, earlier: try layout.trustedManifest())
+    try layout.requirePlainPlaces()
+    let ours = try FileKind(at: layout.manifestURL) != .absent
+    return Plan(
+      programs: programs, earlier: ours ? try layout.trustedManifest() : nil, handMade: nil)
   }
 
   func apply(_ plan: Plan) throws -> MailInstallReport {
+    try files.makeFolder(layout.folder, mode: 0o700)
+    var rollbacks = plan.earlier?.rollbacks ?? []
+    var kept: String?
+    if let handMade = plan.handMade {
+      let record = try keep(handMade)
+      rollbacks.append(record)
+      kept = layout.folder.appendingPathComponent(record.folder).path
+    }
     let manifest = MailManifest(
       productVersion: ProductVersion.current,
-      programs: plan.programs.map { MailManifest.File(name: $0.name, sha256: sha256($0.data)) },
-      rollbacks: plan.earlier?.rollbacks ?? [])
-    try files.makeFolder(layout.folder, mode: 0o700)
-    // Listed before anything is copied, so that a run which stops half way is one of ours and the
-    // next one finishes it.
+      programs: plan.programs.map {
+        MailManifest.File(name: $0.name, sha256: MailInstall.sha256($0.data))
+      }, rollbacks: rollbacks)
+    // Listed before the old manifest moves and before anything is copied, so that a run which
+    // stops half way is one of ours and the next one finishes it.
     try files.write(try manifest.encoded(), to: layout.manifestURL, mode: 0o600)
+    kept = try moveHandMadeManifest(into: rollbacks) ?? kept
     try files.makeFolder(layout.binFolder, mode: 0o700)
     for program in plan.programs {
       try files.write(program.data, to: layout.program(program.name), mode: 0o755)
     }
     return MailInstallReport(
       upgraded: plan.earlier != nil, programsFolder: layout.binFolder.path,
-      manifestPath: layout.manifestURL.path, rollbackFolder: nil, home: layout.home.path)
+      manifestPath: layout.manifestURL.path, rollbackFolder: kept, home: layout.home.path)
   }
 
-  private func requireNothingInstalled() throws {
-    let bin = try FileKind(at: layout.binFolder)
-    let handMade = try FileKind(at: layout.handMadeManifestURL)
-    guard bin == .absent, handMade == .absent else {
-      throw InstallError.mailRefused(
-        "\(layout.folder.path) holds mail programs that commline did not install")
+  /// Copies the programs of the install made by hand into a new folder. Its manifest follows by
+  /// a rename, once our manifest says where it belongs.
+  private func keep(_ handMade: HandMadeInstall) throws -> MailManifest.Rollback {
+    let name = try freeRollbackName()
+    let folder = layout.folder.appendingPathComponent(name, isDirectory: true)
+    try files.makeFolder(folder, mode: 0o700)
+    for program in handMade.programs {
+      try files.write(program.data, to: folder.appendingPathComponent(program.name), mode: 0o755)
     }
+    let listed = handMade.programs.map {
+      MailManifest.File(name: $0.name, sha256: MailInstall.sha256($0.data))
+    }
+    let manifest = MailManifest.File(
+      name: MailLayout.handMadeManifestName, sha256: MailInstall.sha256(handMade.manifest))
+    return MailManifest.Rollback(folder: name, files: listed + [manifest])
   }
 
-  private func sha256(_ data: Data) -> String {
+  private func freeRollbackName() throws -> String {
+    let formatter = DateFormatter()
+    formatter.locale = Locale(identifier: "en_US_POSIX")
+    formatter.timeZone = TimeZone(identifier: "UTC")
+    formatter.dateFormat = "yyyyMMdd-HHmmss"
+    let base = MailManifest.Rollback.folderPrefix + formatter.string(from: Date())
+    var name = base
+    var number = 1
+    while try FileKind(at: layout.folder.appendingPathComponent(name)) != .absent {
+      number += 1
+      name = "\(base)-\(number)"
+    }
+    return name
+  }
+
+  /// Moves `manifest.txt` into the rollback folder it was recorded for, when it is still beside
+  /// `bin/`. Left there, a later uninstall would leave what looks like half an install by hand.
+  private func moveHandMadeManifest(into rollbacks: [MailManifest.Rollback]) throws -> String? {
+    let source = layout.handMadeManifestURL
+    guard try FileKind(at: source) == .file else { return nil }
+    let hash = MailInstall.sha256(try Data(contentsOf: source))
+    let recorded = MailManifest.File(name: MailLayout.handMadeManifestName, sha256: hash)
+    for rollback in rollbacks.reversed() where rollback.files.contains(recorded) {
+      let folder = layout.folder.appendingPathComponent(rollback.folder, isDirectory: true)
+      let target = folder.appendingPathComponent(MailLayout.handMadeManifestName)
+      guard try FileKind(at: folder) == .folder, try FileKind(at: target) == .absent else {
+        continue
+      }
+      try files.move(source, to: target)
+      return folder.path
+    }
+    return nil
+  }
+
+  static func sha256(_ data: Data) -> String {
     SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
   }
 }
