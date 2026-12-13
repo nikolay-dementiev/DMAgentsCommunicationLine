@@ -2,7 +2,10 @@ import Foundation
 
 /// Merges copies of items from several channels.
 public enum ItemMerger {
-  /// Groups copies by key, oldest first. A group is a conflict when its copies disagree.
+  /// Groups copies by key. A group is a conflict when its copies disagree.
+  ///
+  /// The copies of each channel must come in that channel's own order: the order of the header
+  /// lines for the file, the order of the service for commline.
   public static func merge(_ copies: [ChannelCopy]) -> [MergedItem] {
     var order: [ItemKey] = []
     var groups: [ItemKey: [ChannelCopy]] = [:]
@@ -14,9 +17,28 @@ public enum ItemMerger {
       let sorted = (groups[key] ?? []).sorted { channelRank($0.channel) < channelRank($1.channel) }
       return MergedItem(key: key, copies: sorted, conflict: disagree(sorted))
     }
-    return items.sorted {
-      ($0.receivedMs, $0.key.qualified) < ($1.receivedMs, $1.key.qualified)
+    return ordered(items)
+  }
+
+  /// Items with a file copy keep the order of the file, the only one in which its cursor can be
+  /// moved. The others are ordered by their time and placed among them, the file item first when
+  /// the times are equal. `items` come in the order their first copy was given.
+  private static func ordered(_ items: [MergedItem]) -> [MergedItem] {
+    let inFile = items.filter { $0.channels.contains(.file) }
+    let others = items.enumerated()
+      .filter { !$0.element.channels.contains(.file) }
+      .sorted { ($0.element.receivedMs, $0.offset) < ($1.element.receivedMs, $1.offset) }
+      .map(\.element)
+    var result: [MergedItem] = []
+    var next = others.startIndex
+    for item in inFile {
+      while next < others.endIndex, others[next].receivedMs < item.receivedMs {
+        result.append(others[next])
+        next += 1
+      }
+      result.append(item)
     }
+    return result + others[next...]
   }
 
   /// Names each item so that it can be told apart: the sender is added where a Mail-Id occurs for

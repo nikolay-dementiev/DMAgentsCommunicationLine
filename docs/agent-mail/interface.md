@@ -50,6 +50,14 @@ While the settings are stale in that way, `resend` still sends the copies that d
 mailbox. A copy that would be written to the file mailbox is reported as `skipped` with the reason, and
 the status says that it is missing (3, or 1 when no copy is delivered).
 
+## Order of items
+
+`inbox` lists items in an order that acknowledgements can follow, and `wait` wakes with the first of
+it. Items with a copy in the file mailbox are listed in the order of their header lines there, whatever
+the header times say: the cursor moves by lines. Items that only commline holds are ordered by the time
+the service received them, ties in the order the service returns them, and each takes its place before
+the first file item with a later time. An item on both channels has the place of its file entry.
+
 ## Item keys
 
 A Mail-Id belongs to its sender: two senders may use the same one, and they are two items. An item

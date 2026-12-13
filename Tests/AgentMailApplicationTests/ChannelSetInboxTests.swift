@@ -118,13 +118,13 @@ private struct Fixture {
 }
 
 @Suite struct ChannelSetInboxTests {
-  @Test func aMailIDOnBothChannelsIsOneItemAndTheListIsOldestFirst() async throws {
+  @Test func aMailIDOnBothChannelsIsOneItemAndTheListFollowsTheFile() async throws {
     let f = Fixture(
       file: [copy(.file, idB, ms: 200), copy(.file, idA, ms: 100)],
       commline: [copy(.commline, idB, ms: 205)])
     let report = try await f.set.inbox()
-    #expect(report.items.map(\.key.value) == [idA, idB], "oldest first")
-    #expect(report.items.last?.channels == [.file, .commline], "both copies merged into one item")
+    #expect(report.items.map(\.key.value) == [idB, idA], "the order of the file")
+    #expect(report.items.first?.channels == [.file, .commline], "both copies merged into one item")
     #expect(report.exitStatus == .ok, "nothing degraded")
   }
 
