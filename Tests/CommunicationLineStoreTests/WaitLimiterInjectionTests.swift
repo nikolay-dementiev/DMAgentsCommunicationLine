@@ -14,9 +14,9 @@ private final class SpyWaitLimiter: WaitLimiting, @unchecked Sendable {
   var acquired: [PrincipalID] { lock.withLock { acquiredIDs } }
   var released: [PrincipalID] { lock.withLock { releasedIDs } }
 
-  func acquire(principal: PrincipalID, at instant: Date, global: Int, perPrincipalLimit: Int) throws
-    -> WaitPlace
-  {
+  func acquire(
+    principal: PrincipalID, kind: WaitKind, at instant: Date, global: Int, perPrincipalLimit: Int
+  ) throws -> WaitPlace {
     if refuses { throw MessagingError.tooManyWaiters }
     lock.withLock { acquiredIDs.append(principal) }
     return WaitPlace(number: 1)
