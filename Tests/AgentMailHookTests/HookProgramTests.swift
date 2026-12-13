@@ -19,7 +19,7 @@ private struct Program {
 
   func run(
     _ arguments: [String], input: String? = "", environment: [String: String] = [:],
-    deaf: Bool = false
+    deaf: Bool = false, deafErrors: Bool = false
   ) async throws -> Outcome {
     let path = try #require(BuiltProducts.program("mail-hook"), "mail-hook is built")
     let process = Process()
@@ -33,6 +33,7 @@ private struct Program {
     let started = ContinuousClock.now
     // A client that stopped listening: nobody is left to read what the program says.
     if deaf { try out.fileHandleForReading.close() }
+    if deafErrors { try err.fileHandleForReading.close() }
     try process.run()
     if let input {
       try stdin.fileHandleForWriting.write(contentsOf: Data(input.utf8))
@@ -40,7 +41,9 @@ private struct Program {
     }
     let answer = deaf ? Pipe() : out
     if deaf { try answer.fileHandleForWriting.close() }
-    let result = await OffPool.blocking { Blocking.collect(process, out: answer, err: err) }
+    let errors = deafErrors ? Pipe() : err
+    if deafErrors { try errors.fileHandleForWriting.close() }
+    let result = await OffPool.blocking { Blocking.collect(process, out: answer, err: errors) }
     let elapsed = started.duration(to: .now).components
     return Outcome(
       status: process.terminationStatus, out: String(decoding: result.out, as: UTF8.self),
@@ -111,6 +114,54 @@ struct HookProgramTests {
     #expect(result.status == 0, "\(result)")
     let log = program.world.folder.read("cfg/hook-events.jsonl") ?? ""
     #expect(log.contains("could not be written"), "\(log)")
+  }
+
+  /// Nobody reads and the pipe is full: the answer can never be written.
+  @Test(.timeLimit(.minutes(1))) func test_anAnswerThatCannotBeWritten_doesNotHoldTheTurn()
+    async throws
+  {
+    try await program.bind()
+    try program.world.deliver("one")
+    let (stdin, out) = (Pipe(), Pipe())
+    let descriptor = out.fileHandleForWriting.fileDescriptor
+    let flags = fcntl(descriptor, F_GETFL)
+    _ = fcntl(descriptor, F_SETFL, flags | O_NONBLOCK)
+    let filler = [UInt8](repeating: 0, count: 1024)
+    while write(descriptor, filler, filler.count) > 0 {}
+    while write(descriptor, filler, 1) > 0 {}
+    _ = fcntl(descriptor, F_SETFL, flags)
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: try #require(BuiltProducts.program("mail-hook")))
+    process.arguments = program.stopArguments
+    process.environment = [:]
+    process.standardInput = stdin
+    process.standardOutput = out
+    process.standardError = FileHandle.nullDevice
+    try process.run()
+    try stdin.fileHandleForWriting.write(contentsOf: Data(program.input(session: "s1").utf8))
+    try stdin.fileHandleForWriting.close()
+
+    for _ in 0..<1500 where process.isRunning { try await Task.sleep(for: .milliseconds(10)) }
+
+    let held = process.isRunning
+    if held { kill(process.processIdentifier, SIGKILL) }
+    #expect(!held && process.terminationStatus == 0, "ended by its own bound")
+  }
+
+  @Test(.timeLimit(.minutes(1))) func test_withNobodyListeningAtAll_stopStillExitsZero()
+    async throws
+  {
+    try await program.bind()
+    try program.world.deliver("one")
+    // A folder where the log would be, so that the failure to log has to be said too.
+    try FileManager.default.createDirectory(
+      atPath: program.world.folder.file("cfg/hook-events.jsonl"), withIntermediateDirectories: false
+    )
+
+    let result = try await program.run(
+      program.stopArguments, input: program.input(session: "s1"), deaf: true, deafErrors: true)
+
+    #expect(result.status == 0, "\(result.status)")
   }
 
   @Test(.timeLimit(.minutes(1))) func test_aSlowSettingsScript_doesNotHoldTheTurn() async throws {

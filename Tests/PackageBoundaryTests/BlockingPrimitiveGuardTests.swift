@@ -27,6 +27,10 @@ struct BlockingPrimitiveGuardTests {
   /// the reason the call is not on the pool. A new blocking call in one of these files is still
   /// reported, because only these exact lines are allowed.
   static let lineAllowList: [String: [String: String]] = [
+    "Tests/AgentMailAdaptersTests/HardDeadlineExpiryTests.swift": [
+      "fallback: .milliseconds(100), kill: { _ = release.wait(timeout: .now() + 30) },":
+        "runs on the detached thread that plays the expiring program"
+    ],
     "Tests/CommunicationLineInstallTests/HostServicesTests.swift": [
       "func waitUntilIdle() { serving.wait() }":
         "joins the serving threads of the fake server; it is called from offPool closures",

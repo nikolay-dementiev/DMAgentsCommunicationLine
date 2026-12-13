@@ -1,5 +1,6 @@
 import AgentMailAdapters
 import AgentMailApplication
+import AgentMailTestSupport
 import Darwin
 import Foundation
 import Testing
@@ -45,6 +46,17 @@ struct ProcessGroupRunnerTests {
 
     let answer = String(decoding: result.stdout, as: UTF8.self)
     #expect(answer == "143\n", "ended by SIGTERM, not left to sleep: \(answer)")
+  }
+
+  /// The program is ending: what it starts now would be left behind.
+  @Test func test_run_afterKillAll_startsNothing() async throws {
+    let folder = TemporaryFolder()
+    groups.killAll()
+
+    await #expect(throws: (any Error).self) {
+      try await runner.run(shell("touch '\(folder.file("started"))'"), timeout: .seconds(10))
+    }
+    #expect(!folder.exists("started"), "no child")
   }
 
   @Test func test_run_readsALargeOutputToItsEnd() async throws {
