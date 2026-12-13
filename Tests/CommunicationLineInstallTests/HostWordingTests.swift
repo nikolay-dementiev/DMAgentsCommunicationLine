@@ -23,6 +23,7 @@ struct HostWordingTests {
         FileManager.default.createFile(
           atPath: executables.url.appendingPathComponent(name).path, contents: Data(name.utf8))
       }
+      try writeFakeMailPrograms(in: executables.url)
     }
 
     func installer(ready: any ServiceReadiness = AlwaysReady()) -> Installer {

@@ -171,3 +171,46 @@ struct MailOnlyInstallTests {
     #expect(try world.snapshot() == before, "nothing is written through or over the link")
   }
 }
+
+struct FullInstallMailTests {
+  @Test func test_install_placesSevenProgramsAndBothManifests() throws {
+    let world = try MailWorld()
+
+    let report = try world.installer.install()
+
+    let commline = HostLayout(home: world.home.url)
+    for program in MailWorld.names.map({ world.bin.appendingPathComponent($0) })
+      + [commline.clientBinary, commline.serviceBinary]
+    {
+      #expect(FileManager.default.fileExists(atPath: program.path), "\(program.lastPathComponent)")
+    }
+    #expect(FileManager.default.fileExists(atPath: commline.manifestURL.path), "commline's own")
+    #expect(FileManager.default.fileExists(atPath: world.manifest.path), "the mail one")
+    #expect(report.mail.programsFolder == world.bin.path, "the report names the mail programs")
+  }
+
+  @Test func test_install_withAMailProgramMissing_writesNothingAndAsksLaunchdNothing() throws {
+    let world = try MailWorld()
+    try FileManager.default.removeItem(
+      at: world.executables.url.appendingPathComponent("mail-status"))
+
+    #expect(throws: InstallError.missingExecutable("mail-status")) {
+      _ = try world.installer.install()
+    }
+    #expect(try world.snapshot() == [:], "the home folder is untouched")
+    #expect(world.launchd.calls.isEmpty, "the service is not touched")
+  }
+
+  @Test func test_install_overProgramsItDidNotInstall_isRefusedBeforeTheServiceIsStopped() throws {
+    let world = try MailWorld()
+    try world.write("someone else's", to: world.bin.appendingPathComponent("agent-mail"))
+    let commline = HostLayout(home: world.home.url)
+    world.launchd.holds(
+      LoadedJob(plistPath: commline.plistURL.path, programPath: commline.serviceBinary.path))
+    let before = try world.snapshot()
+
+    #expect(throws: InstallError.self) { _ = try world.installer.install() }
+    #expect(try world.snapshot() == before, "nothing is written")
+    #expect(world.launchd.loaded, "the service of this home stays loaded")
+  }
+}

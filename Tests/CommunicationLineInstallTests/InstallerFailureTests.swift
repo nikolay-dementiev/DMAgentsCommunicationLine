@@ -20,6 +20,7 @@ struct InstallerFailureTests {
           atPath: executables.url.appendingPathComponent(name).path,
           contents: Data("binary \(name)".utf8))
       }
+      try writeFakeMailPrograms(in: executables.url)
     }
 
     var installer: Installer {

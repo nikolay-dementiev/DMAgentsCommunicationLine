@@ -60,6 +60,7 @@ struct UninstallerTests {
           atPath: executables.url.appendingPathComponent(name).path,
           contents: Data("binary \(name)".utf8))
       }
+      try writeFakeMailPrograms(in: executables.url)
       launchd = RecordingLaunchd()
       pending = ScriptedPendingCount(answers)
       let service = FakeOwnerService()
