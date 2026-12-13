@@ -107,11 +107,11 @@ public struct IdentityService: Authenticating {
     let trimmedName = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !trimmedFamily.isEmpty else { throw IdentityError.invalidName(field: "family") }
     guard !trimmedName.isEmpty else { throw IdentityError.invalidName(field: "displayName") }
-    guard DisplayNameRule.isAccepted(trimmedFamily) else {
-      throw IdentityError.invalidCharacters(field: "family")
+    if let found = DisplayNameRule.firstRefused(in: trimmedFamily) {
+      throw IdentityError.invalidCharacters(field: "family", found: found)
     }
-    guard DisplayNameRule.isAccepted(trimmedName) else {
-      throw IdentityError.invalidCharacters(field: "name")
+    if let found = DisplayNameRule.firstRefused(in: trimmedName) {
+      throw IdentityError.invalidCharacters(field: "name", found: found)
     }
     let label = try role.map { try Self.label($0) }
     let principal = Principal(
@@ -125,8 +125,8 @@ public struct IdentityService: Authenticating {
   private static func label(_ role: String) throws -> String {
     let trimmed = role.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !trimmed.isEmpty else { throw IdentityError.invalidName(field: "role") }
-    guard DisplayNameRule.isAccepted(trimmed) else {
-      throw IdentityError.invalidCharacters(field: "role")
+    if let found = DisplayNameRule.firstRefused(in: trimmed) {
+      throw IdentityError.invalidCharacters(field: "role", found: found)
     }
     return trimmed
   }

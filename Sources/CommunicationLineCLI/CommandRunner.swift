@@ -235,10 +235,10 @@ public struct CommandRunner {
     }
     let family = try CommandCatalog.required(invocation, "family")
     let name = try CommandCatalog.required(invocation, "name")
-    for (option, value) in [("family", family), ("name", name), ("role", role ?? "")]
-    where !AgentRequest.isAcceptedText(value) {
-      throw UsageError(
-        "--\(option) must not contain control, format or line separator characters, or backticks")
+    for (option, value) in [("family", family), ("name", name), ("role", role ?? "")] {
+      if let refusal = AgentRequest.refusal(of: value) {
+        throw UsageError("--\(option) \(refusal)")
+      }
     }
     return (store, AgentRequest(family: family, role: role, name: name, client: client))
   }

@@ -88,22 +88,27 @@ extension FailurePath {
         "--until-mail has no time limit, so it takes no --timeout", see: "wait"),
       wrongAgent(
         "agent role", agent + ["--role", "a`b", "--name", "a"],
-        "--role must not contain control, format or line separator characters, backticks, @ or $ (found `)"),
+        "--role must not contain control, format or line separator characters, backticks, @ or $ (found `)"
+      ),
       wrongAgent(
         "agent client", agent + ["--role", "agent", "--name", "a", "--client", "x"],
         "--client must be claude-code"),
       wrongAgent(
         "agent name", agent + ["--role", "agent", "--name", "a`b"],
-        "--name must not contain control, format or line separator characters, backticks, @ or $ (found `)"),
+        "--name must not contain control, format or line separator characters, backticks, @ or $ (found `)"
+      ),
       wrongAgent(
         "agent role at", agent + ["--role", "a@b", "--name", "a"],
-        "--role must not contain control, format or line separator characters, backticks, @ or $ (found @)"),
+        "--role must not contain control, format or line separator characters, backticks, @ or $ (found @)"
+      ),
       wrongAgent(
         "agent name dollar", agent + ["--role", "agent", "--name", "a$b"],
-        "--name must not contain control, format or line separator characters, backticks, @ or $ (found $)"),
+        "--name must not contain control, format or line separator characters, backticks, @ or $ (found $)"
+      ),
       wrongAgent(
         "agent name at", agent + ["--name", "@a"],
-        "--name must not contain control, format or line separator characters, backticks, @ or $ (found @)"),
+        "--name must not contain control, format or line separator characters, backticks, @ or $ (found @)"
+      ),
     ]
   }
 }

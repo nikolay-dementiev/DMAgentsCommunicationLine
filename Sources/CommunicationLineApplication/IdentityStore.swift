@@ -13,7 +13,7 @@ public enum IdentityError: Error, Equatable {
   case unknownFamily(String)
   case invalidName(field: String)
   /// The family or the name holds a control character or a backtick; `field` is the wire argument.
-  case invalidCharacters(field: String)
+  case invalidCharacters(field: String, found: String)
   case invalidRandomOutput
 }
 

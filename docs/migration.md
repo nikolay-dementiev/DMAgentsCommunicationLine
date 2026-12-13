@@ -14,8 +14,8 @@ Move one family at a time. A family that has not moved keeps working as before; 
 
 1. Install commline and check that the service answers. See [install](install.md).
    `commline health --token-file <owner token file> --store <store folder>` prints the report.
-2. Write the plan file: one family and its agents, one or more. The family and the names must not contain
-   control characters or backticks, and two names must not give the same mail command file name (the name in lower
+2. Write the plan file: one family and its agents, one or more. The family, the names and the roles must not contain
+   control characters, backticks, `@` or `$`, and two names must not give the same mail command file name (the name in lower
    case with anything but letters and digits turned into a hyphen). The family and the names must not start or end
    with whitespace.
 

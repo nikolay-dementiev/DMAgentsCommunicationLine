@@ -30,6 +30,18 @@ import Testing
     #expect(!DisplayNameRule.isAccepted(text), "\(text.debugDescription) is refused")
   }
 
+  @Test(arguments: [
+    ("a@b", "@"), ("$x", "$"), ("a`b", "`"), ("a\u{1}b", "U+0001"), ("a\u{200B}b", "U+200B"),
+    ("a$@", "$"),
+  ])
+  func test_firstRefused_namesTheCharacter(text: String, found: String) {
+    #expect(DisplayNameRule.firstRefused(in: text) == found, "the first refused character")
+  }
+
+  @Test func test_firstRefused_isNilForPlainText() {
+    #expect(DisplayNameRule.firstRefused(in: "alpha head") == nil)
+  }
+
   @Test func test_description_namesTheRule() {
     #expect(
       DisplayNameRule.description
