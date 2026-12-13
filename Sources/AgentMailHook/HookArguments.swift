@@ -1,0 +1,61 @@
+import Foundation
+
+/// The command line of `mail-hook`. A wrong one is status 1; the hook never exits 2, which the
+/// clients read as "block".
+public struct HookArguments: Sendable, Equatable {
+  public struct Fault: Error, CustomStringConvertible {
+    public let description: String
+  }
+
+  public enum Command: String, Sendable { case stop, bind, unbind, check }
+
+  public let command: Command
+  public let client: ClientKind
+  public let config: String
+  private let options: [String: String]
+
+  public subscript(_ name: String) -> String? { options[name] }
+
+  public static let usage = """
+    usage: mail-hook stop --client <claude-code|codex> --config <wake.json>
+           mail-hook bind --config <wake.json> --client <c> --folder <dir>
+                     (--as <name> [--settings-dir <d>] [--state-dir <d>]
+                      | --name <n> --store <dir> --token-file <f> --commline <bin> [--state-dir <d>])
+           mail-hook unbind --config <wake.json> --client <c> --folder <dir>
+           mail-hook check --config <wake.json> --client <c> --folder <dir>
+           mail-hook --version
+    """
+
+  private static func allowed(_ command: Command) -> Set<String> {
+    let shared: Set<String> = ["--client", "--config"]
+    switch command {
+    case .stop: return shared
+    case .unbind, .check: return shared.union(["--folder"])
+    case .bind:
+      return shared.union([
+        "--folder", "--as", "--settings-dir", "--state-dir", "--name", "--store", "--token-file",
+        "--commline",
+      ])
+    }
+  }
+
+  public static func parse(_ arguments: [String]) throws -> HookArguments {
+    guard let first = arguments.first, let command = Command(rawValue: first) else {
+      throw Fault(description: usage)
+    }
+    var options: [String: String] = [:]
+    var rest = arguments.dropFirst()
+    while let flag = rest.popFirst() {
+      guard allowed(command).contains(flag), options[flag] == nil, let value = rest.popFirst()
+      else { throw Fault(description: "unexpected \(flag)\n\(usage)") }
+      options[flag] = value
+    }
+    guard let clientText = options["--client"], let client = ClientKind(rawValue: clientText),
+      let config = options["--config"], config.hasPrefix("/")
+    else { throw Fault(description: "--client and an absolute --config are needed\n\(usage)") }
+    if command != .stop, options["--folder"] == nil {
+      throw Fault(description: "--folder is needed\n\(usage)")
+    }
+    return HookArguments(command: command, client: client, config: config, options: options)
+  }
+}

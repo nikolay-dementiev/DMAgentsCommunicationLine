@@ -10,6 +10,8 @@ public struct MailCounter: Sendable {
   public struct Waiting: Sendable {
     /// One sender-qualified identity per item; never mail text.
     public let keys: [String]
+    /// Channels that did not answer.
+    public let degraded: [String]
     public let stateDir: String
     /// Nil for a commline entry, which has no settings script.
     public let settingsDir: String?
@@ -95,7 +97,8 @@ public struct MailCounter: Sendable {
     let report = await stack.set.peek()
     return .waiting(
       Waiting(
-        keys: report.items.map(\.key.qualified), stateDir: stateDir, settingsDir: settingsDir,
+        keys: report.items.map(\.key.qualified), degraded: report.degraded.map(\.reason),
+        stateDir: stateDir, settingsDir: settingsDir,
         events: events))
   }
 
