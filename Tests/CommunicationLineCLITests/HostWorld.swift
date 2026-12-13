@@ -86,9 +86,9 @@ final class RecordingHost: HostCommands {
 
   init(forwardingTo host: any HostCommands) { self.host = host }
 
-  func install(home: String?, asJSON: Bool) throws -> [String] {
+  func install(home: String?, mailOnly: Bool, asJSON: Bool) throws -> [String] {
     calls.append("install")
-    return try host.install(home: home, asJSON: asJSON)
+    return try host.install(home: home, mailOnly: mailOnly, asJSON: asJSON)
   }
 
   func uninstall(home: String?, deleteData: Bool, asJSON: Bool) throws -> [String] {

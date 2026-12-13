@@ -29,6 +29,17 @@ struct HostCommandTests {
     #expect(harness.host.installs == ["/tmp/elsewhere"], "the home folder as given")
   }
 
+  @Test(arguments: [(["install"], false), (["install", "--mail-only"], true)])
+  func test_install_passesOnWhetherOnlyTheMailProgramsAreAskedFor(
+    arguments: [String], mailOnly: Bool
+  ) {
+    let harness = CLIHarness()
+
+    _ = harness.run(arguments)
+
+    #expect(harness.host.mailOnlyInstalls == [mailOnly], "as the flag says")
+  }
+
   @Test func test_aFailedInstall_exitsNonZeroAndSaysWhy() {
     let harness = CLIHarness(host: FakeHost(result: .failure(Refused())))
 
@@ -41,7 +52,8 @@ struct HostCommandTests {
 
   @Test func test_install_takesNoPositionalsAndNoTokenOptions() {
     for arguments in [
-      ["install", "extra"], ["install", "--token-file", "/x"], ["install", "--store", "/s"],
+      ["install", "extra"], ["install", "--token-file", "/x"], ["uninstall", "--mail-only"],
+      ["install", "--store", "/s"],
     ] {
       let harness = CLIHarness()
 

@@ -119,6 +119,44 @@ struct HostJSONDocumentTests {
     #expect(document["owner_token_issued"] as? Bool == false, "the token file was kept")
   }
 
+  @Test func test_install_json_namesTheMailProgramsAndNoRollback() throws {
+    let world = try World()
+
+    _ = world.run(["install", "--json"])
+
+    let document = try world.document()
+    let mail = MailLayout(home: URL(fileURLWithPath: world.home))
+    #expect(document["mail_only"] as? Bool == false, "the whole install")
+    #expect(document["mail_programs"] as? String == mail.binFolder.path, "where they are")
+    #expect(document["mail_rollback"] is NSNull, "nothing was taken over")
+  }
+
+  @Test func test_install_mailOnly_json_hasNullWhereThereIsNoService() throws {
+    let world = try World()
+
+    let status = world.run(["install", "--mail-only", "--json"])
+
+    #expect(status == 0, "the mail programs were placed: \(world.errors)")
+    let document = try world.document()
+    #expect(
+      Set(document.keys) == (try JSONConventionPageTests.documentedFields(of: "install")),
+      "the same fields: \(document.keys.sorted())")
+    #expect(document["mail_only"] as? Bool == true, "only the mail programs")
+    for key in ["programs", "store", "socket", "owner_token_file", "owner_token_issued"] {
+      #expect(document[key] is NSNull, "\(key) is null")
+    }
+  }
+
+  @Test func test_install_mailOnly_text_saysWhereTheProgramsAre() throws {
+    let world = try World()
+
+    let status = world.run(["install", "--mail-only"])
+
+    let mail = MailLayout(home: URL(fileURLWithPath: world.home))
+    #expect(status == 0, "placed: \(world.errors)")
+    #expect(world.output == "installed\nmail programs: \(mail.binFolder.path)\n", "two lines")
+  }
+
   @Test func test_install_text_isUnchanged() throws {
     let world = try World()
 
@@ -132,6 +170,7 @@ struct HostJSONDocumentTests {
         programs: \(world.layout.binFolder.path)
         store: \(world.layout.storeFolder.path)
         owner token file: \(world.layout.ownerTokenURL.path)
+        mail programs: \(MailLayout(home: URL(fileURLWithPath: world.home)).binFolder.path)
 
         """, "the text lines as before")
   }
