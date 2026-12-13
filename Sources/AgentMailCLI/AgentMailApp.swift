@@ -17,6 +17,10 @@ public struct AgentMailApp: Sendable {
     if let first = arguments.first, first == "--help" || first == "-h" {
       return RunResult(rendered: Rendered(stdout: Self.usage, stderr: ""), status: 0)
     }
+    if arguments == ["--version"] {
+      return RunResult(
+        rendered: Rendered(stdout: AgentMailVersion.current + "\n", stderr: ""), status: 0)
+    }
     let wantsJSON = arguments.contains("--json")
     let invocation: Invocation
     do {
@@ -61,6 +65,7 @@ public struct AgentMailApp: Sendable {
       --state-dir <dir>        the folder of the agent's state
       --channel-timeout <s>    the limit for one channel call (default 5)
       --help, -h               print this text
+      --version                print the release number
 
     operations:
       status                   which channels work and what is waiting
