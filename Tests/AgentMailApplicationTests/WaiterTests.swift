@@ -80,17 +80,29 @@ private struct FakeLock: WaiterLock {
 private final class MemoryState: ChannelStateStore, @unchecked Sendable {
   private let lock = NSLock()
   private var table: [ChannelID: ChannelHealth] = [:]
+  private var clearingFails = false
+  func refuseClearing() { lock.withLock { clearingFails = true } }
   func health(of channel: ChannelID) throws -> ChannelHealth? { lock.withLock { table[channel] } }
   func set(_ health: ChannelHealth?, for channel: ChannelID) throws {
-    lock.withLock { table[channel] = health }
+    try lock.withLock {
+      if health == nil && clearingFails { throw CocoaError(.fileWriteNoPermission) }
+      table[channel] = health
+    }
   }
 }
 
 private final class Events: EventLog, @unchecked Sendable {
   private let lock = NSLock()
   private var items: [String] = []
+  private var texts: [String] = []
   var kinds: [String] { lock.withLock { items } }
-  func record(_ event: Event) { lock.withLock { items.append(event.kind) } }
+  var details: [String] { lock.withLock { texts } }
+  func record(_ event: Event) {
+    lock.withLock {
+      items.append(event.kind)
+      texts.append(event.detail)
+    }
+  }
 }
 
 private struct Clock0: WallClock {
@@ -200,6 +212,26 @@ private struct Rig {
     run.cancel()
     _ = try? await run.value
     #expect(rig.source.waitCalls == 0, "no child while the channel is marked")
+  }
+
+  @Test func aMarkThatCannotBeClearedIsNotBlamedOnTheProbe() async throws {
+    let rig = Rig()
+    try rig.state.set(
+      ChannelHealth(degradedSinceMs: 1, wakeReported: true, lastProbeMs: nil, reason: "refused"),
+      for: .commline)
+    rig.state.refuseClearing()
+    let waiter = rig.waiter()
+    let run = Task { try await waiter.run() }
+    let source = rig.source
+    let probed = await rig.clock.elapse(step: .milliseconds(50)) { source.probeCalls >= 2 }
+    #expect(probed, "the probe answers")
+    run.cancel()
+    _ = try? await run.value
+    let health = try rig.state.health(of: .commline)
+    #expect(health?.reason == "refused", "the probe did not fail: \(health?.reason ?? "no mark")")
+    #expect(
+      rig.events.details.contains { $0.hasPrefix("channel state not saved") },
+      "the write failure is reported: \(rig.events.details)")
   }
 
   @Test func theWaiterRecoversWhenTheProbeSucceeds() async throws {

@@ -27,6 +27,13 @@ import Testing
     #expect(String(decoding: r.stdout, as: UTF8.self) == "ONLY=this\n", "nothing is inherited")
   }
 
+  /// A grandchild that keeps the pipe open: what it would still write is not in the result.
+  @Test func outputThatWasNotReadToItsEndIsMarkedCut() async throws {
+    let r = try await runner.run(sh("sleep 5 & echo part"), timeout: .seconds(20))
+    #expect(String(decoding: r.stdout, as: UTF8.self) == "part\n", "what had arrived is kept")
+    #expect(r.truncated, "and the result says that it may be cut")
+  }
+
   @Test func aHungChildIsStoppedAtTheDeadline() async throws {
     let started = ContinuousClock.now
     let r = try await runner.run(sh("sleep 120"), timeout: .milliseconds(400))
