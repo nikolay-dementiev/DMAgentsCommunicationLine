@@ -13,7 +13,7 @@ of this project writes a client's configuration.
 | Codex | not checked by hand yet |
 
 The program is installed with the other mail programs in `Library/Application Support/agent-mail/bin/`. In the
-commands below, replace `/Users/you` by your home folder: the paths must be absolute.
+commands below, replace `/path/to/home` by your home folder: the paths must be absolute.
 
 ## 1. Bind a folder to an agent
 
@@ -22,7 +22,7 @@ A session is the agent of the folder it runs in, and only of that folder: not of
 For an agent of the mail programs (`agent-mail --as <name>`):
 
 ```bash
-'/Users/you/Library/Application Support/agent-mail/bin/mail-hook' bind --config '/Users/you/.config/agent-mail/wake.json' --client claude-code --folder '/Users/you/project' --as builder
+'/path/to/home/Library/Application Support/agent-mail/bin/mail-hook' bind --config '/path/to/home/.config/agent-mail/wake.json' --client claude-code --folder '/path/to/home/project' --as builder
 ```
 
 `--settings-dir` and `--state-dir` name other folders than the usual ones, as for `agent-mail`.
@@ -30,7 +30,7 @@ For an agent of the mail programs (`agent-mail --as <name>`):
 For an agent that has only `commline`:
 
 ```bash
-'/Users/you/Library/Application Support/agent-mail/bin/mail-hook' bind --config '/Users/you/.config/agent-mail/wake.json' --client codex --folder '/Users/you/other' --name reviewer --store '/Users/you/Library/Application Support/commline/store' --token-file '/Users/you/reviewer.token' --commline '/Users/you/Library/Application Support/commline/bin/commline'
+'/path/to/home/Library/Application Support/agent-mail/bin/mail-hook' bind --config '/path/to/home/.config/agent-mail/wake.json' --client codex --folder '/path/to/home/other' --name reviewer --store '/path/to/home/Library/Application Support/commline/store' --token-file '/path/to/home/reviewer.token' --commline '/path/to/home/Library/Application Support/commline/bin/commline'
 ```
 
 `bind` asks the agent's mail first and writes nothing when it does not answer, or when the token file belongs to
@@ -50,8 +50,8 @@ In `.claude/settings.json` of the project, or in `~/.claude/settings.json`:
         "hooks": [
           {
             "type": "command",
-            "command": "/Users/you/Library/Application Support/agent-mail/bin/mail-hook",
-            "args": ["stop", "--client", "claude-code", "--config", "/Users/you/.config/agent-mail/wake.json"],
+            "command": "/path/to/home/Library/Application Support/agent-mail/bin/mail-hook",
+            "args": ["stop", "--client", "claude-code", "--config", "/path/to/home/.config/agent-mail/wake.json"],
             "timeout": 10
           }
         ]
@@ -80,7 +80,7 @@ In `~/.codex/hooks.json` (or `$CODEX_HOME/hooks.json`):
         "hooks": [
           {
             "type": "command",
-            "command": "'/Users/you/Library/Application Support/agent-mail/bin/mail-hook' stop --client codex --config '/Users/you/.config/agent-mail/wake.json'",
+            "command": "'/path/to/home/Library/Application Support/agent-mail/bin/mail-hook' stop --client codex --config '/path/to/home/.config/agent-mail/wake.json'",
             "timeout": 10
           }
         ]
@@ -95,7 +95,7 @@ Codex skips a hook until you trust it with `/hooks`, and again after it changes.
 ## 3. Check
 
 ```bash
-'/Users/you/Library/Application Support/agent-mail/bin/mail-hook' check --config '/Users/you/.config/agent-mail/wake.json' --client claude-code --folder '/Users/you/project'
+'/path/to/home/Library/Application Support/agent-mail/bin/mail-hook' check --config '/path/to/home/.config/agent-mail/wake.json' --client claude-code --folder '/path/to/home/project'
 ```
 
 It prints how many items wait, or why the hook would do nothing. It acknowledges nothing and keeps no state of
@@ -145,7 +145,7 @@ State is kept in `hook/` below the agent's state folder. Why a turn was not forc
 Delete the entry from the client's configuration, then:
 
 ```bash
-'/Users/you/Library/Application Support/agent-mail/bin/mail-hook' unbind --config '/Users/you/.config/agent-mail/wake.json' --client claude-code --folder '/Users/you/project'
+'/path/to/home/Library/Application Support/agent-mail/bin/mail-hook' unbind --config '/path/to/home/.config/agent-mail/wake.json' --client claude-code --folder '/path/to/home/project'
 ```
 
 ## Manual check before a release
