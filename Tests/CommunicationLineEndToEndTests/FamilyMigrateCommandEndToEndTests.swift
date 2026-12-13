@@ -101,6 +101,25 @@ struct FamilyMigrateCommandEndToEndTests {
     #expect(try world.principals(family: "example").isEmpty, "nothing was created")
   }
 
+  /// The plan is checked as a whole before anything is created: a refused character in the last
+  /// agent leaves no principal and no grant of the first.
+  @Test(arguments: ["a@b", "$ARGUMENTS"])
+  func test_aPlanWithARefusedCharacter_createsNothing(name: String) async throws {
+    let world = try await FamilyMigrateWorld()
+    let plan = try writePlan(
+      """
+      {"family": "example", "agents": [
+        {"name": "example-head", "reads_family": true},
+        {"name": "\(name)"}]}
+      """, in: world)
+
+    let result = try await migrate(world, plan: plan)
+
+    #expect(result.status == 2, "a plan problem is a usage error: \(result.err)")
+    #expect(result.err.contains("agents[1].name"), "stderr names the field: \(result.err)")
+    #expect(try world.principals(family: "example").isEmpty, "nothing was created")
+  }
+
   @Test func test_aNameWithASpaceAtTheEnd_isRefused_notCreatedAsASecondEnabledPrincipal()
     async throws
   {

@@ -99,7 +99,7 @@ checked file is not `same`; its other failures take the class of what the servic
 | 1 | A file or launchd step failed (the principal made so far is disabled, and the error says so), or the failure has no class of its own |
 | 2 | The command line is wrong |
 | 3 | Nothing is listening on the socket |
-| 4, 5, 6, 7, 8 | The service refused the request, with the status of the class of its code (an agent token is 5, `owner_required`; a name with a control character or a backtick is 7, `invalid_name`) |
+| 4, 5, 6, 7, 8 | The service refused the request, with the status of the class of its code (an agent token is 5, `owner_required`; a name with a control character, a backtick, `@` or `$` is 7, `invalid_name`) |
 | 10 | The owner token cannot be read |
 
 `family migrate` uses the same classes for a failure caused by the service; a failed check, or a creation or proof
@@ -251,7 +251,7 @@ has `name` and, optionally:
 
 A plan written for 0.1, with one agent of role `head`, still runs once that agent says `reads_family`. Without it
 the plan is refused, because the role no longer gives the right to read the family: write `true` to keep it, or
-`false` to leave it out. A field that is not in the format is refused. `family` and every `name` must not be empty, must not contain control, format or line separator characters, or backticks,
+`false` to leave it out. A field that is not in the format is refused. `family`, every `name` and every `role` must not be empty, must not contain control, format or line separator characters, backticks, `@` or `$`,
 and must not start or end with whitespace: the service stores them trimmed, so a padded name would be taken for a
 new name by the check for an enabled principal of the same name and then be created as a second one. Two names
 that give the same mail command file name are refused. Every refusal exits 2 and names the file and the field,

@@ -23,11 +23,10 @@ public struct AgentRequest: Sendable, Equatable {
 }
 
 extension AgentRequest {
-  /// The rule for a family and a name, shared by `agent add` and the plan file of `family migrate`:
-  /// they end up in files and in instructions that agents read, so no control character and no
-  /// backtick.
-  public static func isAcceptedText(_ text: String) -> Bool {
-    DisplayNameRule.isAccepted(text)
+  /// Why `agent add` and the plan file of `family migrate` refuse a family, a name or a role, or
+  /// nil when they accept it. It is the rule of the service, asked before anything is created.
+  public static func refusal(of text: String) -> String? {
+    DisplayNameRule.firstRefused(in: text).map { DisplayNameRule.refusal(found: $0) }
   }
 }
 

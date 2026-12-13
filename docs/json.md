@@ -84,7 +84,7 @@ line, the second the codes of the service, with the status of their class.
 | `message_unavailable` | 6 | No such message, or it may not be read by the caller |
 | `unknown_grant` | 6 | No such grant |
 | `unknown_key` | 6 | No such setting |
-| `invalid_name` | 7 | A blank family or name, or one with control characters or backticks |
+| `invalid_name` | 7 | A blank family, name or role, or one with control characters, backticks, `@` or `$` |
 | `invalid_rule` | 7 | A blank rule or grant field |
 | `invalid_page_limit` | 7 | The page size asked for is outside what is allowed |
 | `invalid_setting` | 7 | A messaging limit the settings catalog cannot supply |

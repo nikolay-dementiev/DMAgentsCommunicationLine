@@ -22,7 +22,8 @@ service and writes files; it prints the path of each file and never a token.
    this. It never overwrites a file that exists; it stops before creating anything.
 
 If a file cannot be written after the principal was created, the principal is disabled and the error says so. The exit status is the class of the failure (see [the command page](cli.md#exit-statuses-of-agent-add)), not always 1: a service that is not running is 3, a refused token is 4 or 5, a name the service refuses is 7. With `--json` it prints one document, see [the JSON convention](json.md#agent-add).
-`--name` and `--family` must not contain control, format or line separator characters, or backticks.
+`--name`, `--family` and `--role` must not contain control, format or line separator characters, backticks, `@` or `$`: a client may read `@` as a file to include and
+`$` as a variable in the files written for the agent. The refusal names the character.
 
 Neither text contains a token. They name the token file, and every command in them reads the token from it.
 

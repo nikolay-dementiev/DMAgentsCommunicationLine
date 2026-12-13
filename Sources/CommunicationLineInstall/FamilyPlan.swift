@@ -160,10 +160,7 @@ public struct FamilyPlan: Equatable, Sendable {
       if trimmed != text {
         throw refuse(field, "must not start or end with whitespace")
       }
-      guard AgentRequest.isAcceptedText(text) else {
-        throw refuse(
-          field, "must not contain control, format or line separator characters, or backticks")
-      }
+      if let refusal = AgentRequest.refusal(of: text) { throw refuse(field, refusal) }
       return text
     }
   }

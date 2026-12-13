@@ -9,6 +9,12 @@ import Testing
     #expect(DisplayNameRule.isAccepted(text), "\(text) is plain text")
   }
 
+  /// A client can read these in an instruction or command file as a variable or a file to include.
+  @Test(arguments: ["a@b", "@file", "@", "a$b", "$ARGUMENTS", "$1", "$"])
+  func test_accepted_atOrDollar_isRefused(text: String) {
+    #expect(!DisplayNameRule.isAccepted(text), "\(text) is refused")
+  }
+
   @Test(arguments: ["a`b", "`", "a\nb", "a\tb", "a\u{0}b", "a\u{1B}b", "a\u{7F}b", "a\u{85}b"])
   func test_accepted_backtickOrControlCharacter_isRefused(text: String) {
     #expect(!DisplayNameRule.isAccepted(text), "\(text.debugDescription) is refused")
@@ -24,10 +30,22 @@ import Testing
     #expect(!DisplayNameRule.isAccepted(text), "\(text.debugDescription) is refused")
   }
 
+  @Test(arguments: [
+    ("a@b", "@"), ("$x", "$"), ("a`b", "`"), ("a\u{1}b", "U+0001"), ("a\u{200B}b", "U+200B"),
+    ("a$@", "$"),
+  ])
+  func test_firstRefused_namesTheCharacter(text: String, found: String) {
+    #expect(DisplayNameRule.firstRefused(in: text) == found, "the first refused character")
+  }
+
+  @Test func test_firstRefused_isNilForPlainText() {
+    #expect(DisplayNameRule.firstRefused(in: "alpha head") == nil)
+  }
+
   @Test func test_description_namesTheRule() {
     #expect(
       DisplayNameRule.description
-        == "must not contain control, format or line separator characters, or backticks",
+        == "must not contain control, format or line separator characters, backticks, @ or $",
       "the sentence the service and the command line share")
   }
 }
