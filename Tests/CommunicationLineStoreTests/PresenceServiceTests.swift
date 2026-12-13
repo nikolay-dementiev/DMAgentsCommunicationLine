@@ -59,6 +59,34 @@ struct PresenceServiceTests {
     #expect(try presences.presence(of: fixture.alpha.id)?.process == nil)
   }
 
+  private func stored() throws -> [String] {
+    try presences.presences().values.map { "\($0.sessionID) \($0.state.rawValue)" }
+  }
+
+  @Test func test_aLateEndOfAnEarlierSession_leavesTheOpenOne() throws {
+    try report(session: "a")
+
+    try report(session: "b", state: .ended, processID: nil)
+
+    #expect(try stored() == ["a open"], "the session that replaced it stays")
+  }
+
+  @Test func test_theEndOfTheOpenSession_isStored() throws {
+    try report(session: "a")
+
+    try report(session: "a", state: .ended, processID: nil)
+
+    #expect(try stored() == ["a ended"], "its own end")
+  }
+
+  @Test func test_aNewSession_replacesTheOpenOne() throws {
+    try report(session: "a")
+
+    try report(session: "b")
+
+    #expect(try stored() == ["b open"], "the newest session")
+  }
+
   @Test(arguments: [
     ("no process runs with that id", SessionState.open, Int64(300)),
     ("another user's process", .open, 200),
