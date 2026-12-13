@@ -197,15 +197,22 @@ private final class InterruptedWorld: @unchecked Sendable {
         {"name": "example-builder"}, {"name": "example-reviewer"}]}
       """.utf8
     ).write(to: plan)
+    let launchd = base.installed.launchd
     let counters = Dictionary(uniqueKeysWithValues: points.map { ($0.operation, Counter()) })
     let raise: @Sendable (WireRequest, WireResponse) -> Void = { request, _ in
       guard let count = counters[request.operation]?.next() else { return }
       if points.contains(where: { $0.operation == request.operation && $0.count == count }) {
+        // A dry run keeps the default of the signal, so this process ends here with no chance to
+        // stop the service it started: the service is stopped first.
+        if dryRun {
+          do { try launchd.bootout(label: HostLayout.launchAgentLabel, userID: 501) } catch {
+            Issue.record(error, "the service was not stopped")
+          }
+        }
         _ = kill(getpid(), number)
       }
     }
     let layout = base.layout
-    let launchd = base.installed.launchd
     var arguments = [
       "family", "migrate", "--plan", plan.path, "--home", base.installed.home.url.path,
       "--store", layout.storeFolder.path, "--token-file", layout.ownerTokenURL.path,
