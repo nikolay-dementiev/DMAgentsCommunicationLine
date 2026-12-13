@@ -178,3 +178,14 @@ old column and renames the new one to `role`; `principals` is not rebuilt, so th
 untouched. `DROP COLUMN` needs SQLite 3.35 or later and `RENAME COLUMN` 3.25; the programs link the SQLite of
 the system. Every label is kept, and a lead reads after the migration what it read before. A grant the owner had made to a
 lead on its own family stays beside the new one, so such a lead has two rows in `grant list`.
+
+## Version 11
+
+What the client session of each principal last said about itself (see [service](service.md), `presence.report`).
+
+| Object | Rule |
+|---|---|
+| `presence` | `principal` (primary key, references `principals`), `client` (1 to 40), `coverage` (`wakes`, `turn_end` or `none`), `notify` (0 or 1), `session_id` (1 to 200 bytes), `state` (`open` or `ended`), `turn` (`busy` or `idle`), `client_pid` (1 to 99999 or NULL), `client_pid_start_ms` (NULL exactly when `client_pid` is), `reported_at_ms`. An `open` row always has a process |
+
+One row per principal; a report replaces it. No read writes it: a session whose process is gone is shown as
+`ended` while the row still says `open`. The migration creates the table and changes nothing else.
