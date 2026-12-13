@@ -21,6 +21,9 @@ public enum FileTrust {
     path: String, kind: Kind, label: String, callerID: UInt32, follow: Bool = false,
     rootMayOwn: Bool = false, mustExecute: Bool = false
   ) throws {
+    // With a slash after it the system looks through a link, whatever `follow` says.
+    var path = path
+    while path.count > 1, path.hasSuffix("/") { path.removeLast() }
     var info = stat()
     let status = follow ? stat(path, &info) : lstat(path, &info)
     guard status == 0 else { throw Refusal(description: "\(label) \(path) cannot be inspected") }
