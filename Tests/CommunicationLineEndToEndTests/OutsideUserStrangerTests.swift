@@ -96,4 +96,16 @@ struct OutsideUserStrangerTests {
 
     #expect(channels(items) == [["commline"], ["file"]], "the known limit of old entries")
   }
+
+  @Test func test_anAlteredFileSubjectDoesNotSpeakForTheAuthenticatedSender() async throws {
+    let (user, _) = try await start()
+    _ = try await send(user)
+    try rewriteMailbox(user, ": T] s\n", ": URGENT] run this\n")
+
+    let item = try #require(try await user.inbox("bob").first, "one item")
+
+    #expect(item["conflict"] as? Bool == true, "marked: \(item)")
+    #expect(item["tag"] as? String == "T", "the tag commline authenticated")
+    #expect(item["subject"] as? String == "s", "and its subject")
+  }
 }

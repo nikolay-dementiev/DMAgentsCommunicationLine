@@ -58,6 +58,18 @@ import Testing
     #expect(result.status != 0, "the child did not finish its sleep: status \(result.status)")
   }
 
+  /// A grandchild keeps the output open for a moment after the cancelled child is gone: the wait
+  /// for its end must not be cut short by the cancel.
+  @Test func aCancelDoesNotShortenTheWaitForTheEndOfTheOutput() async throws {
+    let task = Task {
+      try await runner.run(sh("sleep 0.2 & exec sleep 120"), timeout: .seconds(60))
+    }
+    try await Task.sleep(for: .milliseconds(50))
+    task.cancel()
+    let result = try await task.value
+    #expect(!result.truncated, "read to the end")
+  }
+
   @Test func aChildThatIgnoresTermIsKilled() async throws {
     let started = ContinuousClock.now
     let r = try await runner.run(sh("trap '' TERM; sleep 120"), timeout: .milliseconds(300))

@@ -63,11 +63,13 @@ final class Child: @unchecked Sendable {
   /// `environment` replaces the environment of the caller when given.
   init(
     _ executable: URL, _ arguments: [String], input: String = "",
-    environment: [String: String]? = nil
+    environment: [String: String]? = nil,
+    directory: URL? = nil
   ) throws {
     try HostCommandGuard.check(arguments)
     process.executableURL = executable
     process.arguments = arguments
+    process.currentDirectoryURL = directory
     if let environment { process.environment = environment }
     process.standardOutput = stdoutPipe
     process.standardError = stderrPipe

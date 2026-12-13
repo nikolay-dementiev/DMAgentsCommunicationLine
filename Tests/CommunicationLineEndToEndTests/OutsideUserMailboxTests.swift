@@ -123,3 +123,21 @@ struct OutsideUserMailboxTests {
     }
   }
 }
+
+/// A folder given by a bare name lies under the current directory, which counts like any other.
+struct OutsideUserRelativeFolderTests {
+  @Test func test_aRelativeStateFolderUnderAFolderOthersCanWriteIsRefused() async throws {
+    let user = try await OutsideUser.start(.file)
+    let open = user.home.appendingPathComponent("open", isDirectory: true)
+    try FileManager.default.createDirectory(
+      at: open.appendingPathComponent("st"), withIntermediateDirectories: true,
+      attributes: [.posixPermissions: 0o700])
+    try FileManager.default.setAttributes([.posixPermissions: 0o707], ofItemAtPath: open.path)
+
+    let listed = try await user.finish(
+      try user.spawn("alice", ["--state-dir", "st", "inbox"], directory: open))
+
+    #expect(listed.status != 0, "refused: \(listed.out) \(listed.err)")
+    #expect(listed.err.contains("others can write"), "and why: \(listed.err)")
+  }
+}

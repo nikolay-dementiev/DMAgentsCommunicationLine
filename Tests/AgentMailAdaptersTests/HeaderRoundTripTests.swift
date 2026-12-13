@@ -63,4 +63,14 @@ import Testing
     #expect(written.senderID == nil, "no field")
     #expect(written.route == "dual" && written.body.contains("b"), "the entry is whole")
   }
+
+  /// A claim that is not a principal id could name a peer, or carry control characters into output.
+  @Test(arguments: ["carol", "11111111-0000-4000-8000-000000000000\tyes", "x"])
+  func aClaimThatIsNotAPrincipalIDIsIgnored(claim: String) throws {
+    let line = "Mail-Id: 3f1c0000-0000-4000-8000-000000000001 route=dual sender=\(claim)"
+    let text = "## 2026-12-01 09:00 [BUILD -> BETA: T] s\n\(line)\n\nb\n"
+
+    #expect(try #require(MailboxParser.parse(text).first, "one entry").senderID == nil, "\(claim)")
+    #expect(try entry(senderID: claim).senderID == nil, "nor written")
+  }
 }

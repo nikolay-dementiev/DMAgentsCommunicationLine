@@ -144,10 +144,13 @@ final class OutsideUser: @unchecked Sendable {
   // MARK: - The installed program
 
   /// Starts the installed `agent-mail` as `name` and returns at once.
-  func spawn(_ name: String, _ arguments: [String], input: String = "") throws -> Child {
+  func spawn(
+    _ name: String, _ arguments: [String], input: String = "", directory: URL? = nil
+  ) throws -> Child {
     try Child(
       MailLayout(home: home).program("agent-mail"), ["--as", name] + arguments, input: input,
-      environment: ["HOME": home.path, "PATH": "/usr/bin:/bin", "LC_ALL": "C"])
+      environment: ["HOME": home.path, "PATH": "/usr/bin:/bin", "LC_ALL": "C"],
+      directory: directory)
   }
 
   func run(_ name: String, _ arguments: [String], input: String = "") async throws -> Run {

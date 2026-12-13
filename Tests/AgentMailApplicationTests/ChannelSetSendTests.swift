@@ -144,6 +144,24 @@ private func send(_ set: ChannelSet) async throws -> SendReport {
     #expect(outbox.history.last?.results["commline"] == .failed, "the outbox remembers the failure")
   }
 
+  @Test func aRefusedChannelIsNotRecordedAsAFailover() async throws {
+    let recorder = Recorder()
+    let events = MemoryEvents()
+    let set = makeSet(
+      mode: .commline,
+      channels: [
+        FakeChannel(.file, recorder: recorder),
+        FakeChannel(.commline, recorder: recorder) { _ in throw ChannelError.unavailable("down") },
+      ], events: events)
+    _ = try await set.send(
+      to: "bob", tag: "INFO", subject: "s", body: "b", mailID: mailID)
+    let before = events.kinds.filter { $0 == "failover" }.count
+
+    _ = try await set.resend(mailID: mailID, refused: [.file: "stale"])
+
+    #expect(events.kinds.filter { $0 == "failover" }.count == before, "nothing was written")
+  }
+
   @Test func aCommlinePeerFailsOverToFileWhenCommlineIsDown() async throws {
     let recorder = Recorder()
     let events = MemoryEvents()

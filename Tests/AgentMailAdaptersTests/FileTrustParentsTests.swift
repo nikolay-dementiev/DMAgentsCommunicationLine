@@ -79,4 +79,50 @@ import Testing
     let count = getgroups(Int32(groups.count), &groups)
     return count > 0 && groups.prefix(Int(count)).contains(administrators)
   }
+
+  /// `safe/program -> open/hop -> <system program>`: neither end of the chain names `open`.
+  @Test func aLinkInTheMiddleOfAChainIsUnderItsFoldersRulesToo() throws {
+    for name in ["safe", "open"] {
+      try FileManager.default.createDirectory(
+        atPath: folder.file(name), withIntermediateDirectories: false,
+        attributes: [.posixPermissions: 0o700])
+    }
+    let program = folder.write("safe/bin", "x", mode: 0o700)
+    try FileManager.default.createSymbolicLink(
+      atPath: folder.file("open/hop"), withDestinationPath: program)
+    try FileManager.default.createSymbolicLink(
+      atPath: folder.file("safe/program"), withDestinationPath: "../open/hop")
+    #expect(refusal(folder.file("safe/program"), follow: true) == nil, "private folders")
+
+    try set(0o707, folder.file("open"))
+    let reason = refusal(folder.file("safe/program"), follow: true)
+
+    #expect(reason?.contains("/open ") == true, "the folder of the hop: \(reason ?? "trusted")")
+  }
+
+  /// In a sticky folder the owner of a link can still replace it, so the owner of the link counts.
+  @Test func aLinkOfSomebodyElseInASharedFolderIsRefused() throws {
+    let link = "/tmp/file-trust-\(UUID().uuidString)"
+    try FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: "/usr/bin/true")
+    defer { unlink(link) }
+
+    let reason = #expect(throws: FileTrust.Refusal.self, "not the caller's link") {
+      try FileTrust.check(
+        path: link, kind: .regularFile, label: "program", callerID: getuid() + 1, follow: true,
+        rootMayOwn: true)
+    }
+
+    #expect(reason?.description.contains(link) == true, "the link: \(reason?.description ?? "-")")
+  }
+
+  @Test func aStateFolderStillToBeMadeUnderAFolderOthersCanWriteIsRefused() throws {
+    _ = try nested()
+    let state = folder.file("outer/inner/missing/state")
+    #expect(AgentStackLoader.refusal(ofStateFolder: state) == nil, "made later, private")
+
+    try set(0o707, folder.file("outer"))
+    let reason = AgentStackLoader.refusal(ofStateFolder: state)
+
+    #expect(reason?.contains("/outer ") == true, "the folder is named: \(reason ?? "trusted")")
+  }
 }
