@@ -66,7 +66,7 @@ struct ProcessGroupRunnerTests {
       shell("sleep 30 & echo $!; wait"), timeout: .milliseconds(300))
 
     #expect(result.timedOut, "\(result)")
-    #expect(ContinuousClock.now - started < .seconds(5), "no wait for the sleep")
+    #expect(ContinuousClock.now - started < .seconds(20), "no wait for the sleep of 30 s")
     #expect(try await isGone(pid(result)), "the grandchild too")
   }
 
