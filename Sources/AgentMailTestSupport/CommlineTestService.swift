@@ -99,8 +99,17 @@ public final class CommlineTestService: @unchecked Sendable {
       var info = stat()
       guard lstat(folder, &info) == 0, info.st_mode & S_IFMT == S_IFDIR, info.st_uid == getuid()
       else { continue }
-      guard let owner = pid(in: "\(folder)/owner.pid"), !isAlive(owner) else { continue }
-      if let service = pid(in: "\(folder)/service.pid"), service > 1, isAlive(service) {
+      let owner: pid_t?
+      let running: pid_t?
+      do {
+        owner = try pid(in: "\(folder)/owner.pid")
+        running = try pid(in: "\(folder)/service.pid")
+      } catch {
+        note("\(folder) is left alone: \(error)")
+        continue
+      }
+      guard let owner, !isAlive(owner) else { continue }
+      if let service = running, isAlive(service) {
         let line: (status: Int32, stdout: String, stderr: String)
         do {
           line = try execute("/bin/ps", ["-o", "command=", "-p", "\(service)"], environment: [:])
@@ -134,10 +143,17 @@ public final class CommlineTestService: @unchecked Sendable {
     }
   }
 
-  private static func pid(in path: String) -> pid_t? {
-    guard let text = try? String(contentsOfFile: path, encoding: .utf8) else { return nil }
-    guard let value = pid_t(text.trimmingCharacters(in: .whitespacesAndNewlines)), value > 1 else {
+  /// The process id a file names, or nil when there is no such file. A file that cannot be read or
+  /// names no process is an error: nothing may be concluded from it.
+  private static func pid(in path: String) throws -> pid_t? {
+    let text: String
+    do {
+      text = try String(contentsOfFile: path, encoding: .utf8)
+    } catch CocoaError.fileReadNoSuchFile {
       return nil
+    }
+    guard let value = pid_t(text.trimmingCharacters(in: .whitespacesAndNewlines)), value > 1 else {
+      throw HarnessError(description: "\(path) names no process")
     }
     return value
   }
