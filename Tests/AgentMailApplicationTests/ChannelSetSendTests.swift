@@ -271,11 +271,15 @@ private func send(_ set: ChannelSet) async throws -> SendReport {
       events.kinds.contains("outbox_save_failed"), "the stale record is recorded: \(events.kinds)")
   }
 
-  @Test func cancellingTheCallerIsRethrownAndDoesNotMarkTheChannelFailed() async throws {
+  @Test(.timeLimit(.minutes(10))) func cancellingTheCallerIsRethrownAndDoesNotMarkTheChannelFailed()
+    async throws
+  {
     let recorder = Recorder()
     let outbox = MemoryOutbox()
     let sawCancel = Recorder()
+    let started = Recorder()
     let hanging = FakeChannel(.file, recorder: recorder) { _ in
+      started.add("started")
       do {
         try await Task.sleep(for: .seconds(30))
       } catch {
@@ -286,10 +290,11 @@ private func send(_ set: ChannelSet) async throws -> SendReport {
     }
     let set = makeSet(mode: .file, channels: [hanging], outbox: outbox)
     let task = Task { try await send(set) }
-    try await Task.sleep(for: .milliseconds(200))
+    while started.all.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
     task.cancel()
     await #expect(throws: CancellationError.self) { _ = try await task.value }
-    try await Task.sleep(for: .milliseconds(300))
+    // The abandoned call ends on its own task, after the caller's error.
+    while sawCancel.all.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
     #expect(sawCancel.all == ["cancelled"], "the abandoned channel call was cancelled too")
     #expect(
       outbox.history.last?.results == ["file": .pending],

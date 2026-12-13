@@ -390,8 +390,12 @@ private let realHome = FileManager.default.homeDirectoryForCurrentUser.path
       keepStdinOpen: true)
     try await Task.sleep(for: .seconds(1))
     kill(send.process.processIdentifier, SIGINT)
-    try await Task.sleep(for: .milliseconds(500))
-    kill(send.process.processIdentifier, SIGINT)
+    // Signals that arrive before the first one is handled count as one, so it is sent again until
+    // the process has ended.
+    _ = await eventually {
+      if send.isRunning { kill(send.process.processIdentifier, SIGINT) }
+      return !send.isRunning
+    }
     await #expect(
       send.outcomeOnExit() != nil,
       "the second Ctrl-C ends the process although the read on standard input never returns")
