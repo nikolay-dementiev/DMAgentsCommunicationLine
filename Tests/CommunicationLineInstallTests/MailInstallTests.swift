@@ -1,0 +1,173 @@
+import CommunicationLineInstall
+import CryptoKit
+import Foundation
+import Testing
+
+/// A temporary home, the five mail programs next to "commline", and an installer on them.
+struct MailWorld {
+  static let names = ["agent-mail", "mail-settings", "mail-flip", "mail-status", "mail-retire"]
+
+  let home: TemporaryHome
+  let executables: TemporaryHome
+  let launchd = RecordingLaunchd()
+  let installer: Installer
+
+  var folder: URL {
+    home.url.appendingPathComponent("Library/Application Support/agent-mail", isDirectory: true)
+  }
+  var bin: URL { folder.appendingPathComponent("bin", isDirectory: true) }
+  var manifest: URL { folder.appendingPathComponent("commline-mail-manifest.json") }
+
+  init(userID: UInt32 = 501, files: any MailFiles = HostMailFiles()) throws {
+    home = try TemporaryHome()
+    executables = try TemporaryHome()
+    for name in Self.names + ["commline", "commline-service"] {
+      try Data("new \(name)".utf8).write(to: executables.url.appendingPathComponent(name))
+    }
+    let service = FakeOwnerService()
+    installer = Installer(
+      layout: HostLayout(home: home.url), executableFolder: executables.url, userID: userID,
+      launchd: launchd, readiness: AlwaysReady(), connect: { _ in service }, mailFiles: files)
+  }
+
+  /// Every entry under the home folder with its mode and contents, to show that nothing changed.
+  func snapshot() throws -> [String: String] {
+    var found: [String: String] = [:]
+    let manager = FileManager.default
+    for path in try manager.subpathsOfDirectory(atPath: home.url.path) {
+      let url = home.url.appendingPathComponent(path)
+      let attributes = try manager.attributesOfItem(atPath: url.path)
+      let mode = String(attributes[.posixPermissions] as? Int ?? -1, radix: 8)
+      switch attributes[.type] as? FileAttributeType {
+      case .typeSymbolicLink:
+        found[path] = "link " + (try manager.destinationOfSymbolicLink(atPath: url.path))
+      case .typeDirectory: found[path] = "folder \(mode)"
+      default:
+        found[path] = "file \(mode) " + String(decoding: try Data(contentsOf: url), as: UTF8.self)
+      }
+    }
+    return found
+  }
+
+  static func sha256(_ text: String) -> String {
+    SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined()
+  }
+
+  func write(_ text: String, to url: URL) throws {
+    try FileManager.default.createDirectory(
+      at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try Data(text.utf8).write(to: url)
+  }
+}
+
+struct MailOnlyInstallTests {
+  @Test func test_mailOnly_placesTheFiveProgramsAndTheirManifestAndNothingElse() throws {
+    let world = try MailWorld()
+
+    let report = try world.installer.installMailPrograms()
+
+    for name in MailWorld.names {
+      let program = world.bin.appendingPathComponent(name)
+      #expect(try Data(contentsOf: program) == Data("new \(name)".utf8), "\(name) is copied")
+      #expect(try world.home.mode(of: program) == 0o755, "\(name) can be run")
+    }
+    #expect(try world.home.mode(of: world.folder) == 0o700, "the mail folder is private")
+    #expect(try world.home.mode(of: world.bin) == 0o700, "so is its program folder")
+    #expect(try world.home.mode(of: world.manifest) == 0o600, "and the manifest")
+    #expect(!report.upgraded, "nothing was installed before")
+    #expect(report.rollbackFolder == nil, "there was nothing to keep")
+    let outside = try world.snapshot().keys.filter {
+      !$0.hasPrefix("Library/Application Support/agent-mail") && $0 != "Library"
+        && $0 != "Library/Application Support"
+    }
+    #expect(outside == [], "no store, token, launch agent or command file")
+    #expect(world.launchd.calls.isEmpty, "launchd is not asked for anything")
+  }
+
+  @Test func test_theMailManifest_namesEachProgramWithItsHash() throws {
+    let world = try MailWorld()
+
+    _ = try world.installer.installMailPrograms()
+
+    let document = try #require(
+      try JSONSerialization.jsonObject(with: Data(contentsOf: world.manifest)) as? [String: Any])
+    let programs = try #require(document["programs"] as? [[String: String]])
+    #expect(programs.map { $0["name"] } == MailWorld.names, "the five names, no path")
+    #expect(
+      programs.map { $0["sha256"] } == MailWorld.names.map { MailWorld.sha256("new \($0)") },
+      "the hash of what was written")
+    #expect(document["version"] as? Int == 1, "the format has a version")
+    #expect(document["product_version"] is String, "the release that wrote it is named")
+  }
+
+  @Test func test_mailOnly_again_replacesTheProgramsAndKeepsTheFolderMode() throws {
+    let world = try MailWorld()
+    _ = try world.installer.installMailPrograms()
+    try FileManager.default.setAttributes(
+      [.posixPermissions: 0o755], ofItemAtPath: world.folder.path)
+    try world.write("newer", to: world.executables.url.appendingPathComponent("agent-mail"))
+
+    let report = try world.installer.installMailPrograms()
+
+    #expect(report.upgraded, "an install of ours was there")
+    #expect(
+      try Data(contentsOf: world.bin.appendingPathComponent("agent-mail")) == Data("newer".utf8),
+      "the program is replaced")
+    #expect(try world.home.mode(of: world.folder) == 0o755, "a mode someone chose stays")
+  }
+
+  @Test func test_mailOnly_withAProgramMissing_writesNothing() throws {
+    let world = try MailWorld()
+    try FileManager.default.removeItem(
+      at: world.executables.url.appendingPathComponent("mail-retire"))
+
+    #expect(throws: InstallError.missingExecutable("mail-retire")) {
+      _ = try world.installer.installMailPrograms()
+    }
+    #expect(try world.snapshot() == [:], "the home folder is untouched")
+  }
+
+  @Test func test_mailOnly_asRoot_isRefused() throws {
+    let world = try MailWorld(userID: 0)
+
+    #expect(throws: InstallError.refusedAsRoot) { _ = try world.installer.installMailPrograms() }
+    #expect(try world.snapshot() == [:], "the home folder is untouched")
+  }
+
+  @Test(arguments: [
+    "not json",
+    #"{"version":1,"product_version":"1","programs":[{"name":"x","sha256":""}],"rollbacks":[]}"#,
+    #"{"version":1,"product_version":"1","programs":[{"name":"../a","sha256":""}],"rollbacks":[]}"#,
+    #"{"version":1,"product_version":"1","programs":[],"#
+      + #""rollbacks":[{"folder":"rollback-/..","files":[]}]}"#,
+    #"{"version":2,"product_version":"1","programs":[],"rollbacks":[]}"#,
+  ])
+  func test_aMailManifestThisInstallDidNotWrite_isRefused(contents: String) throws {
+    let world = try MailWorld()
+    try world.write(contents, to: world.manifest)
+    let before = try world.snapshot()
+
+    #expect(throws: InstallError.self) { _ = try world.installer.installMailPrograms() }
+    #expect(try world.snapshot() == before, "nothing is written")
+  }
+
+  @Test(arguments: ["folder", "bin", "manifest", "program"])
+  func test_aLinkWhereTheInstallWrites_isRefused(place: String) throws {
+    let world = try MailWorld()
+    _ = try world.installer.installMailPrograms()
+    let target: URL =
+      switch place {
+      case "folder": world.folder
+      case "bin": world.bin
+      case "manifest": world.manifest
+      default: world.bin.appendingPathComponent("mail-flip")
+      }
+    let moved = world.home.url.appendingPathComponent("elsewhere")
+    try FileManager.default.moveItem(at: target, to: moved)
+    try FileManager.default.createSymbolicLink(at: target, withDestinationURL: moved)
+    let before = try world.snapshot()
+
+    #expect(throws: InstallError.self) { _ = try world.installer.installMailPrograms() }
+    #expect(try world.snapshot() == before, "nothing is written through or over the link")
+  }
+}
