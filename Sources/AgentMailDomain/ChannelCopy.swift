@@ -18,11 +18,13 @@ public struct ChannelCopy: Sendable, Equatable {
 
   public init(
     channel: ChannelID, key: ItemKey, reference: String, from: String, fromResolved: Bool,
-    tag: String, subject: String, receivedMs: Int, body: String?, parsed: Bool
+    tag: String, subject: String, receivedMs: Int, body: String?, parsed: Bool,
+    keySender: String? = nil
   ) {
     self.channel = channel
-    // Every copy knows its sender: a channel cannot forget to bind the key to it.
-    self.key = key.isPositional ? key : ItemKey(mailID: key.value, sender: from)
+    // Every copy knows its sender: a channel cannot forget to bind the key to it. `keySender`
+    // differs from `from` only where the channel cannot vouch for the name it shows.
+    self.key = key.isPositional ? key : ItemKey(mailID: key.value, sender: keySender ?? from)
     self.reference = reference
     self.from = from
     self.fromResolved = fromResolved

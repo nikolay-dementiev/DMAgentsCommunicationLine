@@ -19,7 +19,18 @@ public struct MailboxEntry: Sendable, Equatable {
   public let header: MailboxHeader?
   public let mailID: String?
   public let route: String?
+  /// The writer's claim of its commline principal id, used only to join its two copies.
+  public let senderID: String?
   public let body: String
+
+  /// The sender part of the item key, the value a commline copy of the same message has: the peer
+  /// whose role the header names; else, when the entry claims a principal id, the peer of that id
+  /// or the id itself; else the header's name.
+  public func keySender(peers: [Peer]) -> String {
+    if let header, let peer = peers.first(where: { $0.role == header.from }) { return peer.name }
+    if let senderID { return peers.first { $0.principalID == senderID }?.name ?? senderID }
+    return header?.from ?? "?"
+  }
 
   public var key: ItemKey {
     if let mailID { return ItemKey(mailID: mailID) }
@@ -86,6 +97,7 @@ public enum MailboxParser {
     var body = Array(rest)
     var mailID: String?
     var route: String?
+    var senderID: String?
     // The Mail-Id has a fixed place, the line right after the header, and is a UUID: a body that
     // quotes a `Mail-Id:` line gives the entry none.
     if let first = body.first, first.hasPrefix("Mail-Id: ") {
@@ -93,6 +105,8 @@ public enum MailboxParser {
       if let id = fields.first, UUID(uuidString: String(id)) != nil {
         mailID = String(id).lowercased()
         route = fields.dropFirst().first { $0.hasPrefix("route=") }.map { String($0.dropFirst(6)) }
+        senderID = fields.dropFirst().first { $0.hasPrefix("sender=") }
+          .map { String($0.dropFirst(7)) }
         body.removeFirst()
       }
     }
@@ -104,7 +118,7 @@ public enum MailboxParser {
     }
     return MailboxEntry(
       line: line, headerLine: headerLine, header: header, mailID: mailID, route: route,
-      body: body.joined(separator: "\n"))
+      senderID: senderID, body: body.joined(separator: "\n"))
   }
 
   /// The first 8 hex digits of the SHA-256 of a header line.
@@ -117,9 +131,12 @@ public enum EntryFormatter {
   /// The text of one entry, starting at its header and ending with a newline.
   public static func format(
     time: String, from: String, to: String, tag: String, subject: String, arrow: String,
-    mailID: String, route: String, body: String
+    mailID: String, route: String, senderID: String? = nil, body: String
   ) -> String {
-    "## \(time) [\(from) \(arrow) \(to): \(tag)] \(subject)\nMail-Id: \(mailID) route=\(route)\n\n\(body)\n"
+    // A value with a space would be read as another field.
+    let sender = senderID.flatMap { $0.contains(where: \.isWhitespace) ? nil : " sender=\($0)" }
+    return "## \(time) [\(from) \(arrow) \(to): \(tag)] \(subject)\n"
+      + "Mail-Id: \(mailID) route=\(route)\(sender ?? "")\n\n\(body)\n"
   }
 }
 

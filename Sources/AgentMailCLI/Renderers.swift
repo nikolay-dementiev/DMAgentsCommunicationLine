@@ -106,7 +106,7 @@ public enum Renderers {
       let items = report.items.map { item -> [String: Any] in
         [
           "key": item.shownKey, "mail_id": item.key.isPositional ? NSNull() : item.key.value,
-          "from": item.primary.from, "tag": item.primary.tag, "subject": item.primary.subject,
+          "from": item.from, "tag": item.primary.tag, "subject": item.primary.subject,
           "channels": item.channels.map(\.rawValue), "verified": item.verified,
           "conflict": item.conflict, "unparsed": item.unparsed, "received_ms": item.receivedMs,
         ]
@@ -119,7 +119,7 @@ public enum Renderers {
       if item.conflict { flags.append("conflict") }
       if item.unparsed { flags.append("unparsed") }
       let fields = [
-        item.shownKey, item.primary.from, item.primary.tag, item.primary.subject,
+        item.shownKey, item.from, item.primary.tag, item.primary.subject,
         item.channels.map(\.rawValue).joined(separator: ","), item.verified ? "yes" : "no",
         flags.isEmpty ? "-" : flags.joined(separator: ","),
       ]
@@ -145,7 +145,7 @@ public enum Renderers {
         "conflict": item.conflict, "copies": copies, "degraded": degradedJSON(report.degraded),
       ])
     }
-    var text = "Key: \(item.shownKey)\nFrom: \(item.primary.from)\nTag: \(item.primary.tag)\n"
+    var text = "Key: \(item.shownKey)\nFrom: \(item.from)\nTag: \(item.primary.tag)\n"
     text += "Subject: \(item.primary.subject)\n"
     text += "Channels: \(item.channels.map(\.rawValue).joined(separator: ", "))\n"
     text += "Verified: \(item.verified ? "yes" : "no")\n\n"
@@ -248,7 +248,7 @@ public enum Renderers {
       }
       return Rendered(
         stdout:
-          "MAIL for \(agent): \(item.shownKey) from \(item.primary.from): \(item.primary.subject)\n"
+          "MAIL for \(agent): \(item.shownKey) from \(item.from): \(item.primary.subject)\n"
       )
     case .channelFailure(let channel, let reason):
       if json {

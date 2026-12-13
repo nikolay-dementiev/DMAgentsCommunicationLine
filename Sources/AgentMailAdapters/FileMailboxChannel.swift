@@ -43,6 +43,7 @@ public struct FileMailboxChannel: Channel {
 
   private let config: AgentSettings.FileChannel
   private let peers: [Peer]
+  private let senderID: String?
   private let timeZone: TimeZone
   private let now: @Sendable () -> Date
   private let writer: any EntryWriter
@@ -53,7 +54,7 @@ public struct FileMailboxChannel: Channel {
   private let missingCursorSaid = OneShot()
 
   public init(
-    config: AgentSettings.FileChannel, peers: [Peer], timeZone: TimeZone,
+    config: AgentSettings.FileChannel, peers: [Peer], senderID: String? = nil, timeZone: TimeZone,
     now: @escaping @Sendable () -> Date, writer: any EntryWriter = SingleWriteEntryWriter(),
     lockTimeout: TimeInterval = 5, strictCursor: Bool = false,
     complain: @escaping @Sendable (String) -> Void = { _ in }
@@ -62,6 +63,7 @@ public struct FileMailboxChannel: Channel {
     self.complain = complain
     self.config = config
     self.peers = peers
+    self.senderID = senderID
     self.timeZone = timeZone
     self.now = now
     self.writer = writer
@@ -84,7 +86,7 @@ public struct FileMailboxChannel: Channel {
     let entry = EntryFormatter.format(
       time: HeaderTime.string(from: now(), timeZone: timeZone), from: config.role, to: role,
       tag: mail.tag, subject: mail.subject, arrow: config.arrow, mailID: mail.mailID,
-      route: mail.route.rawValue, body: mail.body)
+      route: mail.route.rawValue, senderID: senderID, body: mail.body)
     try requireMailbox()
     do {
       return try FlockLock.withLock(at: config.lock, timeout: lockTimeout) {
@@ -323,23 +325,20 @@ public struct FileMailboxChannel: Channel {
     return header.to == config.role
   }
 
-  private func sender(of entry: MailboxEntry) -> (name: String, peer: Peer?) {
-    let peer = entry.header.flatMap { header in peers.first { $0.role == header.from } }
-    return (peer?.name ?? entry.header?.from ?? "?", peer)
-  }
-
   private func key(of entry: MailboxEntry) -> ItemKey {
     let key = entry.key
-    return key.isPositional ? key : ItemKey(mailID: key.value, sender: sender(of: entry).name)
+    return key.isPositional
+      ? key : ItemKey(mailID: key.value, sender: entry.keySender(peers: peers))
   }
 
   private func copy(of entry: MailboxEntry, receivedMs: Int, body: String?) -> ChannelCopy {
-    let (name, peer) = sender(of: entry)
+    let peer = entry.header.flatMap { header in peers.first { $0.role == header.from } }
     return ChannelCopy(
       channel: .file, key: entry.key, reference: String(entry.line),
-      from: name, fromResolved: peer != nil,
+      from: peer?.name ?? entry.header?.from ?? "?", fromResolved: peer != nil,
       tag: entry.header?.tag ?? "", subject: entry.header?.subject ?? entry.headerLine,
-      receivedMs: receivedMs, body: body, parsed: entry.header != nil)
+      receivedMs: receivedMs, body: body, parsed: entry.header != nil,
+      keySender: entry.keySender(peers: peers))
   }
 
   private func milliseconds(_ time: String) -> Int? {
