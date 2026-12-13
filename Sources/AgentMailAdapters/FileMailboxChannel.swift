@@ -189,15 +189,19 @@ public struct FileMailboxChannel: Channel {
     try readMailboxWithLineCount().entries
   }
 
-  private func readMailboxWithLineCount() throws -> (entries: [MailboxEntry], lines: Int) {
+  /// `unended` is true when the last line has no line end, as a write that stopped half way leaves it.
+  private func readMailboxWithLineCount() throws -> (
+    entries: [MailboxEntry], lines: Int, unended: Bool
+  ) {
     try requireMailbox()
     let text = try NoFollow.readString(config.mailbox)
     // The count of `grep -c ''`: every LF byte, plus a last line that has no LF. A Swift string
     // would count "\r\n" as one character and miss the trailing line break.
     let bytes = Array(text.utf8)
     var lines = bytes.filter { $0 == 0x0A }.count
-    if let last = bytes.last, last != 0x0A { lines += 1 }
-    return (MailboxParser.parse(text), lines)
+    let unended = bytes.last.map { $0 != 0x0A } ?? false
+    if unended { lines += 1 }
+    return (MailboxParser.parse(text), lines, unended)
   }
 
   /// The line of the newest header the role has read. A cursor that cannot be used shows every
@@ -244,7 +248,7 @@ public struct FileMailboxChannel: Channel {
   }
 
   public func pending() async throws -> [ChannelCopy] {
-    let (entries, lineCount) = try readMailboxWithLineCount()
+    let (entries, lineCount, unended) = try readMailboxWithLineCount()
     let cursor = try cursor(lines: lineCount)
     var lastMs = 0
     var copies: [ChannelCopy] = []
@@ -252,6 +256,11 @@ public struct FileMailboxChannel: Channel {
       let receivedMs = entry.header.flatMap { milliseconds($0.time) } ?? lastMs
       lastMs = receivedMs
       copies.append(copy(of: entry, receivedMs: receivedMs, body: nil))
+    }
+    if unended, let last = entries.last, copies.last?.reference == String(last.line) {
+      complain(
+        "the last line of \(config.mailbox) has no line end: the entry at line \(last.line) may be cut"
+      )
     }
     return copies
   }
@@ -273,7 +282,7 @@ public struct FileMailboxChannel: Channel {
     try requireMailbox()
     do {
       return try FlockLock.withLock(at: config.lock, timeout: lockTimeout) {
-        let (entries, lineCount) = try readMailboxWithLineCount()
+        let (entries, lineCount, _) = try readMailboxWithLineCount()
         let current = try cursor(lines: lineCount)
         var target = current
         var acknowledged: [ItemKey] = []

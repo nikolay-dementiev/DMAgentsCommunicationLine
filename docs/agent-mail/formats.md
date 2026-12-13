@@ -17,6 +17,10 @@ anywhere else is part of the body.
 An entry is delivered only when it is whole: a write that fails takes its own bytes back, and a cut
 entry does not stop a `resend` from writing the message.
 
+A reader shows a last entry whose line has no end and warns on standard error that it may be cut. The
+status does not change: the entry is shown, nothing is missing from the read, and another writer may
+still be writing it. A write that stopped exactly at a line end cannot be told from a short entry.
+
 ## Cursor
 
 `<ROLE>.seen` holds one decimal line number and a newline: the line of the newest header addressed
