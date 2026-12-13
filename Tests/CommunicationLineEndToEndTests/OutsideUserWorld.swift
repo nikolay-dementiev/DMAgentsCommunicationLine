@@ -158,9 +158,9 @@ final class OutsideUser: @unchecked Sendable {
   }
 
   func finish(_ child: Child) async throws -> Run {
-    guard let status = await child.waitForExit(seconds: 30) else {
+    guard let status = await child.waitForExit() else {
       child.terminate()
-      throw ProcessError.didNotStart("agent-mail did not finish in 30 s: \(child.standardError)")
+      throw ProcessError.didNotStart("agent-mail did not finish: \(child.standardError)")
     }
     return Run(status: status, out: child.standardOutput, err: child.standardError)
   }

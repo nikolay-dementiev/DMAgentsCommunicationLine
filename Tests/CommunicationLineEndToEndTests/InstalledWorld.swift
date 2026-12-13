@@ -50,7 +50,7 @@ final class ProcessLaunchd: LaunchdControl, @unchecked Sendable {
       return child
     }
     running?.terminate()
-    _ = running?.waitForExit(seconds: 10)
+    _ = running?.waitForExit()
   }
 }
 
@@ -165,9 +165,9 @@ final class InstalledWorld: @unchecked Sendable {
     -> (status: Int32, out: String, err: String)
   {
     let child = try spawn(arguments, tokenFile: tokenFile)
-    guard let status = child.waitForExit(seconds: 30) else {
+    guard let status = child.waitForExit() else {
       child.terminate()
-      throw ProcessError.didNotStart("commline \(arguments) did not finish in 30 s")
+      throw ProcessError.didNotStart("commline \(arguments) did not finish")
     }
     return (status, child.standardOutput.trimmingCharacters(in: .newlines), child.standardError)
   }

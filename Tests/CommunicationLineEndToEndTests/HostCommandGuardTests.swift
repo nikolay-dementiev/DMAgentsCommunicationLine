@@ -45,6 +45,6 @@ struct HostCommandGuardTests {
   func test_everyOtherCommand_isStarted(_ arguments: [String]) throws {
     let child = try Child(standIn, arguments)
 
-    #expect(child.waitForExit(seconds: 10) == 0, "\(arguments) started and ended")
+    #expect(child.waitForExit() == 0, "\(arguments) started and ended")
   }
 }

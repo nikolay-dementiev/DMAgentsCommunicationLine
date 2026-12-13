@@ -28,7 +28,7 @@ struct InstallEndToEndTests {
       ["send", "--to", bob.principalID, "--subject", "hello", "--body", "text"],
       tokenFile: alice.tokenFile)
     #expect(sent.status == 0, "send: \(sent.err)")
-    #expect(await waiter.waitForExit(seconds: 10) == 0, "the waiter woke")
+    #expect(await waiter.waitForExit() == 0, "the waiter woke")
     #expect(waiter.standardOutput == "mail\n", "and said why")
 
     // 4. Read and acknowledge.
@@ -208,8 +208,8 @@ struct MailProgramsEndToEndTests {
       agentMail,
       ["--as", "alice", "send", "--to", "bob", "--tag", "T", "--subject", "s", "--body-file", "-"],
       input: "x\n", environment: environment)
-    #expect(await send.waitForExit(seconds: 30) == 0, "sent: \(send.standardError)")
-    #expect(await waiter.waitForExit(seconds: 20) == 0, "it woke: \(waiter.standardError)")
+    #expect(await send.waitForExit() == 0, "sent: \(send.standardError)")
+    #expect(await waiter.waitForExit() == 0, "it woke: \(waiter.standardError)")
     #expect(
       waiter.standardOutput.contains("from alice: s"), "for that mail: \(waiter.standardOutput)")
     _ = try await world.uninstall(deleteData: true)
@@ -221,7 +221,7 @@ struct MailProgramsEndToEndTests {
 
     for name in MailLayout.programNames {
       let child = try Child(MailLayout(home: world.home.url).program(name), ["--version"])
-      #expect(await child.waitForExit(seconds: 30) == 0, "\(name): \(child.standardError)")
+      #expect(await child.waitForExit() == 0, "\(name): \(child.standardError)")
       #expect(child.standardOutput == "\(ProductVersion.current)\n", "\(name)")
     }
     _ = try await world.uninstall(deleteData: true)

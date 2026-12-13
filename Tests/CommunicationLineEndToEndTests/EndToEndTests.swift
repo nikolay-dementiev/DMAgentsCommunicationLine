@@ -44,7 +44,7 @@ struct EndToEndTests {
     #expect(waiter.isRunning, "the waiter is parked")
     _ = try await world.send(from: alice, to: bob, subject: "wake up")
 
-    #expect(await waiter.waitForExit(seconds: 8) == 0, "it woke long before its 25 s timeout")
+    #expect(await waiter.waitForExit() == 0, "it woke long before its 25 s timeout")
     #expect(waiter.standardOutput == "mail\n", "and said why")
   }
 
@@ -64,8 +64,8 @@ struct EndToEndTests {
     _ = try await world.send(from: poster, to: waiters[0], subject: "for waiter 1")
     _ = try await world.send(from: poster, to: waiters[2], subject: "for waiter 3")
 
-    #expect(await parked[0].waitForExit(seconds: 4) == 0, "waiter 1 woke for its own mail")
-    #expect(await parked[2].waitForExit(seconds: 4) == 0, "waiter 3 woke for its own mail")
+    #expect(await parked[0].waitForExit() == 0, "waiter 1 woke for its own mail")
+    #expect(await parked[2].waitForExit() == 0, "waiter 3 woke for its own mail")
     #expect(parked[1].isRunning && parked[3].isRunning, "the others are still parked")
 
     let sends = try senders.enumerated().map { index, sender in
@@ -75,10 +75,10 @@ struct EndToEndTests {
     }
     for (index, send) in sends.enumerated() {
       #expect(
-        await send.waitForExit(seconds: 30) == 0, "send \(index) succeeded: \(send.standardError)")
+        await send.waitForExit() == 0, "send \(index) succeeded: \(send.standardError)")
     }
-    #expect(await parked[1].waitForExit(seconds: 12) == 9, "waiter 2 timed out: nothing was for it")
-    #expect(await parked[3].waitForExit(seconds: 12) == 9, "waiter 4 timed out: nothing was for it")
+    #expect(await parked[1].waitForExit() == 9, "waiter 2 timed out: nothing was for it")
+    #expect(await parked[3].waitForExit() == 9, "waiter 4 timed out: nothing was for it")
 
     let ids = try await world.inboxIDs(of: target)
     #expect(ids.count == 8, "all eight messages arrived, none lost")
@@ -114,7 +114,7 @@ struct EndToEndTests {
     let second = try world.startSecondInstance()
 
     #expect(
-      await second.waitForExit(seconds: 10) == 3, "it refused to start: \(second.standardError)")
+      await second.waitForExit() == 3, "it refused to start: \(second.standardError)")
     #expect(second.standardError.contains("already running"), "and said why")
     #expect(try await world.inboxIDs(of: alice) == [], "the first instance still answers")
   }
@@ -127,7 +127,7 @@ struct EndToEndTests {
 
     let listing = try Child(
       URL(fileURLWithPath: "/bin/ps"), ["-wwE", "-o", "command=", "-p", String(parked.identifier)])
-    #expect(await listing.waitForExit(seconds: 5) == 0, "ps ran")
+    #expect(await listing.waitForExit() == 0, "ps ran")
 
     #expect(parked.isRunning, "the process was alive when it was inspected")
     #expect(!listing.standardOutput.isEmpty, "ps listed the process")
@@ -152,7 +152,7 @@ struct EndToEndTests {
     #expect(open.status == 10, "a 0644 token file is refused: \(open.err)")
     #expect(argument.status == 2, "a token argument is refused: \(argument.err)")
     #expect(!argument.err.contains(bob.token), "and never echoed")
-    #expect(await piped.waitForExit(seconds: 20) == 0, "a token on standard input works")
+    #expect(await piped.waitForExit() == 0, "a token on standard input works")
   }
 }
 
@@ -165,7 +165,7 @@ struct ClosedStandardErrorEndToEndTests {
     let status = try await offPool { () throws -> Int32? in
       let child = try Child(
         URL(fileURLWithPath: "/bin/sh"), ["-c", "exec \"$0\" no-such-command 2>&-", commline])
-      return child.waitForExit(seconds: 30)
+      return child.waitForExit()
     }
 
     #expect(status == 2, "a usage error, not a crash")

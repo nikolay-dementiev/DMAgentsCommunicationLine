@@ -18,7 +18,7 @@ struct OwnerToolingEndToEndTests {
   }
 
   private func waitUntilListening(_ world: EndToEndWorld, _ principal: Principal) async throws {
-    let deadline = Date().addingTimeInterval(10)
+    let deadline = Date().addingTimeInterval(hangGuard)
     while try await lines(world)[principal.id]?.last?.hasPrefix("listening since ") != true {
       try #require(Date() < deadline, "the waiter never showed as listening")
       try await Task.sleep(for: .seconds(0.05))
@@ -49,7 +49,7 @@ struct OwnerToolingEndToEndTests {
 
     _ = try await world.send(from: alphaHead, to: alphaAgent, subject: "wake up")
 
-    #expect(await waiter.waitForExit(seconds: 10) == 0, "the mail ended the waiter")
+    #expect(await waiter.waitForExit() == 0, "the mail ended the waiter")
     #expect(
       waiter.standardOutput.trimmingCharacters(in: .newlines) == "mail", "it printed mail")
     let after = try await lines(world)

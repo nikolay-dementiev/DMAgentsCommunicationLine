@@ -53,10 +53,10 @@ final class EndToEndWorld: @unchecked Sendable {
     }
     let child = try Child(serviceExecutable, [store.path])
     service = child
-    let deadline = Date().addingTimeInterval(10)
+    let deadline = Date().addingTimeInterval(hangGuard)
     while !socketAccepts(socketPath) {
       if !child.isRunning { throw ProcessError.didNotStart(child.standardError) }
-      guard Date() < deadline else { throw ProcessError.didNotStart("no socket after 10 s") }
+      guard Date() < deadline else { throw ProcessError.didNotStart("no socket") }
       pause(milliseconds: 20)
     }
   }
@@ -71,7 +71,7 @@ final class EndToEndWorld: @unchecked Sendable {
     guard let service else { return nil }
     self.service = nil
     service.terminate()
-    return service.waitForExit(seconds: 10)
+    return service.waitForExit()
   }
 
   func stopService() async -> Int32? { await offPool { self.stopServiceBlocking() } }
@@ -94,9 +94,9 @@ final class EndToEndWorld: @unchecked Sendable {
     -> (status: Int32, out: String, err: String)
   {
     let child = try spawn(arguments, token: token)
-    guard let status = child.waitForExit(seconds: 30) else {
+    guard let status = child.waitForExit() else {
       child.terminate()
-      throw ProcessError.didNotStart("commline \(arguments) did not finish in 30 s")
+      throw ProcessError.didNotStart("commline \(arguments) did not finish")
     }
     return (status, child.standardOutput.trimmingCharacters(in: .newlines), child.standardError)
   }

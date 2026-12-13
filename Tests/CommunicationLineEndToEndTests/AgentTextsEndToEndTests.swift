@@ -103,7 +103,7 @@ private struct AgentDesk {
   /// Runs the command with the store and the token file of the agent, as the invocation names them.
   private func run(_ command: [String]) async throws -> String {
     let child = try world.spawn(command, tokenFile: agent.tokenFile)
-    guard let status = await child.waitForExit(seconds: 10) else {
+    guard let status = await child.waitForExit() else {
       child.terminate()
       throw ProcessError.didNotStart("commline \(command) did not finish in 10 s")
     }

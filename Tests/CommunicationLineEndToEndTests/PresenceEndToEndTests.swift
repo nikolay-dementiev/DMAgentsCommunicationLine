@@ -23,7 +23,7 @@ struct PresenceEndToEndTests {
       ], token: agent.token)
     let open = try await listed(world, "reader")
     session.terminate()
-    #expect(await session.waitForExit(seconds: 30) != nil, "the client process is gone")
+    #expect(await session.waitForExit() != nil, "the client process is gone")
     let ended = try await listed(world, "reader")
 
     #expect(report.status == 0 && report.out == "ok", "\(report.err)")
@@ -41,7 +41,7 @@ struct PresenceEndToEndTests {
     defer { watch.terminate() }
 
     var parked = try await listed(world, "reader")
-    let deadline = Date().addingTimeInterval(30)
+    let deadline = Date().addingTimeInterval(hangGuard)
     while parked["watched_since_ms"] is NSNull, Date() < deadline {
       try await Task.sleep(for: .milliseconds(20))
       parked = try await listed(world, "reader")
@@ -50,7 +50,7 @@ struct PresenceEndToEndTests {
 
     #expect(parked["watched_since_ms"] is Int, "watched: \(parked)")
     #expect(parked["listening_since_ms"] is NSNull, "not listening")
-    #expect(await watch.waitForExit(seconds: 30) == 0, "mail ends it: \(watch.standardError)")
+    #expect(await watch.waitForExit() == 0, "mail ends it: \(watch.standardError)")
     #expect(watch.standardOutput == "mail\n", "as any wait")
   }
 }

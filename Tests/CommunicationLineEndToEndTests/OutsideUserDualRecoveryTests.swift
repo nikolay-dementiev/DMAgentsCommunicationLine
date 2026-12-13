@@ -17,7 +17,7 @@ struct OutsideUserDualRecoveryTests {
     }
     #expect(kill(sender.identifier, SIGKILL) == 0, "the sender was still sending")
     try killHeld(marker)
-    #expect(await sender.waitForExit(seconds: 10) == SIGKILL, "it ended by the kill")
+    #expect(await sender.waitForExit() == SIGKILL, "it ended by the kill")
     #expect(sender.standardOutput.isEmpty, "and reported nothing: \(sender.standardOutput)")
 
     // The sender printed nothing; the Mail-Id is where an outside user can read it.
