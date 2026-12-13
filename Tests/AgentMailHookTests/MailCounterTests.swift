@@ -182,3 +182,31 @@ struct CommlineCountTests {
     await service.stop()
   }
 }
+
+/// A `dual` message of a sender the agent does not list: one message, so one count.
+struct MailCounterStrangerTests {
+  @Test func test_count_ofADualMessageFromAStranger_isOne() async throws {
+    let world = try MailWorld()
+    let service = try await CommlineTestService.start()
+    let reader = try await service.addAgent(family: "fam", name: "alice")
+    let stranger = try await service.addAgent(family: "fam", name: "carol")
+    let id = "33333333-0000-4000-8000-000000000000"
+    try world.addCommline(service, as: reader)
+    world.folder.write(
+      "box/MAILBOX.md",
+      "## 2026-10-17 09:05 [CAROL -> ALPHA: T] s\nMail-Id: \(id) route=dual "
+        + "sender=\(stranger.principalID)\n\nbody\n")
+    let body = world.folder.write("body", "body\n")
+    let sent = try await service.run(
+      [
+        "send", "--to", reader.principalID, "--subject", "[T] s", "--body-file", body,
+        "--mail-id", id,
+      ], as: stranger)
+    try #require(sent.status == 0, "send: \(sent.stderr)")
+
+    let value = try waiting(await world.counter().count(world.binding))
+
+    #expect(value.keys.count == 1, "one message on two channels: \(value.keys)")
+    await service.stop()
+  }
+}

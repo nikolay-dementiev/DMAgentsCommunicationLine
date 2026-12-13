@@ -102,13 +102,17 @@ final class OutsideUser: @unchecked Sendable {
 
   /// Writes the settings document of `name` and the script that prints it. `commline` replaces the
   /// installed program, for a test that stands between the agent and the service.
-  func writeSettings(_ name: String, commline: String? = nil) throws {
+  /// `strangers` are left out of the peers; `principalID` replaces the agent's own in its settings.
+  func writeSettings(
+    _ name: String, commline: String? = nil, strangers: Set<String> = [], principalID: String? = nil
+  ) throws {
     let me = try #require(agents[name], "no agent \(name)")
     let box = home.appendingPathComponent("box", isDirectory: true)
     var document: [String: Any] = [
       "version": 1, "agent": name, "family": "fam", "mode": way.rawValue,
       "state_dir": home.appendingPathComponent("state/\(name)").path,
-      "peers": agents.values.filter { $0.name != name }.map { peer -> [String: Any] in
+      "peers": agents.values.filter { $0.name != name && !strangers.contains($0.name) }.map {
+        peer -> [String: Any] in
         var entry: [String: Any] = ["name": peer.name, "role": peer.role, "mode": way.rawValue]
         if way.usesCommline { entry["principal_id"] = peer.principalID }
         return entry
@@ -125,7 +129,7 @@ final class OutsideUser: @unchecked Sendable {
       let layout = HostLayout(home: home)
       document["commline"] = [
         "binary": commline ?? layout.clientBinary.path, "store": layout.storeFolder.path,
-        "principal_id": me.principalID, "token_file": me.tokenFile,
+        "principal_id": principalID ?? me.principalID, "token_file": me.tokenFile,
       ]
     }
     let settings = home.appendingPathComponent(".config/agent-mail", isDirectory: true)

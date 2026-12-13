@@ -38,6 +38,19 @@ struct MailWorld {
     try script("cat '\(folder.file("alice.json"))'")
   }
 
+  /// Gives `alice` a commline channel on `service`, beside the file mailbox.
+  func addCommline(_ service: CommlineTestService, as agent: CommlineTestService.Agent) throws {
+    let data = try Data(contentsOf: URL(fileURLWithPath: folder.file("alice.json")))
+    var document = try JSONSerialization.jsonObject(with: data) as? [String: Any] ?? [:]
+    document["mode"] = "dual"
+    document["commline"] = [
+      "binary": service.commlineBinary, "store": service.store, "principal_id": agent.principalID,
+      "token_file": agent.tokenFile,
+    ]
+    try JSONSerialization.data(withJSONObject: document).write(
+      to: URL(fileURLWithPath: folder.file("alice.json")))
+  }
+
   func script(_ body: String) throws {
     let path = "\(settingsDir)/agents_settings_alice.sh"
     try "#!/bin/bash\n\(body)\n".write(toFile: path, atomically: true, encoding: .utf8)
