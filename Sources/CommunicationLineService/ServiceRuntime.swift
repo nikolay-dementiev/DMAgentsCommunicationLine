@@ -121,6 +121,12 @@ public final class ServiceRuntime {
     arrival.close()
   }
 
+  /// Blocks until at least `count` waits are parked; false when `limit` passes first. A parked
+  /// wait already holds its place, so it shows as listening.
+  package func waitForParkedWaits(_ count: Int, upTo limit: TimeInterval) -> Bool {
+    arrival.waitForPark(upTo: limit) { $0 >= count }
+  }
+
   /// Closes the database. The dispatcher answers `internal` to anything that arrives later.
   public func close() {
     store.close()

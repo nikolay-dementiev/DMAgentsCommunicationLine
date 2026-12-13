@@ -2,6 +2,7 @@ import CommunicationLineApplication
 import CommunicationLineDomain
 import CommunicationLineStore
 import Foundation
+import Testing
 
 /// Records every signal and every wait, and never parks: a wait returns `.timedOut` at once.
 final class RecordingArrival: MailArrival {
@@ -62,6 +63,27 @@ final class HookedMessageStore: MessageStore {
   { try base.acknowledge(messageID: messageID, recipient: recipient, at: instant) }
 }
 
+/// The real arrival, remembering how each park ended. A park that a signal ends and one that runs
+/// out of time can give the same answer to the caller, so a test reads it here instead of timing it.
+final class ResultRecordingArrival: MailArrival, @unchecked Sendable {
+  let base = InProcessMailArrival()
+  private let lock = NSLock()
+  private var ended: [ArrivalResult] = []
+
+  var results: [ArrivalResult] { lock.withLock { ended } }
+
+  func ticket(for recipient: PrincipalID) -> ArrivalTicket { base.ticket(for: recipient) }
+  func signal(recipients: Set<PrincipalID>) { base.signal(recipients: recipients) }
+
+  func wait(for recipient: PrincipalID, since ticket: ArrivalTicket, timeout: TimeInterval)
+    -> ArrivalResult
+  {
+    let result = base.wait(for: recipient, since: ticket, timeout: timeout)
+    lock.withLock { ended.append(result) }
+    return result
+  }
+}
+
 /// A real store with two families, their tokens, the rights and settings services and a message
 /// service on top of them.
 struct MessagingFixture {
@@ -84,8 +106,21 @@ struct MessagingFixture {
 
   var owner: CredentialToken { identity.owner }
 
+  /// The arrival a waiter really parks on, when the test gave one.
+  private(set) var parking: InProcessMailArrival?
+
+  /// Returns once `satisfied` holds, looking again at every park.
+  func waitUntilParked(
+    _ satisfied: @escaping @Sendable (_ parked: Int) -> Bool = { $0 >= 1 }
+  ) async throws {
+    let arrival = try #require(parking, "the fixture has an arrival that parks")
+    let parked = await offPool { arrival.waitForPark(upTo: hangGuard, until: satisfied) }
+    try #require(parked, "the wait never parked")
+  }
+
   /// `arrival` replaces the recording one, for tests that need a waiter to really park.
   init(arrival: (any MailArrival)? = nil) throws {
+    parking = arrival as? InProcessMailArrival ?? (arrival as? ResultRecordingArrival)?.base
     identity = try IdentityFixture()
     let service = identity.service
     let owner = identity.owner

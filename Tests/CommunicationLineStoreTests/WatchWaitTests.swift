@@ -6,7 +6,7 @@ import Testing
 
 /// A watch wakes on mail like any wait, but it is not the agent listening: nothing starts a turn
 /// when it ends.
-@Suite struct WatchWaitTests {
+@Suite(.timeLimit(.minutes(10))) struct WatchWaitTests {
   private func set(_ fixture: MessagingFixture, _ key: String, to value: Int64) throws {
     _ = try fixture.settings.change(
       SettingAddress(key: key, scope: .global, subject: nil), to: .integer(value),
@@ -16,20 +16,22 @@ import Testing
   /// Parks `token` on a thread of its own; returns once the quota counts the place.
   @discardableResult
   private func park(_ fixture: MessagingFixture, token: CredentialToken, watch: Bool)
-    async throws -> (cancellation: WaitCancellation, result: WaitOutcomeBox)
+    async throws
+    -> (cancellation: WaitCancellation, result: WaitOutcomeBox, ended: DispatchSemaphore)
   {
     nonisolated(unsafe) let messages = fixture.messages
     let cancellation = WaitCancellation()
     let outcome = WaitOutcomeBox()
+    let ended = DispatchSemaphore(value: 0)
     let before = fixture.waitQuota.activeCount
     Thread.detachNewThread {
       outcome.set(
-        try? messages.wait(token: token, timeout: 600, watch: watch, cancellation: cancellation))
+        try? messages.wait(token: token, timeout: 900, watch: watch, cancellation: cancellation))
+      ended.signal()
     }
     let quota = fixture.waitQuota
-    let parked = await poll(within: 5) { quota.activeCount != before }
-    try #require(parked, "the wait never parked")
-    return (cancellation, outcome)
+    try await fixture.waitUntilParked { _ in quota.activeCount != before }
+    return (cancellation, outcome, ended)
   }
 
   @Test func test_aWatch_isNotListening_andIsShownAsWatching() async throws {
@@ -52,17 +54,18 @@ import Testing
   }
 
   @Test func test_aWatch_wakesOnNewMail() async throws {
-    let fixture = try MessagingFixture(arrival: InProcessMailArrival())
-    // Far beyond the poll below, so only the signal of the mail can end the watch in time.
+    let arrival = ResultRecordingArrival()
+    let fixture = try MessagingFixture(arrival: arrival)
+    // The longest slice: a watch that ends without a signal would end by running out of it.
     try set(fixture, "messaging.wait_recheck", to: 60)
     let watch = try await park(fixture, token: fixture.alphaPeerToken, watch: true)
     defer { watch.cancellation.cancel() }
 
     try fixture.mail(from: fixture.alphaToken, to: fixture.alphaPeer)
 
-    let outcome = watch.result
-    let woke = await poll(within: 5) { outcome.value != nil }
-    #expect(woke && outcome.value == .mail, "mail ends the watch")
+    let woke = await signalled(watch.ended)
+    #expect(woke && watch.result.value == .mail, "mail ends the watch")
+    #expect(arrival.results.contains(.signalled), "the signal of the mail woke it, not the clock")
     #expect(fixture.waitQuota.watchedSince(fixture.alphaPeer.id) == nil, "its place is free")
   }
 
