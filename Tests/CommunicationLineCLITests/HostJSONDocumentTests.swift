@@ -226,7 +226,8 @@ struct HostJSONDocumentTests {
     _ = world.run(["uninstall"])
 
     #expect(
-      world.output == "uninstalled\nstore kept: \(world.layout.storeFolder.path)\n",
+      world.output == "uninstalled\nstore kept: \(world.layout.storeFolder.path)\n"
+        + "remove the client hook entries that name mail-hook\n",
       "the text lines as before")
   }
 

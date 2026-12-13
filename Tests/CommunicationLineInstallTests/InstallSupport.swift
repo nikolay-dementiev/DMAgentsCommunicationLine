@@ -119,9 +119,9 @@ final class FakeOwnerService: ServiceConnection, @unchecked Sendable {
   }
 }
 
-/// The five mail programs a full install expects next to "commline".
+/// The mail programs a full install expects next to "commline".
 func writeFakeMailPrograms(in folder: URL) throws {
-  for name in ["agent-mail", "mail-settings", "mail-flip", "mail-status", "mail-retire"] {
+  for name in MailWorld.names {
     try Data("binary \(name)".utf8).write(to: folder.appendingPathComponent(name))
   }
 }
