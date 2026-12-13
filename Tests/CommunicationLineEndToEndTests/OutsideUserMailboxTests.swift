@@ -78,8 +78,23 @@ struct OutsideUserMailboxTests {
 
     let listed = try await user.inbox("bob").compactMap { $0["key"] as? String }
     #expect(listed.sorted() == ids.sorted(), "each is listed once: \(listed)")
-    withKnownIssue("PLAN-31 row 7: inbox orders one minute by Mail-Id, not by place in the file") {
-      #expect(listed == ids)
+    #expect(listed == ids, "the order of the file, not of the Mail-Id")
+  }
+
+  /// Another writer's clock is behind: the listed order is still one that `ack` can follow.
+  @Test func test_headerTimesThatGoBackwards_doNotBreakTheOrderOfAcknowledgement() async throws {
+    let user = try await OutsideUser.start(.file)
+    let ids = (1...3).map { "0000000\($0)-0000-4000-8000-000000000000" }
+    let entries = zip(ids, ["10:30", "10:10", "09:00"]).map { id, time in
+      "## 2026-12-13 \(time) [ROLE0 -> ROLE1: T] s\nMail-Id: \(id) route=file\n\nbody\n"
+    }
+    try Data(entries.joined(separator: "\n").utf8).write(to: user.mailbox)
+
+    let listed = try await user.inbox("bob").compactMap { $0["key"] as? String }
+    #expect(listed == ids, "the order of the file")
+    for key in listed {
+      let ack = try await user.run("bob", ["ack", key])
+      #expect(ack.status == 0, "ack \(key): \(ack.status) \(ack.out) \(ack.err)")
     }
   }
 
