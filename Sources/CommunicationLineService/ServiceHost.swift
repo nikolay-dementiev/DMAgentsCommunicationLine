@@ -232,6 +232,11 @@ public final class ServiceHost: @unchecked Sendable {
     return true
   }
 
+  /// Blocks until `count` waits are parked in the service; false when `limit` passes first.
+  package func waitForParkedWaits(_ count: Int, upTo limit: TimeInterval) -> Bool {
+    runtime.waitForParkedWaits(count, upTo: limit)
+  }
+
   /// Blocks until ``stop()`` has finished: the store is closed and the instance lock released.
   public func waitUntilStopped() {
     state.lock()
