@@ -113,6 +113,13 @@ struct WakeConfigStoreTests {
     #expect(throws: (any Error).self, "folder") { try store.load() }
   }
 
+  /// Characters that reorder or break a shown line without being control characters.
+  @Test(arguments: ["\u{202E}", "\u{2028}", "\u{2029}", "\u{200B}"])
+  func test_check_refusesInvisibleCharacters(mark: String) {
+    #expect(throws: (any Error).self, "path") { try WakeConfig.check(path: "/a\(mark)b") }
+    #expect(throws: (any Error).self, "name") { try WakeConfig.check(name: "a\(mark)b") }
+  }
+
   /// The command is shown between backticks.
   @Test func test_check_refusesABacktick() {
     #expect(throws: (any Error).self, "path") { try WakeConfig.check(path: "/a`b") }

@@ -48,8 +48,10 @@ struct HookDocsTests {
   private struct Settings: Decodable { let hooks: [String: [Matcher]] }
 
   @Test func test_everyEntry_runsStopWithArgumentsTheProgramTakes() throws {
+    #expect(try !document().contains("/path/to/"), "the placeholder the other guides use")
     let entries = try blocks("json").map {
-      try JSONDecoder().decode(Settings.self, from: Data($0.utf8))
+      try JSONDecoder().decode(
+        Settings.self, from: Data($0.replacingOccurrences(of: "<home>", with: "/h").utf8))
     }
     var clients: [ClientKind] = []
     for settings in entries {
@@ -68,7 +70,8 @@ struct HookDocsTests {
 
   @Test func test_everyShownCommand_isAccepted() throws {
     let lines = try blocks("bash").flatMap {
-      $0.replacingOccurrences(of: "\\\n", with: " ").split(separator: "\n").map(String.init)
+      $0.replacingOccurrences(of: "<home>", with: "/h")
+        .replacingOccurrences(of: "\\\n", with: " ").split(separator: "\n").map(String.init)
     }
     let ours = lines.filter { $0.contains("mail-hook'") }
     for line in ours {

@@ -244,6 +244,20 @@ struct HookStopTests {
     #expect(checked.status == 0 && checked.err.contains("1 line(s)"), "\(checked)")
   }
 
+  /// A client's `cwd` follows the session's `cd`, and `check` still shows the folder as bound.
+  @Test func test_stop_belowTheBoundFolder_isSilentAndLogged() async throws {
+    try await boundWithMail()
+    let below = "\(harness.world.project)/Sources/deep"
+    try FileManager.default.createDirectory(atPath: below, withIntermediateDirectories: true)
+
+    let outside = await harness.stop(directory: harness.world.folder.file("box"))
+    #expect(outside.out.isEmpty && harness.generalLog.isEmpty, "not ours: \(harness.generalLog)")
+    let result = await harness.stop(directory: below)
+
+    #expect(result.status == 0 && result.out.isEmpty, "exact folder only: \(result)")
+    #expect(harness.generalLog.contains("below the folder bound to alice"), "\(harness.generalLog)")
+  }
+
   @Test func test_stop_whenTheMailCannotBeCounted_isSilentAndLogged() async throws {
     try await boundWithMail()
     try harness.world.script("exit 1")
