@@ -16,9 +16,11 @@ extension HookApp {
       guard let binding = config?.binding(client: arguments.client, directory: folder) else {
         throw Refused(description: "\(folder) is not bound for \(arguments.client.rawValue)")
       }
-      let waiting = try await answering(binding, complaints: complaints)
+      // Counted as `stop` counts: what one channel cannot give is named, not a refusal.
+      let waiting = try await counted(binding, complaints: complaints)
       return Result(
-        output: Data("\(binding.agent.name): \(waiting.keys.count) unhandled".utf8))
+        output: Data("\(binding.agent.name): \(waiting.keys.count) unhandled".utf8),
+        complaints: waiting.degraded.map { "not counted: \($0)" })
     } catch {
       return Result(status: 1, complaints: [Self.short(error)])
     }
@@ -27,7 +29,8 @@ extension HookApp {
   func bind(_ arguments: HookArguments, complaints: Complaints) async -> Result {
     do {
       let folder = try Self.realFolder(arguments["--folder"] ?? "")
-      for wide in ["/", home] where try Self.realFolder(wide) == folder {
+      // By identity: a folder has more than one spelling on this system.
+      for wide in ["/", home] where WakeConfig.identity(wide) == WakeConfig.identity(folder) {
         throw Refused(description: "\(folder) is too wide: bind the folder of one project")
       }
       let binding = WakeBinding(
@@ -89,20 +92,26 @@ extension HookApp {
         ?? "\(home)/.local/state/agent-mail/hook-commline/\(name)")
   }
 
-  /// The mail of a binding, counted with every channel answering.
-  private func answering(
+  private func counted(
     _ binding: WakeBinding, complaints: Complaints
   ) async throws -> MailCounter.Waiting {
     switch await counter(complaints).count(binding) {
     case .skipped(let reason):
       throw Refused(description: "the agent does not answer: \(reason)")
-    case .waiting(let waiting):
-      guard waiting.degraded.isEmpty else {
-        throw Refused(
-          description: "the agent does not answer: \(waiting.degraded.joined(separator: "; "))")
-      }
-      return waiting
+    case .waiting(let waiting): return waiting
     }
+  }
+
+  /// The mail of a binding, counted with every channel answering.
+  private func answering(
+    _ binding: WakeBinding, complaints: Complaints
+  ) async throws -> MailCounter.Waiting {
+    let waiting = try await counted(binding, complaints: complaints)
+    guard waiting.degraded.isEmpty else {
+      throw Refused(
+        description: "the agent does not answer: \(waiting.degraded.joined(separator: "; "))")
+    }
+    return waiting
   }
 
   /// The token picks the mailbox, so the name that the wake text will use has to be its own.

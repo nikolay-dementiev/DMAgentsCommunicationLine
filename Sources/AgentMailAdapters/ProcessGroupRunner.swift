@@ -25,12 +25,11 @@ public struct ProcessGroupRunner: ProcessRunner {
     let err = try Pipe.make()
     let child: pid_t
     do {
-      child = try spawn(spec, out: out.write, err: err.write)
+      child = try groups.start { try spawn(spec, out: out.write, err: err.write) }
     } catch {
       for descriptor in [out.read, out.write, err.read, err.write] { close(descriptor) }
       throw error
     }
-    groups.add(child)
     close(out.write)
     close(err.write)
     let outReader = PipeReader(out.read, limit: spec.outputLimit)

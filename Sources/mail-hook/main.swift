@@ -43,6 +43,17 @@ guard let program = Bundle.main.executableURL?.resolvingSymlinksInPath() else {
 }
 
 let groups = ProcessGroups()
+// The children are in groups of their own: a signal that ends this program does not reach them.
+let endingSignals = [SIGHUP, SIGINT, SIGTERM].map { number in
+  signal(number, SIG_IGN)
+  let source = DispatchSource.makeSignalSource(signal: number, queue: .global())
+  source.setEventHandler { @Sendable [groups, isStop] in
+    groups.killAll()
+    _exit(isStop ? 0 : 128 + number)
+  }
+  source.resume()
+  return source
+}
 // Only the hook has to end in time; a person waits for the other commands.
 let deadline =
   isStop

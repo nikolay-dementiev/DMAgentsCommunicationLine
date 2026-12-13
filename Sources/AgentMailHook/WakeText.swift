@@ -30,7 +30,8 @@ public enum WakeText {
 
   /// One shell word.
   public static func quoted(_ text: String) -> String {
-    "'" + text.replacingOccurrences(of: "'", with: "'\\''") + "'"
+    // Literal: a search by composed characters steps over a quote that carries a mark.
+    "'" + text.replacingOccurrences(of: "'", with: "'\\''", options: .literal) + "'"
   }
 
   /// What the clients read from stdout to take one more turn.

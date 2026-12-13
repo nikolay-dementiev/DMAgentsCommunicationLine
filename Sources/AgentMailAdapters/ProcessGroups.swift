@@ -10,7 +10,14 @@ public final class ProcessGroups: @unchecked Sendable {
 
   public var isEmpty: Bool { lock.withLock { running.isEmpty } }
 
-  func add(_ group: pid_t) { lock.withLock { _ = running.insert(group) } }
+  /// Starts a group and records it in one step, so that `killAll` cannot fall between the two.
+  func start(_ spawn: () throws -> pid_t) rethrows -> pid_t {
+    try lock.withLock {
+      let group = try spawn()
+      running.insert(group)
+      return group
+    }
+  }
 
   /// Ends what is left of the group and forgets it, in one step, so that `killAll` never signals a
   /// group whose number may have been given to another process.

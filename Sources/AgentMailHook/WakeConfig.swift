@@ -63,7 +63,10 @@ public struct WakeConfig: Sendable, Equatable {
   public func binding(client: ClientKind, directory: String) -> WakeBinding? {
     guard let wanted = Self.identity(directory) else { return nil }
     return agents.first {
-      guard $0.client == client, let found = Self.identity($0.folder) else { return false }
+      // A bound folder that was replaced by a link would hand its mail to what it points at.
+      guard $0.client == client, let found = Self.identity($0.folder, follow: false) else {
+        return false
+      }
       return found == wanted
     }
   }
@@ -91,7 +94,7 @@ public struct WakeConfig: Sendable, Equatable {
 
   /// Absolute, and without a control character: a path is printed into the wake text.
   public static func check(path: String) throws {
-    guard path.hasPrefix("/"), !hasControlCharacter(path) else {
+    guard path.hasPrefix("/"), !hasControlCharacter(path), !hasBacktick(path) else {
       throw Fault(description: "not an absolute plain path: \(path.debugDescription)")
     }
   }
@@ -99,17 +102,22 @@ public struct WakeConfig: Sendable, Equatable {
   /// What the facade accepts as a name, and no leading hyphen that a program would read as a flag.
   public static func check(name: String) throws {
     guard !name.isEmpty, name.count <= 64, !name.hasPrefix("."), !name.hasPrefix("-"),
-      !name.contains("/"), !hasControlCharacter(name)
+      !name.contains("/"), !hasControlCharacter(name), !hasBacktick(name)
     else { throw Fault(description: "not an agent name: \(name.debugDescription)") }
   }
+
+  /// The command in the wake text stands between backticks.
+  private static func hasBacktick(_ text: String) -> Bool { text.unicodeScalars.contains("`") }
 
   private static func hasControlCharacter(_ text: String) -> Bool {
     text.unicodeScalars.contains { $0.properties.generalCategory == .control }
   }
 
-  private static func identity(_ directory: String) -> [UInt64]? {
+  static func identity(_ directory: String, follow: Bool = true) -> [UInt64]? {
     var info = stat()
-    guard stat(directory, &info) == 0, info.st_mode & S_IFMT == S_IFDIR else { return nil }
+    guard (follow ? stat(directory, &info) : lstat(directory, &info)) == 0,
+      info.st_mode & S_IFMT == S_IFDIR
+    else { return nil }
     return [UInt64(info.st_dev), info.st_ino]
   }
 }
