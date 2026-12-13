@@ -4,9 +4,9 @@ import Foundation
 public final class TemporaryFolder: @unchecked Sendable {
   public let path: String
 
-  public init() {
+  public init(under parent: String = "/tmp") {
     let suffix = UUID().uuidString.prefix(8).lowercased()
-    path = "/tmp/am-\(suffix)"
+    path = "\(parent)/am-\(suffix)"
     try? FileManager.default.createDirectory(
       atPath: path, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
   }

@@ -84,11 +84,11 @@ public final class CommlineTestService: @unchecked Sendable {
   /// was killed never releases its test objects, so nothing else would. A folder is touched only
   /// when the process that made it (`owner.pid`) is gone, and the service is stopped only when
   /// its command line still names that folder's own `commline-service`.
-  public static func sweepStaleServices() {
+  public static func sweepStaleServices(in parent: String = "/tmp") {
     let manager = FileManager.default
-    guard let names = try? manager.contentsOfDirectory(atPath: "/tmp") else { return }
+    guard let names = try? manager.contentsOfDirectory(atPath: parent) else { return }
     for name in names where name.hasPrefix("am-") {
-      let folder = "/tmp/\(name)"
+      let folder = "\(parent)/\(name)"
       // Only a real folder of this user: a link, or another user's folder, is never read.
       var info = stat()
       guard lstat(folder, &info) == 0, info.st_mode & S_IFMT == S_IFDIR, info.st_uid == getuid()
@@ -237,9 +237,9 @@ public final class CommlineTestService: @unchecked Sendable {
   }
 
   /// The number of `commline wait` processes of this service's store, listed with `ps`.
-  public func waitProcessCount() async throws -> Int {
+  public func waitProcessCount(processList: String = "/bin/ps") async throws -> Int {
     let table = try await OffPool.run {
-      try Self.execute("/bin/ps", ["-ax", "-o", "command"], environment: [:]).stdout
+      try Self.execute(processList, ["-ax", "-o", "command"], environment: [:]).stdout
     }
     return table.split(separator: "\n").filter {
       $0.contains(self.store) && $0.contains(" wait")
