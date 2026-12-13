@@ -79,6 +79,8 @@ public struct HealthReport: Equatable, Sendable {
   public let pending: [PendingCount]
   /// The principals with pending mail and no `wait` parked for them.
   public let notListeningWithPending: Int
+  /// The recipients with pending mail that nothing delivers and nobody is told about.
+  public let notReachableWithPending: Int
   /// Every overdue delivery, though `overdue` lists only the oldest page of them.
   public let overdueCount: Int
   public let overdue: [OverdueDelivery]
@@ -148,10 +150,12 @@ public struct HealthService {
     let lastCleanup = cleanup.latest
     // The same read as `principal.list`, so the two never disagree about who is listening.
     let principals = try directory.principals(family: family, ownerToken: ownerToken)
+    let unreachable = Set(principals.filter { $0.reach == .unreachable }.map(\.principal.id))
     return HealthReport(
       startedAt: startedAt,
       pending: recipients.map { PendingCount(principal: $0.principal, count: $0.count) },
       notListeningWithPending: recipients.filter { !listeners.contains($0.principal) }.count,
+      notReachableWithPending: recipients.filter { unreachable.contains($0.principal) }.count,
       overdueCount: overdue.count,
       overdue: overdue.oldest.map { entry in
         OverdueDelivery(

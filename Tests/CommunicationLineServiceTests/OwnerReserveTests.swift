@@ -75,6 +75,25 @@ struct OwnerReserveTests {
     #expect(health.isSuccess, "the owner still gets in while agents hold every other slot")
   }
 
+  @Test func test_anAgentsReport_neverTakesAReservePlace() async throws {
+    let folder = shortFolder()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let host = try ServiceHost.start(
+      storeFolder: folder, requestTimeout: 30, connectionLimit: 3, ownerReserve: 2)
+    defer { host.stop() }
+    let owner = try field("token", of: try ask(host, "owner.credential"))
+    let agents = try ["a", "b"].map { try agent(on: host, owner: owner, name: $0) }
+    let parked = try park(host, token: agents[0].token)
+    defer { parked.close() }
+    #expect(await host.waitUntilParked(ownerToken: owner, count: 1), "the agent place is taken")
+
+    let report = try await offPool {
+      try ask(host, "presence.report", token: agents[1].token)
+    }
+
+    #expect(report.failure?.code == .tooManyConnections, "an agent's request, not the owner's")
+  }
+
   @Test func test_withFourPlacesAndAReserveOfTwo_exactlyTwoAgentWaitsPark() async throws {
     let folder = shortFolder()
     defer { try? FileManager.default.removeItem(at: folder) }

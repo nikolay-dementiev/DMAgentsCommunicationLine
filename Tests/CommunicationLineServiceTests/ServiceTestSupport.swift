@@ -1,3 +1,4 @@
+import CommunicationLineApplication
 import CommunicationLineDomain
 import CommunicationLineService
 import CommunicationLineWire
@@ -12,13 +13,15 @@ final class ServiceFixture: @unchecked Sendable {
 
   let clock: TestClock
 
-  init(clock: TestClock = TestClock(), reporter: any FailureReporter = StandardErrorReporter())
-    throws
-  {
+  init(
+    clock: TestClock = TestClock(), reporter: any FailureReporter = StandardErrorReporter(),
+    processes: any ProcessInspecting = SystemProcessInspector()
+  ) throws {
     let name = "cl-" + UUID().uuidString.prefix(8).lowercased()
     folder = URL(fileURLWithPath: "/tmp/\(name)", isDirectory: true)
     self.clock = clock
-    runtime = try ServiceRuntime.open(storeFolder: folder, clock: clock, reporter: reporter)
+    runtime = try ServiceRuntime.open(
+      storeFolder: folder, clock: clock, reporter: reporter, processes: processes)
   }
 
   deinit {
@@ -125,6 +128,17 @@ final class RawFile {
       lines.append(String(cString: sqlite3_column_text(statement, 0)))
     }
     return lines.joined(separator: "\n")
+  }
+
+  /// The first column of the first row, or "" when it is NULL.
+  func text(_ sql: String) throws -> String {
+    var statement: OpaquePointer?
+    guard sqlite3_prepare_v2(handle, sql, -1, &statement, nil) == SQLITE_OK else {
+      throw POSIXError(.EIO)
+    }
+    defer { sqlite3_finalize(statement) }
+    guard sqlite3_step(statement) == SQLITE_ROW else { throw POSIXError(.EIO) }
+    return sqlite3_column_text(statement, 0).map { String(cString: $0) } ?? ""
   }
 
   /// The number of rows in `table`.

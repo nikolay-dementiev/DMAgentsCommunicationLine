@@ -79,6 +79,14 @@ struct HealthDocumentContractTests {
     _ = fixture.call(
       "send", token: alice.token,
       ["to": .array([.string(bob.id)]), "subject": .string("s"), "body": .string("b")])
+    // One principal with a session, so the fields of `session` are in the document.
+    _ = fixture.call(
+      "presence.report", token: bob.token,
+      [
+        "client": .string("some-client"), "coverage": .string("turn_end"),
+        "session_id": .string("s1"), "state": .string("open"), "turn": .string("busy"),
+        "client_pid": .integer(Int64(getpid())),
+      ])
     fixture.clock.advance(days: 31.0 / 1440)
     _ = fixture.call("health.cleanup", token: owner)
     guard case .object(let fields)? = fixture.call("health", token: owner).result else {

@@ -45,4 +45,22 @@ struct Arguments {
       return text
     }
   }
+
+  func optionalBool(_ key: String) throws -> Bool? {
+    switch values[key] {
+    case nil, .null?: return nil
+    case .bool(let value)?: return value
+    default: throw RequestError.badRequest("argument \(key) must be true or false")
+    }
+  }
+
+  /// A required string that names one value of a closed set.
+  func oneOf<Value: RawRepresentable & CaseIterable>(_ key: String) throws -> Value
+  where Value.RawValue == String {
+    guard let value = Value(rawValue: try string(key)) else {
+      let names = Value.allCases.map(\.rawValue).joined(separator: ", ")
+      throw RequestError.badRequest("argument \(key) must be one of \(names)")
+    }
+    return value
+  }
 }

@@ -14,6 +14,8 @@ private struct FixedListening: ListeningRegistry {
   }
 
   func listeningPrincipals() -> Set<PrincipalID> { principals }
+
+  func watchedSince(_ principal: PrincipalID) -> Date? { nil }
 }
 
 @Suite struct HealthFamilyTests {
@@ -38,7 +40,7 @@ private struct FixedListening: ListeningRegistry {
         cleanup: cleanup, identity: world.identity.service,
         directory: DirectoryService(
           store: SQLiteDirectoryStore(store: store), identity: world.identity.service,
-          listening: FixedListening(principals: listening)),
+          listening: FixedListening(principals: listening), sessions: NoSessions()),
         listening: FixedListening(principals: listening), clock: world.clock,
         startedAt: world.clock.now())
     }

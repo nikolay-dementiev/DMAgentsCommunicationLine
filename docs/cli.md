@@ -63,8 +63,9 @@ when the service fails or answers without a token. Standard output carries only 
 | `family migrate` | owner | `--store`, `--token-file <path>` (the owner token; without it, standard input), `--plan <file>`, `--dry-run` or `--json`, `--home` (not empty). Creates the agents of a plan and proves their mail, see [Family migrate](#family-migrate) |
 | `observer issue` | owner | `--token-out <path>`. Issues the read-only observer token, which can call `health` and `principal list` only; replaces the one issued before |
 | `observer revoke` | owner | Revokes the observer token. Succeeds when none exists |
-| `wait` | any | `--timeout <seconds>`. Prints `mail` or `timeout` |
-| `wait --until-mail` | any | No time limit: repeats the cycles and reconnects after a service restart. Prints `mail` (with `--json`, the `wait` document) and exits 0 only when mail is pending. Not combinable with `--timeout`. It gives up after ten answers in a row that are neither mail nor a timeout, with exit status 8 |
+| `wait` | any | `--timeout <seconds>`, `--watch`. Prints `mail` or `timeout`. With `--watch` the wait does not count as the agent listening (see [service](service.md#operations)); one per agent |
+| `presence report` | any | `--client`, `--coverage wakes\|turn_end\|none`, `--session-id`, `--state open\|ended`, `--turn busy\|idle`, `--client-pid <pid>` (required when `open`), `--notify`. Stores what the client session of the token's agent is doing, for `reach` in [health](health.md#reach). Prints `ok`, or with `--json` an empty object |
+| `wait --until-mail` | any | `--watch` too. No time limit: repeats the cycles and reconnects after a service restart. Prints `mail` (with `--json`, the `wait` document) and exits 0 only when mail is pending. Not combinable with `--timeout`. It gives up after ten answers in a row that are neither mail nor a timeout, with exit status 8 |
 
 ## Host commands
 
@@ -200,6 +201,9 @@ With `--json` the output is an array of objects with these fields:
 | `enabled` | boolean | `false` for a disabled principal |
 | `pending` | integer | Deliveries to it that nobody has acknowledged |
 | `listening_since_ms` | integer or null | Since when it waits for mail; `null` when it is not listening |
+| `watched_since_ms` | integer or null | Since when a `wait --watch` of it is parked; `null` when none is |
+| `reach` | string | How new mail reaches it now: `wakes`, `turn_end`, `notify` or `none`, see [health](health.md#reach) |
+| `session` | object or null | The client session it last reported, with the fields of `principals[].session` in [health](health.md); `session_id` is `null` for the observer |
 
 The listening state is kept in the memory of the service only. It is not written to the database and does not
 survive a restart of the service; a waiter that reconnects after a restart is listening again. A `wait` that ends

@@ -74,6 +74,18 @@ enum WireMapping {
       "role": principal.role.map(WireValue.string) ?? .null, "name": .string(principal.displayName),
       "enabled": .bool(principal.isEnabled), "pending": .integer(Int64(listing.pending)),
       "listening_since_ms": listing.listeningSince.map(milliseconds) ?? .null,
+      "watched_since_ms": listing.watchedSince.map(milliseconds) ?? .null,
+      "reach": .string(listing.reach.rawValue),
+      "session": listing.session.map(session) ?? .null,
+    ])
+  }
+
+  private static func session(_ session: SessionSummary) -> WireValue {
+    .object([
+      "client": .string(session.client),
+      "session_id": session.sessionID.map(WireValue.string) ?? .null,
+      "state": .string(session.state.rawValue), "turn": .string(session.turn.rawValue),
+      "reported_at_ms": milliseconds(session.reportedAt),
     ])
   }
 
@@ -234,6 +246,7 @@ enum WireMapping {
           .object(["principal": .string($0.principal.rawValue), "count": .integer(Int64($0.count))])
         }),
       "not_listening_with_pending": .integer(Int64(report.notListeningWithPending)),
+      "not_reachable_with_pending": .integer(Int64(report.notReachableWithPending)),
       "overdue_count": .integer(Int64(report.overdueCount)),
       "overdue": .array(
         report.overdue.map {
