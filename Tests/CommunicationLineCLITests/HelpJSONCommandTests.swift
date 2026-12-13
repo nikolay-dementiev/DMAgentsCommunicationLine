@@ -127,7 +127,7 @@ struct HelpJSONCommandTests {
     let withoutDocument = [
       "acknowledge", "activity", "credential issue", "grant add", "grant list", "grant revoke",
       "health cleanup", "observer issue", "observer revoke", "owner init", "owner rotate",
-      "principal create",
+      "presence report", "principal create",
       "principal disable", "principal enable", "principal list", "rule add", "rule list",
       "rule remove", "setting get", "setting set",
     ]
