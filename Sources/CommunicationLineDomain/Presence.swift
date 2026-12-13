@@ -79,3 +79,8 @@ public enum Reach: String, CaseIterable, Sendable {
     return presence.notify ? .notify : .unreachable
   }
 }
+
+public enum WaitLimits {
+  /// The watches of one principal, apart from its own waits.
+  public static let watchesPerPrincipal = 1
+}

@@ -97,7 +97,7 @@ observer is refused every operation that is not marked so, with a permission err
 | `inbox` | any | `after` optional cursor | `version`, `entries` (list of `id`, `mail_id`, `sender`, `subject`, `created_at_ms`), `next` (cursor or null): the [inbox document](agent-documents.md) |
 | `read` | any | `id` | `version`, `id`, `mail_id`, `sender`, `family`, `recipients`, `subject`, `body`, `created_at_ms`: the [read document](agent-documents.md) |
 | `acknowledge` | any | `id` | empty |
-| `wait` | any | `timeout` optional, seconds, at least 0 | `version`, `outcome` (`mail` or `timeout`): the [wait document](agent-documents.md) |
+| `wait` | any | `timeout` optional, seconds, at least 0; `watch` optional boolean | `version`, `outcome` (`mail` or `timeout`): the [wait document](agent-documents.md) |
 | `presence.report` | any | `client` (1 to 40 of `a-z`, `0-9`, hyphen), `coverage` (`wakes`, `turn_end`, `none`), `session_id` (1 to 200 bytes, no control characters), `state` (`open`, `ended`), `turn` (`busy`, `idle`), `client_pid` (required when `open`), `notify` optional boolean | empty. Writes the row of the token's principal; an argument `principal` is `bad_request`. `client_pid` must be a running process of the service's user, and the service reads its start time itself. Recorded in the activity log with no targets |
 | `whoami` | any token | none | The [whoami document](agent-documents.md#whoami): the kind of the caller, its identity, pending count, listening state and rights. A principal's token, the owner's and the observer's are all accepted. Recorded in the activity log with no targets. It is the one operation `commline agent check` calls |
 | `owner.credential` | none or owner | none | `token`. Without a token it issues the first owner credential; with the current owner token it replaces it |
@@ -123,7 +123,12 @@ observer is refused every operation that is not marked so, with a permission err
 
 `wait` blocks the connection. It returns `mail` as soon as the caller has pending mail (also mail that
 was pending when it was called) and `timeout` when the time runs out. The time is capped by
-`messaging.wait`; zero returns at once. Semantics of the message operations are in
+`messaging.wait`; zero returns at once. With
+`watch` true the wait ends the same way but does not count as the agent listening: `listening_since_ms` stays as it
+was and `watched_since_ms` says since when it is watched. A principal has at most one watch, apart from
+`limits.waits.principal`; a second is refused with `too_many_waiters`. A watch counts in `limits.waits.global`.
+A service of an earlier release ignores the argument and counts the wait as listening, so upgrade `commline` and
+the service together. Semantics of the message operations are in
 [messaging](messaging.md), the rules behind `owner_required` and the grants in [access](access.md).
 
 ## Error codes
@@ -214,7 +219,7 @@ The service raises its soft limit of open files (`RLIMIT_NOFILE`) at start as fa
 
 A connection past the limit is accepted only to be refused: the service reads its request and answers `too_many_connections` at once, so the client learns the reason instead of seeing a closed socket. A small number of such refusals is held at a time; beyond it the connection is closed without an answer.
 
-Owner reserve. `limits.connections` places are shared in two parts: `limits.connections` minus `limits.connections.owner_reserve` places for any connection, and the reserve. A connection that arrives when the first part is taken is held only to read its first request, and is called unclassified until that request arrives. If the request is an owner request (not `send`, `inbox`, `read`, `acknowledge` or `wait`) and a reserve place is free, it is served and the place is given back afterwards; any other request is answered `too_many_connections` at once. Idle connections therefore never hold a reserve place, because a place is taken by a request and not by a connection. The observer's `health` and `principal.list` count as owner requests here and use a reserve place for one request; an observer `wait` is answered with a refusal and never parks.
+Owner reserve. `limits.connections` places are shared in two parts: `limits.connections` minus `limits.connections.owner_reserve` places for any connection, and the reserve. A connection that arrives when the first part is taken is held only to read its first request, and is called unclassified until that request arrives. If the request is an owner request (not `send`, `inbox`, `read`, `acknowledge`, `wait` or `presence.report`) and a reserve place is free, it is served and the place is given back afterwards; any other request is answered `too_many_connections` at once. Idle connections therefore never hold a reserve place, because a place is taken by a request and not by a connection. The observer's `health` and `principal.list` count as owner requests here and use a reserve place for one request; an observer `wait` is answered with a refusal and never parks.
 
 The bound for the owner. At most 16 connections are held unclassified. When a new connection arrives and all 16 are taken, the service shuts down the oldest unclassified one to make room, so a process that connects and sends nothing cannot keep the owner out: the owner's connection is admitted at once and answered within one request, after at most 0.25 s spent waiting for a closed connection to leave. A connection that sends nothing is closed after 2 seconds (or `service.request_deadline` when that is shorter). At most 32 connections past the limit are held in all; beyond that a new connection is closed without an answer. The reserve is read at start and is cut down so that at least one place is left to agents.
 
