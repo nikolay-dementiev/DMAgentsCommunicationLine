@@ -17,7 +17,7 @@ commands below, replace `/path/to/home` by your home folder: the paths must be a
 
 ## 1. Bind a folder to an agent
 
-A session is the agent of the folder it runs in, and only of that folder: not of a folder below or above it.
+A session is the agent of the folder it runs in, and only of that folder: not of a folder below or above it. A bound folder that is replaced by a link stops counting.
 
 For an agent of the mail programs (`agent-mail --as <name>`):
 
@@ -98,8 +98,9 @@ Codex skips a hook until you trust it with `/hooks`, and again after it changes.
 '/path/to/home/Library/Application Support/agent-mail/bin/mail-hook' check --config '/path/to/home/.config/agent-mail/wake.json' --client claude-code --folder '/path/to/home/project'
 ```
 
-It prints how many items wait, or why the hook would do nothing. It acknowledges nothing and keeps no state of
-forced turns.
+It prints how many items wait, names a mail channel that could not be counted, or says why the mail cannot be
+counted at all. It does not look at what a session was already told or at the ceiling. It acknowledges nothing
+and keeps no record of forced turns.
 
 ## When a turn is forced, and when not
 
@@ -130,7 +131,11 @@ reads.
 | `wake.json` | 256 KiB |
 | state of a session | removed after 14 days |
 
-There are no settings for them. Only the first page of a `commline` inbox is counted.
+There are no settings for them. Only the first page of a `commline` inbox is counted, oldest first: behind a
+full page of unhandled messages a new one forces no turn.
+
+A mailbox whose read position (`seen`) cannot be used counts as nothing, where `agent-mail inbox` would show
+every entry again.
 
 ## Files and exit status
 
