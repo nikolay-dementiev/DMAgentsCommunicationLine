@@ -27,6 +27,10 @@ public enum UninstallError: Error, Equatable {
   case pendingMail(count: Int, storeFolder: String)
   /// The manifest names a path outside the home folder, so it is not trusted.
   case unsafeManifest(String)
+  /// The mail manifest, or what stands where it says the programs are, is not to be trusted.
+  case unsafeMailInstall(String)
+  /// Deleting the data was asked for where only the mail programs are installed.
+  case noStore
   /// A service still holds the store: launchd did not own it, or started it again.
   case serviceRunning(storeFolder: String)
   case launchd(String)
@@ -49,6 +53,11 @@ extension UninstallError: CustomStringConvertible {
         + "The service may have been stopped: run commline install to start it again"
     case .unsafeManifest(let path):
       return "the manifest names a path outside the home folder: \(path); nothing was removed"
+    case .unsafeMailInstall(let reason): return "\(reason); nothing was removed"
+    case .noStore:
+      return
+        "only the mail programs are installed here, so there is no data to delete; "
+        + "run commline uninstall without --delete-data; nothing was removed"
     case .serviceRunning(let storeFolder):
       return
         "a commline service is still running on \(storeFolder), so nothing was deleted; "
@@ -63,8 +72,11 @@ extension UninstallError: CustomStringConvertible {
 
 public struct UninstallReport: Equatable, Sendable {
   public let removed: [String]
-  public let storeFolder: String
+  /// Nil when only the mail programs were installed.
+  public let storeFolder: String?
   public let storeDeleted: Bool
+  /// The folders with the files of an install made by hand, which uninstall keeps.
+  public let mailRollbacks: [String]
   public let home: String
 }
 
@@ -90,6 +102,11 @@ public struct Uninstaller {
 
   public func uninstall(deleteData: Bool) throws -> UninstallReport {
     guard userID != 0 else { throw UninstallError.refusedAsRoot }
+    // Read before launchd is asked anything: a mail install that cannot be trusted refuses it all.
+    let mail = try installedMail()
+    if let mail, !FileManager.default.fileExists(atPath: layout.manifestURL.path) {
+      return try removeMailOnly(mail, deleteData: deleteData)
+    }
     let manifest = try readManifest()
     try requireRecognised(manifest)
     // Asked before the count: counting opens the database, which is a write when a migration is due.
@@ -97,20 +114,24 @@ public struct Uninstaller {
     if deleteData { try requireNoPendingMail(manifest) }
     let stopped = try unregister(manifest)
     do {
-      return try removeEverything(manifest, deleteData: deleteData)
+      return try removeEverything(manifest, mail: mail, deleteData: deleteData)
     } catch UninstallError.filesystem(let reason) where stopped {
       throw UninstallError.filesystem(
         reason + "; the service of this home was stopped: run commline install to start it again")
     }
   }
 
-  private func removeEverything(_ manifest: Manifest, deleteData: Bool) throws -> UninstallReport {
+  private func removeEverything(_ manifest: Manifest, mail: MailManifest?, deleteData: Bool) throws
+    -> UninstallReport
+  {
     // The lock is taken before the last count and kept until the store is gone: no service can
     // start in between and take mail the count did not see.
     let holding = deleteData ? try acquireStore(manifest) : nil
     defer { holding?.release() }
     if deleteData { try requireNoPendingMail(manifest) }
     var removed = try remove(manifest)
+    // Before the manifest of commline, so that a failure here can be retried.
+    if let mail { removed += try removeMail(mail) }
     // The store goes before the manifest, so that a failure here can be retried.
     if deleteData { try removeStore(manifest) }
     removed += try removeManifest()
@@ -118,7 +139,48 @@ public struct Uninstaller {
     if deleteData { rmdir(layout.supportFolder.path) }
     return UninstallReport(
       removed: removed, storeFolder: manifest.storeFolder, storeDeleted: deleteData,
-      home: layout.home.path)
+      mailRollbacks: mail.map(rollbackFolders) ?? [], home: layout.home.path)
+  }
+
+  // MARK: - The mail programs
+
+  private var mailLayout: MailLayout { MailLayout(home: layout.home) }
+
+  /// Nil when commline did not install mail programs here; one made by hand is not ours.
+  private func installedMail() throws -> MailManifest? {
+    do {
+      guard try FileKind(at: mailLayout.manifestURL) != .absent else { return nil }
+      try mailLayout.requirePlainPlaces()
+      return try mailLayout.trustedManifest()
+    } catch InstallError.mailRefused(let reason) {
+      throw UninstallError.unsafeMailInstall(reason)
+    } catch {
+      throw UninstallError.filesystem("the mail folder could not be read: \(error)")
+    }
+  }
+
+  private func removeMailOnly(_ mail: MailManifest, deleteData: Bool) throws -> UninstallReport {
+    guard !deleteData else { throw UninstallError.noStore }
+    return UninstallReport(
+      removed: try removeMail(mail), storeFolder: nil, storeDeleted: false,
+      mailRollbacks: rollbackFolders(mail), home: layout.home.path)
+  }
+
+  /// Removes the programs the manifest names and then the manifest. Nothing else in the folder is
+  /// touched: the mail data and the rollback folders are not listed as programs.
+  private func removeMail(_ mail: MailManifest) throws -> [String] {
+    var removed: [String] = []
+    for file in mail.programs {
+      let path = mailLayout.program(file.name).path
+      if try unlinkFile(path) { removed.append(path) }
+    }
+    rmdir(mailLayout.binFolder.path)
+    if try unlinkFile(mailLayout.manifestURL.path) { removed.append(mailLayout.manifestURL.path) }
+    return removed
+  }
+
+  private func rollbackFolders(_ mail: MailManifest) -> [String] {
+    mail.rollbacks.map { mailLayout.folder.appendingPathComponent($0.folder).path }
   }
 
   // MARK: - Steps

@@ -30,7 +30,9 @@ extension UninstallReport {
   public var jsonValue: WireValue {
     .object([
       "version": .integer(HostDocument.version), "home": .string(home),
-      "store": .string(storeFolder), "store_deleted": .bool(storeDeleted),
+      "store": storeFolder.map(WireValue.string) ?? .null,
+      "store_deleted": .bool(storeDeleted),
+      "mail_rollbacks": .array(mailRollbacks.map { .string($0) }),
       "removed": .array(removed.map { .string($0) }),
     ])
   }

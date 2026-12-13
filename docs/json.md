@@ -134,9 +134,10 @@ agent token, and `invalid_name`, 7). The text form of every command is unchanged
 |---|---|---|
 | `version` | integer | `1` |
 | `home` | string | The home folder the command worked in |
-| `store` | string | The store folder |
+| `store` | string or null | The store folder; `null` when only the mail programs were installed |
 | `store_deleted` | boolean | `true` when `--delete-data` removed it |
 | `removed` | array of strings | The paths removed, in the order of removal |
+| `mail_rollbacks` | array of strings | The folders with the files of a mail install made by hand, which are kept |
 
 ### `owner recover`
 

@@ -56,12 +56,12 @@ struct MailInstall {
       }
       return (name: name, data: try Data(contentsOf: source))
     }
-    try requireWritableShape()
+    try layout.requirePlainPlaces()
     guard try FileKind(at: layout.manifestURL) == .file else {
       try requireNothingInstalled()
       return Plan(programs: programs, earlier: nil)
     }
-    return Plan(programs: programs, earlier: try readManifest())
+    return Plan(programs: programs, earlier: try layout.trustedManifest())
   }
 
   func apply(_ plan: Plan) throws -> MailInstallReport {
@@ -82,25 +82,6 @@ struct MailInstall {
       manifestPath: layout.manifestURL.path, rollbackFolder: nil, home: layout.home.path)
   }
 
-  /// No link and nothing of another kind where the install writes.
-  private func requireWritableShape() throws {
-    for folder in [layout.folder, layout.binFolder] {
-      let kind = try FileKind(at: folder)
-      guard kind == .absent || kind == .folder else {
-        throw InstallError.mailRefused("\(folder.path) is not a folder of its own")
-      }
-    }
-    let written =
-      [layout.manifestURL, layout.handMadeManifestURL]
-      + MailLayout.programNames.map(layout.program)
-    for file in written {
-      let kind = try FileKind(at: file)
-      guard kind == .absent || kind == .file else {
-        throw InstallError.mailRefused("\(file.path) is not a plain file")
-      }
-    }
-  }
-
   private func requireNothingInstalled() throws {
     let bin = try FileKind(at: layout.binFolder)
     let handMade = try FileKind(at: layout.handMadeManifestURL)
@@ -110,20 +91,40 @@ struct MailInstall {
     }
   }
 
-  private func readManifest() throws -> MailManifest {
-    let manifest: MailManifest
-    do {
-      manifest = try MailManifest.read(from: layout.manifestURL)
-    } catch {
-      throw InstallError.mailRefused("\(layout.manifestURL.path) cannot be read: \(error)")
-    }
-    if let refusal = manifest.refusal {
-      throw InstallError.mailRefused("\(layout.manifestURL.path) is refused: \(refusal)")
-    }
-    return manifest
-  }
-
   private func sha256(_ data: Data) -> String {
     SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+  }
+}
+
+extension MailLayout {
+  /// No link and nothing of another kind where an install writes or an uninstall removes.
+  func requirePlainPlaces() throws {
+    for place in [folder, binFolder] {
+      let kind = try FileKind(at: place)
+      guard kind == .absent || kind == .folder else {
+        throw InstallError.mailRefused("\(place.path) is not a folder of its own")
+      }
+    }
+    let places = [manifestURL, handMadeManifestURL] + Self.programNames.map(program)
+    for place in places {
+      let kind = try FileKind(at: place)
+      guard kind == .absent || kind == .file else {
+        throw InstallError.mailRefused("\(place.path) is not a plain file")
+      }
+    }
+  }
+
+  /// The manifest, when it can be read and is one this install could have written.
+  func trustedManifest() throws -> MailManifest {
+    let manifest: MailManifest
+    do {
+      manifest = try MailManifest.read(from: manifestURL)
+    } catch {
+      throw InstallError.mailRefused("\(manifestURL.path) cannot be read: \(error)")
+    }
+    if let refusal = manifest.refusal {
+      throw InstallError.mailRefused("\(manifestURL.path) is refused: \(refusal)")
+    }
+    return manifest
   }
 }

@@ -103,11 +103,11 @@ public struct SystemHostCommands: HostCommands {
       layout: layout(for: home), userID: userID, launchd: launchd, pendingMail: pendingMail
     ).uninstall(deleteData: deleteData)
     if asJSON { return [try Self.line(report.jsonValue)] }
-    return [
-      "uninstalled",
-      report.storeDeleted
-        ? "store deleted: \(report.storeFolder)" : "store kept: \(report.storeFolder)",
-    ]
+    let store = report.storeFolder.map {
+      report.storeDeleted ? "store deleted: \($0)" : "store kept: \($0)"
+    }
+    return ["uninstalled"] + [store].compactMap { $0 }
+      + report.mailRollbacks.map { "mail rollback kept: \($0)" }
   }
 
   public func recoverOwner(home: String?, asJSON: Bool) throws -> [String] {
