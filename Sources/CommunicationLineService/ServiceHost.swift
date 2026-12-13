@@ -475,10 +475,9 @@ public final class ServiceHost: @unchecked Sendable {
     return cancellation.isCancelled ? nil : response
   }
 
-  /// The operations only an agent can make. They are the ones that can hold a connection for long.
-  private static let agentOperations: Set<String> = [
-    "send", "inbox", "read", "acknowledge", "wait",
-  ]
+  /// The operations only an agent can make, by the table of who may call what.
+  private static let agentOperations = Set(
+    Operation.allCases.filter { $0.callers == [.principal] }.map(\.rawValue))
 
   /// The answer on a connection accepted past the agent share. Only an owner request may use a
   /// reserve place, and only while one is free; an agent never does, so a flood of agents or of
