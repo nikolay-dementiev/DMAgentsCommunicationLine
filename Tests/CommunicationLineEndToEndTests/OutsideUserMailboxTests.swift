@@ -140,4 +140,17 @@ struct OutsideUserRelativeFolderTests {
     #expect(listed.status != 0, "refused: \(listed.out) \(listed.err)")
     #expect(listed.err.contains("others can write"), "and why: \(listed.err)")
   }
+
+  @Test func test_aMissingStateFolderUnderAFolderOthersCanWriteIsNotMade() async throws {
+    let user = try await OutsideUser.start(.file)
+    let open = user.home.appendingPathComponent("open", isDirectory: true)
+    try FileManager.default.createDirectory(at: open, withIntermediateDirectories: false)
+    try FileManager.default.setAttributes([.posixPermissions: 0o707], ofItemAtPath: open.path)
+    let state = open.appendingPathComponent("st").path
+
+    let listed = try await user.run("alice", ["--state-dir", state, "inbox"])
+
+    #expect(listed.status != 0, "refused: \(listed.out) \(listed.err)")
+    #expect(!FileManager.default.fileExists(atPath: state), "and nothing was made there")
+  }
 }

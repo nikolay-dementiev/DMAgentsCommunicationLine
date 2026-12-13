@@ -125,4 +125,15 @@ import Testing
 
     #expect(reason?.contains("/outer ") == true, "the folder is named: \(reason ?? "trusted")")
   }
+
+  /// With a slash after it the system looks through the link, and the walk would not see that.
+  @Test func aLinkedStateFolderNamedWithASlashIsStillALink() throws {
+    _ = try nested()
+    try FileManager.default.createSymbolicLink(
+      atPath: folder.file("state"), withDestinationPath: folder.file("outer/inner"))
+
+    for path in [folder.file("state"), folder.file("state") + "/", folder.file("state") + "//"] {
+      #expect(AgentStackLoader.refusal(ofStateFolder: path) != nil, "refused: \(path)")
+    }
+  }
 }
