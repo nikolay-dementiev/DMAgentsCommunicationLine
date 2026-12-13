@@ -56,7 +56,7 @@ public struct MailCounter: Sendable {
     let request = AgentStackLoader.Request(
       agent: name, home: home, settingsDir: settingsDir, stateDir: stateDir, operation: "hook",
       scriptTimeout: HookLimits.scriptTimeout, channelTimeout: HookLimits.channelTimeout,
-      commlinePageLimit: 1)
+      commlinePageLimit: 1, strictCursor: true)
     switch await loader.load(request) {
     case .untrustedState(let reason):
       return .skipped(reason)

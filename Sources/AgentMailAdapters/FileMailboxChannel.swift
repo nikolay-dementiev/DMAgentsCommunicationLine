@@ -48,13 +48,17 @@ public struct FileMailboxChannel: Channel {
   private let writer: any EntryWriter
   private let lockTimeout: TimeInterval
   private let complain: @Sendable (String) -> Void
+  /// A cursor that cannot be used fails the channel instead of showing every entry.
+  private let strictCursor: Bool
   private let missingCursorSaid = OneShot()
 
   public init(
     config: AgentSettings.FileChannel, peers: [Peer], timeZone: TimeZone,
     now: @escaping @Sendable () -> Date, writer: any EntryWriter = SingleWriteEntryWriter(),
-    lockTimeout: TimeInterval = 5, complain: @escaping @Sendable (String) -> Void = { _ in }
+    lockTimeout: TimeInterval = 5, strictCursor: Bool = false,
+    complain: @escaping @Sendable (String) -> Void = { _ in }
   ) {
+    self.strictCursor = strictCursor
     self.complain = complain
     self.config = config
     self.peers = peers
@@ -197,14 +201,14 @@ public struct FileMailboxChannel: Channel {
   }
 
   /// The line of the newest header the role has read. A cursor that cannot be used shows every
-  /// entry again and says so: hiding mail is the worse failure.
-  private func cursor(lines: Int) -> Int {
+  /// entry again and says so: hiding mail is the worse failure. A strict channel fails instead,
+  /// for a caller that must not act on a doubt.
+  private func cursor(lines: Int) throws -> Int {
     let present: Bool
     do {
       present = try NoFollow.exists(config.seen)
     } catch {
-      complain("cursor \(config.seen) cannot be read (\(error)); every entry is shown")
-      return 0
+      return try everyEntry("cursor \(config.seen) cannot be read (\(error))")
     }
     guard present else {
       // Said once per channel: a waiting agent polls, and a cursor that was never written is a
@@ -218,28 +222,30 @@ public struct FileMailboxChannel: Channel {
     do {
       text = try NoFollow.readString(config.seen)
     } catch {
-      complain("cursor \(config.seen) cannot be read (\(error)); every entry is shown")
-      return 0
+      return try everyEntry("cursor \(config.seen) cannot be read (\(error))")
     }
     let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !trimmed.isEmpty, trimmed.allSatisfy(\.isASCII), trimmed.allSatisfy(\.isNumber),
       let value = Int(trimmed)
     else {
-      complain("cursor \(config.seen) is not a line number; every entry is shown")
-      return 0
+      return try everyEntry("cursor \(config.seen) is not a line number")
     }
     if value > lines {
-      complain(
-        "cursor \(config.seen) is \(value) but the mailbox has \(lines) lines; every entry is shown"
-      )
-      return 0
+      return try everyEntry(
+        "cursor \(config.seen) is \(value) but the mailbox has \(lines) lines")
     }
     return value
   }
 
+  private func everyEntry(_ doubt: String) throws -> Int {
+    guard !strictCursor else { throw ChannelError.unavailable(doubt) }
+    complain("\(doubt); every entry is shown")
+    return 0
+  }
+
   public func pending() async throws -> [ChannelCopy] {
     let (entries, lineCount) = try readMailboxWithLineCount()
-    let cursor = cursor(lines: lineCount)
+    let cursor = try cursor(lines: lineCount)
     var lastMs = 0
     var copies: [ChannelCopy] = []
     for entry in entries where entry.line > cursor && isMine(entry) {
@@ -268,7 +274,7 @@ public struct FileMailboxChannel: Channel {
     do {
       return try FlockLock.withLock(at: config.lock, timeout: lockTimeout) {
         let (entries, lineCount) = try readMailboxWithLineCount()
-        let current = cursor(lines: lineCount)
+        let current = try cursor(lines: lineCount)
         var target = current
         var acknowledged: [ItemKey] = []
         var blockedAt: Int?
