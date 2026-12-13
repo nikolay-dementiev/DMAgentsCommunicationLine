@@ -229,6 +229,21 @@ struct HookStopTests {
     #expect(harness.generalLog.contains("over 4 bytes"), "\(harness.generalLog)")
   }
 
+  @Test func test_aLedgerLineThatCannotBeRead_isLoggedAndNamedByCheck() async throws {
+    try await boundWithMail()
+    harness.world.folder.write("state/ledger.jsonl", "not json\n")
+
+    let stopped = await harness.stop()
+    let checked = await harness.run([
+      "check", "--config", harness.config, "--client", "claude-code", "--folder",
+      harness.world.project,
+    ])
+
+    #expect(!stopped.out.isEmpty, "the mail still counts: \(stopped)")
+    #expect(harness.generalLog.contains("1 line(s)"), "\(harness.generalLog)")
+    #expect(checked.status == 0 && checked.err.contains("1 line(s)"), "\(checked)")
+  }
+
   @Test func test_stop_whenTheMailCannotBeCounted_isSilentAndLogged() async throws {
     try await boundWithMail()
     try harness.world.script("exit 1")

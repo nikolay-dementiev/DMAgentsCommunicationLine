@@ -82,7 +82,7 @@ struct HookDocsTests {
 
   @Test(arguments: [
     "\(HookLimits.blocksPerHour) an hour", "\(HookLimits.blocksPerDay) a day", "3 seconds",
-    "0.8 s", "1.2 s", "1 MiB", "8 MiB", "256 KiB", "14 days",
+    "0.8 s", "1.2 s", "1 MiB", "8 MiB", "4 MiB", "256 KiB", "14 days",
   ])
   func test_theDocumentListsTheLimit(text: String) throws {
     #expect(try document().contains(text), "\(text)")

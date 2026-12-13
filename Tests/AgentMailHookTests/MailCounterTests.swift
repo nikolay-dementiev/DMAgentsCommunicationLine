@@ -90,12 +90,28 @@ struct MailCounterTests {
     #expect(isSkipped(await world.counter().count(world.binding)), "a cache is not enough")
   }
 
-  @Test func test_count_withAnUnreadableLedger_skips() async throws {
+  /// A torn record stays for good, and `inbox` counts with the lines that can be read.
+  @Test func test_count_withALineThatCannotBeRead_countsAndSaysHowMany() async throws {
     try world.deliver("one")
     try FileManager.default.createDirectory(
       atPath: world.stateDir, withIntermediateDirectories: true,
       attributes: [.posixPermissions: 0o700])
-    world.folder.write("state/ledger.jsonl", "not json\n")
+    world.folder.write("state/ledger.jsonl", "not json\n{\"v\":1,\"ke")
+
+    let value = try waiting(await world.counter().count(world.binding))
+
+    #expect(value.keys.count == 1, "as `inbox` would show: \(value.keys)")
+    #expect(value.unreadableLines == 2, "\(value.unreadableLines)")
+  }
+
+  @Test func test_count_whenTheLedgerCannotBeReadAtAll_skips() async throws {
+    try world.deliver("one")
+    try FileManager.default.createDirectory(
+      atPath: world.stateDir, withIntermediateDirectories: true,
+      attributes: [.posixPermissions: 0o700])
+    world.folder.write("state/ledger.jsonl", "")
+    try FileManager.default.setAttributes(
+      [.posixPermissions: 0], ofItemAtPath: "\(world.stateDir)/ledger.jsonl")
 
     #expect(isSkipped(await world.counter().count(world.binding)), "handled or not is unknown")
   }
