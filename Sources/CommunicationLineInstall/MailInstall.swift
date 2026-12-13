@@ -69,8 +69,22 @@ struct MailInstall {
     }
     try layout.requirePlainPlaces()
     let ours = try FileKind(at: layout.manifestURL) != .absent
-    return Plan(
-      programs: programs, earlier: ours ? try layout.trustedManifest() : nil, handMade: nil)
+    let earlier = ours ? try layout.trustedManifest() : nil
+    try requireNoUnlistedProgram(earlier)
+    return Plan(programs: programs, earlier: earlier, handMade: nil)
+  }
+
+  /// A file where a program that no install made by hand had would go, and that our manifest
+  /// does not list, is somebody else's.
+  private func requireNoUnlistedProgram(_ earlier: MailManifest?) throws {
+    let listed = Set(earlier?.programs.map(\.name) ?? [])
+    for name in MailLayout.programNames
+    where !MailLayout.handMadeProgramNames.contains(name) && !listed.contains(name) {
+      guard try FileKind(at: layout.program(name)) == .absent else {
+        throw InstallError.mailRefused(
+          "\(layout.program(name).path) is there and no install placed it; move it aside")
+      }
+    }
   }
 
   func apply(_ plan: Plan) throws -> MailInstallReport {

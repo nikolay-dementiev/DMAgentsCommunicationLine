@@ -122,6 +122,9 @@ public struct SystemHostCommands: HostCommands {
     }
     return ["uninstalled"] + [store].compactMap { $0 }
       + report.mailRollbacks.map { "mail rollback kept: \($0)" }
+      // Uninstall cannot edit a client's configuration.
+      + (report.removed.contains { $0.hasSuffix("/bin/mail-hook") }
+        ? ["remove the client hook entries that name mail-hook"] : [])
   }
 
   public func recoverOwner(home: String?, asJSON: Bool) throws -> [String] {
