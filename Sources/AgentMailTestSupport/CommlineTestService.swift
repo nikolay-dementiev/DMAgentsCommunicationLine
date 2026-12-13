@@ -86,7 +86,13 @@ public final class CommlineTestService: @unchecked Sendable {
   /// its command line still names that folder's own `commline-service`.
   public static func sweepStaleServices(in parent: String = "/tmp") {
     let manager = FileManager.default
-    guard let names = try? manager.contentsOfDirectory(atPath: parent) else { return }
+    let names: [String]
+    do {
+      names = try manager.contentsOfDirectory(atPath: parent)
+    } catch {
+      note("cannot list \(parent), so no stale service is stopped: \(error)")
+      return
+    }
     for name in names where name.hasPrefix("am-") {
       let folder = "\(parent)/\(name)"
       // Only a real folder of this user: a link, or another user's folder, is never read.
@@ -236,12 +242,17 @@ public final class CommlineTestService: @unchecked Sendable {
     Blocking.waitForExit(process, seconds: seconds)
   }
 
-  /// The number of `commline wait` processes of this service's store, listed with `ps`.
+  /// The number of `commline wait` processes of this service's store, listed with `ps`. A list
+  /// that cannot be made is an error: an empty one would read as "no waiter".
   public func waitProcessCount(processList: String = "/bin/ps") async throws -> Int {
-    let table = try await OffPool.run {
-      try Self.execute(processList, ["-ax", "-o", "command"], environment: [:]).stdout
+    let listed = try await OffPool.run {
+      try Self.execute(processList, ["-ax", "-o", "command"], environment: [:])
     }
-    return table.split(separator: "\n").filter {
+    guard listed.status == 0 else {
+      throw HarnessError(
+        description: "\(processList) failed with status \(listed.status): \(listed.stderr)")
+    }
+    return listed.stdout.split(separator: "\n").filter {
       $0.contains(self.store) && $0.contains(" wait")
     }.count
   }
