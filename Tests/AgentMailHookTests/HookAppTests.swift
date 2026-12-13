@@ -27,7 +27,7 @@ private final class Harness: @unchecked Sendable {
       home: world.home, programs: "/abs/bin",
       runner: ProcessGroupRunner(groups: ProcessGroups()),
       // The budgets of the program are too tight for a suite that runs everything at once.
-      scriptTimeout: .seconds(20), channelTimeout: .seconds(20))
+      scriptTimeout: .seconds(hangGuard), channelTimeout: .seconds(hangGuard))
     let result = await app.run(
       arguments, environment: environment, input: self.input ?? { Data(input.utf8) },
       commit: { [inTime] in inTime })

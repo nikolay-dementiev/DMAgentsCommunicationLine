@@ -118,7 +118,7 @@ final class TerminalRun: @unchecked Sendable {
   }
 
   /// Waits until the terminal shows `text`; `false` when it never does.
-  func waitFor(_ text: String, seconds: Double = 15) async -> Bool {
+  func waitFor(_ text: String, seconds: Double = hangGuard) async -> Bool {
     await eventually(within: .seconds(seconds)) { printed.contains(text) }
   }
 
@@ -126,7 +126,7 @@ final class TerminalRun: @unchecked Sendable {
     input.fileHandleForWriting.write(Data(text.utf8))
   }
 
-  func finish(seconds: Double = 30) async -> (status: Int32, printed: String) {
+  func finish(seconds: Double = hangGuard) async -> (status: Int32, printed: String) {
     let process = process
     _ = await eventually(within: .seconds(seconds)) { toolHasEnded || !process.isRunning }
     let released = toolHasEnded
@@ -134,8 +134,8 @@ final class TerminalRun: @unchecked Sendable {
     let reading = reading
     let complete = await OffPool.blocking {
       if !Blocking.waitForExit(process, seconds: released ? seconds : 0) { process.terminate() }
-      _ = Blocking.waitForExit(process, seconds: 30)
-      return Blocking.join(reading, seconds: 30)
+      _ = Blocking.waitForExit(process, seconds: hangGuard)
+      return Blocking.join(reading, seconds: hangGuard)
     }
     if !complete { Issue.record("the terminal output of \(process.arguments ?? []) did not end") }
     return (process.terminationStatus, printed)

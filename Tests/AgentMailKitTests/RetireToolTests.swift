@@ -18,7 +18,8 @@ import Testing
     dependencies.clock = clock
     return await KitMain.execute(
       tool: .retire,
-      arguments: ["fam", "--settings-dir", family.folder.file("settings")] + extra,
+      arguments: ["fam", "--settings-dir", family.folder.file("settings")] + patientChannels
+        + extra,
       environment: [:], dependencies: dependencies)
   }
 
@@ -226,7 +227,8 @@ import Testing
     var dependencies = KitDependencies.live
     dependencies.terminal = ScriptedTerminal(answers: ["ghost"])
     let result = await KitMain.execute(
-      tool: .retire, arguments: ["ghost", "--settings-dir", family.folder.file("settings")],
+      tool: .retire,
+      arguments: ["ghost", "--settings-dir", family.folder.file("settings")] + patientChannels,
       environment: [:], dependencies: dependencies)
     #expect(result.status == 2, "usage")
   }
@@ -279,7 +281,8 @@ import Testing
     // The agents' own scripts now print no file channel.
     let flip = await KitMain.execute(
       tool: .flip,
-      arguments: ["bob", "file", "--settings-dir", family.folder.file("settings"), "--json"],
+      arguments: ["bob", "file", "--settings-dir", family.folder.file("settings"), "--json"]
+        + patientChannels,
       environment: [:],
       dependencies: {
         var dependencies = KitDependencies.live
@@ -300,7 +303,8 @@ import Testing
     dependencies.terminal = ScriptedTerminal(answers: ["fam"])
     dependencies.clock = ManualClock(10_000_000_000)
     let result = await KitMain.execute(
-      tool: .retire, arguments: ["fam", "--settings-dir", family.folder.file("settings")],
+      tool: .retire,
+      arguments: ["fam", "--settings-dir", family.folder.file("settings")] + patientChannels,
       environment: [:], dependencies: dependencies)
     #expect(result.status == 1, "failed, not refused: \(result.stdout)")
     #expect(

@@ -9,7 +9,8 @@ import Testing
     var dependencies = KitDependencies.live
     dependencies.terminal = ScriptedTerminal()
     return await KitMain.execute(
-      tool: .status, arguments: ["--settings-dir", directory, "--json"], environment: [:],
+      tool: .status, arguments: ["--settings-dir", directory, "--json"] + patientChannels,
+      environment: [:],
       dependencies: dependencies)
   }
 

@@ -170,7 +170,7 @@ struct CommlineCountTests {
         arguments: [
           "--store", service.store, "--token-file", bob.tokenFile, "send", "--to",
           alice.principalID, "--subject", "s", "--body", "b",
-        ]), timeout: .seconds(10))
+        ]), timeout: .seconds(hangGuard))
     #expect(sent.status == 0, "\(String(decoding: sent.stderr, as: UTF8.self))")
     let counter = MailCounter(home: folder.path, runner: runner) { _ in }
 

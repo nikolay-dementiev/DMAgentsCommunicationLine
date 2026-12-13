@@ -6,7 +6,7 @@ import Testing
 
 @Suite struct StatusToolTests {
   private func status(
-    _ family: RealFamily, _ extra: [String] = ["--json"], timeout: Int = 5
+    _ family: RealFamily, _ extra: [String] = ["--json"], timeout: Int = Int(hangGuard)
   ) async throws -> KitResult {
     let directory = try family.writeSettings()
     var dependencies = KitDependencies.live
@@ -85,12 +85,12 @@ import Testing
 
   @Test func aHungCommlineIsDegradedWithinTheChannelTimeout() async throws {
     let family = try await RealFamily()
-    let hung = family.folder.write("hung-commline", "#!/bin/sh\nsleep 300\n", mode: 0o755)
+    let hung = family.folder.write("hung-commline", "#!/bin/sh\nsleep 3600\n", mode: 0o755)
     family.useCommlineBinary(hung)
     let started = Date()
     let result = try await status(family, ["--json"], timeout: 1)
-    // A hang guard: it spans a whole run, which a busy concurrency pool can stretch by seconds.
-    #expect(Date().timeIntervalSince(started) < 100, "the hung program does not hold the tool")
+    #expect(
+      Date().timeIntervalSince(started) < hangGuard, "the hung program does not hold the tool")
     #expect(result.status == 4, "degraded: \(result.stderr)")
     let alice = try agent(try document(result), "alice")
     #expect(try channel(alice, "commline")["health"] as? String == "degraded", "named as degraded")
@@ -162,7 +162,9 @@ import Testing
 
     let result = await KitMain.execute(
       tool: .status,
-      arguments: ["--settings-dir", directory, "--channel-timeout", "5", "--json"],
+      arguments: [
+        "--settings-dir", directory, "--channel-timeout", String(Int(hangGuard)), "--json",
+      ],
       environment: [:], dependencies: dependencies)
 
     #expect(result.status == 4, "degraded: \(result.stderr) \(result.stdout)")

@@ -6,6 +6,10 @@ import AgentMailTestSupport
 import Foundation
 import Testing
 
+/// The kit tools give a channel five seconds by default. A test of what they report must not
+/// depend on a program answering that fast.
+let patientChannels = ["--channel-timeout", String(Int(hangGuard))]
+
 /// Two agents of family `fam` on a real commline service and one shared mailbox file.
 final class RealFamily: @unchecked Sendable {
   let folder = TemporaryFolder()
@@ -75,7 +79,8 @@ final class RealFamily: @unchecked Sendable {
     }
     if commline, let channel = aliceSettings?.commline {
       _ = try await CommlineChannel(
-        config: channel, peers: [peerBob()], runner: FoundationProcessRunner(), timeout: .seconds(5)
+        config: channel, peers: [peerBob()], runner: FoundationProcessRunner(),
+        timeout: .seconds(hangGuard)
       ).deliver(mail, to: peerBob())
     }
   }
@@ -86,7 +91,8 @@ final class RealFamily: @unchecked Sendable {
     let mail = OutgoingMail(mailID: id, tag: "INFO", subject: "Back", body: "B", route: .dual)
     guard let channel = master.agents["bob"]?.commline else { return }
     _ = try await CommlineChannel(
-      config: channel, peers: [peer], runner: FoundationProcessRunner(), timeout: .seconds(5)
+      config: channel, peers: [peer], runner: FoundationProcessRunner(),
+      timeout: .seconds(hangGuard)
     ).deliver(mail, to: peer)
   }
 
@@ -192,7 +198,7 @@ final class RealFamily: @unchecked Sendable {
   }
 
   func reconcile() async -> ReconciliationReport {
-    await Reconciler(runner: FoundationProcessRunner(), timeout: .seconds(5))
+    await Reconciler(runner: FoundationProcessRunner(), timeout: .seconds(hangGuard))
       .reconcile(master: master, family: "fam")
   }
 }

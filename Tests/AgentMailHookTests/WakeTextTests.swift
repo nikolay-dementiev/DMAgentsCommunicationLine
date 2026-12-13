@@ -56,7 +56,7 @@ struct WakeTextTests {
     let runner = ProcessGroupRunner(groups: ProcessGroups())
     let result = try await runner.run(
       .init(executable: "/bin/sh", arguments: ["-c", "printf %s \(WakeText.quoted(path))"]),
-      timeout: .seconds(10))
+      timeout: .seconds(hangGuard))
 
     #expect(String(decoding: result.stdout, as: UTF8.self) == path, "\(path)")
   }

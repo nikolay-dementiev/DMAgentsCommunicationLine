@@ -65,8 +65,9 @@ struct MailWorld {
 
   func counter() -> MailCounter {
     MailCounter(
-      home: home, runner: ProcessGroupRunner(groups: ProcessGroups()), scriptTimeout: .seconds(20),
-      channelTimeout: .seconds(20)
+      home: home, runner: ProcessGroupRunner(groups: ProcessGroups()),
+      scriptTimeout: .seconds(hangGuard),
+      channelTimeout: .seconds(hangGuard)
     ) { _ in }
   }
 }
