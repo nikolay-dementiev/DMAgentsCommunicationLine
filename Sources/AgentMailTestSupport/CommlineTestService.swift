@@ -84,17 +84,32 @@ public final class CommlineTestService: @unchecked Sendable {
   /// was killed never releases its test objects, so nothing else would. A folder is touched only
   /// when the process that made it (`owner.pid`) is gone, and the service is stopped only when
   /// its command line still names that folder's own `commline-service`.
-  public static func sweepStaleServices() {
+  public static func sweepStaleServices(in parent: String = "/tmp") {
     let manager = FileManager.default
-    guard let names = try? manager.contentsOfDirectory(atPath: "/tmp") else { return }
+    let names: [String]
+    do {
+      names = try manager.contentsOfDirectory(atPath: parent)
+    } catch {
+      note("cannot list \(parent), so no stale service is stopped: \(error)")
+      return
+    }
     for name in names where name.hasPrefix("am-") {
-      let folder = "/tmp/\(name)"
+      let folder = "\(parent)/\(name)"
       // Only a real folder of this user: a link, or another user's folder, is never read.
       var info = stat()
       guard lstat(folder, &info) == 0, info.st_mode & S_IFMT == S_IFDIR, info.st_uid == getuid()
       else { continue }
-      guard let owner = pid(in: "\(folder)/owner.pid"), !isAlive(owner) else { continue }
-      if let service = pid(in: "\(folder)/service.pid"), service > 1, isAlive(service) {
+      let owner: pid_t?
+      let running: pid_t?
+      do {
+        owner = try pid(in: "\(folder)/owner.pid")
+        running = try pid(in: "\(folder)/service.pid")
+      } catch {
+        note("\(folder) is left alone: \(error)")
+        continue
+      }
+      guard let owner, !isAlive(owner) else { continue }
+      if let service = running, isAlive(service) {
         let line: (status: Int32, stdout: String, stderr: String)
         do {
           line = try execute("/bin/ps", ["-o", "command=", "-p", "\(service)"], environment: [:])
@@ -128,10 +143,17 @@ public final class CommlineTestService: @unchecked Sendable {
     }
   }
 
-  private static func pid(in path: String) -> pid_t? {
-    guard let text = try? String(contentsOfFile: path, encoding: .utf8) else { return nil }
-    guard let value = pid_t(text.trimmingCharacters(in: .whitespacesAndNewlines)), value > 1 else {
+  /// The process id a file names, or nil when there is no such file. A file that cannot be read or
+  /// names no process is an error: nothing may be concluded from it.
+  private static func pid(in path: String) throws -> pid_t? {
+    let text: String
+    do {
+      text = try String(contentsOfFile: path, encoding: .utf8)
+    } catch CocoaError.fileReadNoSuchFile {
       return nil
+    }
+    guard let value = pid_t(text.trimmingCharacters(in: .whitespacesAndNewlines)), value > 1 else {
+      throw HarnessError(description: "\(path) names no process")
     }
     return value
   }
@@ -236,12 +258,17 @@ public final class CommlineTestService: @unchecked Sendable {
     Blocking.waitForExit(process, seconds: seconds)
   }
 
-  /// The number of `commline wait` processes of this service's store, listed with `ps`.
-  public func waitProcessCount() async throws -> Int {
-    let table = try await OffPool.run {
-      try Self.execute("/bin/ps", ["-ax", "-o", "command"], environment: [:]).stdout
+  /// The number of `commline wait` processes of this service's store, listed with `ps`. A list
+  /// that cannot be made is an error: an empty one would read as "no waiter".
+  public func waitProcessCount(processList: String = "/bin/ps") async throws -> Int {
+    let listed = try await OffPool.run {
+      try Self.execute(processList, ["-ax", "-o", "command"], environment: [:])
     }
-    return table.split(separator: "\n").filter {
+    guard listed.status == 0 else {
+      throw HarnessError(
+        description: "\(processList) failed with status \(listed.status): \(listed.stderr)")
+    }
+    return listed.stdout.split(separator: "\n").filter {
       $0.contains(self.store) && $0.contains(" wait")
     }.count
   }
