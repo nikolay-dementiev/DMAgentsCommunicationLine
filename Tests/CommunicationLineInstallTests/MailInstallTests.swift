@@ -5,7 +5,11 @@ import Testing
 
 /// A temporary home, the five mail programs next to "commline", and an installer on them.
 struct MailWorld {
-  static let names = ["agent-mail", "mail-settings", "mail-flip", "mail-status", "mail-retire"]
+  /// What an install made by hand holds.
+  static let handMadeNames = [
+    "agent-mail", "mail-settings", "mail-flip", "mail-status", "mail-retire",
+  ]
+  static let names = handMadeNames + ["mail-hook"]
 
   let home: TemporaryHome
   let executables: TemporaryHome
@@ -92,7 +96,7 @@ struct MailOnlyInstallTests {
     let document = try #require(
       try JSONSerialization.jsonObject(with: Data(contentsOf: world.manifest)) as? [String: Any])
     let programs = try #require(document["programs"] as? [[String: String]])
-    #expect(programs.map { $0["name"] } == MailWorld.names, "the five names, no path")
+    #expect(programs.map { $0["name"] } == MailWorld.names, "the names, no path")
     #expect(
       programs.map { $0["sha256"] } == MailWorld.names.map { MailWorld.sha256("new \($0)") },
       "the hash of what was written")
@@ -347,5 +351,36 @@ struct MailUninstallTests {
     let world = try MailWorld()
 
     #expect(throws: UninstallError.notInstalled) { _ = try uninstall(world) }
+  }
+}
+
+struct UnlistedProgramTests {
+  private func expectRefused(_ world: MailWorld) throws {
+    let before = try world.snapshot()
+
+    #expect(throws: InstallError.self) { try world.installer.installMailPrograms() }
+
+    #expect(try world.snapshot() == before, "nothing changed")
+  }
+
+  @Test func test_aMailHookThatNoInstallPlaced_isNotOverwritten() throws {
+    let world = try MailWorld()
+    try world.write("somebody's own", to: world.bin.appendingPathComponent("mail-hook"))
+
+    try expectRefused(world)
+  }
+
+  @Test func test_anUpgradeOverAManifestOfFive_refusesAMailHookItDoesNotList() throws {
+    let world = try MailWorld()
+    _ = try world.installer.installMailPrograms()
+    let listed = try JSONSerialization.jsonObject(with: Data(contentsOf: world.manifest))
+    var document = try #require(listed as? [String: Any])
+    let programs = try #require(document["programs"] as? [[String: String]])
+    document["programs"] = programs.filter { $0["name"] != "mail-hook" }
+    try JSONSerialization.data(withJSONObject: document).write(to: world.manifest)
+
+    try expectRefused(world)
+    try FileManager.default.removeItem(at: world.bin.appendingPathComponent("mail-hook"))
+    #expect(try world.installer.installMailPrograms().upgraded, "five become six")
   }
 }

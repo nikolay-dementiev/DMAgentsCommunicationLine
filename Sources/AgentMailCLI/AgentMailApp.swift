@@ -87,7 +87,7 @@ public struct AgentMailApp: Sendable {
     let resolution: SettingsResolution
     let set: ChannelSet
     let ledger: JSONLLedger
-    let events: JSONLEventLog
+    let events: any EventLog
     let stateDir: String
     let commline: CommlineChannel?
     let complaints: Complaints
@@ -99,31 +99,20 @@ public struct AgentMailApp: Sendable {
     guard let home = environment["HOME"], !home.isEmpty else {
       return fail("home_unknown", "HOME is not set", status: .failed, json: invocation.json)
     }
-    let settingsDir = invocation.settingsDir ?? "\(home)/.config/agent-mail"
-    let bootstrap = invocation.stateDir ?? "\(home)/.local/state/agent-mail/\(invocation.agent)"
-    let operation = Self.name(of: invocation.command)
-    // The default state folder belongs to one agent; a folder that was chosen may hold several.
-    let cacheName =
-      invocation.stateDir == nil ? "channels.cache.json" : "channels.\(invocation.agent).cache.json"
-    let cache = "\(bootstrap)/\(cacheName)"
-    let bootstrapEvents = JSONLEventLog(
-      path: "\(bootstrap)/events.jsonl", op: operation, complain: { complaints.add($0) })
     let limit = Duration.seconds(invocation.channelTimeoutSeconds)
-    let runner = FoundationProcessRunner()
-    let resolver = SettingsResolver(
-      script: ScriptSettingsSource(directory: settingsDir, runner: runner, timeout: limit),
-      cache: JSONFileChannelCache(path: cache), events: bootstrapEvents
-    )
-    // The resolver writes its events and cache into this folder, so an existing one is checked
-    // first. A path that cannot hold a folder takes no write and is reported by the event log.
-    var bootstrapInfo = stat()
-    if lstat(bootstrap, &bootstrapInfo) == 0, let refusal = Self.refusal(ofStateFolder: bootstrap) {
+    let loader = AgentStackLoader(
+      runner: FoundationProcessRunner(), complain: { complaints.add($0) })
+    let loaded: AgentStackLoader.Loaded
+    switch await loader.load(
+      AgentStackLoader.Request(
+        agent: invocation.agent, home: home, settingsDir: invocation.settingsDir,
+        stateDir: invocation.stateDir, operation: Self.name(of: invocation.command),
+        scriptTimeout: limit, channelTimeout: limit))
+    {
+    case .loaded(let value): loaded = value
+    case .untrustedState(let refusal):
       return fail("state_dir_untrusted", refusal, status: .failed, json: invocation.json)
-    }
-    let resolution = await resolver.resolve(agent: invocation.agent)
-    guard let settings = resolution.settings else {
-      let script = "\(settingsDir)/agents_settings_\(invocation.agent).sh"
-      let reason = resolution.fallbackReason ?? "no settings"
+    case .noSettings(let reason, let script):
       if case .status = invocation.command {
         return try await statusWithoutSettings(invocation, reason: reason, script: script)
       }
@@ -132,30 +121,16 @@ public struct AgentMailApp: Sendable {
         status: .failed,
         json: invocation.json)
     }
-
-    let stateDir = settings.stateDir
-    if let refusal = Self.refusal(ofStateFolder: stateDir) {
-      return fail("state_dir_untrusted", refusal, status: .failed, json: invocation.json)
-    }
-    let events = JSONLEventLog(
-      path: "\(stateDir)/events.jsonl", op: operation, complain: { complaints.add($0) })
-    if stateDir != bootstrap {
-      events.record(
-        Event(kind: "settings_fallback", detail: "state_dir differs from the bootstrap folder"))
-    }
-    let stack = ChannelSetBuilder(runner: runner, timeout: limit, complain: { complaints.add($0) })
-      .build(
-        settings: settings, events: events,
-        routeOverride: resolution.source == .script ? nil : .file)
     let context = Context(
-      invocation: invocation, settings: settings, resolution: resolution, set: stack.set,
-      ledger: stack.ledger,
-      events: events, stateDir: stateDir, commline: stack.commline, complaints: complaints,
+      invocation: invocation, settings: loaded.settings, resolution: loaded.resolution,
+      set: loaded.stack.set, ledger: loaded.stack.ledger,
+      events: loaded.events, stateDir: loaded.settings.stateDir, commline: loaded.stack.commline,
+      complaints: complaints,
       // Without a file mailbox nothing can reach a retired or switched one.
-      fileSendRefusal: resolution.source == .script || settings.file == nil
+      fileSendRefusal: loaded.resolution.source == .script || loaded.settings.file == nil
         ? nil
         : CachedRouteCheck(
-          master: "\(settingsDir)/agents_settings.json", cache: cache
+          master: "\(loaded.settingsDir)/agents_settings.json", cache: loaded.cachePath
         ).refusal(agent: invocation.agent))
     return try await dispatch(context)
   }

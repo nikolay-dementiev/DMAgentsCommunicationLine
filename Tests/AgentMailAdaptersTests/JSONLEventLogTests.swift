@@ -83,4 +83,13 @@ private func lines(_ folder: TemporaryFolder) throws -> [[String: Any]] {
     #expect(complaints.all.count == 1, "one complaint for the caller to print: \(complaints.all)")
     #expect(complaints.all.first?.contains("events.jsonl") == true, "it names the file")
   }
+
+  @Test(.timeLimit(.minutes(1))) func aPipeAsTheLogIsRefusedWithoutWaiting() {
+    let folder = TemporaryFolder()
+    #expect(mkfifo(folder.file("events.jsonl"), 0o600) == 0, "a pipe")
+    let complaints = Complaints()
+    makeLog(folder, complaints: complaints, path: folder.file("events.jsonl"))
+      .record(Event(kind: "send"))
+    #expect(complaints.all.count == 1, "said, not waited for: \(complaints.all)")
+  }
 }

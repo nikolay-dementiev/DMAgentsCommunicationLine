@@ -44,6 +44,19 @@ public struct AgentSettings: Sendable, Equatable {
   public let commline: CommlineChannel?
   public let peers: [Peer]
 
+  public init(
+    agent: String, family: String, mode: Mode, stateDir: String, file: FileChannel?,
+    commline: CommlineChannel?, peers: [Peer]
+  ) {
+    self.agent = agent
+    self.family = family
+    self.mode = mode
+    self.stateDir = stateDir
+    self.file = file
+    self.commline = commline
+    self.peers = peers
+  }
+
   public var configuredChannels: Set<ChannelID> {
     var set = Set<ChannelID>()
     if file != nil { set.insert(.file) }

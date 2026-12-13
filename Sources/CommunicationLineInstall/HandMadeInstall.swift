@@ -1,6 +1,6 @@
 import Foundation
 
-/// The mail programs as they were put there by hand: `bin/` with exactly the five, and a
+/// The mail programs as they were put there by hand: `bin/` with exactly five programs, and a
 /// `manifest.txt` with the SHA-256 of each. It is taken over only when it is exactly that, because
 /// anything else may be somebody's work that a new program would end.
 struct HandMadeInstall {
@@ -23,10 +23,10 @@ struct HandMadeInstall {
     var programs: [(name: String, data: Data)] = []
     if bin == .folder {
       let entries = try FileManager.default.contentsOfDirectory(atPath: layout.binFolder.path)
-      for name in entries.sorted() where !MailLayout.programNames.contains(name) {
+      for name in entries.sorted() where !MailLayout.handMadeProgramNames.contains(name) {
         differences.append("bin/\(name) is not one of the mail programs")
       }
-      for name in MailLayout.programNames {
+      for name in MailLayout.handMadeProgramNames {
         let url = layout.program(name)
         switch try FileKind(at: url) {
         case .absent: differences.append("bin/\(name) is missing")
@@ -56,7 +56,9 @@ struct HandMadeInstall {
     -> [String]
   {
     guard binKind == .folder else { return [] }
-    return try MailLayout.programNames.filter { try FileKind(at: layout.program($0)) != .absent }
+    return try MailLayout.handMadeProgramNames.filter {
+      try FileKind(at: layout.program($0)) != .absent
+    }
   }
 
   /// The hashes `manifest.txt` names, or nil when there is no list to compare with.
@@ -81,13 +83,13 @@ struct HandMadeInstall {
         continue
       }
       let name = parts[1]
-      if !MailLayout.programNames.contains(name) {
+      if !MailLayout.handMadeProgramNames.contains(name) {
         differences.append("manifest.txt names \(name), which is not one of the mail programs")
       } else if hashes.updateValue(parts[0].lowercased(), forKey: name) != nil {
         differences.append("manifest.txt names \(name) twice")
       }
     }
-    for name in MailLayout.programNames where hashes[name] == nil {
+    for name in MailLayout.handMadeProgramNames where hashes[name] == nil {
       differences.append("manifest.txt has no hash for \(name)")
     }
     return hashes

@@ -11,11 +11,14 @@ public struct CommlineChannel: Channel {
   private let peers: [Peer]
   let runner: any ProcessRunner
   let timeout: Duration
+  /// How many inbox pages are enough; nil reads them all.
+  let pageLimit: Int?
 
   public init(
     config: AgentSettings.CommlineChannel, peers: [Peer], runner: any ProcessRunner,
-    timeout: Duration = .seconds(5)
+    timeout: Duration = .seconds(5), pageLimit: Int? = nil
   ) {
+    self.pageLimit = pageLimit
     self.config = config
     self.peers = peers
     self.runner = runner
@@ -49,7 +52,7 @@ public struct CommlineChannel: Channel {
   public func pending() async throws -> [ChannelCopy] {
     var copies: [ChannelCopy] = []
     var cursor: Int?
-    for _ in 0..<1000 {
+    for _ in 0..<(pageLimit ?? 1000) {
       let document = try await json(["inbox"] + (cursor.map { ["--after", String($0)] } ?? []))
       guard let entries = document["entries"] as? [[String: Any]] else {
         throw ChannelError.unavailable("commline inbox answered without an entries list")
@@ -70,6 +73,8 @@ public struct CommlineChannel: Channel {
       }
       cursor = next
     }
+    // A caller that asked for a few pages has what it asked for.
+    if pageLimit != nil { return copies }
     throw ChannelError.unavailable("commline inbox has too many pages")
   }
 

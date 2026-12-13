@@ -4,9 +4,11 @@ import Foundation
 /// Where the mail programs live. They have a folder of their own, beside the data of the mail
 /// system, because the manifest of commline needs a store folder.
 public struct MailLayout: Sendable, Equatable {
-  public static let programNames = [
+  /// What an install made by hand holds, and so what its rollback keeps.
+  static let handMadeProgramNames = [
     "agent-mail", "mail-settings", "mail-flip", "mail-status", "mail-retire",
   ]
+  public static let programNames = handMadeProgramNames + ["mail-hook"]
   /// The manifest an install made by hand wrote. It is not ours, and ours has another name.
   public static let handMadeManifestName = "manifest.txt"
 
@@ -64,7 +66,7 @@ struct MailManifest: Codable, Equatable {
       if !rollback.folder.hasPrefix(Rollback.folderPrefix) || rollback.folder.contains("/") {
         return "it names \"\(rollback.folder)\", which is not a rollback folder"
       }
-      let known = MailLayout.programNames + [MailLayout.handMadeManifestName]
+      let known = MailLayout.handMadeProgramNames + [MailLayout.handMadeManifestName]
       if let file = rollback.files.first(where: { !known.contains($0.name) }) {
         return "its rollback names \"\(file.name)\", which the install never keeps"
       }

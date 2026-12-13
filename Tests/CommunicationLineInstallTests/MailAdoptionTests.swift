@@ -21,14 +21,19 @@ extension MailWorld {
       launchd: launchd, readiness: AlwaysReady(), connect: { _ in service }, now: { time })
   }
 
-  static func handMadeManifestText(of names: [String] = MailWorld.names) -> String {
+  static func handMadeManifestText(of names: [String] = MailWorld.handMadeNames) -> String {
     let lines = names.map { "\(sha256("old \($0)"))  \($0)" }
     return (["commit 0000000000000000000000000000000000000000", "built 2000-01-01 make"] + lines)
       .joined(separator: "\n") + "\n"
   }
 
   func installByHand() throws {
-    for name in Self.names {
+    // A hand-made `bin/` holds exactly the five, also when an install of ours was there before.
+    let hook = bin.appendingPathComponent("mail-hook")
+    if FileManager.default.fileExists(atPath: hook.path) {
+      try FileManager.default.removeItem(at: hook)
+    }
+    for name in Self.handMadeNames {
       let program = bin.appendingPathComponent(name)
       try write("old \(name)", to: program)
       try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: program.path)
@@ -56,7 +61,7 @@ extension MailWorld {
     let rollbacks = try #require(document["rollbacks"] as? [[String: Any]])
     let record = try #require(rollbacks.last, "\(comment): the rollback is recorded")
     let kept = folder.appendingPathComponent(try #require(record["folder"] as? String))
-    for name in Self.names {
+    for name in Self.handMadeNames {
       let old = try String(contentsOf: kept.appendingPathComponent(name), encoding: .utf8)
       #expect(old == "old \(name)", "\(comment): \(name) is kept")
     }
@@ -147,12 +152,12 @@ struct MailAdoptionTests {
       named = "something else"
     case "sixth line":
       try world.write(
-        MailWorld.handMadeManifestText(of: MailWorld.names + ["mail-more"]),
+        MailWorld.handMadeManifestText(of: MailWorld.handMadeNames + ["mail-more"]),
         to: world.handMadeManifest)
       named = "mail-more"
     case "missing line":
       try world.write(
-        MailWorld.handMadeManifestText(of: MailWorld.names.filter { $0 != "mail-flip" }),
+        MailWorld.handMadeManifestText(of: MailWorld.handMadeNames.filter { $0 != "mail-flip" }),
         to: world.handMadeManifest)
     default:
       try manager.removeItem(at: world.bin)

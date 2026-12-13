@@ -49,19 +49,6 @@ extension AgentMailApp {
     )
   }
 
-  /// Why the state folder cannot hold this agent's ledger, outbox and locks: it must be a real
-  /// folder of the caller that nobody else can write. A missing one is made later, private.
-  static func refusal(ofStateFolder path: String) -> String? {
-    var info = stat()
-    if lstat(path, &info) != 0, errno == ENOENT { return nil }
-    do {
-      try FileTrust.check(path: path, kind: .directory, label: "state folder", callerID: getuid())
-      return nil
-    } catch {
-      return "\(error); nothing was read or written there"
-    }
-  }
-
   static func name(of command: Command) -> String {
     switch command {
     case .status: return "status"
