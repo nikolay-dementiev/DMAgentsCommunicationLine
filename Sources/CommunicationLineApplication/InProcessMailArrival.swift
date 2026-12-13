@@ -64,12 +64,16 @@ public final class InProcessMailArrival: MailArrival, @unchecked Sendable {
     let deadline = Date().addingTimeInterval(timeout)
     return condition.withLock {
       parked += 1
-      // Only a caller that has something to wait for counts as parked for the record.
-      if generations[recipient, default: 0] == ticket.value { parks += 1 }
       condition.broadcast()
       defer { parked -= 1 }
+      var hasSlept = false
       while generations[recipient, default: 0] == ticket.value {
         if isClosed { return .timedOut }
+        // Only a caller that does go to sleep counts as parked for the record.
+        if !hasSlept {
+          hasSlept = true
+          parks += 1
+        }
         // `wait(until:)` returns false once the deadline has passed.
         guard condition.wait(until: deadline) else {
           return generations[recipient, default: 0] == ticket.value ? .timedOut : .signalled
