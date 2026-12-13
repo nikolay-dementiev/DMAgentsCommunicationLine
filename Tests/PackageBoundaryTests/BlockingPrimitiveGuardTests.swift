@@ -28,7 +28,7 @@ struct BlockingPrimitiveGuardTests {
   /// reported, because only these exact lines are allowed.
   static let lineAllowList: [String: [String: String]] = [
     "Tests/AgentMailAdaptersTests/HardDeadlineExpiryTests.swift": [
-      "fallback: .milliseconds(100), kill: { _ = release.wait(timeout: .now() + 30) },":
+      "fallback: .milliseconds(100), kill: { _ = release.wait(timeout: .now() + 3600) },":
         "runs on the detached thread that plays the expiring program"
     ],
     "Tests/CommunicationLineInstallTests/HostServicesTests.swift": [
@@ -53,9 +53,6 @@ struct BlockingPrimitiveGuardTests {
       "proceed.wait()": "runs on a detached thread that holds a send transaction open",
       "let early = reading.wait(timeout: .now() + 0.3) == .success":
         "inside the off-pool closure that also lets the sender commit",
-    ],
-    "Tests/CommunicationLineStoreTests/MessageWaitTests.swift": [
-      "Thread.sleep(forTimeInterval: 0.05)": "the signal helper sleeps on a detached thread"
     ],
     "Tests/CommunicationLineServiceTests/DeadlineIndependenceTests.swift": [
       "DispatchQueue.global().async { [release] in _ = release.wait(timeout: .now() + 60) }":

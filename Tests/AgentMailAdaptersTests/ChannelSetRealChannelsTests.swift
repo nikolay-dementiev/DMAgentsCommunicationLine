@@ -39,19 +39,19 @@ private struct World {
     let peers = [bobPeer(bobMode)]
     let file = FileMailboxChannel(
       config: fileConfig(folder, role: "ALPHA"), peers: peers, timeZone: utc, now: { fixedNow },
-      writer: SingleWriteEntryWriter(), lockTimeout: 5)
+      writer: SingleWriteEntryWriter(), lockTimeout: hangGuard)
     let commline = CommlineChannel(
       config: AgentSettings.CommlineChannel(
         binary: service.commlineBinary, store: service.store, principalID: alice.principalID,
         tokenFile: alice.tokenFile),
-      peers: peers, runner: FoundationProcessRunner(), timeout: .seconds(10))
+      peers: peers, runner: FoundationProcessRunner(), timeout: .seconds(hangGuard))
     return ChannelSet(
       channels: [file, commline], peers: peers,
       outbox: JSONOutbox(directory: folder.file("state/outbox")),
       ledger: JSONLLedger(
         path: folder.file("state/ledger.jsonl"), lockPath: folder.file("state/ledger.lock")),
       events: events,
-      clock: Clock1(), timeout: .seconds(10))
+      clock: Clock1(), timeout: .seconds(hangGuard))
   }
 
   func send(_ set: ChannelSet) async throws -> SendReport {

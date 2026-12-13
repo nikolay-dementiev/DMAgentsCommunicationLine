@@ -10,11 +10,11 @@ struct HardDeadlineExpiryTests {
     let ended = DispatchSemaphore(value: 0)
     Thread.detachNewThread {
       HardDeadline.expire(
-        fallback: .milliseconds(100), kill: { _ = release.wait(timeout: .now() + 30) },
+        fallback: .milliseconds(100), kill: { _ = release.wait(timeout: .now() + 3600) },
         record: {}, end: { ended.signal() })
     }
 
-    let inTime = await OffPool.blocking { ended.wait(timeout: .now() + 10) == .success }
+    let inTime = await OffPool.blocking { ended.wait(timeout: .now() + hangGuard) == .success }
 
     release.signal()
     #expect(inTime, "ended by the fallback")

@@ -28,7 +28,7 @@ private struct Pair {
       config: AgentSettings.CommlineChannel(
         binary: service.commlineBinary, store: service.store, principalID: agent.principalID,
         tokenFile: agent.tokenFile),
-      peers: peers, runner: FoundationProcessRunner(), timeout: .seconds(10))
+      peers: peers, runner: FoundationProcessRunner(), timeout: .seconds(hangGuard))
   }
 }
 
@@ -121,7 +121,7 @@ private struct Pair {
       config: AgentSettings.CommlineChannel(
         binary: pair.service.commlineBinary, store: pair.service.store,
         principalID: pair.bob.principalID, tokenFile: pair.service.root + "/missing.token"),
-      peers: [], runner: FoundationProcessRunner(), timeout: .seconds(10))
+      peers: [], runner: FoundationProcessRunner(), timeout: .seconds(hangGuard))
     do {
       try await broken.probe()
       Issue.record("a missing token file must fail")

@@ -155,7 +155,7 @@ private struct Fixture {
   }
 
   @Test func aHangingChannelTimesOut() async throws {
-    let f = Fixture(file: [copy(.file, idA, ms: 1)], commline: [], timeout: .milliseconds(200))
+    let f = Fixture(file: [copy(.file, idA, ms: 1)], commline: [], timeout: .seconds(5))
     f.commline.hangs = true
     let report = try await f.set.inbox()
     #expect(report.items.count == 1, "the answer did not wait for the hang")

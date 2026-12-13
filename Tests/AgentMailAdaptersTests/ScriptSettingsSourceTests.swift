@@ -7,7 +7,7 @@ import Testing
 @Suite struct ScriptSettingsSourceTests {
   private let folder = TemporaryFolder()
 
-  private func source(timeout: Duration = .seconds(5)) -> ScriptSettingsSource {
+  private func source(timeout: Duration = .seconds(hangGuard)) -> ScriptSettingsSource {
     ScriptSettingsSource(
       directory: folder.path, runner: FoundationProcessRunner(), timeout: timeout)
   }
@@ -82,13 +82,13 @@ import Testing
   }
 
   @Test func aHangingScriptTimesOut() async {
-    folder.write("agents_settings_a.sh", "sleep 120\n", mode: 0o700)
+    folder.write("agents_settings_a.sh", "sleep 3600\n", mode: 0o700)
     let started = ContinuousClock.now
     #expect(
       await fails { try await source(timeout: .milliseconds(400)).run(agent: "a") }, "timed out")
     #expect(
-      ContinuousClock.now - started < .seconds(100),
-      "returns at the deadline, not after the 120 s sleep")
+      ContinuousClock.now - started < .seconds(hangGuard),
+      "returns at the deadline, not after the sleep of an hour")
   }
 
   @Test func tooMuchOutputFails() async {

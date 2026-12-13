@@ -60,19 +60,19 @@ private struct World {
       config: AgentSettings.CommlineChannel(
         binary: service.commlineBinary, store: service.store, principalID: bob.principalID,
         tokenFile: bobToken),
-      peers: [], runner: FoundationProcessRunner(), timeout: .seconds(5))
+      peers: [], runner: FoundationProcessRunner(), timeout: .seconds(hangGuard))
   }
 
   func waiter() -> Waiter {
     let commline = commline()
     let file = FileMailboxChannel(
       config: fileConfig(folder, role: "BETA"), peers: [], timeZone: utc, now: { fixedNow },
-      writer: SingleWriteEntryWriter(), lockTimeout: 5)
+      writer: SingleWriteEntryWriter(), lockTimeout: hangGuard)
     let set = ChannelSet(
       channels: [file, commline], peers: [],
       outbox: JSONOutbox(directory: folder.file("o")),
       ledger: JSONLLedger(path: folder.file("l.jsonl"), lockPath: folder.file("l.lock")),
-      events: events, clock: Clock1(), timeout: .seconds(5))
+      events: events, clock: Clock1(), timeout: .seconds(hangGuard))
     return Waiter(
       set: set, source: commline, lock: FlockWaiterLock(path: folder.file("waiter.lock")),
       state: JSONChannelStateStore(path: folder.file("channel-state.json")), events: events,
@@ -84,7 +84,7 @@ private struct World {
       config: AgentSettings.CommlineChannel(
         binary: service.commlineBinary, store: service.store, principalID: alice.principalID,
         tokenFile: alice.tokenFile),
-      peers: [], runner: FoundationProcessRunner(), timeout: .seconds(5))
+      peers: [], runner: FoundationProcessRunner(), timeout: .seconds(hangGuard))
     let peer = Peer(name: "bob", role: nil, principalID: bob.principalID, mode: .commline)
     _ = try await sender.deliver(
       OutgoingMail(
