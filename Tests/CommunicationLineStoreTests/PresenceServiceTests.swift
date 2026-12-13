@@ -81,6 +81,7 @@ struct PresenceServiceTests {
   @Test(arguments: [
     ("", "s"), (String(repeating: "a", count: 41), "s"), ("Has Space", "s"), ("é", "s"),
     ("c", ""), ("c", String(repeating: "é", count: 101)), ("c", "line\nbreak"), ("c", "\u{7F}"),
+    ("c", "right\u{202E}left"), ("c", "line\u{2028}separator"), ("c", "end\u{2029}"),
   ])
   func test_report_refusesANameOutsideItsLimits(_ client: String, _ session: String) throws {
     #expect(throws: PresenceError.self, "\(client.debugDescription) \(session.debugDescription)") {

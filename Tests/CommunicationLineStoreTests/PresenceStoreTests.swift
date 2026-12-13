@@ -44,7 +44,10 @@ import Testing
   @Test func test_save_replacesTheRowOfThePrincipal() throws {
     let presences = SQLitePresenceStore(store: store)
     try presences.save(presence(notify: true), of: PrincipalID("a"))
-    let next = presence(session: "s2", state: .ended, process: nil, coverage: .nothing)
+    // Every column differs, so a column the replacement forgets is seen.
+    let next = Presence(
+      client: "other-client", coverage: .nothing, notify: false, sessionID: "s2", state: .ended,
+      turn: .idle, process: nil, reportedAt: Date(timeIntervalSince1970: 1_800_000_100))
 
     try presences.save(next, of: PrincipalID("a"))
 

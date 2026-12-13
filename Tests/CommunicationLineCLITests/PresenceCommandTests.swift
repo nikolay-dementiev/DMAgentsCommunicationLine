@@ -44,13 +44,33 @@ struct PresenceCommandTests {
 
   @Test(arguments: [
     ["presence", "report", "--client", "c"],
-    ["presence", "report", "--client", "c", "--client-pid", "x"],
+    [
+      "presence", "report", "--client", "c", "--coverage", "none", "--session-id", "s",
+      "--state", "open", "--turn", "idle", "--client-pid", "x",
+    ],
   ])
   func test_presenceReport_withoutItsFields_isAUsageError(_ arguments: [String]) {
     let (status, harness) = run(arguments)
 
     #expect(status == CommandExitStatus.usage.rawValue, "\(arguments)")
     #expect(harness.connection.requests.isEmpty, "nothing sent")
+  }
+
+  @Test func test_waitWatchUntilMail_asksForAWatchEveryTime() {
+    let file = TokenFileFixture()
+    defer { file.remove() }
+    let outcomes = Outcomes(["timeout", "mail"])
+    let harness = CLIHarness(answer: { _ in
+      .success(.object(["outcome": .string(outcomes.next()), "version": .integer(1)]))
+    })
+
+    let status = harness.run(
+      store + ["--token-file", file.path, "wait", "--watch", "--until-mail"])
+
+    #expect(status == 0, "\(harness.standardError)")
+    #expect(
+      harness.connection.requests.map { $0.arguments["watch"] } == [.bool(true), .bool(true)],
+      "a later cycle must not turn the watch into listening")
   }
 
   @Test func test_waitWatch_asksForAWatch() throws {
@@ -61,4 +81,13 @@ struct PresenceCommandTests {
         "watch": .bool(true), "timeout": .integer(5),
       ])
   }
+}
+
+private final class Outcomes: @unchecked Sendable {
+  private let lock = NSLock()
+  private var left: [String]
+
+  init(_ outcomes: [String]) { left = outcomes }
+
+  func next() -> String { lock.withLock { left.isEmpty ? "mail" : left.removeFirst() } }
 }

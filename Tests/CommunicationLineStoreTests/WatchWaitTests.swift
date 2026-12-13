@@ -53,6 +53,8 @@ import Testing
 
   @Test func test_aWatch_wakesOnNewMail() async throws {
     let fixture = try MessagingFixture(arrival: InProcessMailArrival())
+    // Far beyond the poll below, so only the signal of the mail can end the watch in time.
+    try set(fixture, "messaging.wait_recheck", to: 60)
     let watch = try await park(fixture, token: fixture.alphaPeerToken, watch: true)
     defer { watch.cancellation.cancel() }
 
