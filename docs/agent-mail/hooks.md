@@ -108,7 +108,9 @@ and keeps no record of forced turns.
 - Only for mail the session was not told of before. Acknowledging some of it does not repeat the text.
 - At most 6 an hour and 20 a day for one agent, all its sessions together.
 - Not when something is in doubt: the input, `wake.json`, the settings script (a cached document is not
-  enough), the list of handled mail, the state of the hook.
+  enough), the state of the hook, or a list of handled mail that cannot be read at all. A single line of that
+  list that cannot be read is logged and named by `check`, and the mail is counted as `agent-mail inbox` would
+  show it.
 - Claude Code is also asked to start the mail waiter when none runs. Codex is not: a waiter would hold its turn.
 
 These rules bound the turns the hook forces. They do not bound the turns that background waiters start, nor
@@ -126,7 +128,8 @@ reads.
 | the whole program | 3 seconds; then it ends with status 0 and says nothing |
 | the settings script | 0.8 s |
 | one mail channel | 1.2 s |
-| input, ledger of handled mail, state | 1 MiB each |
+| input, state | 1 MiB each |
+| ledger of handled mail | 4 MiB |
 | mailbox file | 8 MiB |
 | `wake.json` | 256 KiB |
 | state of a session | removed after 14 days |
