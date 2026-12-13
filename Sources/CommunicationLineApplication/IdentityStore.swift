@@ -12,7 +12,7 @@ public enum IdentityError: Error, Equatable {
   /// An owner asked about a family that has no principal.
   case unknownFamily(String)
   case invalidName(field: String)
-  /// The family or the name holds a control character or a backtick; `field` is the wire argument.
+  /// A family, a name or a role holds a character the name rule refuses; `found` shows which.
   case invalidCharacters(field: String, found: String)
   case invalidRandomOutput
 }

@@ -45,7 +45,8 @@ shown by what it opens, never by who holds it. See the [whoami document](agent-d
 A principal has an immutable id, an immutable family, a display name, an enabled flag and an optional role.
 The role is a free label, immutable too: it follows the rule of a display name, it is never empty, and it
 gives no right. A family, a display name and a role must not contain control, format or line separator
-characters, backticks, `@` or `$`; one created before this rule keeps its name. Creating, disabling and enabling a principal are owner operations.
+characters, backticks, `@` or `$`. A principal created before this rule keeps its name, but a family whose
+name holds such a character takes no new principal. Creating, disabling and enabling a principal are owner operations.
 
 ## Sending
 
