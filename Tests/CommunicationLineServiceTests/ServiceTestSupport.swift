@@ -1,3 +1,4 @@
+import CommunicationLineApplication
 import CommunicationLineDomain
 import CommunicationLineService
 import CommunicationLineWire
@@ -12,13 +13,15 @@ final class ServiceFixture: @unchecked Sendable {
 
   let clock: TestClock
 
-  init(clock: TestClock = TestClock(), reporter: any FailureReporter = StandardErrorReporter())
-    throws
-  {
+  init(
+    clock: TestClock = TestClock(), reporter: any FailureReporter = StandardErrorReporter(),
+    processes: any ProcessInspecting = SystemProcessInspector()
+  ) throws {
     let name = "cl-" + UUID().uuidString.prefix(8).lowercased()
     folder = URL(fileURLWithPath: "/tmp/\(name)", isDirectory: true)
     self.clock = clock
-    runtime = try ServiceRuntime.open(storeFolder: folder, clock: clock, reporter: reporter)
+    runtime = try ServiceRuntime.open(
+      storeFolder: folder, clock: clock, reporter: reporter, processes: processes)
   }
 
   deinit {
