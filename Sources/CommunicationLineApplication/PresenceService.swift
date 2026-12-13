@@ -59,19 +59,25 @@ public struct PresenceService: SessionReading {
     self.clock = clock
   }
 
-  /// Stores `report` for the principal of `token`, replacing its last one. The start time of the
-  /// process is read here, so a client cannot claim one.
+  /// Stores `report` for the principal of `token`, replacing its last one, except that the end of
+  /// another session leaves an open one as it is. The start time of the process is read here, so a
+  /// client cannot claim one.
   public func report(_ report: SessionReport, token: CredentialToken) throws {
     guard case .principal(let principal) = try authenticator.authenticate(token) else {
       throw IdentityError.principalCredentialRequired
     }
     try Self.check(report)
-    try store.save(
-      Presence(
-        client: report.client, coverage: report.coverage, notify: report.notify,
-        sessionID: report.sessionID, state: report.state, turn: report.turn,
-        process: try process(of: report), reportedAt: clock.now()),
-      of: principal.id)
+    let presence = Presence(
+      client: report.client, coverage: report.coverage, notify: report.notify,
+      sessionID: report.sessionID, state: report.state, turn: report.turn,
+      process: try process(of: report), reportedAt: clock.now())
+    // The hook of an earlier session may run late; it says nothing about the one that replaced it.
+    if presence.state == .ended, let stored = try store.presence(of: principal.id),
+      stored.state == .open, stored.sessionID != presence.sessionID
+    {
+      return
+    }
+    try store.save(presence, of: principal.id)
   }
 
   /// Every stored session as it is now: an `open` one whose process is gone, or whose process id
