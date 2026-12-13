@@ -16,8 +16,16 @@ public struct HookApp: Sendable {
   /// The folder of the installed mail programs, where `agent-mail` is.
   let programs: String
   let runner: any ProcessRunner
+  let scriptTimeout: Duration
+  let channelTimeout: Duration
 
-  public init(home: String, programs: String, runner: any ProcessRunner) {
+  public init(
+    home: String, programs: String, runner: any ProcessRunner,
+    scriptTimeout: Duration = HookLimits.scriptTimeout,
+    channelTimeout: Duration = HookLimits.channelTimeout
+  ) {
+    self.scriptTimeout = scriptTimeout
+    self.channelTimeout = channelTimeout
     self.home = home
     self.programs = programs
     self.runner = runner
@@ -54,38 +62,69 @@ public struct HookApp: Sendable {
   }
 
   func counter(_ complaints: Complaints) -> MailCounter {
-    MailCounter(home: home, runner: runner) { complaints.add($0) }
+    MailCounter(
+      home: home, runner: runner, scriptTimeout: scriptTimeout, channelTimeout: channelTimeout
+    ) { complaints.add($0) }
   }
 
   // MARK: - stop
+
+  /// Leaves the reason a turn was not forced in the log beside the configuration, for the caller
+  /// that can no longer run the command: the deadline passed, or the answer was not taken.
+  public static func record(_ reason: String, for arguments: [String]) {
+    do {
+      let parsed = try HookArguments.parse(arguments)
+      // This is the last thing the process does: a failure to log has nowhere else to go.
+      general(parsed) { FileHandle.standardError.write(Data("mail-hook: \($0)\n".utf8)) }
+        .record("\(parsed.client.rawValue) stop: \(reason)")
+    } catch {
+      FileHandle.standardError.write(Data("mail-hook: \(reason); \(error)\n".utf8))
+    }
+  }
+
+  private static func general(
+    _ arguments: HookArguments, complain: @escaping @Sendable (String) -> Void
+  ) -> HookLog {
+    let folder = (arguments.config as NSString).deletingLastPathComponent
+    return HookLog(path: "\(folder)/hook-events.jsonl", complain: complain)
+  }
 
   private func stop(
     _ arguments: HookArguments, input: @Sendable () throws -> Data, commit: @Sendable () -> Bool,
     complaints: Complaints
   ) async -> Result {
-    let folder = (arguments.config as NSString).deletingLastPathComponent
-    let general = HookLog(path: "\(folder)/hook-events.jsonl") { complaints.add($0) }
+    let general = Self.general(arguments) { complaints.add($0) }
+    var agent = ""
     func skip(_ reason: String) -> Result {
-      general.record("\(arguments.client.rawValue) stop: \(reason)")
+      general.record("\(arguments.client.rawValue) stop\(agent): \(reason)")
       return Result()
     }
     let hook: HookInput
     do {
       hook = try HookInput.stop(input(), client: arguments.client)
     } catch {
-      // A parser's own message may quote the input.
-      return skip((error as? HookInput.Fault)?.description ?? "the input cannot be read")
+      // A parser's own message may quote the input; ours do not.
+      let ours =
+        (error as? HookInput.Fault)?.description ?? (error as? BoundedInput.Fault)?.description
+      return skip(ours ?? "the input cannot be read")
     }
     let config: WakeConfig?
     do {
       config = try WakeConfigStore(path: arguments.config).load()
     } catch {
       complaints.add("\(arguments.config) is not usable: \(Self.short(error))")
-      return skip("wake.json is not usable")
+      return skip("wake.json is not usable: \(Self.stable(error))")
     }
-    guard let binding = config?.binding(client: arguments.client, directory: hook.directory),
-      !hook.stopHookActive
-    else { return Result() }
+    guard let config else { return skip("\(arguments.config) does not exist") }
+    guard let binding = config.binding(client: arguments.client, directory: hook.directory) else {
+      return Result()
+    }
+    agent = " \(binding.agent.name)"
+    switch hook.stopHookActive {
+    case true?: return Result()
+    case nil: return skip("stop_hook_active is missing or not a boolean")
+    case false?: break
+    }
 
     let waiting: MailCounter.Waiting
     switch await counter(complaints).count(binding) {
@@ -93,7 +132,9 @@ public struct HookApp: Sendable {
     case .waiting(let value): waiting = value
     }
     if !waiting.degraded.isEmpty {
-      general.record("counted without a channel: \(waiting.degraded.joined(separator: "; "))")
+      general.record(
+        "\(binding.agent.name) counted without a channel: \(waiting.degraded.joined(separator: "; "))"
+      )
     }
     guard !waiting.keys.isEmpty else { return Result() }
     let output: Data
@@ -116,7 +157,7 @@ public struct HookApp: Sendable {
       }
     } catch {
       complaints.add("the hook state is not usable: \(error)")
-      return skip("the hook state is not usable")
+      return skip("the hook state is not usable: \(Self.stable(error))")
     }
     return Result(output: output)
   }
@@ -144,6 +185,14 @@ public struct HookApp: Sendable {
         count: waiting.keys.count, name: name, program: binary, store: store,
         tokenFile: tokenFile, askForWaiter: wakes)
     }
+  }
+
+  /// The same cause has to read the same each time, or it is logged on every turn: a temporary
+  /// file name has a process and a random id in it.
+  static func stable(_ error: any Error) -> String {
+    short(error).replacingOccurrences(
+      of: "[0-9]*[-.]?[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}", with: "*",
+      options: .regularExpression)
   }
 
   /// A decoding error carries the whole context; one line of it is enough.

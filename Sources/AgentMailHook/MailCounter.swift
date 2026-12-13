@@ -15,7 +15,6 @@ public struct MailCounter: Sendable {
     public let stateDir: String
     /// Nil for a commline entry, which has no settings script.
     public let settingsDir: String?
-    public let events: any EventLog
   }
 
   public enum Outcome: Sendable {
@@ -25,11 +24,17 @@ public struct MailCounter: Sendable {
 
   private let home: String
   private let runner: any ProcessRunner
+  private let scriptTimeout: Duration
+  private let channelTimeout: Duration
   private let complain: @Sendable (String) -> Void
 
   public init(
-    home: String, runner: any ProcessRunner, complain: @escaping @Sendable (String) -> Void
+    home: String, runner: any ProcessRunner, scriptTimeout: Duration = HookLimits.scriptTimeout,
+    channelTimeout: Duration = HookLimits.channelTimeout,
+    complain: @escaping @Sendable (String) -> Void
   ) {
+    self.scriptTimeout = scriptTimeout
+    self.channelTimeout = channelTimeout
     self.home = home
     self.runner = runner
     self.complain = complain
@@ -55,7 +60,7 @@ public struct MailCounter: Sendable {
     let loader = AgentStackLoader(runner: runner, complain: complain)
     let request = AgentStackLoader.Request(
       agent: name, home: home, settingsDir: settingsDir, stateDir: stateDir, operation: "hook",
-      scriptTimeout: HookLimits.scriptTimeout, channelTimeout: HookLimits.channelTimeout,
+      scriptTimeout: scriptTimeout, channelTimeout: channelTimeout,
       commlinePageLimit: 1, strictCursor: true)
     switch await loader.load(request) {
     case .untrustedState(let reason):
@@ -64,7 +69,8 @@ public struct MailCounter: Sendable {
       return .skipped("no settings: \(reason)")
     case .loaded(let loaded):
       guard loaded.resolution.source == .script else {
-        return .skipped("the settings did not come from the script")
+        let cause = loaded.resolution.fallbackReason.map { ": \($0)" } ?? ""
+        return .skipped("the settings did not come from the script\(cause)")
       }
       if let mailbox = loaded.settings.file?.mailbox,
         let reason = Self.unfit(mailbox, limit: HookLimits.mailboxBytes)
@@ -72,8 +78,7 @@ public struct MailCounter: Sendable {
         return .skipped(reason)
       }
       return await peek(
-        loaded.stack, stateDir: loaded.settings.stateDir, settingsDir: loaded.settingsDir,
-        events: loaded.events)
+        loaded.stack, stateDir: loaded.settings.stateDir, settingsDir: loaded.settingsDir)
     }
   }
 
@@ -82,13 +87,13 @@ public struct MailCounter: Sendable {
     let events = JSONLEventLog(
       path: "\(settings.stateDir)/events.jsonl", op: "hook", complain: complain)
     let stack = ChannelSetBuilder(
-      runner: runner, timeout: HookLimits.channelTimeout, commlinePageLimit: 1, complain: complain
+      runner: runner, timeout: channelTimeout, commlinePageLimit: 1, complain: complain
     ).build(settings: settings, events: events, routeOverride: nil)
-    return await peek(stack, stateDir: settings.stateDir, settingsDir: nil, events: events)
+    return await peek(stack, stateDir: settings.stateDir, settingsDir: nil)
   }
 
   private func peek(
-    _ stack: ChannelStack, stateDir: String, settingsDir: String?, events: any EventLog
+    _ stack: ChannelStack, stateDir: String, settingsDir: String?
   ) async -> Outcome {
     if let reason = Self.unfit(stateDir: stateDir) { return .skipped(reason) }
     guard !stack.ledger.snapshot().isDegraded else {
@@ -98,8 +103,7 @@ public struct MailCounter: Sendable {
     return .waiting(
       Waiting(
         keys: report.items.map(\.key.qualified), degraded: report.degraded.map(\.reason),
-        stateDir: stateDir, settingsDir: settingsDir,
-        events: events))
+        stateDir: stateDir, settingsDir: settingsDir))
   }
 
   /// Why the files in a state folder cannot be used within the limits of the hook.

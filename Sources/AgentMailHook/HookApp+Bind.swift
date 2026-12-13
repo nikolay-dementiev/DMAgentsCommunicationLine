@@ -113,7 +113,7 @@ extension HookApp {
         executable: binary,
         arguments: ["--store", store, "--token-file", tokenFile, "--json", "whoami"],
         environment: ["HOME": home, "PATH": "/usr/bin:/bin", "LC_ALL": "C"]),
-      timeout: HookLimits.channelTimeout)
+      timeout: channelTimeout)
     guard result.status == 0 else { throw Refused(description: "commline whoami failed") }
     let answer = try JSONSerialization.jsonObject(with: result.stdout) as? [String: Any]
     guard let found = answer?["name"] as? String, found == name else {

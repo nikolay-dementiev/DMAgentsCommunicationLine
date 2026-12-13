@@ -10,10 +10,10 @@ public struct HookInput: Sendable, Equatable {
 
   public let sessionID: String
   public let directory: String
-  /// True unless the client says `false`: a turn is never forced on a doubt.
-  public let stopHookActive: Bool
+  /// Nil when the client does not say it as a boolean: a turn is forced only on a clear `false`.
+  public let stopHookActive: Bool?
 
-  public init(sessionID: String, directory: String, stopHookActive: Bool) {
+  public init(sessionID: String, directory: String, stopHookActive: Bool?) {
     self.sessionID = sessionID
     self.directory = directory
     self.stopHookActive = stopHookActive
@@ -43,13 +43,13 @@ public struct HookInput: Sendable, Equatable {
     }
     return HookInput(
       sessionID: session, directory: directory,
-      stopHookActive: !isFalse(fields["stop_hook_active"]))
+      stopHookActive: boolean(fields["stop_hook_active"]))
   }
 
-  private static func isFalse(_ value: Any?) -> Bool {
+  private static func boolean(_ value: Any?) -> Bool? {
     guard let number = value as? NSNumber, CFGetTypeID(number) == CFBooleanGetTypeID() else {
-      return false
+      return nil
     }
-    return !number.boolValue
+    return number.boolValue
   }
 }

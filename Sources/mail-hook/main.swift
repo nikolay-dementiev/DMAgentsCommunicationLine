@@ -5,14 +5,17 @@ import Foundation
 // A client that stopped listening must not end the program with a signal.
 signal(SIGPIPE, SIG_IGN)
 
-func write(_ data: Data, to descriptor: Int32) {
+/// False when the reader is gone or the descriptor cannot take it.
+@discardableResult
+func write(_ data: Data, to descriptor: Int32) -> Bool {
   var rest = data[...]
   while !rest.isEmpty {
     let count = rest.withUnsafeBytes { Darwin.write(descriptor, $0.baseAddress, $0.count) }
     if count < 0, errno == EINTR { continue }
-    guard count > 0 else { return }
+    guard count > 0 else { return false }
     rest = rest.dropFirst(count)
   }
+  return true
 }
 
 func say(_ lines: [String]) {
@@ -45,6 +48,9 @@ let deadline =
   isStop
   ? HardDeadline(after: HookLimits.deadline) {
     groups.killAll()
+    // The line in the log may itself be what hangs.
+    _ = HardDeadline(after: .milliseconds(500)) { _exit(0) }
+    HookApp.record("the deadline passed", for: arguments)
     _exit(0)
   } : nil
 
@@ -56,5 +62,7 @@ let result = await app.run(
   input: { try BoundedInput.read(0, limit: HookLimits.inputBytes) },
   commit: { deadline?.commit() ?? true })
 say(result.complaints)
-if let output = result.output { write(output + Data("\n".utf8), to: 1) }
+if let output = result.output, !write(output + Data("\n".utf8), to: 1), isStop {
+  HookApp.record("the answer could not be written; the turn is not forced", for: arguments)
+}
 exit(result.status)

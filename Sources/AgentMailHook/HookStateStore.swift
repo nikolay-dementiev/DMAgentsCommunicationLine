@@ -17,12 +17,16 @@ public struct HookStateStore: Sendable {
     public let description: String
   }
 
-  private struct Session: Codable {
+  private protocol Versioned: Codable {
+    var version: Int { get }
+  }
+
+  private struct Session: Versioned {
     var version = 1
     var announced: [String] = []
   }
 
-  private struct Agent: Codable {
+  private struct Agent: Versioned {
     var version = 1
     var blocks: [Double] = []
   }
@@ -87,7 +91,7 @@ public struct HookStateStore: Sendable {
   }
 
   /// A document that does not parse is set aside, so that the next turn starts afresh.
-  private func load<Document: Codable>(_ path: String, or empty: Document) throws -> Document {
+  private func load<Document: Versioned>(_ path: String, or empty: Document) throws -> Document {
     guard try NoFollow.exists(path) else { return empty }
     try FileTrust.check(path: path, kind: .regularFile, label: "hook state", callerID: callerID)
     var info = stat()
@@ -95,14 +99,20 @@ public struct HookStateStore: Sendable {
       throw Fault(description: "hook state \(path) is over \(HookLimits.stateBytes) bytes")
     }
     let data = try NoFollow.readData(path)
+    let document: Document
     do {
-      return try JSONDecoder().decode(Document.self, from: data)
+      document = try JSONDecoder().decode(Document.self, from: data)
     } catch {
       guard rename(path, "\(path).broken") == 0 else {
         throw Fault(description: "hook state \(path) is broken and cannot be set aside")
       }
       throw Fault(description: "hook state \(path) was broken and is set aside: \(error)")
     }
+    // Left in place: a later release may have written it.
+    guard document.version == 1 else {
+      throw Fault(description: "hook state \(path) has version \(document.version)")
+    }
+    return document
   }
 
   private func save(_ document: some Encodable, to path: String) throws {
