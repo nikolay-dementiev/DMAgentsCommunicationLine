@@ -16,8 +16,12 @@ extension AgentMailApp {
       do {
         let record = try JSONOutbox(directory: "\(context.stateDir)/outbox").load(mailID: mailID)
         guard let record else { throw SendError.unknownMailID(mailID) }
-        if let refusal = context.fileSendRefusal { return staleSettings(refusal, json: json) }
-        let report = try await context.set.resend(mailID: mailID)
+        // Only a copy still to be written to the file mailbox needs fresh settings.
+        if let refusal = context.fileSendRefusal, needsOnlyTheMailbox(record) {
+          return staleSettings(refusal, json: json)
+        }
+        let report = try await context.set.resend(
+          mailID: mailID, refused: context.fileSendRefusal.map { [.file: $0] } ?? [:])
         return result(
           Renderers.send(
             mailID: mailID, to: record.to, route: record.route, report: report,
@@ -46,6 +50,11 @@ extension AgentMailApp {
     case .wait(let running, let poll):
       return try await wait(context, running: running, pollSeconds: poll)
     }
+  }
+
+  private func needsOnlyTheMailbox(_ record: OutboxRecord) -> Bool {
+    RouteTable.route(for: record.route) == [.file]
+      && record.results[ChannelID.file.rawValue] != .delivered
   }
 
   func send(

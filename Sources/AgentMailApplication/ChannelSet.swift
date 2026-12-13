@@ -55,7 +55,10 @@ public struct ChannelSet: Sendable {
     return try await deliver(record, to: peer)
   }
 
-  public func resend(mailID: String) async throws -> SendReport {
+  /// A channel in `refused` is not written now; its reason is reported in place of an attempt and
+  /// the record keeps its copy as missing.
+  public func resend(mailID: String, refused: [ChannelID: String] = [:]) async throws -> SendReport
+  {
     let stored: OutboxRecord?
     do {
       stored = try outbox.load(mailID: mailID)
@@ -66,23 +69,27 @@ public struct ChannelSet: Sendable {
     guard let peer = peers.first(where: { $0.name == record.to }) else {
       throw SendError.unknownPeer(record.to)
     }
-    return try await deliver(record, to: peer)
+    return try await deliver(record, to: peer, refused: refused)
   }
 
   // MARK: - Delivery
 
-  private func deliver(_ start: OutboxRecord, to peer: Peer) async throws -> SendReport {
+  private func deliver(
+    _ start: OutboxRecord, to peer: Peer, refused: [ChannelID: String] = [:]
+  ) async throws -> SendReport {
     var record = start
     let configured = Set(channels.map(\.id))
     let route = RouteTable.route(for: record.route)
     var results: [ChannelResult] = []
 
     for id in route {
-      results.append(try await attempt(id, role: .route, record: &record, peer: peer))
+      results.append(
+        try await attempt(id, role: .route, record: &record, peer: peer, refused: refused))
     }
     if !results.contains(where: { $0.outcome.isDelivered }) {
       for id in RouteTable.failover(for: peer, route: route, configured: configured) {
-        results.append(try await attempt(id, role: .failover, record: &record, peer: peer))
+        results.append(
+          try await attempt(id, role: .failover, record: &record, peer: peer, refused: refused))
         events.record(Event(kind: "failover", channel: id, mailID: record.mailID))
       }
     }
@@ -95,10 +102,14 @@ public struct ChannelSet: Sendable {
   }
 
   private func attempt(
-    _ id: ChannelID, role: ChannelResult.Role, record: inout OutboxRecord, peer: Peer
+    _ id: ChannelID, role: ChannelResult.Role, record: inout OutboxRecord, peer: Peer,
+    refused: [ChannelID: String]
   ) async throws -> ChannelResult {
     if record.results[id.rawValue] == .delivered {
       return ChannelResult(channel: id, role: role, outcome: .alreadyThere)
+    }
+    if let reason = refused[id] {
+      return ChannelResult(channel: id, role: role, outcome: .skipped(reason))
     }
     guard let channel = channels.first(where: { $0.id == id }) else {
       record.results[id.rawValue] = .failed
