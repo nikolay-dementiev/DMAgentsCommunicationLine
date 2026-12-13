@@ -49,6 +49,8 @@ struct MailInstall {
   let layout: MailLayout
   let executableFolder: URL
   let files: any MailFiles
+  /// Names the rollback folder.
+  let now: @Sendable () -> Date
 
   func plan() throws -> Plan {
     let programs = try MailLayout.programNames.map { name in
@@ -58,6 +60,8 @@ struct MailInstall {
       }
       return (name: name, data: try Data(contentsOf: source))
     }
+    // First of all, because a look at anything inside goes through a linked folder unnoticed.
+    try layout.requirePlainFolders()
     if try FileKind(at: layout.manifestURL) == .absent,
       let handMade = try HandMadeInstall.found(in: layout)
     {
@@ -86,7 +90,7 @@ struct MailInstall {
     // Listed before the old manifest moves and before anything is copied, so that a run which
     // stops half way is one of ours and the next one finishes it.
     try files.write(try manifest.encoded(), to: layout.manifestURL, mode: 0o600)
-    kept = try moveHandMadeManifest(into: rollbacks) ?? kept
+    kept = try layout.moveHandMadeManifest(into: rollbacks, with: files) ?? kept
     try files.makeFolder(layout.binFolder, mode: 0o700)
     for program in plan.programs {
       try files.write(program.data, to: layout.program(program.name), mode: 0o755)
@@ -118,7 +122,7 @@ struct MailInstall {
     formatter.locale = Locale(identifier: "en_US_POSIX")
     formatter.timeZone = TimeZone(identifier: "UTC")
     formatter.dateFormat = "yyyyMMdd-HHmmss"
-    let base = MailManifest.Rollback.folderPrefix + formatter.string(from: Date())
+    let base = MailManifest.Rollback.folderPrefix + formatter.string(from: now())
     var name = base
     var number = 1
     while try FileKind(at: layout.folder.appendingPathComponent(name)) != .absent {
@@ -128,16 +132,24 @@ struct MailInstall {
     return name
   }
 
+  static func sha256(_ data: Data) -> String {
+    SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+  }
+}
+
+extension MailLayout {
   /// Moves `manifest.txt` into the rollback folder it was recorded for, when it is still beside
   /// `bin/`. Left there, a later uninstall would leave what looks like half an install by hand.
-  private func moveHandMadeManifest(into rollbacks: [MailManifest.Rollback]) throws -> String? {
-    let source = layout.handMadeManifestURL
+  func moveHandMadeManifest(into rollbacks: [MailManifest.Rollback], with files: any MailFiles)
+    throws -> String?
+  {
+    let source = handMadeManifestURL
     guard try FileKind(at: source) == .file else { return nil }
     let hash = MailInstall.sha256(try Data(contentsOf: source))
-    let recorded = MailManifest.File(name: MailLayout.handMadeManifestName, sha256: hash)
+    let recorded = MailManifest.File(name: Self.handMadeManifestName, sha256: hash)
     for rollback in rollbacks.reversed() where rollback.files.contains(recorded) {
-      let folder = layout.folder.appendingPathComponent(rollback.folder, isDirectory: true)
-      let target = folder.appendingPathComponent(MailLayout.handMadeManifestName)
+      let folder = folder.appendingPathComponent(rollback.folder, isDirectory: true)
+      let target = folder.appendingPathComponent(Self.handMadeManifestName)
       guard try FileKind(at: folder) == .folder, try FileKind(at: target) == .absent else {
         continue
       }
@@ -147,20 +159,18 @@ struct MailInstall {
     return nil
   }
 
-  static func sha256(_ data: Data) -> String {
-    SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
-  }
-}
-
-extension MailLayout {
-  /// No link and nothing of another kind where an install writes or an uninstall removes.
-  func requirePlainPlaces() throws {
+  func requirePlainFolders() throws {
     for place in [folder, binFolder] {
       let kind = try FileKind(at: place)
       guard kind == .absent || kind == .folder else {
         throw InstallError.mailRefused("\(place.path) is not a folder of its own")
       }
     }
+  }
+
+  /// No link and nothing of another kind where an install writes or an uninstall removes.
+  func requirePlainPlaces() throws {
+    try requirePlainFolders()
     let places = [manifestURL, handMadeManifestURL] + Self.programNames.map(program)
     for place in places {
       let kind = try FileKind(at: place)

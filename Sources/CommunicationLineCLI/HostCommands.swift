@@ -101,7 +101,10 @@ public struct SystemHostCommands: HostCommands {
       report.ownerTokenIssued
         ? "owner token file: \(report.ownerTokenPath)"
         : "owner token file kept: \(report.ownerTokenPath)",
-    ] + (report.mail.map(Self.lines) ?? [])
+    ]
+      + (report.mail.map(Self.lines) ?? [
+        "mail programs: left as they are; run install of a release to place them"
+      ])
   }
 
   private static func lines(_ mail: MailInstallReport) -> [String] {

@@ -56,8 +56,9 @@ extension UninstallError: CustomStringConvertible {
     case .unsafeMailInstall(let reason): return "\(reason); nothing was removed"
     case .noStore:
       return
-        "only the mail programs are installed here, so there is no data to delete; "
-        + "run commline uninstall without --delete-data; nothing was removed"
+        "only the mail programs are installed here, and --delete-data deletes the store of commline: "
+        + "run commline uninstall without it; a store kept by an earlier uninstall is deleted by "
+        + "commline install and then commline uninstall --delete-data; nothing was removed"
     case .serviceRunning(let storeFolder):
       return
         "a commline service is still running on \(storeFolder), so nothing was deleted; "
@@ -104,7 +105,10 @@ public struct Uninstaller {
     guard userID != 0 else { throw UninstallError.refusedAsRoot }
     // Read before launchd is asked anything: a mail install that cannot be trusted refuses it all.
     let mail = try installedMail()
-    if let mail, !FileManager.default.fileExists(atPath: layout.manifestURL.path) {
+    // A launch agent with no manifest is an install of commline that lost it, not a mail-only one.
+    let commlineFiles = [layout.manifestURL, layout.plistURL]
+    if let mail, !commlineFiles.contains(where: { FileManager.default.fileExists(atPath: $0.path) })
+    {
       return try removeMailOnly(mail, deleteData: deleteData)
     }
     let manifest = try readManifest()
@@ -129,9 +133,9 @@ public struct Uninstaller {
     let holding = deleteData ? try acquireStore(manifest) : nil
     defer { holding?.release() }
     if deleteData { try requireNoPendingMail(manifest) }
-    var removed = try remove(manifest)
-    // Before the manifest of commline, so that a failure here can be retried.
-    if let mail { removed += try removeMail(mail) }
+    // Before anything of commline, so that a failure here leaves `commline install` to run.
+    var removed = try mail.map(removeMail) ?? []
+    removed += try remove(manifest)
     // The store goes before the manifest, so that a failure here can be retried.
     if deleteData { try removeStore(manifest) }
     removed += try removeManifest()
@@ -155,7 +159,7 @@ public struct Uninstaller {
     } catch InstallError.mailRefused(let reason) {
       throw UninstallError.unsafeMailInstall(reason)
     } catch {
-      throw UninstallError.filesystem("the mail folder could not be read: \(error)")
+      throw UninstallError.unsafeMailInstall("the mail folder could not be checked: \(error)")
     }
   }
 
@@ -170,6 +174,12 @@ public struct Uninstaller {
   /// touched: the mail data and the rollback folders are not listed as programs.
   private func removeMail(_ mail: MailManifest) throws -> [String] {
     var removed: [String] = []
+    // A take-over that stopped before this move would leave a list no later install can match.
+    do {
+      _ = try mailLayout.moveHandMadeManifest(into: mail.rollbacks, with: HostMailFiles())
+    } catch {
+      throw UninstallError.filesystem("manifest.txt could not be moved: \(error)")
+    }
     for file in mail.programs {
       let path = mailLayout.program(file.name).path
       if try unlinkFile(path) { removed.append(path) }

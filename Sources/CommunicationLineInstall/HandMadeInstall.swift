@@ -12,7 +12,12 @@ struct HandMadeInstall {
   static func found(in layout: MailLayout) throws -> HandMadeInstall? {
     let bin = try FileKind(at: layout.binFolder)
     let manifest = try FileKind(at: layout.handMadeManifestURL)
-    if bin == .absent, manifest == .absent { return nil }
+    // Without a list and without one of the programs there is nothing of an install to take over:
+    // an uninstall leaves `bin/` behind when a file it did not place is in it.
+    if manifest == .absent {
+      let present = try programNamesPresent(in: layout, binKind: bin)
+      if present.isEmpty { return nil }
+    }
     var differences: [String] = []
     let listed = try listedHashes(in: layout, kind: manifest, differences: &differences)
     var programs: [(name: String, data: Data)] = []
@@ -45,6 +50,13 @@ struct HandMadeInstall {
     }
     return HandMadeInstall(
       programs: programs, manifest: try Data(contentsOf: layout.handMadeManifestURL))
+  }
+
+  private static func programNamesPresent(in layout: MailLayout, binKind: FileKind) throws
+    -> [String]
+  {
+    guard binKind == .folder else { return [] }
+    return try MailLayout.programNames.filter { try FileKind(at: layout.program($0)) != .absent }
   }
 
   /// The hashes `manifest.txt` names, or nil when there is no list to compare with.

@@ -24,7 +24,7 @@ public enum InstallError: Error, Equatable {
   /// What is in the mail folder is not something this install may write over.
   case mailRefused(String)
   /// The mail programs were checked and then one of the writes failed.
-  case mailIncomplete(reason: String, serviceInstalled: Bool)
+  case mailIncomplete(reason: String, serviceInstalled: Bool, mailFolder: String?)
   /// The failure came after this run stopped the service of this home and before it started it
   /// again, so the service is not running.
   indirect case serviceStopped(InstallError)
@@ -61,10 +61,13 @@ extension InstallError: CustomStringConvertible {
     case .filesystem(let reason): return "a file could not be written: \(reason)"
     case .mailRefused(let reason):
       return "the mail programs were not installed: \(reason); nothing was changed"
-    case .mailIncomplete(let reason, let serviceInstalled):
+    case .mailIncomplete(let reason, let serviceInstalled, let mailFolder):
+      let kept = mailFolder.map {
+        "; the files of the install made by hand are kept in \($0)/rollback-*"
+      }
       return (serviceInstalled ? "commline and its service are installed, but " : "")
-        + "the mail programs were not all placed: \(reason); run the same command again, "
-        + "it finishes them"
+        + "the mail programs were not all placed: \(reason); fix the cause and run the same command "
+        + "again, it finishes them" + (kept ?? "")
     case .serviceStopped(let cause):
       return "\(cause); the service of this home was stopped and is not running: "
         + "run commline install again to start it"
@@ -111,12 +114,13 @@ public struct Installer {
   private let connect: (String) -> any ServiceConnection
   private let readinessSeconds: TimeInterval
   private let mailFiles: any MailFiles
+  private let now: @Sendable () -> Date
 
   public init(
     layout: HostLayout, executableFolder: URL, userID: UInt32, launchd: any LaunchdControl,
     readiness: any ServiceReadiness, connect: @escaping (String) -> any ServiceConnection,
     readinessSeconds: TimeInterval = Installer.readinessSeconds,
-    mailFiles: any MailFiles = HostMailFiles()
+    mailFiles: any MailFiles = HostMailFiles(), now: @escaping @Sendable () -> Date = { Date() }
   ) {
     self.layout = layout
     self.executableFolder = executableFolder
@@ -126,6 +130,7 @@ public struct Installer {
     self.connect = connect
     self.readinessSeconds = readinessSeconds
     self.mailFiles = mailFiles
+    self.now = now
   }
 
   /// Places the five mail programs and their manifest. No store, no token, no launch agent, and
@@ -183,7 +188,8 @@ public struct Installer {
 
   private var mail: MailInstall {
     MailInstall(
-      layout: MailLayout(home: layout.home), executableFolder: executableFolder, files: mailFiles)
+      layout: MailLayout(home: layout.home), executableFolder: executableFolder, files: mailFiles,
+      now: now)
   }
 
   private func preparedMail() throws -> MailInstall.Plan {
@@ -192,7 +198,7 @@ public struct Installer {
     } catch let error as InstallError {
       throw error
     } catch {
-      throw InstallError.filesystem("\(error)")
+      throw InstallError.mailRefused("the mail folder could not be checked: \(error)")
     }
   }
 
@@ -204,7 +210,9 @@ public struct Installer {
     do {
       return try mail.apply(plan)
     } catch {
-      throw InstallError.mailIncomplete(reason: "\(error)", serviceInstalled: serviceInstalled)
+      throw InstallError.mailIncomplete(
+        reason: "\(error)", serviceInstalled: serviceInstalled,
+        mailFolder: plan.handMade == nil ? nil : MailLayout(home: layout.home).folder.path)
     }
   }
 

@@ -50,14 +50,17 @@ In this order:
 command file.
 
 The installed `commline` has no mail programs beside it, so `install` run by it leaves them as they are.
-To upgrade them, run `install` of the new release from the folder it was built or unpacked into.
+To upgrade them, run `install` of the new release from the folder it was built or unpacked into; the
+installed `commline` says that it left them.
 
 If writing one of them fails, the message says what is already installed and to run the same command again,
 which finishes them.
 
 The install records what it placed in `commline-mail-manifest.json`. Over its own install it replaces each
 program by writing a new file and renaming it over the old one, so a running `agent-mail wait` goes on and
-still wakes. It never writes, moves or removes the mail data: state folders, mailboxes, settings.
+still wakes. It never writes, moves or removes the mail data: state folders, mailboxes, settings. A program
+that was rebuilt or replaced by hand after the install is replaced by the next install, and removed by
+uninstall, without a copy: keep your own build elsewhere.
 
 The install writes nothing and says why when it finds a symbolic link, or anything that is not a plain file
 or folder, where it would write, or a `commline-mail-manifest.json` it cannot read or did not write.
@@ -178,10 +181,13 @@ The store is removed before the manifest, so a failed `--delete-data` can be rep
 Uninstall also removes the mail programs that `commline-mail-manifest.json` lists, then that manifest, and
 `bin/` when it is then empty. It keeps the mail data and every rollback folder, and prints the rollback
 folders. Without that manifest it removes no mail program. A mail manifest it cannot trust, or a link where a
-listed program should be, refuses the whole uninstall before anything is removed or stopped.
+listed program should be, refuses the whole uninstall before anything is removed or stopped. The mail
+programs go before the files of commline. A file uninstall did not place keeps `bin/`, and a later install
+goes through.
 
 After `install --mail-only`, uninstall removes only the mail programs and asks launchd nothing.
-`--delete-data` is then refused, because there is no store.
+`--delete-data` is then refused: it deletes the store of commline, which this install does not have. A store
+kept by an earlier uninstall is deleted by `install` and then `uninstall --delete-data`.
 
 Installing again on a kept store reuses the database and the owner token.
 
