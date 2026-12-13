@@ -141,6 +141,22 @@ struct HookStopTests {
     #expect(result.err.contains("wake.json"), "\(result.err)")
   }
 
+  @Test func test_stop_whenTheStateCannotBeWritten_isSilentAndLogged() async throws {
+    try await boundWithMail()
+    let hook = "\(harness.world.stateDir)/hook"
+    try FileManager.default.createDirectory(
+      atPath: hook, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+    try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: hook)
+    defer {
+      try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: hook)
+    }
+
+    let result = await harness.stop()
+
+    #expect(result.status == 0 && result.out.isEmpty, "no record, no forced turn: \(result.out)")
+    #expect(harness.generalLog.contains("state"), "\(harness.generalLog)")
+  }
+
   @Test func test_stop_whenTheMailCannotBeCounted_isSilentAndLogged() async throws {
     try await boundWithMail()
     try harness.world.script("exit 1")

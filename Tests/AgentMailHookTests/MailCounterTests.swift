@@ -1,4 +1,5 @@
 import AgentMailAdapters
+import AgentMailDomain
 import AgentMailApplication
 import AgentMailHook
 import AgentMailTestSupport
@@ -51,6 +52,22 @@ struct MailCounterTests {
 
     #expect(world.folder.read("box/MAILBOX.md") == before, "mailbox")
     #expect(!world.folder.exists("box/ALPHA.seen"), "no cursor")
+  }
+
+  /// A handled message whose copy still waits is the next `inbox` call's work, not the hook's.
+  @Test func test_count_doesNotFinishTheAcknowledgingOfHandledMail() async throws {
+    try world.deliver("one")
+    let first = try waiting(await world.counter().count(world.binding))
+    let ledger = JSONLLedger(
+      path: "\(world.stateDir)/ledger.jsonl", lockPath: "\(world.stateDir)/ledger.lock")
+    let shown = try #require(first.keys.first)
+    let key = try #require(ItemKey(parsing: shown))
+    try ledger.markHandled(key)
+
+    let value = try waiting(await world.counter().count(world.binding))
+
+    #expect(value.keys.isEmpty, "handled")
+    #expect(!world.folder.exists("box/ALPHA.seen"), "no cursor moved")
   }
 
   @Test func test_count_whenTheScriptFails_skipsEvenWithACache() async throws {
