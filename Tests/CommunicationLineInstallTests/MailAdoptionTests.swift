@@ -162,6 +162,24 @@ struct MailAdoptionTests {
     #expect(world.launchd.calls.isEmpty, "the service is not touched")
   }
 
+  @Test func test_aHandMadeInstallBehindALinkedFolder_isRefusedAndNothingIsWritten() throws {
+    let world = try MailWorld()
+    try world.installByHand()
+    let manager = FileManager.default
+    let elsewhere = world.home.url.appendingPathComponent("elsewhere")
+    try manager.moveItem(at: world.folder, to: elsewhere)
+    try manager.createSymbolicLink(at: world.folder, withDestinationURL: elsewhere)
+    let before = try world.snapshot()
+
+    let error = #expect(throws: InstallError.self) {
+      _ = try world.installer.installMailPrograms()
+    }
+
+    let message = "\(try #require(error))"
+    #expect(message.contains("is not a folder of its own"), "the link is named: \(message)")
+    #expect(try world.snapshot() == before, "nothing is written through it")
+  }
+
   @Test func test_everyDifferenceIsNamedAtOnce() throws {
     let world = try MailWorld()
     try world.installByHand()
@@ -192,6 +210,44 @@ struct MailAdoptionTests {
       stops += 1
     }
     #expect(stops >= 12, "every write of a take-over was a stopping point: \(stops)")
+  }
+
+  private func uninstall(_ world: MailWorld) throws {
+    _ = try Uninstaller(
+      layout: HostLayout(home: world.home.url), userID: 501, launchd: world.launchd,
+      pendingMail: StorePendingMailCounter()
+    ).uninstall(deleteData: false)
+  }
+
+  /// Finder leaves such a file, and uninstall keeps what it did not place.
+  @Test func test_installAfterUninstall_withAFileLeftInBin_goesThrough() throws {
+    let world = try MailWorld()
+    _ = try world.installer.installMailPrograms()
+    try world.write("x", to: world.bin.appendingPathComponent(".DS_Store"))
+    try uninstall(world)
+
+    _ = try world.healthyInstaller().installMailPrograms()
+
+    let program = world.bin.appendingPathComponent("agent-mail")
+    #expect(try Data(contentsOf: program) == Data("new agent-mail".utf8), "it is placed again")
+  }
+
+  @Test func test_uninstallOfAStoppedTakeOver_leavesAHomeThatInstallsAgain() throws {
+    // Stopped where our manifest is written and the old one has not moved yet.
+    let world = try MailWorld(files: StoppingFiles(allowed: 8))
+    try world.installByHand()
+    #expect(throws: InstallError.self) { _ = try world.installer.installMailPrograms() }
+    #expect(
+      FileManager.default.fileExists(atPath: world.handMadeManifest.path), "it has not moved")
+
+    try uninstall(world)
+
+    #expect(
+      !FileManager.default.fileExists(atPath: world.handMadeManifest.path),
+      "uninstall finishes the move")
+    let kept = try world.snapshot().keys.filter { $0.hasSuffix("manifest.txt") }
+    #expect(kept.count == 1 && kept.allSatisfy { $0.contains("rollback-") }, "kept: \(kept)")
+    _ = try world.healthyInstaller().installMailPrograms()
   }
 
   @Test(arguments: [false, true])
