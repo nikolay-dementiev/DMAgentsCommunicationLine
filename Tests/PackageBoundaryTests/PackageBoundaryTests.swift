@@ -21,6 +21,7 @@ struct PackageBoundaryTests {
   private static let allowedPrograms: [String: Set<String>] = [
     "AgentMailAdaptersTests": commlinePrograms,
     "AgentMailCLITests": ["agent-mail"],
+    "AgentMailHookTests": commlinePrograms,
     "AgentMailKitTests": mailPrograms,
   ]
 
