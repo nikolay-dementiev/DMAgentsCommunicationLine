@@ -43,8 +43,9 @@ In this order:
 
 ## The mail programs
 
-`agent-mail`, `mail-settings`, `mail-flip`, `mail-status` and `mail-retire` are placed into
+`agent-mail`, `mail-settings`, `mail-flip`, `mail-status`, `mail-retire` and `mail-hook` are placed into
 `Library/Application Support/agent-mail/bin/`. Each prints the release it belongs to with `--version`.
+[`mail-hook`](agent-mail/hooks.md) does nothing until you add an entry for it to a client.
 
 `install --mail-only` places only them. It asks launchd nothing and writes no store, token, LaunchAgent or
 command file.
@@ -83,7 +84,12 @@ move the `agent-mail` folder aside and install again. There is no option to forc
 A take-over first copies the five programs into a new folder `rollback-<yyyyMMdd-HHmmss>` (UTC, mode 0700)
 beside `bin/`, records their hashes in the mail manifest, and moves `manifest.txt` into that folder. A run
 that stops half way is finished by running the same command again. To go back, copy the programs from that
-folder into `bin/`.
+folder into `bin/`; `mail-hook`, which the install by hand did not have, can then be removed together with
+the hook entries that name it.
+
+`mail-hook` is not part of an install made by hand. A file at `bin/mail-hook` that the mail manifest does
+not list is never overwritten: the install is refused until it is moved aside. An installer of a release
+without `mail-hook` refuses a mail manifest that names it.
 
 ## What it writes
 
@@ -100,7 +106,7 @@ folder into `bin/`.
 | `Library/Application Support/commline/manifest.json` | 0600 | every file and registration the install made |
 | `Library/LaunchAgents/com.commline.service.plist` | 0644 | the LaunchAgent |
 | `Library/Application Support/agent-mail/` | 0700 when the install makes it | the mail folder |
-| `Library/Application Support/agent-mail/bin/<mail program>` | 0755 | the five mail programs |
+| `Library/Application Support/agent-mail/bin/<mail program>` | 0755 | the mail programs |
 | `Library/Application Support/agent-mail/commline-mail-manifest.json` | 0600 | the mail programs, their hashes and the rollback folders |
 | `Library/Application Support/agent-mail/rollback-*/` | 0700 | only after a take-over: the programs and `manifest.txt` as they were |
 | `.claude/commands/commline-<name>.md` | 0600 | a mail command, only when `agent add --client claude-code` wrote one |
@@ -184,6 +190,7 @@ folders. Without that manifest it removes no mail program. A mail manifest it ca
 listed program should be, refuses the whole uninstall before anything is removed or stopped. The mail
 programs go before the files of commline. A file uninstall did not place keeps `bin/`, and a later install
 goes through.
+Uninstall cannot edit the configuration of a client: remove the hook entries that name `mail-hook` yourself.
 
 After `install --mail-only`, uninstall removes only the mail programs and asks launchd nothing.
 `--delete-data` is then refused: it deletes the store of commline, which this install does not have. A store
