@@ -175,7 +175,6 @@ struct HostJSONDocumentTests {
   @Test func test_install_byTheInstalledCommline_saysTheMailProgramsWereLeft() throws {
     let world = try World()
     _ = world.run(["install"])
-    world.output = ""
 
     _ = world.runInstalled(["install"])
 
