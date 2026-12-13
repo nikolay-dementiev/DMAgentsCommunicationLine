@@ -141,7 +141,10 @@ public struct CommandRunner {
     case ["install"]:
       try check(invocation, positionals: [])
       let asJSON = invocation.flags.contains("json")
-      lines = { try host.install(home: invocation.single("home"), asJSON: asJSON) }
+      let mailOnly = invocation.flags.contains("mail-only")
+      lines = {
+        try host.install(home: invocation.single("home"), mailOnly: mailOnly, asJSON: asJSON)
+      }
     case ["uninstall"]:
       try check(invocation, positionals: [])
       let asJSON = invocation.flags.contains("json")

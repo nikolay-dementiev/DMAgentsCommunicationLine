@@ -18,8 +18,9 @@ public struct AgentCheckOutput: Equatable, Sendable {
 /// Each returns the lines to print.
 public protocol HostCommands {
   /// Installs under `home`, or under the home folder of the caller when nil. Returns the one JSON
-  /// line of the document when `asJSON`.
-  func install(home: String?, asJSON: Bool) throws -> [String]
+  /// line of the document when `asJSON`. With `mailOnly` it places only the mail programs: no
+  /// service, store or owner token.
+  func install(home: String?, mailOnly: Bool, asJSON: Bool) throws -> [String]
   /// Removes what the install wrote under `home`, or under the home folder of the caller when nil.
   /// The store stays unless `deleteData` is set and no mail is pending.
   func uninstall(home: String?, deleteData: Bool, asJSON: Bool) throws -> [String]
@@ -82,11 +83,16 @@ public struct SystemHostCommands: HostCommands {
     HostLayout(home: home.map { URL(fileURLWithPath: $0, isDirectory: true) } ?? defaultHome)
   }
 
-  public func install(home: String?, asJSON: Bool) throws -> [String] {
-    let report = try Installer(
+  public func install(home: String?, mailOnly: Bool, asJSON: Bool) throws -> [String] {
+    let installer = Installer(
       layout: layout(for: home), executableFolder: executableFolder, userID: userID,
-      launchd: launchd, readiness: readiness, connect: connect
-    ).install()
+      launchd: launchd, readiness: readiness, connect: connect)
+    if mailOnly {
+      let report = try installer.installMailPrograms()
+      if asJSON { return [try Self.line(report.jsonValue)] }
+      return [report.upgraded ? "upgraded" : "installed"] + Self.lines(report)
+    }
+    let report = try installer.install()
     if asJSON { return [try Self.line(report.jsonValue)] }
     return [
       report.upgraded ? "upgraded" : "installed",
@@ -95,7 +101,12 @@ public struct SystemHostCommands: HostCommands {
       report.ownerTokenIssued
         ? "owner token file: \(report.ownerTokenPath)"
         : "owner token file kept: \(report.ownerTokenPath)",
-    ]
+    ] + (report.mail.map(Self.lines) ?? [])
+  }
+
+  private static func lines(_ mail: MailInstallReport) -> [String] {
+    ["mail programs: \(mail.programsFolder)"]
+      + (mail.rollbackFolder.map { ["mail rollback: \($0)"] } ?? [])
   }
 
   public func uninstall(home: String?, deleteData: Bool, asJSON: Bool) throws -> [String] {
