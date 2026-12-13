@@ -74,6 +74,10 @@ The first line that holds. The set may grow in a later release, so a reader acce
 | notify | Nothing delivers it by itself and the session asked for the person to be told |
 | none | Nothing reaches the agent, or the principal is disabled |
 
+`notify` says what the session asked for, also after the session ended; this release has no program that sends
+the notification. A principal with that reach is not counted in `not_reachable_with_pending`. A `busy` turn is
+taken as last reported, however old, while the process of the session runs.
+
 A client that reports the coverage `wakes` is not reached that way unless a `wait` is parked. A session is `ended`
 once its process is gone or its process id belongs to another process; reading the document changes nothing in
 the database.

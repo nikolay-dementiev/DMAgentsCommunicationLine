@@ -108,6 +108,11 @@ public struct PresenceService: SessionReading {
     return ClientProcess(id: id, startMilliseconds: running.startMilliseconds)
   }
 
+  /// The characters that are not seen or that reorder a line, so an id cannot disguise itself.
+  private static let hidden: Set<Unicode.GeneralCategory> = [
+    .control, .format, .lineSeparator, .paragraphSeparator,
+  ]
+
   private static func check(_ report: SessionReport) throws {
     let allowed = "abcdefghijklmnopqrstuvwxyz0123456789-".unicodeScalars
     guard (1...clientLimit).contains(report.client.utf8.count),
@@ -116,11 +121,12 @@ public struct PresenceService: SessionReading {
       throw PresenceError.invalid("client must be 1 to \(clientLimit) of a-z, 0-9 and hyphen")
     }
     guard (1...sessionIDLimit).contains(report.sessionID.utf8.count),
-      !report.sessionID.unicodeScalars.contains(where: { $0.properties.generalCategory == .control }
-      )
+      !report.sessionID.unicodeScalars.contains(where: {
+        hidden.contains($0.properties.generalCategory)
+      })
     else {
       throw PresenceError.invalid(
-        "session_id must be 1 to \(sessionIDLimit) bytes without control characters")
+        "session_id must be 1 to \(sessionIDLimit) bytes without control or format characters")
     }
   }
 }

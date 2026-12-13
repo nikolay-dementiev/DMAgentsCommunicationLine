@@ -55,13 +55,16 @@ public final class SQLitePresenceStore: PresenceStore {
   }
 
   private static func entry(_ row: [SQLiteValue]) throws -> (PrincipalID, Presence) {
-    guard case .text(let principal) = row[0], case .text(let client) = row[1],
+    guard case .text(let principal) = row[0] else {
+      throw StoreError.invalidStoredIdentity("presence")
+    }
+    guard case .text(let client) = row[1],
       case .text(let coverageName) = row[2], let coverage = ClientCoverage(rawValue: coverageName),
       case .integer(let notify) = row[3], case .text(let session) = row[4],
       case .text(let stateName) = row[5], let state = SessionState(rawValue: stateName),
       case .text(let turnName) = row[6], let turn = TurnState(rawValue: turnName),
       case .integer(let reported) = row[9]
-    else { throw StoreError.invalidStoredIdentity("presence") }
+    else { throw StoreError.invalidStoredIdentity("presence of \(principal)") }
     return (
       PrincipalID(principal),
       Presence(
