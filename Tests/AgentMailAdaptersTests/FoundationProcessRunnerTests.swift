@@ -84,7 +84,7 @@ import Testing
 
   @Test func aChildThatIgnoresTermIsKilled() async throws {
     let started = ContinuousClock.now
-    let r = try await runner.run(sh("trap '' TERM; exec sleep 3600"), timeout: .milliseconds(300))
+    let r = try await runner.run(sh("trap '' TERM; exec sleep 3600"), timeout: .seconds(3))
     #expect(r.timedOut, "timed out")
     #expect(ContinuousClock.now - started < .seconds(hangGuard), "SIGKILL follows SIGTERM")
   }

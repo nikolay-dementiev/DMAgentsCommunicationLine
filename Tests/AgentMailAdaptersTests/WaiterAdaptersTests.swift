@@ -198,10 +198,12 @@ private final class FlagBox: @unchecked Sendable {
     let parked = try await eventually { try await world.service.waitProcessCount() == 1 }
     #expect(parked, "one `commline wait` is parked")
     waiting.cancel()
+    let gone = try await eventually { try await world.service.waitProcessCount() == 0 }
+    #expect(gone, "the child was stopped with the caller")
+    // A call whose child was left running has nothing to report yet: it is not waited for.
+    guard gone else { return }
     await #expect(throws: CancellationError.self, "a cancel is reported as a cancel") {
       _ = try await waiting.value
     }
-    let gone = try await eventually { try await world.service.waitProcessCount() == 0 }
-    #expect(gone, "the child was stopped with the caller")
   }
 }
