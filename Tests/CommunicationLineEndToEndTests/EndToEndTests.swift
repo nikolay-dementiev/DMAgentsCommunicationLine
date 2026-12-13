@@ -155,3 +155,19 @@ struct EndToEndTests {
     #expect(await piped.waitForExit(seconds: 20) == 0, "a token on standard input works")
   }
 }
+
+/// A terminal that was closed leaves a standard error nothing can be written to. The exit status
+/// still has to say what happened.
+struct ClosedStandardErrorEndToEndTests {
+  @Test func test_aFailureWithAClosedStandardError_keepsItsExitStatus() async throws {
+    let commline = try builtExecutable("commline").path
+
+    let status = try await offPool { () throws -> Int32? in
+      let child = try Child(
+        URL(fileURLWithPath: "/bin/sh"), ["-c", "exec \"$0\" no-such-command 2>&-", commline])
+      return child.waitForExit(seconds: 30)
+    }
+
+    #expect(status == 2, "a usage error, not a crash")
+  }
+}
