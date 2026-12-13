@@ -124,7 +124,10 @@ public struct HookApp: Sendable {
     }
     guard let config else { return skip("\(arguments.config) does not exist") }
     guard let binding = config.binding(client: arguments.client, directory: hook.directory) else {
-      return Result()
+      guard let above = config.binding(client: arguments.client, above: hook.directory) else {
+        return Result()
+      }
+      return skip("the session is below the folder bound to \(above.agent.name), not in it")
     }
     agent = " \(binding.agent.name)"
     switch hook.stopHookActive {

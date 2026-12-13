@@ -71,6 +71,17 @@ public struct WakeConfig: Sendable, Equatable {
     }
   }
 
+  /// The entry whose folder `directory` is strictly below. It never stands for that folder; it
+  /// is what the log names when a session has moved down into it.
+  public func binding(client: ClientKind, above directory: String) -> WakeBinding? {
+    var folder = (directory as NSString).standardizingPath
+    while folder != "/" && !folder.isEmpty {
+      folder = (folder as NSString).deletingLastPathComponent
+      if let found = binding(client: client, directory: folder) { return found }
+    }
+    return nil
+  }
+
   private func validate() throws {
     var seen: Set<String> = []
     for binding in agents {
@@ -94,7 +105,7 @@ public struct WakeConfig: Sendable, Equatable {
 
   /// Absolute, and without a control character: a path is printed into the wake text.
   public static func check(path: String) throws {
-    guard path.hasPrefix("/"), !hasControlCharacter(path), !hasBacktick(path) else {
+    guard path.hasPrefix("/"), !hasHiddenCharacter(path), !hasBacktick(path) else {
       throw Fault(description: "not an absolute plain path: \(path.debugDescription)")
     }
   }
@@ -102,15 +113,19 @@ public struct WakeConfig: Sendable, Equatable {
   /// What the facade accepts as a name, and no leading hyphen that a program would read as a flag.
   public static func check(name: String) throws {
     guard !name.isEmpty, name.count <= 64, !name.hasPrefix("."), !name.hasPrefix("-"),
-      !name.contains("/"), !hasControlCharacter(name), !hasBacktick(name)
+      !name.contains("/"), !hasHiddenCharacter(name), !hasBacktick(name)
     else { throw Fault(description: "not an agent name: \(name.debugDescription)") }
   }
 
   /// The command in the wake text stands between backticks.
   private static func hasBacktick(_ text: String) -> Bool { text.unicodeScalars.contains("`") }
 
-  private static func hasControlCharacter(_ text: String) -> Bool {
-    text.unicodeScalars.contains { $0.properties.generalCategory == .control }
+  /// Control, format and line separator characters change what a shown line looks like.
+  private static func hasHiddenCharacter(_ text: String) -> Bool {
+    let hidden: Set<Unicode.GeneralCategory> = [
+      .control, .format, .lineSeparator, .paragraphSeparator,
+    ]
+    return text.unicodeScalars.contains { hidden.contains($0.properties.generalCategory) }
   }
 
   static func identity(_ directory: String, follow: Bool = true) -> [UInt64]? {
