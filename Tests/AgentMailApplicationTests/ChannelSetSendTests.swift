@@ -208,7 +208,7 @@ private func send(_ set: ChannelSet) async throws -> SendReport {
   @Test func aHangingChannelTimesOutAndDoesNotBlockTheOther() async throws {
     let recorder = Recorder()
     let hang = FakeChannel(.file, recorder: recorder) { _ in
-      try await Task.sleep(for: .seconds(300))
+      try await Task.sleep(for: .seconds(3600))
       return .delivered
     }
     let commline = FakeChannel(.commline, recorder: recorder)
@@ -282,7 +282,7 @@ private func send(_ set: ChannelSet) async throws -> SendReport {
     let hanging = FakeChannel(.file, recorder: recorder) { _ in
       started.add("started")
       do {
-        try await Task.sleep(for: .seconds(30))
+        try await Task.sleep(for: .seconds(3600))
       } catch {
         sawCancel.add("cancelled")
         throw error

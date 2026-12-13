@@ -39,7 +39,7 @@ private final class InboxChannel: Channel, @unchecked Sendable {
   func deliver(_ mail: OutgoingMail, to peer: Peer) async throws -> DeliveryResult { .delivered }
 
   func pending() async throws -> [ChannelCopy] {
-    if hangs { try await Task.sleep(for: .seconds(60)) }
+    if hangs { try await Task.sleep(for: .seconds(3600)) }
     if let failure { throw failure }
     return lock.withLock { items.filter { !acked.contains($0.key.value) } }
   }
