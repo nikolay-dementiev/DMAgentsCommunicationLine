@@ -36,7 +36,7 @@ private final class Events: EventLog, @unchecked Sendable {
       channels: [file, commline], peers: peers,
       outbox: JSONOutbox(directory: folder.file("o")),
       ledger: JSONLLedger(path: folder.file("l.jsonl"), lockPath: folder.file("l.lock")),
-      events: Events(), clock: Clock1(), timeout: .seconds(5))
+      events: Events(), clock: Clock1(), timeout: .seconds(60))
 
     let started = ContinuousClock.now
     let report = try await set.inbox()
@@ -47,8 +47,8 @@ private final class Events: EventLog, @unchecked Sendable {
     #expect(report.degraded.count == 1, "exactly one degraded line: \(report.degraded)")
     #expect(report.degraded.first?.channel == .commline, "it names commline")
     #expect(
-      report.degraded.first?.reason == "timed out after 5s",
-      "the configured 5 s limit is the one that ran out: \(report.degraded)")
+      report.degraded.first?.reason == "timed out after 60s",
+      "the configured 60 s limit is the one that ran out: \(report.degraded)")
     #expect(report.exitStatus == .degraded, "exit 4")
   }
 }

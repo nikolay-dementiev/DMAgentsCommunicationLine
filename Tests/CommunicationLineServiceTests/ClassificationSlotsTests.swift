@@ -29,7 +29,7 @@ private func shortFolder() -> URL {
     defer { try? FileManager.default.removeItem(at: folder) }
     let host = try ServiceHost.start(
       storeFolder: folder, requestTimeout: 3600, connectionLimit: 4, ownerReserve: 2,
-      requestDeadline: 3600)
+      requestDeadline: 3600, classificationDeadline: 3600)
     defer { host.stop() }
     let owner = try ownerToken(of: host)
 

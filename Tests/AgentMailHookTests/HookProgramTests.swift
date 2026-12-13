@@ -178,7 +178,7 @@ struct HookProgramTests {
   @Test(.timeLimit(.minutes(10))) func test_endedByASignal_takesItsChildrenWithIt() async throws {
     try await program.bind()
     let file = program.world.folder.file("child")
-    try program.world.script("sleep 30 & echo $! > '\(file)'; kill -TERM $PPID; wait")
+    try program.world.script("sleep 3600 & echo $! > '\(file)'; kill -TERM $PPID; wait")
 
     _ = try await program.run([
       "check", "--config", program.config, "--client", "claude-code", "--folder",
@@ -187,6 +187,7 @@ struct HookProgramTests {
 
     let text = try #require(program.world.folder.read("child"), "the script ran")
     let child = try #require(pid_t(text.trimmingCharacters(in: .whitespacesAndNewlines)))
+    defer { kill(child, SIGKILL) }
     let gone = await eventually { kill(child, 0) != 0 && errno == ESRCH }
     #expect(gone, "nothing is left running")
   }

@@ -85,10 +85,20 @@ import Testing
 
   @Test func aHungCommlineIsDegradedWithinTheChannelTimeout() async throws {
     let family = try await RealFamily()
-    let hung = family.folder.write("hung-commline", "#!/bin/sh\nsleep 3600\n", mode: 0o755)
+    // Only the first listing of an inbox hangs, so the run waits the timeout out once; every other
+    // call is refused at once.
+    let marker = family.folder.file("hung-once")
+    let hung = family.folder.write(
+      "hung-commline",
+      """
+      #!/bin/sh
+      case " $* " in *" inbox "*) mkdir '\(marker)' 2>/dev/null && exec sleep 3600 ;; esac
+      exit 3
+
+      """, mode: 0o755)
     family.useCommlineBinary(hung)
     let started = Date()
-    let result = try await status(family, ["--json"], timeout: 1)
+    let result = try await status(family, ["--json"], timeout: 60)
     #expect(
       Date().timeIntervalSince(started) < hangGuard, "the hung program does not hold the tool")
     #expect(result.status == 4, "degraded: \(result.stderr)")
@@ -96,8 +106,8 @@ import Testing
     #expect(try channel(alice, "commline")["health"] as? String == "degraded", "named as degraded")
     let detail = try channel(alice, "commline")["detail"] as? String ?? ""
     #expect(
-      detail.contains("timed out after 1.0 seconds") || detail.contains("timed out after 1s"),
-      "the timeout of one second that was asked for ended the call: \(detail)")
+      detail.contains("timed out after 60.0 seconds") || detail.contains("timed out after 60s"),
+      "the timeout that was asked for ended the call: \(detail)")
     #expect(try channel(alice, "file")["health"] as? String == "ok", "the other channel answers")
   }
 

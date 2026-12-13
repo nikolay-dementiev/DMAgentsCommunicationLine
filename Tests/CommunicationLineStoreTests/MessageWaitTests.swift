@@ -162,11 +162,21 @@ private final class BackgroundWait: @unchecked Sendable {
     let arrival = InProcessMailArrival()
     let waiting = PrincipalID("waiting")
     let ticket = arrival.ticket(for: waiting)
-    arrival.signal(recipients: [PrincipalID("someone-else")])
+    nonisolated(unsafe) var result: ArrivalResult?
+    let ended = DispatchSemaphore(value: 0)
+    Thread.detachNewThread {
+      result = arrival.wait(for: waiting, since: ticket, timeout: 3600)
+      ended.signal()
+    }
+    let parked = await offPool { arrival.waitForPark(upTo: hangGuard) { $0 >= 1 } }
 
-    #expect(
-      await offPool { arrival.wait(for: waiting, since: ticket, timeout: 0.05) } == .timedOut,
-      "only a signal naming the waiter wakes it")
+    arrival.signal(recipients: [PrincipalID("someone-else")])
+    // Closing ends the park: a waiter that the signal had named would report it.
+    arrival.close()
+
+    #expect(parked, "it was parked when the signal came")
+    #expect(await signalled(ended), "the park ended")
+    #expect(result == .timedOut, "only a signal naming the waiter wakes it")
   }
 
   @Test func test_arrival_signalForTheWaiter_wakesIt() async {

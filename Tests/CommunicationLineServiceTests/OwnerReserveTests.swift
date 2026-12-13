@@ -51,7 +51,7 @@ private func shortFolder() -> URL {
     defer { try? FileManager.default.removeItem(at: folder) }
     let host = try ServiceHost.start(
       storeFolder: folder, requestTimeout: 3600, connectionLimit: 4, ownerReserve: 2,
-      requestDeadline: 3600)
+      requestDeadline: 3600, classificationDeadline: 3600)
     defer { host.stop() }
     let owner = try field("token", of: try ask(host, "owner.credential"))
     let first = try agent(on: host, owner: owner, name: "a")
@@ -80,7 +80,9 @@ private func shortFolder() -> URL {
     let folder = shortFolder()
     defer { try? FileManager.default.removeItem(at: folder) }
     let host = try ServiceHost.start(
-      storeFolder: folder, requestTimeout: 30, connectionLimit: 3, ownerReserve: 2)
+      storeFolder: folder, requestTimeout: 3600, connectionLimit: 3, ownerReserve: 2,
+      requestDeadline: 3600,
+      classificationDeadline: 3600)
     defer { host.stop() }
     let owner = try field("token", of: try ask(host, "owner.credential"))
     let agents = try ["a", "b"].map { try agent(on: host, owner: owner, name: $0) }
@@ -100,7 +102,7 @@ private func shortFolder() -> URL {
     defer { try? FileManager.default.removeItem(at: folder) }
     let host = try ServiceHost.start(
       storeFolder: folder, requestTimeout: 3600, connectionLimit: 4, ownerReserve: 2,
-      requestDeadline: 3600)
+      requestDeadline: 3600, classificationDeadline: 3600)
     defer { host.stop() }
     let owner = try field("token", of: try ask(host, "owner.credential"))
     let agents = try ["a", "b", "c", "d"].map { try agent(on: host, owner: owner, name: $0) }
@@ -136,7 +138,7 @@ private func shortFolder() -> URL {
     defer { try? FileManager.default.removeItem(at: folder) }
     let host = try ServiceHost.start(
       storeFolder: folder, requestTimeout: 3600, connectionLimit: 4, ownerReserve: 2,
-      requestDeadline: 3600)
+      requestDeadline: 3600, classificationDeadline: 3600)
     defer { host.stop() }
     let owner = try field("token", of: try ask(host, "owner.credential"))
     let observer = try field("token", of: try ask(host, "observer.issue", token: owner))
@@ -166,8 +168,8 @@ private func shortFolder() -> URL {
     defer { try? FileManager.default.removeItem(at: folder) }
     // The request deadline is long: the idle sockets stay for the whole test.
     let host = try ServiceHost.start(
-      storeFolder: folder, requestTimeout: 120, connectionLimit: 4, ownerReserve: 2,
-      requestDeadline: 120)
+      storeFolder: folder, requestTimeout: 3600, connectionLimit: 4, ownerReserve: 2,
+      requestDeadline: 3600, classificationDeadline: 3600)
     defer { host.stop() }
     let owner = try field("token", of: try ask(host, "owner.credential"))
     // Sockets that never send a request, more than the limit allows.
@@ -185,8 +187,8 @@ private func shortFolder() -> URL {
     let folder = shortFolder()
     defer { try? FileManager.default.removeItem(at: folder) }
     let host = try ServiceHost.start(
-      storeFolder: folder, requestTimeout: 120, connectionLimit: 4, ownerReserve: 2,
-      requestDeadline: 120)
+      storeFolder: folder, requestTimeout: 3600, connectionLimit: 4, ownerReserve: 2,
+      requestDeadline: 3600, classificationDeadline: 3600)
     defer { host.stop() }
     let owner = try field("token", of: try ask(host, "owner.credential"))
     let agent = try agent(on: host, owner: owner, name: "a")

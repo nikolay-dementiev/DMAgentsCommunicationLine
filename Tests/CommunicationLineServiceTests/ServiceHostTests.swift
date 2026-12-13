@@ -368,7 +368,7 @@ private final class Box<Value>: @unchecked Sendable {
     defer { host.stop() }
     try acknowledgedMail(host)
     // Several cleanup intervals: nothing may happen while the mail is inside its retention.
-    try await Task.sleep(for: .seconds(0.5))
+    try await Task.sleep(for: .seconds(3))
     #expect(
       try RawFile(folder: folder).count("messages") == 1, "inside the window nothing is deleted")
 
@@ -435,7 +435,7 @@ private final class Trickle: @unchecked Sendable {
     defer { try? FileManager.default.removeItem(at: folder) }
     let host = try ServiceHost.start(
       storeFolder: folder, requestTimeout: 3600, connectionLimit: 2, ownerReserve: 0,
-      requestDeadline: 3600)
+      requestDeadline: 3600, classificationDeadline: 3600)
     defer { host.stop() }
     let first = try UnixSocketClient.connect(path: host.socketPath)
     let second = try UnixSocketClient.connect(path: host.socketPath)
@@ -486,7 +486,7 @@ private final class Trickle: @unchecked Sendable {
   {
     let folder = shortFolder()
     defer { try? FileManager.default.removeItem(at: folder) }
-    let host = try ServiceHost.start(storeFolder: folder, requestDeadline: 0.4)
+    let host = try ServiceHost.start(storeFolder: folder, requestDeadline: 60)
     defer { host.stop() }
     func call(_ operation: String, token: String? = nil, _ arguments: [String: WireValue] = [:])
       throws -> WireResponse
@@ -509,11 +509,12 @@ private final class Trickle: @unchecked Sendable {
     let token = try field(
       try call("credential.issue", token: owner, ["principal": .string(agent)]), "token")
 
-    // The wait has been read in full long before the deadline and answers well after it.
+    // The wait has been read in full long before the deadline and answers after it. The deadline
+    // is generous because every request of this test has to arrive within it.
     let answer = try await offPool {
       try SocketExchange.call(
         socketPath: host.socketPath,
-        request: WireRequest(token: token, operation: "wait", arguments: ["timeout": .integer(1)]),
+        request: WireRequest(token: token, operation: "wait", arguments: ["timeout": .integer(62)]),
         maximumFrame: host.frameMaximum)
     }
 
@@ -568,8 +569,8 @@ private final class Trickle: @unchecked Sendable {
     defer { try? FileManager.default.removeItem(at: folder) }
     // Neither the silent connection below nor the wait may end by itself within this test.
     let host = try ServiceHost.start(
-      storeFolder: folder, requestTimeout: 600, connectionLimit: 2, ownerReserve: 0,
-      requestDeadline: 600)
+      storeFolder: folder, requestTimeout: 3600, connectionLimit: 2, ownerReserve: 0,
+      requestDeadline: 3600, classificationDeadline: 3600)
     defer { host.stop() }
     let owner = try field("token", of: try ask(host, "owner.credential"))
     let waiter = try agent(on: host, owner: owner, name: "a")

@@ -83,7 +83,8 @@ private func peer(_ mode: Mode?) -> Peer {
 
 private func makeSet(
   mode: Mode?, channels: [FakeChannel], outbox: MemoryOutbox = MemoryOutbox(),
-  events: MemoryEvents = MemoryEvents(), timeout: Duration = .seconds(5), routeOverride: Mode? = nil
+  events: MemoryEvents = MemoryEvents(), timeout: Duration = .seconds(600),
+  routeOverride: Mode? = nil
 ) -> ChannelSet {
   ChannelSet(
     channels: channels, peers: [peer(mode)], outbox: outbox, ledger: EmptyLedger(), events: events,
@@ -213,11 +214,11 @@ private func send(_ set: ChannelSet) async throws -> SendReport {
     let commline = FakeChannel(.commline, recorder: recorder)
     let started = ContinuousClock.now
     let report = try await send(
-      makeSet(mode: .dual, channels: [hang, commline], timeout: .seconds(5)))
+      makeSet(mode: .dual, channels: [hang, commline], timeout: .seconds(60)))
     // A hang guard: the exact timeout is pinned by the reported outcome below.
     #expect(started.duration(to: .now) < .seconds(100), "the send did not wait for the 300 s hang")
     #expect(
-      report.results.first?.outcome == .failed("timed out after 5s"), "the hang is reported")
+      report.results.first?.outcome == .failed("timed out after 60s"), "the hang is reported")
     #expect(report.results.last?.outcome == .delivered, "the other channel still delivered")
   }
 

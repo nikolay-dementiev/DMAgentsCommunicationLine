@@ -419,8 +419,8 @@ private let realHome = FileManager.default.homeDirectoryForCurrentUser.path
     #expect(ended != nil, "SIGTERM stops the waiter")
     await #expect(
       try world.run(["--as", "bob", "wait", "--running"]).status == 1, "no waiter after the stop")
-    let gone = await eventually { await world.commlineWaitProcesses() == 0 }
-    #expect(gone, "no commline wait left behind")
+    // The waiter has exited, and it exits only after its child has.
+    await #expect(world.commlineWaitProcesses() == 0, "no commline wait left behind")
   }
 
   @Test func aMailSentWhileTheWaiterIsParkedWakesIt() async throws {

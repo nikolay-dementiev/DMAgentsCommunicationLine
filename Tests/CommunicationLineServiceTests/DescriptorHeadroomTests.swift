@@ -50,7 +50,7 @@ private final class SpyReporter: FailureReporter, @unchecked Sendable {
     let reporter = SpyReporter()
     let host = try ServiceHost.start(
       storeFolder: folder, requestTimeout: 3600, reporter: reporter, ownerReserve: 0,
-      requestDeadline: 3600, descriptors: limits(fitting: 2))
+      requestDeadline: 3600, classificationDeadline: 3600, descriptors: limits(fitting: 2))
     defer { host.stop() }
     let first = try UnixSocketClient.connect(path: host.socketPath)
     let second = try UnixSocketClient.connect(path: host.socketPath)
@@ -75,7 +75,8 @@ private final class SpyReporter: FailureReporter, @unchecked Sendable {
     defer { try? FileManager.default.removeItem(at: folder) }
     let reporter = SpyReporter()
     let host = try ServiceHost.start(
-      storeFolder: folder, reporter: reporter, descriptors: limits(fitting: 2))
+      storeFolder: folder, reporter: reporter, requestDeadline: 3600,
+      classificationDeadline: 3600, descriptors: limits(fitting: 2))
     defer { host.stop() }
 
     #expect(
@@ -88,7 +89,8 @@ private final class SpyReporter: FailureReporter, @unchecked Sendable {
     defer { try? FileManager.default.removeItem(at: folder) }
     let reporter = SpyReporter()
     let host = try ServiceHost.start(
-      storeFolder: folder, reporter: reporter, descriptors: limits(fitting: 100_000))
+      storeFolder: folder, reporter: reporter, requestDeadline: 3600,
+      classificationDeadline: 3600, descriptors: limits(fitting: 100_000))
     defer { host.stop() }
 
     #expect(!reporter.operations.contains("descriptor limit"), "nothing to say when it fits")

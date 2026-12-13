@@ -194,7 +194,7 @@ private final class FlagBox: @unchecked Sendable {
   @Test func cancellingTheCallerLeavesNoWaitProcessBehind() async throws {
     let world = try await World()
     let channel = world.channel(world.bob)
-    let waiting = Task { try await channel.wait(timeout: .seconds(hangGuard)) }
+    let waiting = Task { try await channel.wait(timeout: .seconds(3600)) }
     let parked = try await eventually { try await world.service.waitProcessCount() == 1 }
     #expect(parked, "one `commline wait` is parked")
     waiting.cancel()

@@ -82,7 +82,7 @@ import Testing
   }
 
   @Test func aHangingScriptTimesOut() async {
-    folder.write("agents_settings_a.sh", "sleep 3600\n", mode: 0o700)
+    folder.write("agents_settings_a.sh", "exec sleep 3600\n", mode: 0o700)
     let started = ContinuousClock.now
     #expect(
       await fails { try await source(timeout: .milliseconds(400)).run(agent: "a") }, "timed out")

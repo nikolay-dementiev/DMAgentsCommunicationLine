@@ -74,7 +74,7 @@ import Testing
     let result = try await cancelledOnceRunning {
       """
       parent=$$
-      (trap '' TERM; while kill -0 $parent 2>/dev/null; do sleep 0.01; done) &
+      (trap '' TERM; while kill -0 $parent 2>/dev/null; do sleep 0.01; done; sleep 0.1) &
       touch '\($0)'; exec sleep 3600
       """
     }
@@ -84,7 +84,7 @@ import Testing
 
   @Test func aChildThatIgnoresTermIsKilled() async throws {
     let started = ContinuousClock.now
-    let r = try await runner.run(sh("trap '' TERM; sleep 3600"), timeout: .milliseconds(300))
+    let r = try await runner.run(sh("trap '' TERM; exec sleep 3600"), timeout: .milliseconds(300))
     #expect(r.timedOut, "timed out")
     #expect(ContinuousClock.now - started < .seconds(hangGuard), "SIGKILL follows SIGTERM")
   }
