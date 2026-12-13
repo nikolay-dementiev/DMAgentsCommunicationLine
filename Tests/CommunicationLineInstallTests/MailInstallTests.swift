@@ -232,3 +232,116 @@ struct FullInstallMailTests {
     #expect(world.launchd.loaded, "the service of this home stays loaded")
   }
 }
+
+struct MailUninstallTests {
+  private func uninstall(_ world: MailWorld, deleteData: Bool = false) throws -> UninstallReport {
+    try Uninstaller(
+      layout: HostLayout(home: world.home.url), userID: 501, launchd: world.launchd,
+      pendingMail: StorePendingMailCounter()
+    ).uninstall(deleteData: deleteData)
+  }
+
+  /// Files of the mail system and a kept rollback folder, which uninstall must leave alone.
+  private func addData(_ world: MailWorld) throws -> [String: String] {
+    try world.write("mail", to: world.folder.appendingPathComponent("state/alice/ledger.jsonl"))
+    try world.write("old", to: world.folder.appendingPathComponent("rollback-1/agent-mail"))
+    try world.write("x", to: world.home.url.appendingPathComponent(".config/agent-mail/x.json"))
+    return try world.snapshot().filter { Self.isData($0.key) }
+  }
+
+  private static func isData(_ path: String) -> Bool {
+    path.contains("state/") || path.contains("rollback-") || path.contains(".config/")
+  }
+
+  @Test func test_uninstall_afterAFullInstall_removesTheProgramsAndKeepsTheMailData() throws {
+    let world = try MailWorld()
+    _ = try world.installer.install()
+    let data = try addData(world)
+
+    let report = try uninstall(world)
+
+    #expect(!FileManager.default.fileExists(atPath: world.bin.path), "no mail program is left")
+    #expect(!FileManager.default.fileExists(atPath: world.manifest.path), "nor the mail manifest")
+    #expect(try world.snapshot().filter { Self.isData($0.key) } == data, "mail data is identical")
+    #expect(report.removed.contains(world.manifest.path), "the report names what went")
+  }
+
+  @Test func test_uninstall_afterAMailOnlyInstall_removesOnlyTheMailProgramsWithoutLaunchd() throws
+  {
+    let world = try MailWorld()
+    _ = try world.installer.installMailPrograms()
+    let data = try addData(world)
+
+    let report = try uninstall(world)
+
+    #expect(!FileManager.default.fileExists(atPath: world.bin.path), "no mail program is left")
+    #expect(!FileManager.default.fileExists(atPath: world.manifest.path), "nor the mail manifest")
+    #expect(try world.snapshot().filter { Self.isData($0.key) } == data, "mail data is identical")
+    #expect(world.launchd.calls.isEmpty, "there is no service to stop")
+    #expect(report.storeFolder == nil, "there is no store")
+  }
+
+  @Test func test_uninstall_namesTheRollbackFoldersItKeeps() throws {
+    let world = try MailWorld()
+    _ = try world.installer.installMailPrograms()
+    _ = try addData(world)
+    var document = try #require(
+      try JSONSerialization.jsonObject(with: Data(contentsOf: world.manifest)) as? [String: Any])
+    document["rollbacks"] = [["folder": "rollback-1", "files": []]]
+    try JSONSerialization.data(withJSONObject: document).write(to: world.manifest)
+
+    let report = try uninstall(world)
+
+    #expect(
+      report.mailRollbacks == [world.folder.appendingPathComponent("rollback-1").path],
+      "the kept folder is named")
+  }
+
+  @Test func test_uninstall_deleteData_onAMailOnlyInstall_isRefused() throws {
+    let world = try MailWorld()
+    _ = try world.installer.installMailPrograms()
+    let before = try world.snapshot()
+
+    #expect(throws: UninstallError.noStore) { _ = try uninstall(world, deleteData: true) }
+    #expect(try world.snapshot() == before, "nothing is removed")
+  }
+
+  @Test(arguments: ["foreign name", "link"])
+  func test_uninstall_withAMailManifestItCannotTrust_removesNothing(fault: String) throws {
+    let world = try MailWorld()
+    _ = try world.installer.install()
+    if fault == "link" {
+      let program = world.bin.appendingPathComponent("mail-flip")
+      try FileManager.default.removeItem(at: program)
+      try FileManager.default.createSymbolicLink(
+        at: program, withDestinationURL: world.home.url.appendingPathComponent("elsewhere"))
+    } else {
+      try world.write(
+        #"{"version":1,"product_version":"1","programs":[{"name":"x","sha256":""}],"#
+          + #""rollbacks":[]}"#, to: world.manifest)
+    }
+    let before = try world.snapshot()
+    let calls = world.launchd.calls
+
+    #expect(throws: UninstallError.self) { _ = try uninstall(world) }
+    #expect(try world.snapshot() == before, "nothing is removed")
+    #expect(world.launchd.calls == calls, "the service is not touched")
+  }
+
+  @Test func test_uninstall_leavesProgramsItDidNotInstall() throws {
+    let world = try MailWorld()
+    _ = try world.installer.install()
+    try FileManager.default.removeItem(at: world.manifest)
+    let mail = try world.snapshot().filter { $0.key.contains("agent-mail") }
+
+    _ = try uninstall(world)
+
+    #expect(try world.snapshot().filter { $0.key.contains("agent-mail") } == mail, "they stay")
+  }
+
+  @Test func test_uninstall_withNothingInstalled_saysSo() throws {
+    let world = try MailWorld()
+
+    #expect(throws: UninstallError.notInstalled) { _ = try uninstall(world) }
+  }
+}
