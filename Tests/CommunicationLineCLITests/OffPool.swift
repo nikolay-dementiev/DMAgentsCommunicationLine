@@ -8,7 +8,11 @@ func offPool<Value: Sendable>(_ work: @escaping @Sendable () -> Value) async -> 
   }
 }
 
+/// The longest any wait for an event lasts. It only keeps a broken test from hanging: a slow
+/// machine does not come near it, so it never decides a result.
+let hangGuard: Double = 600
+
 /// Whether `semaphore` is signalled within `seconds`, waiting on a thread of its own.
-func signalled(_ semaphore: DispatchSemaphore, within seconds: Double) async -> Bool {
+func signalled(_ semaphore: DispatchSemaphore, within seconds: Double = hangGuard) async -> Bool {
   await offPool { semaphore.wait(timeout: .now() + seconds) == .success }
 }
