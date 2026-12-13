@@ -135,8 +135,11 @@ There are no settings for them. Only the first page of a `commline` inbox is cou
 ## Files and exit status
 
 `wake.json` has mode 0600 and is read only when it and its folder belong to you and nobody else can write them.
-State is kept in `hook/` below the agent's state folder. Why a turn was not forced is written to the agent's
-`events.jsonl`, or to `hook-events.jsonl` beside `wake.json`, once an hour for one cause.
+State is kept in `hook/` below the agent's state folder.
+
+Why a turn was not forced is written to `hook-events.jsonl` beside `wake.json`, with the name of the agent once
+it is known: one line for one cause in an hour. Look there first. The ceiling is written to the agent's
+`events.jsonl`, which also has what the mail channels and the settings script report.
 
 `stop` always exits 0, except for a wrong command line, which is 1. It never exits 2.
 
