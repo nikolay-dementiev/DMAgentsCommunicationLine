@@ -80,6 +80,8 @@ public struct InstallReport: Equatable, Sendable, CustomStringConvertible {
   public let binFolder: String
   public let home: String
   public let socketPath: String
+  /// Nil when the installed `commline` ran the install: the mail programs stay as they are.
+  public let mail: MailInstallReport?
 
   public var description: String {
     "installed in \(binFolder); store \(storeFolder); owner token file \(ownerTokenPath)"
@@ -124,10 +126,9 @@ public struct Installer {
   /// nothing is asked of launchd.
   public func installMailPrograms() throws -> MailInstallReport {
     guard userID != 0 else { throw InstallError.refusedAsRoot }
-    let mail = MailInstall(
-      layout: MailLayout(home: layout.home), executableFolder: executableFolder, files: mailFiles)
+    let plan = try preparedMail()
     do {
-      return try mail.apply(try mail.plan())
+      return try mail.apply(plan)
     } catch let error as InstallError {
       throw error
     } catch {
@@ -138,6 +139,9 @@ public struct Installer {
   public func install() throws -> InstallReport {
     guard userID != 0 else { throw InstallError.refusedAsRoot }
     let programs = try sourcePrograms()
+    // Checked before the first write and before the service is stopped, so a mail folder this
+    // install may not write over leaves the host as it was.
+    let mailPlan = runsFromItsInstallFolder ? nil : try preparedMail()
     var stopped = false
     var started = false
     do {
@@ -156,10 +160,11 @@ public struct Installer {
       try startService()
       started = true
       let issued = try provideOwnerToken()
+      let mailReport = try mailPlan.map { try mail.apply($0) }
       return InstallReport(
         upgraded: upgraded, ownerTokenIssued: issued, ownerTokenPath: layout.ownerTokenURL.path,
         storeFolder: layout.storeFolder.path, binFolder: layout.binFolder.path,
-        home: layout.home.path, socketPath: layout.socketURL.path)
+        home: layout.home.path, socketPath: layout.socketURL.path, mail: mailReport)
     } catch let error as OtherHomeService {
       throw error
     } catch {
@@ -167,6 +172,28 @@ public struct Installer {
       // Once the service answers, or once its own message says it is not running, nothing is added.
       if case .serviceNotStarted = failure { throw failure }
       throw stopped && !started ? InstallError.serviceStopped(failure) : failure
+    }
+  }
+
+  /// The messages of commline tell its user to run `commline install` again. The installed one
+  /// has no mail programs beside it, and the service must still be repairable with it.
+  private var runsFromItsInstallFolder: Bool {
+    executableFolder.resolvingSymlinksInPath().path
+      == layout.binFolder.resolvingSymlinksInPath().path
+  }
+
+  private var mail: MailInstall {
+    MailInstall(
+      layout: MailLayout(home: layout.home), executableFolder: executableFolder, files: mailFiles)
+  }
+
+  private func preparedMail() throws -> MailInstall.Plan {
+    do {
+      return try mail.plan()
+    } catch let error as InstallError {
+      throw error
+    } catch {
+      throw InstallError.filesystem("\(error)")
     }
   }
 

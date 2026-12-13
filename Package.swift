@@ -84,7 +84,8 @@ let package = Package(
       name: "CommunicationLineEndToEndTests",
       dependencies: [
         "commline", "commline-service", "CommunicationLineService", "CommunicationLineDomain",
-        "CommunicationLineInstall", "CommunicationLineWire",
+        "CommunicationLineInstall", "CommunicationLineWire", "agent-mail", "mail-settings",
+        "mail-flip", "mail-status", "mail-retire",
       ]
     ),
     .testTarget(
