@@ -11,6 +11,28 @@ import Testing
     await #expect(throws: HarnessError.self, "no list is not the same as no waiter") {
       try await service.waitProcessCount(processList: "/usr/bin/false")
     }
+    await service.stop()
+  }
+
+  /// A pid file that cannot be understood must not read as "no service", or the folder of a
+  /// service that still runs would be removed.
+  @Test func aPidFileThatCannotBeReadLeavesItsFolderAloneAndSaysSo() async {
+    let result = await #expect(processExitsWith: .success, observing: [\.standardErrorContent]) {
+      let parent = TemporaryFolder()
+      parent.write("am-owner/owner.pid", "not a number")
+      parent.write("am-service/owner.pid", "999999")
+      parent.write("am-service/service.pid", "not a number")
+
+      CommlineTestService.sweepStaleServices(in: parent.path)
+
+      let kept = ["am-owner", "am-service"].filter { parent.exists($0) }
+      FileHandle.standardError.write(Data("kept \(kept)\n".utf8))
+    }
+
+    #expect(
+      text(result).contains(#"kept ["am-owner", "am-service"]"#), "stderr was: \(text(result))")
+    #expect(text(result).contains("am-owner is left alone"), "stderr was: \(text(result))")
+    #expect(text(result).contains("am-service is left alone"), "stderr was: \(text(result))")
   }
 
   @Test func aSweepThatCannotListItsFolderSaysSo() async {
@@ -39,6 +61,30 @@ import Testing
     defer { discard(folderNamedIn: text(result)) }
 
     #expect(text(result).contains("/plain/below"), "stderr was: \(text(result))")
+  }
+
+  @Test func aFileThatCannotReplaceAFolderEndsTheRunAndNamesIt() async {
+    let result = await #expect(processExitsWith: .failure, observing: [\.standardErrorContent]) {
+      let folder = TemporaryFolder()
+      folder.write("taken/below", "")
+      folder.write("taken", "a folder already has this name")
+    }
+    defer { discard(folderNamedIn: text(result)) }
+
+    #expect(text(result).contains("cannot write /tmp/am-"), "stderr was: \(text(result))")
+  }
+
+  @Test func aFolderTheTestRemovedItselfIsNotReported() async {
+    let result = await #expect(processExitsWith: .success, observing: [\.standardErrorContent]) {
+      let folder = TemporaryFolder()
+      do {
+        try FileManager.default.removeItem(atPath: folder.path)
+      } catch {
+        fatalError("\(error)")
+      }
+    }
+
+    #expect(!text(result).contains("cannot remove"), "stderr was: \(text(result))")
   }
 
   @Test func aFileThatCannotBeReadIsNotTakenForAMissingOne() async {
