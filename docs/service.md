@@ -102,7 +102,7 @@ observer is refused every operation that is not marked so, with a permission err
 | `whoami` | any token | none | The [whoami document](agent-documents.md#whoami): the kind of the caller, its identity, pending count, listening state and rights. A principal's token, the owner's and the observer's are all accepted. Recorded in the activity log with no targets. It is the one operation `commline agent check` calls |
 | `owner.credential` | none or owner | none | `token`. Without a token it issues the first owner credential; with the current owner token it replaces it |
 | `principal.create` | owner | `family`, `name`, `role` optional (a free label) | `id`, `family`, `role`, `name`, `enabled` |
-| `principal.list` | owner or observer | `family` optional | `principals` (list of `id`, `family`, `role` (string or `null`), `name`, `enabled`, `pending`, `listening_since_ms`, which is `null` when no `wait` of the principal is parked). Sorted by family, role, name. `unknown_family` when `family` has no principal |
+| `principal.list` | owner or observer | `family` optional | `principals` (list of `id`, `family`, `role` (string or `null`), `name`, `enabled`, `pending`, `listening_since_ms`, which is `null` when no `wait` of the principal is parked, `watched_since_ms`, `reach` and `session`: see [health](health.md)). Sorted by family, role, name. `unknown_family` when `family` has no principal |
 | `principal.disable` | owner | `principal` | empty |
 | `principal.enable` | owner | `principal` | empty. A no-op for an enabled principal; a disabled one needs a new credential |
 | `credential.issue` | owner | `principal` | `token` (shown once) |

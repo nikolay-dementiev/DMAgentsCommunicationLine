@@ -200,6 +200,9 @@ With `--json` the output is an array of objects with these fields:
 | `enabled` | boolean | `false` for a disabled principal |
 | `pending` | integer | Deliveries to it that nobody has acknowledged |
 | `listening_since_ms` | integer or null | Since when it waits for mail; `null` when it is not listening |
+| `watched_since_ms` | integer or null | Since when a `wait --watch` of it is parked; `null` when none is |
+| `reach` | string | How new mail reaches it now: `wakes`, `turn_end`, `notify` or `none`, see [health](health.md#reach) |
+| `session` | object or null | The client session it last reported, with the fields of `principals[].session` in [health](health.md); `session_id` is `null` for the observer |
 
 The listening state is kept in the memory of the service only. It is not written to the database and does not
 survive a restart of the service; a waiter that reconnects after a restart is listening again. A `wait` that ends

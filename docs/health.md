@@ -27,6 +27,7 @@ A field marked `(optional)` is absent in some documents, as the meaning says.
 | `pending[].principal` | string | The id of the principal |
 | `pending[].count` | integer | How many deliveries wait for it |
 | `not_listening_with_pending` | integer | How many principals have pending mail and no `wait` parked for them |
+| `not_reachable_with_pending` | integer | How many principals have pending mail and a `reach` of `none` |
 | `overdue_count` | integer | All deliveries pending longer than `health.threshold` |
 | `overdue` | array | The oldest `messaging.page_size` of them |
 | `overdue[].message` | string | The id of the message |
@@ -45,6 +46,14 @@ A field marked `(optional)` is absent in some documents, as the meaning says.
 | `principals[].enabled` | bool | Whether the principal may use its credentials |
 | `principals[].pending` | integer | Deliveries to it that nobody has acknowledged |
 | `principals[].listening_since_ms` | integer or null | When its oldest parked `wait` started, in milliseconds since 1970-01-01 UTC; `null` when none is parked. The state lives in the memory of the service |
+| `principals[].watched_since_ms` | integer or null | Since when a watch (`wait` with `watch`) is parked for it; `null` when none is. A watch is not listening |
+| `principals[].reach` | string | How new mail reaches the agent now, see [Reach](#reach) |
+| `principals[].session` | object or null | The client session it last reported; `null` when it reported none |
+| `principals[].session.client` | string | The name of the client |
+| `principals[].session.session_id` | string or null | The id the client gave the session. Only the owner sees it: `null` for the observer |
+| `principals[].session.state` | string | `open` while the process of the session runs, `ended` otherwise |
+| `principals[].session.turn` | string | `busy` or `idle`, as last reported |
+| `principals[].session.reported_at_ms` | integer | When the service got the last report, in milliseconds since 1970-01-01 UTC |
 | `warnings` | array | The current warnings, which clear by themselves when the state does |
 | `warnings[]` | string (optional) | `storage_budget`, `storage_full` or `cleanup_not_recorded`; present when there is a warning |
 | `last_cleanup` | object or null | The last cleanup run since the service started; `null` before the first |
@@ -54,6 +63,21 @@ A field marked `(optional)` is absent in some documents, as the meaning says.
 | `last_cleanup.messages` | integer (optional) | Rows deleted; present when `ok` |
 | `last_cleanup.activity` | integer (optional) | Rows deleted; present when `ok` |
 
+## Reach
+
+The first line that holds. The set may grow in a later release, so a reader accepts a value it does not know.
+
+| Value | When |
+|---|---|
+| wakes | A `wait` is parked: new mail starts a turn now |
+| turn_end | An open session whose client has a stop hook is mid-turn: mail is shown when the turn ends |
+| notify | Nothing delivers it by itself and the session asked for the person to be told |
+| none | Nothing reaches the agent, or the principal is disabled |
+
+A client that reports the coverage `wakes` is not reached that way unless a `wait` is parked. A session is `ended`
+once its process is gone or its process id belongs to another process; reading the document changes nothing in
+the database.
+
 ## Example
 
 ```json
@@ -62,11 +86,12 @@ A field marked `(optional)` is absent in some documents, as the meaning says.
   "started_at_ms": 1800000000000,
   "pending": [{"principal": "7f0c2d5e", "count": 1}],
   "not_listening_with_pending": 1,
+  "not_reachable_with_pending": 1,
   "overdue_count": 1,
   "overdue": [{"message": "b3a41c0d", "recipient": "7f0c2d5e", "age_seconds": 1860}],
   "storage": {"used_bytes": 163840, "budget_bytes": 5000000000, "warning_percent": 80, "refusal_percent": 95},
   "principals": [
-    {"id": "7f0c2d5e", "family": "ops", "role": "agent", "name": "worker", "enabled": true, "pending": 1, "listening_since_ms": null}
+    {"id": "7f0c2d5e", "family": "ops", "role": "agent", "name": "worker", "enabled": true, "pending": 1, "listening_since_ms": null, "watched_since_ms": null, "reach": "none", "session": null}
   ],
   "warnings": [],
   "last_cleanup": {"at_ms": 1800000000000, "ok": true, "deliveries": 0, "messages": 0, "activity": 0}

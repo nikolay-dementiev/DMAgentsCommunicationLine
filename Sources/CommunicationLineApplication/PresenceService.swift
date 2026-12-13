@@ -31,8 +31,13 @@ public enum PresenceError: Error, Equatable {
   case invalid(String)
 }
 
+/// The client sessions as they are now, for the documents that show them.
+public protocol SessionReading {
+  func current() throws -> [PrincipalID: Presence]
+}
+
 /// Keeps what the client sessions of the principals report, and says which of them still run.
-public struct PresenceService {
+public struct PresenceService: SessionReading {
   public static let clientLimit = 40
   public static let sessionIDLimit = 200
 

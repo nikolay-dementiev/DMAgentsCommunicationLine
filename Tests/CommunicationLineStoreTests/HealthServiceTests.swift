@@ -25,7 +25,7 @@ import Testing
         cleanup: cleanup, identity: world.identity.service,
         directory: DirectoryService(
           store: SQLiteDirectoryStore(store: store), identity: world.identity.service,
-          listening: WaitQuota()),
+          listening: WaitQuota(), sessions: NoSessions()),
         listening: WaitQuota(), clock: world.clock, startedAt: startedAt)
     }
 
@@ -166,7 +166,7 @@ import Testing
       cleanup: fixture.cleanup, identity: world.identity.service,
       directory: DirectoryService(
         store: SQLiteDirectoryStore(store: world.identity.store), identity: world.identity.service,
-        listening: WaitQuota()),
+        listening: WaitQuota(), sessions: NoSessions()),
       listening: WaitQuota(), clock: world.clock, startedAt: fixture.startedAt)
     try fixture.set("messaging.page_size", to: 2)
     for index in 0..<5 { try world.mail(from: world.alphaToken, to: world.alphaPeer, "m\(index)") }

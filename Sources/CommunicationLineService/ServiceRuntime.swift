@@ -89,16 +89,17 @@ public final class ServiceRuntime {
         store: SQLiteRetentionStore(store: store), settings: settings, transactions: transactions,
         clock: clock),
       clock: clock)
+    let presence = PresenceService(
+      store: SQLitePresenceStore(store: store), authenticator: identity, processes: processes,
+      userID: UInt32(geteuid()), clock: clock)
     let directory = DirectoryService(
-      store: SQLiteDirectoryStore(store: store), identity: identity, listening: waitQuota)
+      store: SQLiteDirectoryStore(store: store), identity: identity, listening: waitQuota,
+      sessions: presence)
     let health = HealthService(
       store: SQLiteHealthStore(store: store), settings: settings,
       storage: storage,
       cleanup: cleanup, identity: identity, directory: directory, listening: waitQuota,
       clock: clock, startedAt: clock.now())
-    let presence = PresenceService(
-      store: SQLitePresenceStore(store: store), authenticator: identity, processes: processes,
-      userID: UInt32(geteuid()), clock: clock)
     let dispatcher = RequestDispatcher(
       identity: identity, rights: rights, settings: settings, messages: messages,
       activity: activity, cleanup: cleanup, health: health, directory: directory,
