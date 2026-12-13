@@ -83,6 +83,12 @@ struct HookDocsTests {
     #expect(ours.count >= 4, "bind twice, check, unbind: \(ours)")
   }
 
+  @Test func test_theLedgerRow_statesTheLimitInForce() throws {
+    let row = "| ledger of handled mail | \(HookLimits.ledgerBytes / 1_048_576) MiB |"
+
+    #expect(try document().contains(row), "\(row)")
+  }
+
   @Test(arguments: [
     "\(HookLimits.blocksPerHour) an hour", "\(HookLimits.blocksPerDay) a day", "3 seconds",
     "0.8 s", "1.2 s", "1 MiB", "8 MiB", "4 MiB", "256 KiB", "14 days",
