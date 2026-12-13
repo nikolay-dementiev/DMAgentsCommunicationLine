@@ -234,6 +234,6 @@ struct HookBindTests {
   }
 
   @Test func test_version() async {
-    #expect(await harness.run(["--version"]).out.contains(AgentMailVersion.current), "version")
+    #expect(await harness.run(["--version"]).out == AgentMailVersion.current, "the release only")
   }
 }

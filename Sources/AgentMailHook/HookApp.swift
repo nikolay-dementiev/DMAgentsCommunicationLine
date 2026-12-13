@@ -30,7 +30,7 @@ public struct HookApp: Sendable {
     input: @Sendable () throws -> Data, commit: @Sendable () -> Bool
   ) async -> Result {
     if arguments == ["--version"] {
-      return Result(output: Data("mail-hook \(AgentMailVersion.current)".utf8))
+      return Result(output: Data(AgentMailVersion.current.utf8))
     }
     let parsed: HookArguments
     do {
