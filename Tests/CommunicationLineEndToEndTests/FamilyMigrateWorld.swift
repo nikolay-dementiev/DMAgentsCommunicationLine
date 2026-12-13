@@ -76,7 +76,7 @@ final class FamilyMigrateWorld: @unchecked Sendable {
     return FamilyMigration(
       layout: target, storeFolder: target.storeFolder,
       manifest: FileManifestListing(manifestURL: target.manifestURL),
-      connect: { wrap(SocketServiceConnection(socketPath: $0)) })
+      connect: { wrap(SocketServiceConnection(socketPath: $0)) }, stop: NoStopRequests())
   }
 
   /// A head and two agents of the family `example`; every one has a client unless `clients` is off.

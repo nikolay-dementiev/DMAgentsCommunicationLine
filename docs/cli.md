@@ -232,9 +232,13 @@ Exit statuses of this command, all from the table below:
 | Status | When |
 |---|---|
 | 0 | The checks passed, the agents were created and the proof held. A dry run that found no fault |
-| 1 | A check failed (nothing was created), an agent could not be created (the ones already created in this run are disabled), or a proof step failed (the principals are left enabled). The reason is on standard error |
+| 1 | A check failed (nothing was created), an agent could not be created (the ones already created in this run are disabled), a proof step failed (the principals are left enabled), or a signal stopped the run (see [interrupted runs](migration.md#when-a-run-is-interrupted)). The reason is on standard error |
 | 2 | The command line is wrong, or the plan file is refused: standard error names the file and the field |
+| 3 to 8 | The service caused the failed check, creation or proof step: the status of [the table](#exit-statuses) for what it did |
 | 10 | The owner token cannot be read |
+
+A run that failed or was stopped after it had given read grants names every grant id in its message and says
+whether it was revoked; under `--json` the error object also has [`grants`](json.md#grants-of-a-failed-family-migration).
 
 A problem in the plan is a usage error, a problem found while checking, creating or proving is a failure. Standard
 error carries ids and paths only, never a token. A failed check lists every fault it found.

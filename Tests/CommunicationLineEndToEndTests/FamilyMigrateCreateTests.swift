@@ -37,7 +37,7 @@ struct FamilyMigrateCreateTests {
       try await run()
       Issue.record("the run did not fail")
     } catch let error as FamilyMigrationError {
-      if case .createFailed(let agent, _, _, _) = error { return (agent, "\(error)") }
+      if case .createFailed(let agent, _, _, _, _) = error { return (agent, "\(error)") }
       Issue.record("another migration error: \(error)")
     } catch {
       Issue.record("another error: \(error)")
@@ -214,6 +214,47 @@ struct FamilyMigrateCreateTests {
         grant["revoked"] == .bool(!others.contains(id)),
         "only the grant of the run is revoked: \(grant)")
     }
+  }
+
+  /// A run that fails after the grant of the head, while the service refuses one operation.
+  private func grantsAfterFailure(refusing operation: String) async throws -> (
+    reported: [RunGrant], held: [[String: WireValue]], text: String
+  ) {
+    let world = try await FamilyMigrateWorld()
+    let foreign = foreignFile(after: world, named: "example-builder")
+    var reported: [RunGrant] = []
+    var text = ""
+    do {
+      _ = try world.migration(wrapping: { inner in
+        foreign(
+          InterceptingConnection(
+            inner,
+            replace: { request in
+              request.operation == operation
+                ? .failure(code: .internal, message: "refused for the test") : nil
+            }))
+      }).create(world.plan(), ownerToken: world.ownerToken)
+      Issue.record("the run did not fail")
+    } catch let error as FamilyMigrationError {
+      reported = error.grants
+      text = "\(error)"
+    }
+    return (reported, try world.grants(), text)
+  }
+
+  @Test func test_whenTheGrantsCannotBeListed_theOneTheRunHoldsIsRevokedAllTheSame() async throws {
+    let run = try await grantsAfterFailure(refusing: "grant.list")
+
+    #expect(run.reported.map(\.revoked) == [true], "reported as revoked: \(run.reported)")
+    #expect(!run.text.contains("may exist"), "nothing is unknown: \(run.text)")
+  }
+
+  @Test func test_aRevocationThatIsRefused_isReportedAsNotRevoked() async throws {
+    let run = try await grantsAfterFailure(refusing: "grant.revoke")
+
+    #expect(run.reported.map(\.revoked) == [false], "reported as live: \(run.reported)")
+    #expect(run.held.map { $0["revoked"] } == [.bool(false)], "and it is")
+    #expect(run.text.contains("is still there"), "the sentence says so: \(run.text)")
   }
 
   /// The service makes the grant and the answer never arrives.

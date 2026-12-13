@@ -5,6 +5,20 @@ import CommunicationLineWire
 /// status of what the service did; a failure of this machine stays `host_command_failed`.
 enum HostFailure {
   static func command(_ words: [String], _ error: any Error) -> CommandFailure {
+    var failure = classified(words, error)
+    if let grants = (error as? FamilyMigrationError)?.grants, !grants.isEmpty {
+      failure.fields["grants"] = .array(
+        grants.map { grant in
+          .object([
+            "id": .integer(grant.id), "principal_id": .string(grant.principalID),
+            "revoked": .bool(grant.revoked),
+          ])
+        })
+    }
+    return failure
+  }
+
+  private static func classified(_ words: [String], _ error: any Error) -> CommandFailure {
     let message = "\(words.joined(separator: " ")) failed: \(error)"
     guard let cause = serviceCause(of: error) else {
       return CommandFailure(.hostCommandFailed, message)

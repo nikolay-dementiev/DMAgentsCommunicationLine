@@ -31,6 +31,7 @@ struct MigrationProof {
   let layout: HostLayout
   let service: any ServiceConnection
   let family: String
+  let stop: any StopRequests
 
   private struct Sent {
     let id: String
@@ -247,9 +248,21 @@ struct MigrationProof {
     return token
   }
 
+  /// A stopped proof ends as a failed one: the principals stay and the step is named.
+  private func stopIfAsked(before operation: String, step: String) throws {
+    let signal: String?
+    do { signal = try stop.pending() } catch {
+      throw ProofFailure(step: step, reason: "\(error)")
+    }
+    if let signal {
+      throw ProofFailure(step: step, reason: "interrupted by \(signal) before \(operation)")
+    }
+  }
+
   private func call(
     _ token: String, _ operation: String, _ arguments: [String: WireValue], step: String
   ) throws -> WireValue {
+    try stopIfAsked(before: operation, step: step)
     let response: WireResponse
     do {
       response = try service.exchange(

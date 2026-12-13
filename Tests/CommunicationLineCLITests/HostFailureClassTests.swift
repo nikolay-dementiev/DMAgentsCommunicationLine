@@ -134,7 +134,7 @@ struct HostFailureClassTests {
   func test_familyMigrate_aCreateCause_endsWithItsClass_andSaysWhatWasUndone(row: Row) {
     let failure = FamilyMigrationError.createFailed(
       agent: "b", cause: "the cause", rolledBack: ["a principal p disabled; files left: /f"],
-      serviceCause: row.cause)
+      grants: [], serviceCause: row.cause)
 
     let result = run(Self.migrate + ["--json"], failing: failure)
 
@@ -160,7 +160,7 @@ struct HostFailureClassTests {
     let proof = FamilyMigrationError.proofFailed(
       step: "files", reason: "r", agents: [], serviceCause: nil)
     let create = FamilyMigrationError.createFailed(
-      agent: "a", cause: "disk", rolledBack: [], serviceCause: nil)
+      agent: "a", cause: "disk", rolledBack: [], grants: [], serviceCause: nil)
 
     for (name, error) in [("preflight", preflight), ("proof", proof), ("create", create)] {
       let result = run(Self.migrate + ["--json"], failing: error)

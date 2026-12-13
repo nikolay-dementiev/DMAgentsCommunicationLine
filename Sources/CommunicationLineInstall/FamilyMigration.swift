@@ -19,7 +19,10 @@ public enum FamilyMigrationError: Error, Equatable {
   /// An agent could not be made. `rolledBack` says what happened to every principal this run had
   /// created before it, with the files each one left.
   case createFailed(
-    agent: String, cause: String, rolledBack: [String], serviceCause: ServiceCause?)
+    agent: String, cause: String, rolledBack: [String], grants: [RunGrant],
+    serviceCause: ServiceCause?)
+  /// A signal stopped the run while it created. `rolledBack` and `grants` say what was undone.
+  case interrupted(signal: String, rolledBack: [String], grants: [RunGrant])
   /// A step of the proof did not hold. The principals were created and are left as they are; `agents` lists them with their files.
   case proofFailed(
     step: String, reason: String, agents: [CreatedAgent], serviceCause: ServiceCause?)
@@ -31,7 +34,20 @@ extension FamilyMigrationError {
   public var serviceCause: ServiceCause? {
     switch self {
     case .preflightFailed(let failures): return failures.lazy.compactMap(\.cause).first
-    case .createFailed(_, _, _, let cause), .proofFailed(_, _, _, let cause): return cause
+    case .createFailed(_, _, _, _, let cause), .proofFailed(_, _, _, let cause): return cause
+    case .interrupted: return nil
+    }
+  }
+
+  /// Every read grant the run gave and whether it is revoked. A failed proof keeps them all.
+  public var grants: [RunGrant] {
+    switch self {
+    case .preflightFailed: return []
+    case .createFailed(_, _, _, let grants, _), .interrupted(_, _, let grants): return grants
+    case .proofFailed(_, _, let agents, _):
+      return agents.compactMap { agent in
+        agent.grantID.map { RunGrant(id: $0, principalID: agent.principalID, revoked: false) }
+      }
     }
   }
 }
@@ -41,19 +57,37 @@ extension FamilyMigrationError: CustomStringConvertible {
     switch self {
     case .preflightFailed(let failures):
       return "nothing was created: " + failures.map(\.text).joined(separator: "; ")
-    case .createFailed(let agent, let cause, let rolledBack, _):
+    case .createFailed(let agent, let cause, let rolledBack, _, _):
       return "agent \(agent) was not created: \(cause); "
         + (rolledBack.isEmpty
           ? "no other principal was created in this run"
           : "undone: " + rolledBack.joined(separator: "; "))
+    case .interrupted(let signal, let rolledBack, _):
+      return "interrupted by \(signal); "
+        + (rolledBack.isEmpty
+          ? "nothing had been created" : "undone: " + rolledBack.joined(separator: "; "))
     case .proofFailed(let step, let reason, let agents, _):
       let left = agents.map {
         "\($0.name) principal \($0.principalID) (files: " + $0.files.joined(separator: ", ") + ")"
           + ($0.readsFamily ? " with a read grant on the family" : "")
+          + ($0.grantID.map { " (grant \($0), not revoked)" } ?? "")
       }
       return "proof step \"\(step)\" failed: \(reason); the principals were created "
         + "and are still enabled: " + left.joined(separator: "; ")
     }
+  }
+}
+
+/// A read grant of a run, as far as the run knows what became of it.
+public struct RunGrant: Equatable, Sendable {
+  public let id: Int64
+  public let principalID: String
+  public let revoked: Bool
+
+  public init(id: Int64, principalID: String, revoked: Bool) {
+    self.id = id
+    self.principalID = principalID
+    self.revoked = revoked
   }
 }
 
@@ -67,6 +101,8 @@ public struct CreatedAgent: Equatable, Sendable {
   public let commandFile: String?
   /// The plan asked for a read grant of this agent on its family.
   public let readsFamily: Bool
+  /// The id of that grant, once the service has said it.
+  public var grantID: Int64?
 
   public init(
     name: String, role: String?, principalID: String, tokenFile: String, instructionFile: String,
@@ -102,15 +138,17 @@ public struct FamilyMigration {
   private let storeFolder: URL
   private let manifest: any ManifestListing
   private let connect: (String) -> any ServiceConnection
+  private let stop: any StopRequests
 
   public init(
     layout: HostLayout, storeFolder: URL, manifest: any ManifestListing,
-    connect: @escaping (String) -> any ServiceConnection
+    connect: @escaping (String) -> any ServiceConnection, stop: any StopRequests
   ) {
     self.layout = layout
     self.storeFolder = storeFolder
     self.manifest = manifest
     self.connect = connect
+    self.stop = stop
   }
 
   // MARK: - Checks
@@ -167,7 +205,7 @@ public struct FamilyMigration {
     let proof = MigrationProof(
       layout: layout,
       service: connect(storeFolder.appendingPathComponent(ServiceFiles.socketName).path),
-      family: plan.family)
+      family: plan.family, stop: stop)
     do {
       let counts = try proof.run(created, planned: plan.agents.count, ownerToken: ownerToken)
       return FamilyMigrationReport(family: plan.family, agents: created, counts: counts)
@@ -180,15 +218,19 @@ public struct FamilyMigration {
   // MARK: - Creation
 
   /// Creates the agents in plan order, each with its read grant when the plan asks for one. When
-  /// that cannot be done for one of them, every grant of this run is revoked and every principal it
-  /// made is disabled, so that nothing half-made stays enabled; the error names each one and the
-  /// files it left. An agent whose setup failed was already disabled by `AgentSetup`.
+  /// that cannot be done for one of them, or a signal asks the run to stop, every grant of this run
+  /// is revoked and every principal it made is disabled, so that nothing half-made stays enabled;
+  /// the error names each one and the files it left. An agent whose setup failed was already
+  /// disabled by `AgentSetup`.
   public func create(_ plan: FamilyPlan, ownerToken: String) throws -> [CreatedAgent] {
     let setup = AgentSetup(
       layout: layout, storeFolder: storeFolder, manifest: manifest, connect: connect)
     var created: [CreatedAgent] = []
-    for planned in plan.agents {
-      do {
+    var current = ""
+    do {
+      for planned in plan.agents {
+        current = planned.name
+        try stopIfAsked()
         let report = try setup.add(
           AgentRequest(
             family: plan.family, role: planned.role, name: planned.name, client: planned.client),
@@ -199,19 +241,42 @@ public struct FamilyMigration {
             tokenFile: report.tokenFile, instructionFile: report.instructionFile,
             commandFile: report.commandFile, readsFamily: planned.readsFamily))
         if planned.readsFamily {
-          try grantFamily(plan.family, to: report.principalID, ownerToken: ownerToken)
+          try stopIfAsked()
+          created[created.count - 1].grantID = try grantFamily(
+            plan.family, to: report.principalID, ownerToken: ownerToken)
         }
-      } catch {
-        let cause = (error as? GrantFailure)?.cause ?? (error as? AgentSetupError)?.serviceCause
-        let revoked = revokeGrants(
-          of: created.filter(\.readsFamily).map(\.principalID), family: plan.family,
-          ownerToken: ownerToken)
-        throw FamilyMigrationError.createFailed(
-          agent: planned.name, cause: "\(error)",
-          rolledBack: revoked + disable(created, ownerToken: ownerToken), serviceCause: cause)
       }
+      // A signal during the last request: the run is not finished, so none of it stays.
+      try stopIfAsked()
+    } catch let stopped as Stopped {
+      let undone = rollBack(created, family: plan.family, ownerToken: ownerToken)
+      throw FamilyMigrationError.interrupted(
+        signal: stopped.signal, rolledBack: undone.lines, grants: undone.grants)
+    } catch {
+      let cause = (error as? GrantFailure)?.cause ?? (error as? AgentSetupError)?.serviceCause
+      let undone = rollBack(created, family: plan.family, ownerToken: ownerToken)
+      throw FamilyMigrationError.createFailed(
+        agent: current, cause: "\(error)", rolledBack: undone.lines, grants: undone.grants,
+        serviceCause: cause)
     }
     return created
+  }
+
+  private struct Stopped: Error {
+    let signal: String
+  }
+
+  private func stopIfAsked() throws {
+    if let signal = try stop.pending() { throw Stopped(signal: signal) }
+  }
+
+  /// The grants first, then the principals. It asks for no stop: once begun it runs to its end.
+  private func rollBack(_ created: [CreatedAgent], family: String, ownerToken: String)
+    -> (lines: [String], grants: [RunGrant])
+  {
+    let revoked = revokeGrants(
+      of: created.filter(\.readsFamily), family: family, ownerToken: ownerToken)
+    return (revoked.lines + disable(created, ownerToken: ownerToken), revoked.grants)
   }
 
   // MARK: - Grants
@@ -223,7 +288,7 @@ public struct FamilyMigration {
     var description: String { "grant.add for its family failed: \(reason)" }
   }
 
-  private func grantFamily(_ family: String, to id: String, ownerToken: String) throws {
+  private func grantFamily(_ family: String, to id: String, ownerToken: String) throws -> Int64 {
     let service = connect(storeFolder.appendingPathComponent(ServiceFiles.socketName).path)
     let response: WireResponse
     do {
@@ -243,57 +308,84 @@ public struct FamilyMigration {
         reason: "\(code): \(failure.message)",
         cause: .refused(code: code, message: failure.message))
     }
-    guard case .object(let fields)? = response.result, case .integer? = fields["id"] else {
+    guard case .object(let fields)? = response.result, case .integer(let grant)? = fields["id"]
+    else {
       let what = "grant.add answered without a grant id"
       throw GrantFailure(reason: what, cause: .invalidReply(what))
     }
+    return grant
   }
 
-  /// Revokes every live grant of these readers, which this run created, and says what became of
-  /// each. The grants are asked from the service: one whose reply was lost is there all the same.
-  private func revokeGrants(of readers: [String], family: String, ownerToken: String) -> [String] {
-    guard !readers.isEmpty else { return [] }
+  /// Revokes every live grant of these agents, which this run created, and says what became of
+  /// each. The grants are asked from the service as well: one whose reply was lost is there all the
+  /// same. When they cannot be listed, the ones whose id the run holds are revoked all the same.
+  private func revokeGrants(of readers: [CreatedAgent], family: String, ownerToken: String)
+    -> (lines: [String], grants: [RunGrant])
+  {
+    guard !readers.isEmpty else { return ([], []) }
     let service = connect(storeFolder.appendingPathComponent(ServiceFiles.socketName).path)
-    let listed: [WireValue]
+    var given: [(id: Int64, reader: String)] = readers.compactMap { agent in
+      agent.grantID.map { (id: $0, reader: agent.principalID) }
+    }
+    var lines: [String] = []
+    switch listedGrants(of: readers, service: service, ownerToken: ownerToken) {
+    case .success(let listed):
+      given += listed.filter { entry in !given.contains { $0.id == entry.id } }
+    case .failure(let unlisted):
+      lines = readers.filter { $0.grantID == nil }.map {
+        "a read grant on family \(family) for principal \($0.principalID) may exist "
+          + "(grant.list failed: \(unlisted.why)): check commline grant list"
+      }
+    }
+    var grants: [RunGrant] = []
+    for entry in given {
+      let outcome = revoke(entry.id, service: service, ownerToken: ownerToken)
+      lines.append(outcome.line)
+      grants.append(RunGrant(id: entry.id, principalID: entry.reader, revoked: outcome.revoked))
+    }
+    return (lines, grants)
+  }
+
+  private struct Unlisted: Error {
+    let why: String
+  }
+
+  private func listedGrants(
+    of readers: [CreatedAgent], service: any ServiceConnection, ownerToken: String
+  ) -> Result<[(id: Int64, reader: String)], Unlisted> {
+    let ids = Set(readers.map(\.principalID))
     do {
       let response = try service.exchange(
         WireRequest(token: ownerToken, operation: "grant.list", arguments: [:]))
       guard case .object(let fields)? = response.result, case .array(let grants)? = fields["grants"]
       else {
-        return mayExist(readers, family: family, why: response.failure?.message ?? "no list")
+        return .failure(Unlisted(why: response.failure?.message ?? "no list"))
       }
-      listed = grants
+      return .success(
+        grants.compactMap { item in
+          guard case .object(let grant) = item, case .string(let reader)? = grant["reader"],
+            ids.contains(reader), grant["revoked"] == .bool(false),
+            case .integer(let id)? = grant["id"]
+          else { return nil }
+          return (id: id, reader: reader)
+        })
     } catch {
-      return mayExist(readers, family: family, why: "\(error)")
-    }
-    return listed.compactMap { item in
-      guard case .object(let grant) = item, case .string(let reader)? = grant["reader"],
-        readers.contains(reader), grant["revoked"] == .bool(false),
-        case .integer(let id)? = grant["id"]
-      else { return nil }
-      return revoke(id, service: service, ownerToken: ownerToken)
+      return .failure(Unlisted(why: "\(error)"))
     }
   }
 
-  private func mayExist(_ readers: [String], family: String, why: String) -> [String] {
-    readers.map {
-      "a read grant on family \(family) for principal \($0) may exist (grant.list failed: \(why)): "
-        + "check commline grant list"
-    }
-  }
-
-  private func revoke(_ grant: Int64, service: any ServiceConnection, ownerToken: String) -> String
+  private func revoke(_ grant: Int64, service: any ServiceConnection, ownerToken: String)
+    -> (line: String, revoked: Bool)
   {
+    let kept = "read grant \(grant) is still there (revoking it failed: "
     do {
       let response = try service.exchange(
         WireRequest(
           token: ownerToken, operation: "grant.revoke", arguments: ["id": .integer(grant)]))
-      if let failure = response.failure {
-        return "read grant \(grant) is still there (revoking it failed: \(failure.message))"
-      }
-      return "read grant \(grant) revoked"
+      if let failure = response.failure { return (kept + "\(failure.message))", false) }
+      return ("read grant \(grant) revoked", true)
     } catch {
-      return "read grant \(grant) is still there (revoking it failed: \(error))"
+      return (kept + "\(error))", false)
     }
   }
 
