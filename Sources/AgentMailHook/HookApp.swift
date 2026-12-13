@@ -75,11 +75,18 @@ public struct HookApp: Sendable {
     do {
       let parsed = try HookArguments.parse(arguments)
       // This is the last thing the process does: a failure to log has nowhere else to go.
-      general(parsed) { FileHandle.standardError.write(Data("mail-hook: \($0)\n".utf8)) }
+      general(parsed) { complain($0) }
         .record("\(parsed.client.rawValue) stop: \(reason)")
     } catch {
-      FileHandle.standardError.write(Data("mail-hook: \(reason); \(error)\n".utf8))
+      complain("\(reason); \(error)")
     }
+  }
+
+  /// Not `FileHandle`: it raises on a closed descriptor, and `stop` must still exit 0.
+  private static func complain(_ text: String) {
+    let line = Array("mail-hook: \(text)\n".utf8)
+    // A standard error that cannot take it leaves nobody to tell.
+    _ = line.withUnsafeBytes { Darwin.write(2, $0.baseAddress, $0.count) }
   }
 
   private static func general(

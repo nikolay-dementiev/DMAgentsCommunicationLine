@@ -5,14 +5,20 @@ import Foundation
 public final class ProcessGroups: @unchecked Sendable {
   private let lock = NSLock()
   private var running: Set<pid_t> = []
+  private var closed = false
+
+  struct Closed: Error, CustomStringConvertible {
+    let description = "the program is ending: nothing is started"
+  }
 
   public init() {}
 
   public var isEmpty: Bool { lock.withLock { running.isEmpty } }
 
   /// Starts a group and records it in one step, so that `killAll` cannot fall between the two.
-  func start(_ spawn: () throws -> pid_t) rethrows -> pid_t {
+  func start(_ spawn: () throws -> pid_t) throws -> pid_t {
     try lock.withLock {
+      guard !closed else { throw Closed() }
       let group = try spawn()
       running.insert(group)
       return group
@@ -28,7 +34,11 @@ public final class ProcessGroups: @unchecked Sendable {
     }
   }
 
+  /// Ends every group and refuses new ones: the program is on its way out.
   public func killAll() {
-    lock.withLock { for group in running { kill(-group, SIGKILL) } }
+    lock.withLock {
+      closed = true
+      for group in running { kill(-group, SIGKILL) }
+    }
   }
 }

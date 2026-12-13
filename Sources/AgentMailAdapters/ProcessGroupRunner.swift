@@ -22,7 +22,14 @@ public struct ProcessGroupRunner: ProcessRunner {
 
   public func run(_ spec: ProcessSpec, timeout: Duration) async throws -> ProcessResult {
     let out = try Pipe.make()
-    let err = try Pipe.make()
+    let err: (read: Int32, write: Int32)
+    do {
+      err = try Pipe.make()
+    } catch {
+      close(out.read)
+      close(out.write)
+      throw error
+    }
     let child: pid_t
     do {
       child = try groups.start { try spawn(spec, out: out.write, err: err.write) }

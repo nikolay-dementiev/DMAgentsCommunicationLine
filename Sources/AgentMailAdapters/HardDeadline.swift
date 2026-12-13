@@ -24,6 +24,17 @@ public final class HardDeadline: @unchecked Sendable {
     }
   }
 
+  /// What the program does when its time is over. The kill waits on a lock that a spawn may hold,
+  /// and the record writes a file: the fallback is armed before either.
+  public static func expire(
+    fallback: Duration, kill: () -> Void, record: () -> Void, end: @escaping @Sendable () -> Void
+  ) {
+    _ = HardDeadline(after: fallback, expire: end)
+    kill()
+    record()
+    end()
+  }
+
   public var remaining: Duration { max(.zero, ContinuousClock.now.duration(to: end)) }
 
   /// True when the program may write its output without being ended; false after expiry.

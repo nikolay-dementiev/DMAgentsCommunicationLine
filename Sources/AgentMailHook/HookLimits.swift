@@ -13,6 +13,8 @@ public enum HookLimits {
 
   public static let inputBytes = 1_048_576
   public static let mailboxBytes = 8 * 1_048_576
+  /// What recording a forced turn and saying it may take after the deadline was put aside.
+  public static let commitBudget = Duration.seconds(1)
   public static let ledgerBytes = 4_194_304
   public static let stateBytes = 1_048_576
   public static let configBytes = 262_144
