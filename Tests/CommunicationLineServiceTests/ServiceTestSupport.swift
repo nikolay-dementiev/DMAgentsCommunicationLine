@@ -127,6 +127,17 @@ final class RawFile {
     return lines.joined(separator: "\n")
   }
 
+  /// The first column of the first row, or "" when it is NULL.
+  func text(_ sql: String) throws -> String {
+    var statement: OpaquePointer?
+    guard sqlite3_prepare_v2(handle, sql, -1, &statement, nil) == SQLITE_OK else {
+      throw POSIXError(.EIO)
+    }
+    defer { sqlite3_finalize(statement) }
+    guard sqlite3_step(statement) == SQLITE_ROW else { throw POSIXError(.EIO) }
+    return sqlite3_column_text(statement, 0).map { String(cString: $0) } ?? ""
+  }
+
   /// The number of rows in `table`.
   func count(_ table: String) throws -> Int {
     var statement: OpaquePointer?

@@ -1,0 +1,121 @@
+import CommunicationLineApplication
+import CommunicationLineDomain
+import CommunicationLineStore
+import Foundation
+import Testing
+
+private let ownUser: UInt32 = 501
+
+private final class FakeProcesses: ProcessInspecting, @unchecked Sendable {
+  var running: [Int32: RunningProcess] = [:]
+
+  func process(of id: Int32) throws -> RunningProcess? { running[id] }
+}
+
+/// A report is stored for the principal of the token, with the start time the system gives, and a
+/// session counts as open only while that very process runs.
+struct PresenceServiceTests {
+  private let fixture: MessagingFixture
+  private let processes = FakeProcesses()
+  private let presences: SQLitePresenceStore
+  private let service: PresenceService
+
+  init() throws {
+    fixture = try MessagingFixture()
+    presences = SQLitePresenceStore(store: fixture.identity.store)
+    service = PresenceService(
+      store: presences, authenticator: fixture.identity.service, processes: processes,
+      userID: ownUser, clock: fixture.clock)
+    processes.running[100] = RunningProcess(startMilliseconds: 5000, userID: ownUser)
+    processes.running[200] = RunningProcess(startMilliseconds: 6000, userID: 0)
+  }
+
+  private func report(
+    token: CredentialToken? = nil, client: String = "some-client", session: String = "s1",
+    state: SessionState = .open, processID: Int64? = 100
+  ) throws {
+    try service.report(
+      SessionReport(
+        client: client, coverage: .turnEnd, notify: true, sessionID: session, state: state,
+        turn: .busy, processID: processID),
+      token: token ?? fixture.alphaToken)
+  }
+
+  @Test func test_report_storesTheStartTimeAndTheServiceClock() throws {
+    try report()
+
+    #expect(
+      try presences.presences() == [
+        fixture.alpha.id: Presence(
+          client: "some-client", coverage: .turnEnd, notify: true, sessionID: "s1",
+          state: .open, turn: .busy,
+          process: ClientProcess(id: 100, startMilliseconds: 5000), reportedAt: fixture.clock.now())
+      ])
+  }
+
+  @Test func test_anEndedSession_needsNoProcess() throws {
+    try report(state: .ended, processID: nil)
+
+    #expect(try presences.presence(of: fixture.alpha.id)?.process == nil)
+  }
+
+  @Test(arguments: [
+    ("no process runs with that id", SessionState.open, Int64(300)),
+    ("another user's process", .open, 200),
+    ("another user's process, although ended", .ended, 200),
+    ("beyond any process id", .open, 1 << 40),
+  ])
+  func test_report_refusesAProcessThatIsNotOursAndRunning(
+    _ name: String, state: SessionState, processID: Int64
+  ) throws {
+    #expect(throws: PresenceError.self, "\(name)") {
+      try report(state: state, processID: processID)
+    }
+    #expect(try presences.presences().isEmpty, "\(name): nothing stored")
+  }
+
+  @Test func test_report_refusesAnOpenSessionWithoutAProcess() throws {
+    #expect(throws: PresenceError.self) { try report(processID: nil) }
+  }
+
+  @Test(arguments: [
+    ("", "s"), (String(repeating: "a", count: 41), "s"), ("Has Space", "s"), ("é", "s"),
+    ("c", ""), ("c", String(repeating: "é", count: 101)), ("c", "line\nbreak"), ("c", "\u{7F}"),
+  ])
+  func test_report_refusesANameOutsideItsLimits(_ client: String, _ session: String) throws {
+    #expect(throws: PresenceError.self, "\(client.debugDescription) \(session.debugDescription)") {
+      try report(client: client, session: session)
+    }
+  }
+
+  @Test func test_report_acceptsTheLongestNames() throws {
+    try report(
+      client: String(repeating: "a-1", count: 13) + "z",
+      session: String(repeating: "é", count: 100))
+
+    #expect(try presences.presences().count == 1)
+  }
+
+  @Test func test_report_isForPrincipalsOnly() throws {
+    #expect(throws: IdentityError.principalCredentialRequired) {
+      try report(token: fixture.owner)
+    }
+  }
+
+  @Test(arguments: [
+    ("the same process", Optional(RunningProcess(startMilliseconds: 5000, userID: ownUser)), true),
+    ("no process", nil, false),
+    ("the id used again", RunningProcess(startMilliseconds: 5001, userID: ownUser), false),
+  ])
+  func test_aSession_isOpenOnlyWhileItsProcessRuns(
+    _ name: String, now: RunningProcess?, open: Bool
+  ) throws {
+    try report()
+    processes.running[100] = now
+
+    let all = try service.current()
+
+    #expect(all[fixture.alpha.id]?.state == (open ? .open : .ended), "\(name)")
+    #expect(try presences.presence(of: fixture.alpha.id)?.state == .open, "\(name): no write")
+  }
+}
