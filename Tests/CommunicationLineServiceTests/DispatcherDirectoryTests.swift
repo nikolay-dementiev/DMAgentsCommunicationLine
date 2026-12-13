@@ -2,7 +2,7 @@ import CommunicationLineWire
 import Foundation
 import Testing
 
-struct DispatcherDirectoryTests {
+@Suite(.timeLimit(.minutes(10))) struct DispatcherDirectoryTests {
   private struct World {
     let fixture: ServiceFixture
     let owner: String
@@ -77,16 +77,13 @@ struct DispatcherDirectoryTests {
     let waiterToken = world.alphaAgent.token
     let finished = DispatchSemaphore(value: 0)
     Thread.detachNewThread {
-      _ = fixture.call("wait", token: waiterToken, ["timeout": .integer(30)])
+      _ = fixture.call("wait", token: waiterToken, ["timeout": .integer(900)])
       finished.signal()
     }
-    let deadline = Date().addingTimeInterval(5)
-    var list = try entries(fixture.call("principal.list", token: world.owner))
-    while list[0]["listening_since_ms"] == .null {
-      try #require(Date() < deadline, "the wait never showed as listening")
-      try await Task.sleep(for: .seconds(0.01))
-      list = try entries(fixture.call("principal.list", token: world.owner))
-    }
+    nonisolated(unsafe) let runtime = fixture.runtime
+    let parked = await offPool { runtime.waitForParkedWaits(1, upTo: hangGuard) }
+    try #require(parked, "the wait never parked")
+    let list = try entries(fixture.call("principal.list", token: world.owner))
 
     #expect(
       list[0]["listening_since_ms"] == .integer(1_800_000_000_000),
@@ -95,7 +92,7 @@ struct DispatcherDirectoryTests {
     #expect(list[2]["listening_since_ms"] == .null, "the other family does not wait")
 
     send(world, from: world.alphaHead.token, to: [world.alphaAgent.id])
-    #expect(await signalled(finished, within: 10), "mail ended the wait")
+    #expect(await signalled(finished), "mail ended the wait")
     let after = try entries(fixture.call("principal.list", token: world.owner))
     #expect(after[0]["listening_since_ms"] == .null, "an ended wait is not listening")
     #expect(after[0]["pending"] == .integer(1), "the mail that ended it is still pending")

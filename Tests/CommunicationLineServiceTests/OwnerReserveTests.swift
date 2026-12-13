@@ -7,7 +7,7 @@ private func shortFolder() -> URL {
   URL(fileURLWithPath: "/tmp/cl-" + UUID().uuidString.prefix(8).lowercased(), isDirectory: true)
 }
 
-struct OwnerReserveTests {
+@Suite(.timeLimit(.minutes(10))) struct OwnerReserveTests {
   private func ask(
     _ host: ServiceHost, _ operation: String, token: String? = nil,
     _ arguments: [String: WireValue] = [:]
@@ -204,20 +204,24 @@ struct OwnerReserveTests {
   @Test func test_aClientThatNeverReadsItsResponse_isCutOffAtTheDeadline() async throws {
     let folder = shortFolder()
     defer { try? FileManager.default.removeItem(at: folder) }
-    // The per-read timeout is long, so only a deadline over the whole write can cut the client.
-    let host = try ServiceHost.start(
-      storeFolder: folder, requestTimeout: 30, requestDeadline: 0.5)
-    defer { host.stop() }
-    let owner = try field("token", of: try ask(host, "owner.credential"))
-    let sender = try agent(on: host, owner: owner, name: "sender")
-    let reader = try agent(on: host, owner: owner, name: "reader")
+    // The setup runs on a host of its own with no short limit: only the client under test meets
+    // the deadline.
+    let setup = try ServiceHost.start(storeFolder: folder)
+    let owner = try field("token", of: try ask(setup, "owner.credential"))
+    let sender = try agent(on: setup, owner: owner, name: "sender")
+    let reader = try agent(on: setup, owner: owner, name: "reader")
     let body = String(repeating: "b", count: 200_000)
     let sent = try ask(
-      host, "send", token: sender.token,
+      setup, "send", token: sender.token,
       [
         "to": .array([.string(reader.id)]), "subject": .string("big"), "body": .string(body),
       ])
     let messageID = try field("id", of: sent)
+    setup.stop()
+    // The per-read timeout never ends, so only a deadline over the whole write can cut the client.
+    let host = try ServiceHost.start(
+      storeFolder: folder, requestTimeout: 3600, requestDeadline: 2)
+    defer { host.stop() }
 
     let client = try UnixSocketClient.connect(path: host.socketPath)
     defer { client.close() }
@@ -225,20 +229,7 @@ struct OwnerReserveTests {
       token: reader.token, operation: "read", arguments: ["id": .string(messageID)])
     try FrameCodec(maximumSize: host.frameMaximum).writeFrame(
       try WireCoding.encode(request), to: client)
-    // The service shuts the connection down when it cuts the client; writing to it then fails.
-    // Waiting for that, not for a fixed time, keeps the test independent of how loaded the machine is.
-    let probeLimit = Date().addingTimeInterval(30)
-    var isCut = false
-    while !isCut && Date() < probeLimit {
-      do {
-        try client.write(Data([0]))
-        try await Task.sleep(for: .seconds(0.01))
-      } catch is CancellationError {
-        throw CancellationError()
-      } catch {
-        isCut = true
-      }
-    }
+    let isCut = await offPool { host.waitForClosedConnections(1, upTo: hangGuard) }
     try #require(isCut, "the service cut the client that never reads")
 
     let received = await offPool {
