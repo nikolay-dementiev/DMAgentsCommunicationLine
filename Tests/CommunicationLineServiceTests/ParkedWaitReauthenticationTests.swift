@@ -21,7 +21,7 @@ private final class Answer: @unchecked Sendable {
   }
 }
 
-struct ParkedWaitReauthenticationTests {
+@Suite(.timeLimit(.minutes(10))) struct ParkedWaitReauthenticationTests {
   private func ask(
     _ host: ServiceHost, _ operation: String, token: String? = nil,
     _ arguments: [String: WireValue] = [:]
@@ -60,15 +60,15 @@ struct ParkedWaitReauthenticationTests {
     return Setup(host: host, owner: owner, agentID: id, token: try field("token", of: issued))
   }
 
-  /// Parks a wait of 30 seconds on a thread of its own.
+  /// Parks a wait of 900 seconds on a thread of its own.
   private func parkWait(_ setup: Setup) async -> Answer {
     let answer = Answer()
     Thread.detachNewThread {
       answer.deliver(
-        try? ask(setup.host, "wait", token: setup.token, ["timeout": .integer(30)]))
+        try? ask(setup.host, "wait", token: setup.token, ["timeout": .integer(900)]))
     }
     #expect(
-      await setup.host.waitUntilParked(ownerToken: setup.owner, count: 1), "the wait has parked")
+      await setup.host.waitUntilParked(count: 1), "the wait has parked")
     return answer
   }
 
@@ -83,8 +83,8 @@ struct ParkedWaitReauthenticationTests {
       setup.host, "principal.disable", token: setup.owner, ["principal": .string(setup.agentID)])
 
     #expect(
-      await offPool { answer.finished.wait(timeout: .now() + 20) } == .success,
-      "the wait ended before its own 30 second timeout")
+      await offPool { answer.finished.wait(timeout: .now() + hangGuard) } == .success,
+      "the wait ended before its own timeout of 900 seconds")
     #expect(
       answer.response?.failure?.code == .principalDisabled,
       "and it ended with the authentication outcome, never with mail")
@@ -105,8 +105,8 @@ struct ParkedWaitReauthenticationTests {
       setup.host, "principal.enable", token: setup.owner, ["principal": .string(setup.agentID)])
 
     #expect(
-      await offPool { answer.finished.wait(timeout: .now() + 20) } == .success,
-      "the wait ended before its own 30 second timeout")
+      await offPool { answer.finished.wait(timeout: .now() + hangGuard) } == .success,
+      "the wait ended before its own timeout of 900 seconds")
     #expect(
       answer.response?.failure?.code == .tokenRevoked,
       "the old credential was revoked, so the wait says so")

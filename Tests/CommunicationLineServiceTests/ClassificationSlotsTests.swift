@@ -7,7 +7,7 @@ private func shortFolder() -> URL {
   URL(fileURLWithPath: "/tmp/cl-" + UUID().uuidString.prefix(8).lowercased(), isDirectory: true)
 }
 
-struct ClassificationSlotsTests {
+@Suite(.timeLimit(.minutes(10))) struct ClassificationSlotsTests {
   private func ownerToken(of host: ServiceHost) throws -> String {
     let response = try SocketExchange.call(
       socketPath: host.socketPath, request: WireRequest(token: nil, operation: "owner.credential"),
@@ -28,8 +28,8 @@ struct ClassificationSlotsTests {
     let folder = shortFolder()
     defer { try? FileManager.default.removeItem(at: folder) }
     let host = try ServiceHost.start(
-      storeFolder: folder, requestTimeout: 120, connectionLimit: 4, ownerReserve: 2,
-      requestDeadline: 120)
+      storeFolder: folder, requestTimeout: 3600, connectionLimit: 4, ownerReserve: 2,
+      requestDeadline: 3600)
     defer { host.stop() }
     let owner = try ownerToken(of: host)
 
@@ -37,7 +37,7 @@ struct ClassificationSlotsTests {
     for _ in 0..<5 {
       // Far more silent connections than the limit and the classification places together.
       let silent = try (0..<40).map { _ in try UnixSocketClient.connect(path: host.socketPath) }
-      if askHealth(host, token: owner, within: 10) { answered += 1 }
+      if askHealth(host, token: owner, within: hangGuard) { answered += 1 }
       silent.forEach { $0.close() }
     }
 
@@ -53,26 +53,21 @@ struct ClassificationSlotsTests {
     let folder = shortFolder()
     defer { try? FileManager.default.removeItem(at: folder) }
     let host = try ServiceHost.start(
-      storeFolder: folder, requestTimeout: 120, connectionLimit: 2, ownerReserve: 1,
-      requestDeadline: 120)
+      storeFolder: folder, requestTimeout: 3600, connectionLimit: 2, ownerReserve: 1,
+      requestDeadline: 3600)
     defer { host.stop() }
     // The first silent connection takes the one agent place; the second is only being classified.
     let holder = try UnixSocketClient.connect(path: host.socketPath)
     defer { holder.close() }
     let waiting = try UnixSocketClient.connect(
-      path: host.socketPath, deadline: Date().addingTimeInterval(20))
+      path: host.socketPath, deadline: Date().addingTimeInterval(hangGuard))
     defer { waiting.close() }
 
-    // Timed inside the helper thread: the wait itself is bounded, not the time the test needs to
-    // get back onto a busy concurrency pool afterwards.
-    let (read, elapsed) = await offPool { () -> (Data?, TimeInterval) in
-      let started = Date()
-      let data = try? waiting.read(upTo: 1)
-      return (data, Date().timeIntervalSince(started))
-    }
+    // A service that did not close it would leave the read to end at its own deadline, with an
+    // error and no data.
+    let read = await offPool { try? waiting.read(upTo: 1) }
 
     #expect(read?.isEmpty == true, "the service closed the connection that had sent nothing")
-    #expect(elapsed < 10, "it was closed after \(elapsed) s, not at the 120 s request deadline")
   }
 
   @Test func test_whenTheClassificationPlacesAreFull_theOldestSilentConnectionIsTheOneClosed()
@@ -82,8 +77,8 @@ struct ClassificationSlotsTests {
     defer { try? FileManager.default.removeItem(at: folder) }
     // The deadlines are long: only the eviction can close a connection during the test.
     let host = try ServiceHost.start(
-      storeFolder: folder, requestTimeout: 120, connectionLimit: 2, ownerReserve: 1,
-      requestDeadline: 120, classificationDeadline: 120)
+      storeFolder: folder, requestTimeout: 3600, connectionLimit: 2, ownerReserve: 1,
+      requestDeadline: 3600, classificationDeadline: 3600)
     defer { host.stop() }
     // The first silent connection takes the one agent place; the rest are only being classified.
     let holder = try UnixSocketClient.connect(path: host.socketPath)
@@ -94,7 +89,7 @@ struct ClassificationSlotsTests {
     defer { silent.forEach { $0.close() } }
 
     var watched = silent.map { pollfd(fd: $0.descriptor, events: Int16(POLLIN), revents: 0) }
-    let ready = poll(&watched, nfds_t(watched.count), 10_000)
+    let ready = poll(&watched, nfds_t(watched.count), Int32(hangGuard * 1000))
     let closed = watched.indices.filter { watched[$0].revents != 0 }
 
     #expect(ready > 0, "the service closed a connection to make room")

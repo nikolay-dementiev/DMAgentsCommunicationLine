@@ -40,7 +40,7 @@ private func shortFolder() -> URL {
   private func park(_ host: ServiceHost, token: String) throws -> FileDescriptorStream {
     let client = try UnixSocketClient.connect(path: host.socketPath)
     let request = WireRequest(
-      token: token, operation: "wait", arguments: ["timeout": .integer(30)])
+      token: token, operation: "wait", arguments: ["timeout": .integer(900)])
     try FrameCodec(maximumSize: host.frameMaximum).writeFrame(
       try WireCoding.encode(request), to: client)
     return client
@@ -50,7 +50,8 @@ private func shortFolder() -> URL {
     let folder = shortFolder()
     defer { try? FileManager.default.removeItem(at: folder) }
     let host = try ServiceHost.start(
-      storeFolder: folder, requestTimeout: 30, connectionLimit: 4, ownerReserve: 2)
+      storeFolder: folder, requestTimeout: 3600, connectionLimit: 4, ownerReserve: 2,
+      requestDeadline: 3600)
     defer { host.stop() }
     let owner = try field("token", of: try ask(host, "owner.credential"))
     let first = try agent(on: host, owner: owner, name: "a")
@@ -61,7 +62,7 @@ private func shortFolder() -> URL {
     let parked = try [first, second, third, fourth].map { try park(host, token: $0.token) }
     defer { parked.forEach { $0.close() } }
     #expect(
-      await host.waitUntilParked(ownerToken: owner, count: 2),
+      await host.waitUntilParked(count: 2),
       "the two unreserved slots hold a wait")
 
     let refused = try await offPool {
@@ -85,7 +86,7 @@ private func shortFolder() -> URL {
     let agents = try ["a", "b"].map { try agent(on: host, owner: owner, name: $0) }
     let parked = try park(host, token: agents[0].token)
     defer { parked.close() }
-    #expect(await host.waitUntilParked(ownerToken: owner, count: 1), "the agent place is taken")
+    #expect(await host.waitUntilParked(count: 1), "the agent place is taken")
 
     let report = try await offPool {
       try ask(host, "presence.report", token: agents[1].token)
@@ -98,14 +99,15 @@ private func shortFolder() -> URL {
     let folder = shortFolder()
     defer { try? FileManager.default.removeItem(at: folder) }
     let host = try ServiceHost.start(
-      storeFolder: folder, requestTimeout: 30, connectionLimit: 4, ownerReserve: 2)
+      storeFolder: folder, requestTimeout: 3600, connectionLimit: 4, ownerReserve: 2,
+      requestDeadline: 3600)
     defer { host.stop() }
     let owner = try field("token", of: try ask(host, "owner.credential"))
     let agents = try ["a", "b", "c", "d"].map { try agent(on: host, owner: owner, name: $0) }
     let parked = try agents.prefix(2).map { try park(host, token: $0.token) }
     defer { parked.forEach { $0.close() } }
     #expect(
-      await host.waitUntilParked(ownerToken: owner, count: 2), "the two agent places hold a wait")
+      await host.waitUntilParked(count: 2), "the two agent places hold a wait")
 
     // The third and the fourth agent find no place: each is answered, none parks. The client
     // deadline only keeps a service that parks them from hanging the test.
@@ -113,10 +115,10 @@ private func shortFolder() -> URL {
     var answers: [WireResponse?] = []
     for extra in agents.suffix(2) {
       let client = try UnixSocketClient.connect(
-        path: host.socketPath, deadline: Date().addingTimeInterval(5))
+        path: host.socketPath, deadline: Date().addingTimeInterval(hangGuard))
       defer { client.close() }
       let request = WireRequest(
-        token: extra.token, operation: "wait", arguments: ["timeout": .integer(30)])
+        token: extra.token, operation: "wait", arguments: ["timeout": .integer(900)])
       try codec.writeFrame(try WireCoding.encode(request), to: client)
       let frame = try? codec.readFrame(from: client)
       answers.append(frame.flatMap { try? WireCoding.decodeResponse($0) })
@@ -133,7 +135,8 @@ private func shortFolder() -> URL {
     let folder = shortFolder()
     defer { try? FileManager.default.removeItem(at: folder) }
     let host = try ServiceHost.start(
-      storeFolder: folder, requestTimeout: 30, connectionLimit: 4, ownerReserve: 2)
+      storeFolder: folder, requestTimeout: 3600, connectionLimit: 4, ownerReserve: 2,
+      requestDeadline: 3600)
     defer { host.stop() }
     let owner = try field("token", of: try ask(host, "owner.credential"))
     let observer = try field("token", of: try ask(host, "observer.issue", token: owner))
@@ -141,14 +144,14 @@ private func shortFolder() -> URL {
     let parked = try agents.map { try park(host, token: $0.token) }
     defer { parked.forEach { $0.close() } }
     #expect(
-      await host.waitUntilParked(ownerToken: owner, count: 2), "the agents hold every agent place")
+      await host.waitUntilParked(count: 2), "the agents hold every agent place")
 
     let reads = try (0..<8).map { _ in try ask(host, "health", token: observer) }
     let attempt = try SocketExchange.call(
       socketPath: host.socketPath,
       request: WireRequest(
-        token: observer, operation: "wait", arguments: ["timeout": .integer(30)]),
-      maximumFrame: host.frameMaximum, deadline: Date().addingTimeInterval(5))
+        token: observer, operation: "wait", arguments: ["timeout": .integer(900)]),
+      maximumFrame: host.frameMaximum, deadline: Date().addingTimeInterval(hangGuard))
     let health = try ask(host, "health", token: owner)
 
     #expect(
@@ -173,7 +176,7 @@ private func shortFolder() -> URL {
 
     let health = try SocketExchange.call(
       socketPath: host.socketPath, request: WireRequest(token: owner, operation: "health"),
-      maximumFrame: host.frameMaximum, deadline: Date().addingTimeInterval(60))
+      maximumFrame: host.frameMaximum, deadline: Date().addingTimeInterval(hangGuard))
 
     #expect(health.isSuccess, "the owner's first request is served while a reserve place is free")
   }
@@ -194,7 +197,7 @@ private func shortFolder() -> URL {
       socketPath: host.socketPath,
       request: WireRequest(
         token: agent.token, operation: "wait", arguments: ["timeout": .integer(1)]),
-      maximumFrame: host.frameMaximum, deadline: Date().addingTimeInterval(60))
+      maximumFrame: host.frameMaximum, deadline: Date().addingTimeInterval(hangGuard))
 
     #expect(
       refused.failure?.code == .tooManyConnections,

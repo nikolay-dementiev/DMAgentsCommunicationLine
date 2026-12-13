@@ -55,7 +55,7 @@ struct BlockingPrimitiveGuardTests {
         "inside the off-pool closure that also lets the sender commit",
     ],
     "Tests/CommunicationLineServiceTests/DeadlineIndependenceTests.swift": [
-      "DispatchQueue.global().async { [release] in _ = release.wait(timeout: .now() + 60) }":
+      "DispatchQueue.global().async { [release] in _ = release.wait(timeout: .now() + 3600) }":
         "fills the shared dispatch queue on purpose; it never blocks the concurrency pool"
     ],
   ]

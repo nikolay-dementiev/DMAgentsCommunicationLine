@@ -26,7 +26,7 @@ private final class SpyReporter: FailureReporter, @unchecked Sendable {
   }
 }
 
-struct DescriptorHeadroomTests {
+@Suite(.timeLimit(.minutes(10))) struct DescriptorHeadroomTests {
   /// A limit with room for exactly `connections` connections of three descriptors each.
   private func limits(fitting connections: Int) -> FixedDescriptorLimits {
     FixedDescriptorLimits(
@@ -49,27 +49,24 @@ struct DescriptorHeadroomTests {
     defer { try? FileManager.default.removeItem(at: folder) }
     let reporter = SpyReporter()
     let host = try ServiceHost.start(
-      storeFolder: folder, requestTimeout: 120, reporter: reporter, ownerReserve: 0,
-      descriptors: limits(fitting: 2))
+      storeFolder: folder, requestTimeout: 3600, reporter: reporter, ownerReserve: 0,
+      requestDeadline: 3600, descriptors: limits(fitting: 2))
     defer { host.stop() }
     let first = try UnixSocketClient.connect(path: host.socketPath)
     let second = try UnixSocketClient.connect(path: host.socketPath)
-    let started = Date()
 
     let refused = ownerCredential(host)
 
     #expect(
       refused?.failure?.code == .tooManyConnections,
       "the third connection got the answer, not a closed socket: \(String(describing: refused))")
-    #expect(Date().timeIntervalSince(started) < 60, "it was refused at once, not at a timeout")
     first.close()
-    let deadline = Date().addingTimeInterval(60)
-    var served = ownerCredential(host)?.isSuccess == true
-    while !served && Date() < deadline {
-      try await Task.sleep(for: .seconds(0.05))
-      served = ownerCredential(host)?.isSuccess == true
-    }
-    #expect(served, "a place that was freed serves the next request: the service kept serving")
+    // The refused connection and the one just closed: then the service has a place again.
+    let freed = await offPool { host.waitForClosedConnections(2, upTo: hangGuard) }
+    #expect(freed, "both connections ended")
+    #expect(
+      ownerCredential(host)?.isSuccess == true,
+      "a place that was freed serves the next request: the service kept serving")
     second.close()
   }
 
