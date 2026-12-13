@@ -62,7 +62,7 @@ import Testing
   /// for its end must not be cut short by the cancel.
   @Test func aCancelDoesNotShortenTheWaitForTheEndOfTheOutput() async throws {
     let task = Task {
-      try await runner.run(sh("sleep 0.2 & exec sleep 120"), timeout: .seconds(60))
+      try await runner.run(sh("(trap '' TERM; exec sleep 0.3) & exec sleep 120"), timeout: .seconds(60))
     }
     try await Task.sleep(for: .milliseconds(50))
     task.cancel()
