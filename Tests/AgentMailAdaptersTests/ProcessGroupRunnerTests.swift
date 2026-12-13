@@ -38,6 +38,15 @@ struct ProcessGroupRunnerTests {
     #expect(result.status == 3 && !result.timedOut && !result.truncated, "\(result)")
   }
 
+  /// A script with a watchdog of its own has to be able to end what it started.
+  @Test func test_run_theChildCanEndItsOwnChild() async throws {
+    let result = try await runner.run(
+      shell("sleep 5 & p=$!; kill -TERM $p; wait $p; echo $?"), timeout: .seconds(20))
+
+    let answer = String(decoding: result.stdout, as: UTF8.self)
+    #expect(answer == "143\n", "ended by SIGTERM, not left to sleep: \(answer)")
+  }
+
   @Test func test_run_readsALargeOutputToItsEnd() async throws {
     let result = try await runner.run(
       shell("head -c 500000 /dev/zero"), timeout: .seconds(10))

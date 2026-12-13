@@ -70,6 +70,18 @@ struct MailCounterTests {
     #expect(!world.folder.exists("box/ALPHA.seen"), "no cursor moved")
   }
 
+  /// Reading everything again is right for `inbox`, and a forced turn on a doubt here.
+  @Test(arguments: ["not a number", "999999"])
+  func test_count_withADoubtfulCursor_countsNothingFromTheMailbox(cursor: String) async throws {
+    try world.deliver("one")
+    world.folder.write("box/ALPHA.seen", "\(cursor)\n")
+
+    let value = try waiting(await world.counter().count(world.binding))
+
+    #expect(value.keys.isEmpty, "\(value.keys)")
+    #expect(value.degraded.joined().contains("cursor"), "and it says why: \(value.degraded)")
+  }
+
   @Test func test_count_whenTheScriptFails_skipsEvenWithACache() async throws {
     try world.deliver("one")
     _ = await world.counter().count(world.binding)
