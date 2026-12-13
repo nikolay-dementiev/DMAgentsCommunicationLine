@@ -14,6 +14,8 @@ struct CommandFailure: Error {
   let message: String
   /// The lines text mode prints.
   let text: [String]
+  /// More fields of the error object, beside `code` and `message`.
+  var fields: [String: WireValue] = [:]
 
   init(_ code: CLIErrorCode, _ message: String, text: [String]? = nil) {
     self.code = .cli(code)
@@ -75,9 +77,10 @@ struct FailureReport {
   /// When even the document cannot be encoded, a fixed one with the same code is printed: the code
   /// is a name from a fixed list, so it needs no encoding.
   private func document(of failure: CommandFailure) -> String {
-    let body = WireValue.object([
-      "error": .object(["code": .string(failure.name), "message": .string(failure.message)])
-    ])
+    var error = failure.fields
+    error["code"] = .string(failure.name)
+    error["message"] = .string(failure.message)
+    let body = WireValue.object(["error": .object(error)])
     do {
       return try Renderer.json(body, encode: encode)
     } catch {
