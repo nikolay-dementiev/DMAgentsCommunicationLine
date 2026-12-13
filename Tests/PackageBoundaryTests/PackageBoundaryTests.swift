@@ -77,6 +77,22 @@ struct PackageBoundaryTests {
     #expect(found == [], "no edge between the two families: \(found)")
   }
 
+  /// The two families cannot share a constant, so the two copies are compared here.
+  @Test func test_theMailPrograms_reportTheSameReleaseAsCommline() throws {
+    let commline = try Self.release(in: "Sources/CommunicationLineDomain/ProductVersion.swift")
+    let mail = try Self.release(in: "Sources/AgentMailDomain/AgentMailVersion.swift")
+
+    #expect(mail == commline, "one release, one number: \(mail) and \(commline)")
+  }
+
+  private static func release(in path: String) throws -> String {
+    let text = try String(contentsOf: packageRoot().appendingPathComponent(path), encoding: .utf8)
+    guard let found = text.firstMatch(of: /static let current = "([0-9.]+)"/) else {
+      throw ManifestError(description: "\(path) names no release")
+    }
+    return String(found.1)
+  }
+
   // MARK: - The check itself
 
   @Test func test_aMailTargetDependingOnACommlineTarget_isAViolation() {

@@ -1,3 +1,4 @@
+import AgentMailDomain
 import AgentMailKit
 import Testing
 
@@ -7,6 +8,14 @@ import Testing
     let result = await KitMain.execute(tool: tool, arguments: ["--help"], environment: [:])
     #expect(result.status == 0, "--help exits 0")
     #expect(result.stdout.contains(tool.rawValue), "the usage names the tool")
+  }
+
+  @Test(arguments: KitTool.allCases)
+  func everyToolPrintsTheReleaseForVersion(tool: KitTool) async {
+    let result = await KitMain.execute(tool: tool, arguments: ["--version"], environment: [:])
+    #expect(result.status == 0, "asking the version is not an error")
+    #expect(result.stdout == AgentMailVersion.current + "\n", "the version and no more")
+    #expect(result.stderr.isEmpty, "nothing goes to standard error")
   }
 
   @Test func anUnknownOptionIsAUsageError() async {
