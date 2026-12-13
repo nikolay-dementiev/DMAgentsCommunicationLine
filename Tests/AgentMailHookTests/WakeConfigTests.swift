@@ -113,6 +113,22 @@ struct WakeConfigStoreTests {
     #expect(throws: (any Error).self, "folder") { try store.load() }
   }
 
+  /// The command is shown between backticks.
+  @Test func test_check_refusesABacktick() {
+    #expect(throws: (any Error).self, "path") { try WakeConfig.check(path: "/a`b") }
+    #expect(throws: (any Error).self, "name") { try WakeConfig.check(name: "a`b") }
+  }
+
+  @Test func test_binding_doesNotFollowABoundFolderThatBecameALink() throws {
+    let project = try makeDirectory("project")
+    let other = try makeDirectory("other")
+    let config = WakeConfig(agents: [facade(project)])
+    try FileManager.default.removeItem(atPath: project)
+    try FileManager.default.createSymbolicLink(atPath: project, withDestinationPath: other)
+
+    #expect(config.binding(client: .claudeCode, directory: other) == nil, "another project")
+  }
+
   @Test func test_binding_isFoundForExactlyThatFolder() throws {
     let project = try makeDirectory("project")
     let child = try makeDirectory("project/child")

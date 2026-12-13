@@ -61,6 +61,14 @@ struct WakeTextTests {
     #expect(String(decoding: result.stdout, as: UTF8.self) == path, "\(path)")
   }
 
+  /// A search that compares composed characters steps over a quote with a mark after it.
+  @Test func test_quoted_escapesAQuoteThatCarriesAMark() {
+    let quoted = WakeText.quoted("/a'\u{301};x")
+
+    #expect(
+      Array(quoted.unicodeScalars) == Array("'/a'\\''\u{301};x'".unicodeScalars), "\(quoted)")
+  }
+
   @Test func test_output_isOneBlockDecision() throws {
     let data = try WakeText.output(reason: "r \"q\"")
 

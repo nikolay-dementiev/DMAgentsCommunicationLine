@@ -267,6 +267,34 @@ struct HookBindTests {
     #expect(try WakeConfigStore(path: harness.config).load()?.agents.isEmpty == true, "removed")
   }
 
+  @Test func test_bind_refusesTheHomeFolderUnderItsOtherSpelling() async throws {
+    var buffer = [CChar](repeating: 0, count: Int(PATH_MAX))
+    let real = try #require(realpath(harness.world.home, &buffer).map { String(cString: $0) })
+    let other = "/System/Volumes/Data\(real)"
+    try #require(FileManager.default.fileExists(atPath: other), "a data volume path")
+
+    let result = await harness.run([
+      "bind", "--config", harness.config, "--client", "claude-code", "--folder", other, "--as",
+      "alice", "--state-dir", harness.world.stateDir,
+    ])
+
+    #expect(result.status == 1 && result.err.contains("too wide"), "\(result)")
+  }
+
+  @Test func test_check_withAChannelThatCannotBeCounted_saysSoAndStillCounts() async throws {
+    _ = await harness.bind()
+    try harness.world.deliver("one")
+    harness.world.folder.write("box/ALPHA.seen", "nonsense\n")
+
+    let result = await harness.run([
+      "check", "--config", harness.config, "--client", "claude-code", "--folder",
+      harness.world.project,
+    ])
+
+    #expect(result.status == 0 && result.out == "alice: 0 unhandled", "as stop counts: \(result)")
+    #expect(result.err.contains("not counted: ") && result.err.contains("cursor"), "\(result.err)")
+  }
+
   @Test func test_bind_twiceForOneFolder_isRefused() async {
     _ = await harness.bind()
 

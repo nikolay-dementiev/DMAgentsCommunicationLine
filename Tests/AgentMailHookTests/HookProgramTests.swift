@@ -123,6 +123,27 @@ struct HookProgramTests {
     #expect(result.seconds < 20, "\(result.seconds)")
   }
 
+  /// The children are in groups of their own, so the signal that ends the program misses them.
+  @Test(.timeLimit(.minutes(1))) func test_endedByASignal_takesItsChildrenWithIt() async throws {
+    try await program.bind()
+    let file = program.world.folder.file("child")
+    try program.world.script("sleep 30 & echo $! > '\(file)'; kill -TERM $PPID; wait")
+
+    _ = try await program.run([
+      "check", "--config", program.config, "--client", "claude-code", "--folder",
+      program.world.project,
+    ])
+
+    let text = try #require(program.world.folder.read("child"), "the script ran")
+    let child = try #require(pid_t(text.trimmingCharacters(in: .whitespacesAndNewlines)))
+    var alive = true
+    for _ in 0..<300 where alive {
+      alive = !(kill(child, 0) != 0 && errno == ESRCH)
+      if alive { try await Task.sleep(for: .milliseconds(10)) }
+    }
+    #expect(!alive, "nothing is left running")
+  }
+
   @Test func test_aWrongCommandLine_isStatusOne() async throws {
     let result = try await program.run(["stop"])
 
