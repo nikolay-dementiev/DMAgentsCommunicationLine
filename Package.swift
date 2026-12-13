@@ -121,6 +121,15 @@ let package = Package(
       dependencies: ["AgentMailDomain", "AgentMailApplication"]
     ),
     .target(name: "AgentMailTestSupport"),
+    .target(
+      name: "AgentMailHook",
+      dependencies: ["AgentMailDomain", "AgentMailApplication", "AgentMailAdapters"]),
+    .testTarget(
+      name: "AgentMailHookTests",
+      dependencies: [
+        "AgentMailHook", "AgentMailAdapters", "AgentMailApplication", "AgentMailDomain",
+        "AgentMailTestSupport",
+      ]),
     .testTarget(
       name: "AgentMailAdaptersTests",
       dependencies: [
