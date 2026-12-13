@@ -240,7 +240,9 @@ public final class CommlineTestService: @unchecked Sendable {
     // to hang after a kill, so the exit is polled and a test never waits on it for long.
     if !waitForExit(process, seconds: 3) {
       Foundation.kill(process.processIdentifier, SIGKILL)
-      if !waitForExit(process, seconds: 3) { Self.note("the service did not exit after SIGKILL") }
+      if !waitForExit(process, seconds: hangGuard) {
+        Self.note("the service did not exit after SIGKILL")
+      }
     }
   }
 
@@ -251,7 +253,9 @@ public final class CommlineTestService: @unchecked Sendable {
   private func killBlocking() {
     guard let process, process.isRunning else { return }
     Foundation.kill(process.processIdentifier, SIGKILL)
-    if !waitForExit(process, seconds: 3) { Self.note("the service did not exit after SIGKILL") }
+    if !waitForExit(process, seconds: hangGuard) {
+      Self.note("the service did not exit after SIGKILL")
+    }
   }
 
   private func waitForExit(_ process: Process, seconds: Double) -> Bool {
@@ -318,7 +322,7 @@ public final class CommlineTestService: @unchecked Sendable {
     process = child
     try "\(child.processIdentifier)\n".write(
       toFile: "\(root)/service.pid", atomically: true, encoding: .utf8)
-    let deadline = Date().addingTimeInterval(10)
+    let deadline = Date().addingTimeInterval(hangGuard)
     while !Blocking.socketAccepts("\(store)/commline.sock") {
       guard child.isRunning, Date() < deadline else {
         throw HarnessError(
@@ -330,7 +334,7 @@ public final class CommlineTestService: @unchecked Sendable {
 
   private func initOwner() throws {
     guard !FileManager.default.fileExists(atPath: ownerToken) else { return }
-    let deadline = Date().addingTimeInterval(10)
+    let deadline = Date().addingTimeInterval(hangGuard)
     while true {
       let result = try Self.execute(
         commlineBinary, ["--store", store, "owner", "init", "--token-out", ownerToken],
