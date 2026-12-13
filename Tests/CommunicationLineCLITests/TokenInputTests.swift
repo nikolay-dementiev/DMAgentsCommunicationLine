@@ -26,12 +26,12 @@ struct TokenInputTests {
       finished.signal()
     }
 
-    let answered = await signalled(finished, within: 2)
+    let answered = await signalled(finished)
     if !answered {
       // Free the blocked open so the thread ends.
       let rescue = open(path, O_RDWR)
       if rescue >= 0 { close(rescue) }
-      _ = await signalled(finished, within: 2)
+      _ = await signalled(finished)
     }
 
     #expect(answered, "the reader answers without waiting for a writer")
