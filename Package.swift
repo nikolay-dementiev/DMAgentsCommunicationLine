@@ -41,7 +41,7 @@ let package = Package(
     .target(
       name: "CommunicationLineInstall",
       dependencies: [
-        "CommunicationLineWire", "CommunicationLineStore", "CommunicationLineApplication",
+        "CommunicationLineDomain", "CommunicationLineWire", "CommunicationLineStore", "CommunicationLineApplication",
       ]
     ),
     .testTarget(

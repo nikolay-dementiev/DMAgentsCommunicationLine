@@ -21,6 +21,8 @@ public enum InstallError: Error, Equatable {
   /// The programs and the plist are written, and launchd did not start the service.
   case serviceNotStarted(target: String, plist: String, reason: String)
   case filesystem(String)
+  /// What is in the mail folder is not something this install may write over.
+  case mailRefused(String)
   /// The failure came after this run stopped the service of this home and before it started it
   /// again, so the service is not running.
   indirect case serviceStopped(InstallError)
@@ -55,6 +57,8 @@ extension InstallError: CustomStringConvertible {
         + "the programs and the plist are written and the service is not running; "
         + "run commline install again"
     case .filesystem(let reason): return "a file could not be written: \(reason)"
+    case .mailRefused(let reason):
+      return "the mail programs were not installed: \(reason); nothing was changed"
     case .serviceStopped(let cause):
       return "\(cause); the service of this home was stopped and is not running: "
         + "run commline install again to start it"
@@ -98,11 +102,13 @@ public struct Installer {
   private let readiness: any ServiceReadiness
   private let connect: (String) -> any ServiceConnection
   private let readinessSeconds: TimeInterval
+  private let mailFiles: any MailFiles
 
   public init(
     layout: HostLayout, executableFolder: URL, userID: UInt32, launchd: any LaunchdControl,
     readiness: any ServiceReadiness, connect: @escaping (String) -> any ServiceConnection,
-    readinessSeconds: TimeInterval = Installer.readinessSeconds
+    readinessSeconds: TimeInterval = Installer.readinessSeconds,
+    mailFiles: any MailFiles = HostMailFiles()
   ) {
     self.layout = layout
     self.executableFolder = executableFolder
@@ -111,6 +117,22 @@ public struct Installer {
     self.readiness = readiness
     self.connect = connect
     self.readinessSeconds = readinessSeconds
+    self.mailFiles = mailFiles
+  }
+
+  /// Places the five mail programs and their manifest. No store, no token, no launch agent, and
+  /// nothing is asked of launchd.
+  public func installMailPrograms() throws -> MailInstallReport {
+    guard userID != 0 else { throw InstallError.refusedAsRoot }
+    let mail = MailInstall(
+      layout: MailLayout(home: layout.home), executableFolder: executableFolder, files: mailFiles)
+    do {
+      return try mail.apply(try mail.plan())
+    } catch let error as InstallError {
+      throw error
+    } catch {
+      throw InstallError.filesystem("\(error)")
+    }
   }
 
   public func install() throws -> InstallReport {
