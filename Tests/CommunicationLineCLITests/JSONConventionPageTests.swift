@@ -110,7 +110,7 @@ struct JSONConventionPageTests {
       !page.contains("`wait --until-mail --json` prints the `wait` document of the service"),
       "the waiter is not an exception: its document is the convention's")
     #expect(
-      page.contains("control characters or backticks"),
+      page.contains("control characters, backticks, `@` or `$`"),
       "the invalid_name row names the rule the service applies")
     #expect(
       page.contains("10 times in a row"), "the bound of the waiter is on the page")

@@ -101,11 +101,13 @@ struct FamilyPlanTests {
     expectRefused(plan(agents: "\(head), \(builder)", family: "\"\""), field: "family")
     expectRefused(plan(agents: "\(head), \(builder)", family: "\"a`b\""), field: "family")
     expectRefused(plan(agents: "\(head), \(builder)", family: "\"a\\nb\""), field: "family")
+    expectRefused(plan(agents: "\(head), \(builder)", family: "\"a@b\""), field: "family")
+    expectRefused(plan(agents: "\(head), \(builder)", family: "\"a$b\""), field: "family")
     expectRefused("{\"agents\": [\(head), \(builder)]}", field: "family")
   }
 
   @Test func test_everyName_followsTheRulesOfAgentAdd() {
-    let bad = ["", "a`b", "a\\u0007b", "   "]
+    let bad = ["", "a`b", "a\\u0007b", "   ", "a@b", "$1"]
     for name in bad {
       let agent = "{\"role\": \"agent\", \"name\": \"\(name)\"}"
       expectRefused(plan(agents: "\(head), \(agent)"), field: "agents[1].name")
@@ -143,12 +145,19 @@ struct FamilyPlanTests {
     #expect(try parse(plan(agents: "{\"name\": \"only\"}")).agents.count == 1, "one agent")
   }
 
+  @Test func test_aRefusedCharacter_isNamedWithItsField() {
+    let error = refusal(of: plan(agents: "{\"name\": \"a@b\"}"))
+
+    #expect(error?.field == "agents[0].name", "the field")
+    #expect(error?.reason.hasSuffix("(found @)") == true, "the character: \(error?.reason ?? "")")
+  }
+
   @Test func test_aPlanWithoutAgents_isRefused() {
     expectRefused(plan(agents: ""), field: "agents")
   }
 
   @Test func test_aRoleIsANonEmptyText_withoutSpacesAtAnEnd() {
-    for role in ["\"\"", "\" lead\"", "\"a`b\"", "3", "null"] {
+    for role in ["\"\"", "\" lead\"", "\"a`b\"", "3", "null", "\"a@b\"", "\"$1\""] {
       expectRefused(plan(agents: "{\"role\": \(role), \"name\": \"x\"}"), field: "agents[0].role")
     }
   }

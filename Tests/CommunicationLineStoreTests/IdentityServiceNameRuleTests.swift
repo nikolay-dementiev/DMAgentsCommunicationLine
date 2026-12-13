@@ -4,7 +4,10 @@ import Foundation
 import Testing
 
 @Suite struct IdentityServiceNameRuleTests {
-  @Test(arguments: [("o`ps", "x", "family"), ("ops", "x`y", "name"), ("ops", "a\tb", "name")])
+  @Test(arguments: [
+    ("o`ps", "x", "family"), ("ops", "x`y", "name"), ("ops", "a\tb", "name"),
+    ("o@ps", "x", "family"), ("o$ps", "x", "family"), ("ops", "x@y", "name"), ("ops", "$1", "name"),
+  ])
   func test_createPrincipal_backtickOrControlCharacter_isRefused(
     family: String, name: String, field: String
   ) throws {
@@ -37,7 +40,7 @@ import Testing
     #expect(principal.displayName == "x", "the stored name is trimmed")
   }
 
-  @Test(arguments: [("", false), ("  \n", false), ("a`b", true), ("a\tb", true)])
+  @Test(arguments: [("", false), ("  \n", false), ("a`b", true), ("a\tb", true), ("a@b", true), ("$1", true)])
   func test_createPrincipal_anEmptyOrUnsafeLabel_isRefused(label: String, unsafe: Bool) throws {
     let fixture = try IdentityFixture()
     let refusal: IdentityError =
