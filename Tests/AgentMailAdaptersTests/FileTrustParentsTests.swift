@@ -136,4 +136,36 @@ import Testing
       #expect(AgentStackLoader.refusal(ofStateFolder: path) != nil, "refused: \(path)")
     }
   }
+
+  /// What a umask of 002 leaves: only the administrators' group may write a folder above.
+  @Test func aParentThatAnOrdinaryGroupCanWriteIsRefused() throws {
+    let item = try nested()
+    try #require(getgid() != Self.administrators, "the test runs in an ordinary group")
+    try #require(chown(folder.file("outer"), getuid(), getgid()) == 0, "our own group")
+    try set(0o770, folder.file("outer"))
+
+    let reason = refusal(item)
+
+    #expect(reason?.contains("/outer which others can write") == true, "\(reason ?? "trusted")")
+  }
+
+  /// The item belongs to root, so only the folders on the way to it can be somebody else's: the
+  /// caller id stands in for another user, to whom the folders of this one are foreign.
+  @Test func aParentThatSomebodyElseOwnsIsRefused() throws {
+    let link = folder.file("program")
+    try FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: "/usr/bin/true")
+
+    let refused = #expect(throws: FileTrust.Refusal.self, "not the caller's folders") {
+      try FileTrust.check(
+        path: link, kind: .regularFile, label: "program", callerID: getuid() + 1, follow: true,
+        rootMayOwn: true)
+    }
+
+    let reason = refused?.description ?? ""
+    let named = try #require(
+      reason.components(separatedBy: " is under ").last?
+        .components(separatedBy: " which another user owns").first, "\(reason)")
+    var info = stat()
+    #expect(lstat(named, &info) == 0 && info.st_mode & S_IFMT == S_IFDIR, "a folder: \(reason)")
+  }
 }
