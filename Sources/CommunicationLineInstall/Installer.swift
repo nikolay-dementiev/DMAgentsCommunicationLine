@@ -23,6 +23,8 @@ public enum InstallError: Error, Equatable {
   case filesystem(String)
   /// What is in the mail folder is not something this install may write over.
   case mailRefused(String)
+  /// The mail programs were checked and then one of the writes failed.
+  case mailIncomplete(reason: String, serviceInstalled: Bool)
   /// The failure came after this run stopped the service of this home and before it started it
   /// again, so the service is not running.
   indirect case serviceStopped(InstallError)
@@ -59,6 +61,10 @@ extension InstallError: CustomStringConvertible {
     case .filesystem(let reason): return "a file could not be written: \(reason)"
     case .mailRefused(let reason):
       return "the mail programs were not installed: \(reason); nothing was changed"
+    case .mailIncomplete(let reason, let serviceInstalled):
+      return (serviceInstalled ? "commline and its service are installed, but " : "")
+        + "the mail programs were not all placed: \(reason); run the same command again, "
+        + "it finishes them"
     case .serviceStopped(let cause):
       return "\(cause); the service of this home was stopped and is not running: "
         + "run commline install again to start it"
@@ -126,14 +132,7 @@ public struct Installer {
   /// nothing is asked of launchd.
   public func installMailPrograms() throws -> MailInstallReport {
     guard userID != 0 else { throw InstallError.refusedAsRoot }
-    let plan = try preparedMail()
-    do {
-      return try mail.apply(plan)
-    } catch let error as InstallError {
-      throw error
-    } catch {
-      throw InstallError.filesystem("\(error)")
-    }
+    return try placeMail(try preparedMail(), serviceInstalled: false)
   }
 
   public func install() throws -> InstallReport {
@@ -160,7 +159,7 @@ public struct Installer {
       try startService()
       started = true
       let issued = try provideOwnerToken()
-      let mailReport = try mailPlan.map { try mail.apply($0) }
+      let mailReport = try mailPlan.map { try placeMail($0, serviceInstalled: true) }
       return InstallReport(
         upgraded: upgraded, ownerTokenIssued: issued, ownerTokenPath: layout.ownerTokenURL.path,
         storeFolder: layout.storeFolder.path, binFolder: layout.binFolder.path,
@@ -194,6 +193,18 @@ public struct Installer {
       throw error
     } catch {
       throw InstallError.filesystem("\(error)")
+    }
+  }
+
+  /// Past the checks, a failure leaves a part of the mail programs placed, which the next run
+  /// finishes.
+  private func placeMail(_ plan: MailInstall.Plan, serviceInstalled: Bool) throws
+    -> MailInstallReport
+  {
+    do {
+      return try mail.apply(plan)
+    } catch {
+      throw InstallError.mailIncomplete(reason: "\(error)", serviceInstalled: serviceInstalled)
     }
   }
 

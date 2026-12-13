@@ -52,6 +52,9 @@ command file.
 The installed `commline` has no mail programs beside it, so `install` run by it leaves them as they are.
 To upgrade them, run `install` of the new release from the folder it was built or unpacked into.
 
+If writing one of them fails, the message says what is already installed and to run the same command again,
+which finishes them.
+
 The install records what it placed in `commline-mail-manifest.json`. Over its own install it replaces each
 program by writing a new file and renaming it over the old one, so a running `agent-mail wait` goes on and
 still wakes. It never writes, moves or removes the mail data: state folders, mailboxes, settings.
