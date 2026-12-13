@@ -3,7 +3,7 @@
 Status: settled as of the v0.2 release. The label and the paths below are working names.
 
 ```
-commline install   [--home <folder>]
+commline install   [--home <folder>] [--mail-only]
 commline uninstall [--home <folder>] [--delete-data]
 ```
 
@@ -18,7 +18,9 @@ no extra operating system account. On macOS the service is a LaunchAgent of the 
 
 In this order:
 
-1. Checks that `commline` and `commline-service` sit in the folder of the running `commline`.
+1. Checks that `commline` and `commline-service` sit in the folder of the running `commline`, and that the
+   [mail programs](#the-mail-programs) do too and may be placed. A refusal here writes nothing and stops no
+   service.
 2. If a service is loaded and it is the one of this home, unloads it. A loaded service of another home, or
    an answer of launchd that cannot be read, stops the install before it writes anything.
 3. Creates the folders and the database, and migrates the schema.
@@ -37,6 +39,45 @@ In this order:
    prints the path of the file, never the token. Steps 8 and 9 share the same 15 seconds: connecting,
    sending and waiting for the answer all stop at one deadline, so a service that stops answering cannot
    hold the install.
+10. Places the mail programs and their manifest.
+
+## The mail programs
+
+`agent-mail`, `mail-settings`, `mail-flip`, `mail-status` and `mail-retire` are placed into
+`Library/Application Support/agent-mail/bin/`. Each prints the release it belongs to with `--version`.
+
+`install --mail-only` places only them. It asks launchd nothing and writes no store, token, LaunchAgent or
+command file.
+
+The installed `commline` has no mail programs beside it, so `install` run by it leaves them as they are.
+To upgrade them, run `install` of the new release from the folder it was built or unpacked into.
+
+The install records what it placed in `commline-mail-manifest.json`. Over its own install it replaces each
+program by writing a new file and renaming it over the old one, so a running `agent-mail wait` goes on and
+still wakes. It never writes, moves or removes the mail data: state folders, mailboxes, settings.
+
+The install writes nothing and says why when it finds a symbolic link, or anything that is not a plain file
+or folder, where it would write, or a `commline-mail-manifest.json` it cannot read or did not write.
+
+### Taking over an install made by hand
+
+Mail programs that were put there by hand, with no `commline-mail-manifest.json`, are taken over only when
+the install is exactly this:
+
+- `bin/` is a folder, not a link, that holds the five programs as plain files and nothing else (a
+  `.DS_Store` is something else);
+- `manifest.txt` beside it has the five lines `<sha256>  <name>`, and may have lines that start with
+  `commit ` and `built `;
+- every program has the hash its line names.
+
+Anything else is refused: the message lists every difference, nothing is written, and the way forward is to
+move the `agent-mail` folder aside and install again. There is no option to force it. The mail data of an
+`agent-mail` folder that was moved aside moves with it, so move it back afterwards.
+
+A take-over first copies the five programs into a new folder `rollback-<yyyyMMdd-HHmmss>` (UTC, mode 0700)
+beside `bin/`, records their hashes in the mail manifest, and moves `manifest.txt` into that folder. A run
+that stops half way is finished by running the same command again. To go back, copy the programs from that
+folder into `bin/`.
 
 ## What it writes
 
@@ -52,6 +93,10 @@ In this order:
 | `Library/Application Support/commline/store/owner.token` | 0600 | the owner token, created once with `O_EXCL` |
 | `Library/Application Support/commline/manifest.json` | 0600 | every file and registration the install made |
 | `Library/LaunchAgents/com.commline.service.plist` | 0644 | the LaunchAgent |
+| `Library/Application Support/agent-mail/` | 0700 when the install makes it | the mail folder |
+| `Library/Application Support/agent-mail/bin/<mail program>` | 0755 | the five mail programs |
+| `Library/Application Support/agent-mail/commline-mail-manifest.json` | 0600 | the mail programs, their hashes and the rollback folders |
+| `Library/Application Support/agent-mail/rollback-*/` | 0700 | only after a take-over: the programs and `manifest.txt` as they were |
 | `.claude/commands/commline-<name>.md` | 0600 | a mail command, only when `agent add --client claude-code` wrote one |
 
 The plist has the label `com.commline.service`. It runs `commline-service <store folder>` at load, restarts it
@@ -61,6 +106,9 @@ after a crash but not after a clean stop (`KeepAlive` with `SuccessfulExit` fals
 The manifest is JSON with `version`, `files` (absolute paths), `folders` (absolute paths of folders
 removed with everything inside), `registrations` (`{launchAgent: {label, userID}}`) and `storeFolder`. The
 store folder is never listed in `files`: it holds the data.
+
+The mail manifest is JSON with `version`, `product_version`, `programs` (`name`, `sha256`) and `rollbacks`
+(`folder`, `files`). It holds names, never paths. The mode of a folder that is already there is not changed.
 
 ## Upgrade
 
@@ -123,6 +171,14 @@ After it has stopped the launchd job, `--delete-data` takes the service's own in
 between the last count and the removal. If a service still holds the lock (one started by hand, or one
 that launchd started again) the command refuses and removes nothing; stop that service and run it again.
 The store is removed before the manifest, so a failed `--delete-data` can be repeated.
+
+Uninstall also removes the mail programs that `commline-mail-manifest.json` lists, then that manifest, and
+`bin/` when it is then empty. It keeps the mail data and every rollback folder, and prints the rollback
+folders. Without that manifest it removes no mail program. A mail manifest it cannot trust, or a link where a
+listed program should be, refuses the whole uninstall before anything is removed or stopped.
+
+After `install --mail-only`, uninstall removes only the mail programs and asks launchd nothing.
+`--delete-data` is then refused, because there is no store.
 
 Installing again on a kept store reuses the database and the owner token.
 
