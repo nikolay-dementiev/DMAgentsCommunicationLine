@@ -368,16 +368,20 @@ public enum SchemaMigrations {
     statements: [
       """
       CREATE TABLE presence (
-        principal TEXT PRIMARY KEY REFERENCES principals (id),
-        client TEXT NOT NULL CHECK (length(client) BETWEEN 1 AND 40),
-        coverage TEXT NOT NULL CHECK (coverage IN ('wakes', 'turn_end', 'none')),
-        notify INTEGER NOT NULL CHECK (notify IN (0, 1)),
-        session_id TEXT NOT NULL CHECK (length(CAST(session_id AS BLOB)) BETWEEN 1 AND 200),
-        state TEXT NOT NULL CHECK (state IN ('open', 'ended')),
-        turn TEXT NOT NULL CHECK (turn IN ('busy', 'idle')),
-        client_pid INTEGER CHECK (client_pid BETWEEN 1 AND 99999),
-        client_pid_start_ms INTEGER,
-        reported_at_ms INTEGER NOT NULL,
+        principal TEXT PRIMARY KEY REFERENCES principals (id) CHECK (typeof(principal) = 'text'),
+        client TEXT NOT NULL CHECK (typeof(client) = 'text' AND length(client) BETWEEN 1 AND 40),
+        coverage TEXT NOT NULL
+          CHECK (typeof(coverage) = 'text' AND coverage IN ('wakes', 'turn_end', 'none')),
+        notify INTEGER NOT NULL CHECK (typeof(notify) = 'integer' AND notify IN (0, 1)),
+        session_id TEXT NOT NULL
+          CHECK (typeof(session_id) = 'text' AND length(CAST(session_id AS BLOB)) BETWEEN 1 AND 200),
+        state TEXT NOT NULL CHECK (typeof(state) = 'text' AND state IN ('open', 'ended')),
+        turn TEXT NOT NULL CHECK (typeof(turn) = 'text' AND turn IN ('busy', 'idle')),
+        client_pid INTEGER CHECK (
+          client_pid IS NULL OR (typeof(client_pid) = 'integer' AND client_pid BETWEEN 1 AND 99999)),
+        client_pid_start_ms INTEGER
+          CHECK (client_pid_start_ms IS NULL OR typeof(client_pid_start_ms) = 'integer'),
+        reported_at_ms INTEGER NOT NULL CHECK (typeof(reported_at_ms) = 'integer'),
         CHECK ((client_pid IS NULL) = (client_pid_start_ms IS NULL)),
         CHECK (state = 'ended' OR client_pid IS NOT NULL)
       ) WITHOUT ROWID
