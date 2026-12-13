@@ -47,8 +47,9 @@ public struct FoundationProcessRunner: ProcessRunner {
     }
     timer.cancel()
     // A grandchild may keep a pipe open after the child is gone; wait briefly for end of file.
+    // Detached, so that a cancelled caller does not cut the wait and call a whole answer partial.
     for _ in 0..<50 where !(out.reachedEnd && err.reachedEnd) {
-      try? await Task.sleep(for: .milliseconds(10))
+      await Task.detached { try? await Task.sleep(for: .milliseconds(10)) }.value
     }
     // Without the end of a stream there may be more to come, so what was read counts as cut.
     let ended = out.reachedEnd && err.reachedEnd

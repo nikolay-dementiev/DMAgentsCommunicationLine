@@ -29,8 +29,10 @@ import Testing
 
   /// A grandchild that keeps the pipe open: what it would still write is not in the result.
   @Test func outputThatWasNotReadToItsEndIsMarkedCut() async throws {
-    let r = try await runner.run(sh("sleep 5 & echo part"), timeout: .seconds(20))
-    #expect(String(decoding: r.stdout, as: UTF8.self) == "part\n", "what had arrived is kept")
+    let r = try await runner.run(sh("sleep 60 & echo $!"), timeout: .seconds(20))
+    let grandchild = try #require(
+      pid_t(String(decoding: r.stdout, as: UTF8.self).dropLast()), "what had arrived is kept")
+    defer { kill(grandchild, SIGKILL) }
     #expect(r.truncated, "and the result says that it may be cut")
   }
 
@@ -52,6 +54,7 @@ import Testing
       ContinuousClock.now - started < .seconds(100),
       "returned promptly after cancel, not after 120 s")
     #expect(!result.timedOut, "a cancel is not a deadline")
+    #expect(!result.truncated, "the child is gone and its output was read to the end")
     #expect(result.status != 0, "the child did not finish its sleep: status \(result.status)")
   }
 
