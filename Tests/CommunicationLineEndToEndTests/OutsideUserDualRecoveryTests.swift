@@ -34,6 +34,26 @@ struct OutsideUserDualRecoveryTests {
     try await expectOneItemThenNone(user, mailID)
   }
 
+  /// The window between the file append and the save of its result: the stored record still says
+  /// pending, so `resend` asks the file channel again and only the mailbox can stop a second entry.
+  @Test func test_aResendWhoseRecordMissedTheFileResult_writesNoSecondEntry() async throws {
+    let user = try await OutsideUser.start(.dual)
+    let sent = try await user.send("alice", to: "bob", subject: "s", body: "body\n")
+    try #require(sent.status == 0, "send: \(sent.out) \(sent.err)")
+    let mailID = try onlyMailID(user)
+    let path = user.home.appendingPathComponent("state/alice/outbox/\(mailID).json")
+    let stored = try JSONSerialization.jsonObject(with: Data(contentsOf: path))
+    var record = try #require(stored as? [String: Any], "the record")
+    record["results"] = ["file": "pending", "commline": "pending"]
+    try JSONSerialization.data(withJSONObject: record).write(to: path)
+
+    let resent = try await user.run("alice", ["resend", mailID])
+
+    #expect(resent.status == 0, "resend: \(resent.out) \(resent.err)")
+    #expect(try mailIDs(user) == [mailID], "still one file entry")
+    try await expectOneItemThenNone(user, mailID)
+  }
+
   @Test func test_aResendAfterATimeoutThatDelivered_addsNothing() async throws {
     let user = try await OutsideUser.start(.dual)
     // The service takes the message, and the sender never hears of it.
