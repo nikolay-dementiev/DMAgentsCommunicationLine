@@ -169,7 +169,7 @@
       "default": 2,
       "range": { "min": 0, "max": 64 },
       "scopes": ["global"],
-      "description": "The most waits one principal may keep parked at once. Zero admits none."
+      "description": "The most waits one principal may keep parked at once. Zero admits none. A watch is not counted here: a principal may have one besides."
     },
     {
       "key": "limits.connections",

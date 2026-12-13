@@ -50,6 +50,19 @@ standard output, and exits with the same status as it does without `--json` (see
 Every command takes `--json`, except where the command page says that a flag does not apply (`family migrate
 --dry-run --json` is a usage error, because a dry run has no report).
 
+### Grants of a failed family migration
+
+The error object of `family migrate` has one more field, `grants`, when the run had given at least one read grant
+before it failed or was stopped: an array with one object per grant.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | integer | The grant id, as `grant list` shows it |
+| `principal_id` | string | The reader of the grant |
+| `revoked` | boolean | `true` when the run revoked it; `false` when it is still live or the revocation failed |
+
+A grant whose reply was lost and that could not be listed has no known id: the message says that it may exist.
+
 ## Error codes
 
 The table is stable. The status is the exit status of the command. The first part lists the codes of the command

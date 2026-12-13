@@ -25,7 +25,9 @@ struct DispatcherWhoAmITests {
   }
 
   private static let principalOperations = [
-    "acknowledge", "inbox", "read", "send", "setting.get", "setting.list", "wait", "whoami",
+    "acknowledge", "inbox", "presence.report", "read", "send", "setting.get", "setting.list",
+    "wait",
+    "whoami",
   ]
   private static let observerOperations = ["health", "principal.list", "whoami"]
   private static let ownerOperations = [

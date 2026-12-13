@@ -113,7 +113,9 @@ import Testing
 
     let store = try upgrade(scratch)
 
-    #expect(try store.schemaVersion() == 10, "from \(version): the latest version")
+    #expect(
+      try store.schemaVersion() == SchemaMigrations.all.count, "from \(version): the latest version"
+    )
     var expected = before
     let leads = Self.principals.filter(\.isLead)
     expected["read_grants", default: 0] += leads.count

@@ -2,7 +2,7 @@
 public enum SchemaMigrations {
   public static let all: [Migration] = [
     version1, version2, version3, version4, version5, version6, version7, version8,
-    version9, version10,
+    version9, version10, version11,
   ]
 
   /// Version 1: stored settings and their append-only audit trail.
@@ -360,5 +360,31 @@ public enum SchemaMigrations {
       CREATE TRIGGER principals_identity_is_immutable BEFORE UPDATE OF id, family, role ON principals
       BEGIN SELECT RAISE(ABORT, 'a principal id, family and role never change'); END
       """,
+    ])
+
+  /// Version 11: what the client session of each principal last said about itself, one row each.
+  private static let version11 = Migration(
+    version: 11,
+    statements: [
+      """
+      CREATE TABLE presence (
+        principal TEXT PRIMARY KEY REFERENCES principals (id) CHECK (typeof(principal) = 'text'),
+        client TEXT NOT NULL CHECK (typeof(client) = 'text' AND length(client) BETWEEN 1 AND 40),
+        coverage TEXT NOT NULL
+          CHECK (typeof(coverage) = 'text' AND coverage IN ('wakes', 'turn_end', 'none')),
+        notify INTEGER NOT NULL CHECK (typeof(notify) = 'integer' AND notify IN (0, 1)),
+        session_id TEXT NOT NULL
+          CHECK (typeof(session_id) = 'text' AND length(CAST(session_id AS BLOB)) BETWEEN 1 AND 200),
+        state TEXT NOT NULL CHECK (typeof(state) = 'text' AND state IN ('open', 'ended')),
+        turn TEXT NOT NULL CHECK (typeof(turn) = 'text' AND turn IN ('busy', 'idle')),
+        client_pid INTEGER CHECK (
+          client_pid IS NULL OR (typeof(client_pid) = 'integer' AND client_pid BETWEEN 1 AND 99999)),
+        client_pid_start_ms INTEGER
+          CHECK (client_pid_start_ms IS NULL OR typeof(client_pid_start_ms) = 'integer'),
+        reported_at_ms INTEGER NOT NULL CHECK (typeof(reported_at_ms) = 'integer'),
+        CHECK ((client_pid IS NULL) = (client_pid_start_ms IS NULL)),
+        CHECK (state = 'ended' OR client_pid IS NOT NULL)
+      ) WITHOUT ROWID
+      """
     ])
 }

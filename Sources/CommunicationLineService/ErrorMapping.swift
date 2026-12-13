@@ -24,6 +24,7 @@ public enum ErrorMapping {
     case let error as MessageError: return message(error)
     case let error as SettingsServiceError: return settings(error)
     case let error as CleanupError: return cleanup(error)
+    case PresenceError.invalid(let reason): return (.badRequest, reason)
     default: return nil
     }
   }

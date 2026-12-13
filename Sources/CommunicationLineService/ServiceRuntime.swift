@@ -52,7 +52,8 @@ public final class ServiceRuntime {
   /// Opens (or creates) the store in `storeFolder` and wires the services onto it.
   public static func open(
     storeFolder: URL, clock: (any WallClock)? = nil,
-    reporter: any FailureReporter = StandardErrorReporter()
+    reporter: any FailureReporter = StandardErrorReporter(),
+    processes: any ProcessInspecting = SystemProcessInspector()
   ) throws -> ServiceRuntime {
     let catalog = try BundledSettingsCatalogSource.shipped.load()
     let busyTimeout = try integerDefault(of: "store.busy_timeout", in: catalog)
@@ -88,8 +89,12 @@ public final class ServiceRuntime {
         store: SQLiteRetentionStore(store: store), settings: settings, transactions: transactions,
         clock: clock),
       clock: clock)
+    let presence = PresenceService(
+      store: SQLitePresenceStore(store: store), authenticator: identity, processes: processes,
+      userID: UInt32(geteuid()), clock: clock)
     let directory = DirectoryService(
-      store: SQLiteDirectoryStore(store: store), identity: identity, listening: waitQuota)
+      store: SQLiteDirectoryStore(store: store), identity: identity, listening: waitQuota,
+      sessions: presence)
     let health = HealthService(
       store: SQLiteHealthStore(store: store), settings: settings,
       storage: storage,
@@ -101,7 +106,7 @@ public final class ServiceRuntime {
       caller: CallerService(
         identity: identity, rights: rights, directory: SQLiteDirectoryStore(store: store),
         listening: waitQuota),
-      transactions: transactions, reporter: reporter)
+      presence: presence, transactions: transactions, reporter: reporter)
     return ServiceRuntime(
       dispatcher: dispatcher, frameMaximum: frameMaximum,
       cleanupInterval: try positiveSeconds("cleanup.interval", settings), cleanup: cleanup,

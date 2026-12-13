@@ -168,9 +168,11 @@ public struct SystemHostCommands: HostCommands {
   ) throws -> [String] {
     let plan = try FamilyPlan.load(from: planFile)
     let layout = layout(for: home)
+    // A dry run creates nothing, so there is nothing a signal could leave behind.
+    let stop: any StopRequests = dryRun ? NoStopRequests() : try SignalStopRequests()
     let migration = FamilyMigration(
       layout: layout, storeFolder: URL(fileURLWithPath: storeFolder, isDirectory: true),
-      manifest: FileManifestListing(manifestURL: layout.manifestURL), connect: connect)
+      manifest: FileManifestListing(manifestURL: layout.manifestURL), connect: connect, stop: stop)
     if dryRun { return try migration.dryRun(plan, ownerToken: ownerToken) }
     let report = try migration.migrate(plan, ownerToken: ownerToken)
     guard asJSON else { return report.textLines }

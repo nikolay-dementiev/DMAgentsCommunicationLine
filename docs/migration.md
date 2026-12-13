@@ -106,9 +106,27 @@ A second run with the same names is refused while those principals are enabled, 
 
 ### When a run is interrupted
 
-The run undoes its work only when a step fails. If it is stopped from outside (Ctrl-C, a closed terminal, a power
-cut), nothing is undone: the principals it had made stay enabled, their files stay, and so do their read grants. A
-second run is then refused because an enabled principal with one of the names exists. To clean up:
+SIGINT (Ctrl-C), SIGTERM and SIGHUP (a closed terminal) do not cut a run short in the middle of a request. The run
+waits for the answer of the request it has sent, then stops before the next one:
+
+- **while it creates the agents** (up to and including the last request of the creation): it revokes the grants it
+  gave, then disables the principals it made, and exits 1. The error says `interrupted by <signal>` and names what
+  was undone, the grant ids included. When every step of the undoing works, nothing is left enabled and the same
+  plan can be run again after the mail command files named in the error are moved aside; a step that fails, as with
+  a service that has stopped, is named as still enabled or still there;
+- **during the proof**: as after a failed proof step, the principals stay enabled and their grants live. The error
+  names the step and every grant id. Follow [when the proof fails](#when-the-proof-fails). A signal that arrives
+  after the last request of the proof has nothing left to stop: the run finishes and reports success;
+- **during a dry run**: nothing was created and the signal ends the command as usual.
+
+A second signal does not stop the undoing. A signal that was already ignored when the command started, as `nohup`
+leaves SIGHUP, stops nothing. A request is waited for however long the service takes, and so is the lock of the
+install manifest: a run that waits for one of them that never comes ends only by a signal that is not handled here,
+such as SIGQUIT or SIGKILL, with the leftovers described below.
+
+SIGKILL and a power cut cannot be handled, and SIGQUIT is not: nothing is undone. The principals the run had made stay enabled, their
+files stay, and so do their read grants. A second run is then refused because an enabled principal with one of the
+names exists. To clean up:
 
 1. `commline grant list`, and `commline grant revoke <id>` for every live grant whose reader is one of the
    left-over principals (`commline principal list` shows their ids).
