@@ -1,0 +1,215 @@
+import CommunicationLineInstall
+import Foundation
+import Testing
+
+/// An install made by hand, as a host that used the mail programs before has it.
+extension MailWorld {
+  var handMadeManifest: URL { folder.appendingPathComponent("manifest.txt") }
+
+  /// An installer on the same home whose writes all work: the next run after a stopped one.
+  func healthyInstaller() -> Installer {
+    let service = FakeOwnerService()
+    return Installer(
+      layout: HostLayout(home: home.url), executableFolder: executables.url, userID: 501,
+      launchd: launchd, readiness: AlwaysReady(), connect: { _ in service })
+  }
+
+  static func handMadeManifestText(of names: [String] = MailWorld.names) -> String {
+    let lines = names.map { "\(sha256("old \($0)"))  \($0)" }
+    return (["commit 0000000000000000000000000000000000000000", "built 2000-01-01 make"] + lines)
+      .joined(separator: "\n") + "\n"
+  }
+
+  func installByHand() throws {
+    for name in Self.names {
+      let program = bin.appendingPathComponent(name)
+      try write("old \(name)", to: program)
+      try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: program.path)
+    }
+    try write(Self.handMadeManifestText(), to: handMadeManifest)
+    try write("mail", to: folder.appendingPathComponent("state/alice/ledger.jsonl"))
+    try write("settings", to: home.url.appendingPathComponent(".config/agent-mail/settings.json"))
+  }
+
+  func mailData() throws -> [String: String] {
+    try snapshot().filter { $0.key.contains("/state") || $0.key.contains(".config/") }
+  }
+
+  /// The end state of a taken-over install: new programs, the old ones and the old manifest kept.
+  func expectTakenOver(data: [String: String], _ comment: String) throws {
+    for name in Self.names {
+      let now = try String(contentsOf: bin.appendingPathComponent(name), encoding: .utf8)
+      #expect(now == "new \(name)", "\(comment): \(name) is replaced")
+    }
+    #expect(
+      !FileManager.default.fileExists(atPath: handMadeManifest.path),
+      "\(comment): the old manifest moved")
+    let document = try #require(
+      try JSONSerialization.jsonObject(with: Data(contentsOf: manifest)) as? [String: Any])
+    let rollbacks = try #require(document["rollbacks"] as? [[String: Any]])
+    let record = try #require(rollbacks.last, "\(comment): the rollback is recorded")
+    let kept = folder.appendingPathComponent(try #require(record["folder"] as? String))
+    for name in Self.names {
+      let old = try String(contentsOf: kept.appendingPathComponent(name), encoding: .utf8)
+      #expect(old == "old \(name)", "\(comment): \(name) is kept")
+    }
+    let oldManifest = try String(
+      contentsOf: kept.appendingPathComponent("manifest.txt"), encoding: .utf8)
+    #expect(oldManifest == Self.handMadeManifestText(), "\(comment): the old manifest is kept")
+    let files = try #require(record["files"] as? [[String: String]])
+    #expect(
+      files.first { $0["name"] == "agent-mail" }?["sha256"] == Self.sha256("old agent-mail"),
+      "\(comment): with the hash it had")
+    #expect(try mailData() == data, "\(comment): the mail data is byte-identical")
+  }
+}
+
+/// Fails on every write after the first `allowed`, as a run that is stopped there does.
+private final class StoppingFiles: MailFiles, @unchecked Sendable {
+  struct Stopped: Error {}
+
+  private let lock = NSLock()
+  private var left: Int
+  private let host = HostMailFiles()
+
+  init(allowed: Int) { left = allowed }
+
+  private func step() throws {
+    try lock.withLock {
+      guard left > 0 else { throw Stopped() }
+      left -= 1
+    }
+  }
+
+  func makeFolder(_ url: URL, mode: Int) throws {
+    try step()
+    try host.makeFolder(url, mode: mode)
+  }
+
+  func write(_ data: Data, to url: URL, mode: mode_t) throws {
+    try step()
+    try host.write(data, to: url, mode: mode)
+  }
+
+  func move(_ source: URL, to target: URL) throws {
+    try step()
+    try host.move(source, to: target)
+  }
+}
+
+struct MailAdoptionTests {
+  @Test func test_anExactHandMadeInstall_isTakenOverWithARollbackCopy() throws {
+    let world = try MailWorld()
+    try world.installByHand()
+    let data = try world.mailData()
+
+    let report = try world.installer.installMailPrograms()
+
+    let kept = try #require(report.rollbackFolder, "the report names the rollback folder")
+    #expect(FileManager.default.fileExists(atPath: kept + "/manifest.txt"), "it is that folder")
+    #expect(!report.upgraded, "it was not an install of ours")
+    try world.expectTakenOver(data: data, "one run")
+  }
+
+  @Test(arguments: [
+    "differing hash", "unknown entry", "link", "missing program", "missing manifest",
+    "unreadable line", "sixth line", "missing line", "no bin",
+  ])
+  func test_anInexactHandMadeInstall_isRefusedAndNothingIsWritten(fault: String) throws {
+    let world = try MailWorld()
+    try world.installByHand()
+    let manager = FileManager.default
+    let flip = world.bin.appendingPathComponent("mail-flip")
+    var named = "mail-flip"
+    switch fault {
+    case "differing hash": try world.write("rebuilt", to: flip)
+    case "unknown entry":
+      try world.write("x", to: world.bin.appendingPathComponent(".DS_Store"))
+      named = ".DS_Store"
+    case "link":
+      try manager.removeItem(at: flip)
+      try manager.createSymbolicLink(
+        at: flip, withDestinationURL: world.bin.appendingPathComponent("agent-mail"))
+    case "missing program": try manager.removeItem(at: flip)
+    case "missing manifest":
+      try manager.removeItem(at: world.handMadeManifest)
+      named = "manifest.txt"
+    case "unreadable line":
+      try world.write(
+        MailWorld.handMadeManifestText() + "something else\n", to: world.handMadeManifest)
+      named = "something else"
+    case "sixth line":
+      try world.write(
+        MailWorld.handMadeManifestText(of: MailWorld.names + ["mail-more"]),
+        to: world.handMadeManifest)
+      named = "mail-more"
+    case "missing line":
+      try world.write(
+        MailWorld.handMadeManifestText(of: MailWorld.names.filter { $0 != "mail-flip" }),
+        to: world.handMadeManifest)
+    default:
+      try manager.removeItem(at: world.bin)
+      named = "bin"
+    }
+    let before = try world.snapshot()
+
+    let error = #expect(throws: InstallError.self) { _ = try world.installer.install() }
+
+    let message = "\(try #require(error))"
+    #expect(message.contains(named), "the difference is named: \(message)")
+    #expect(message.contains("aside"), "and the way forward: \(message)")
+    #expect(try world.snapshot() == before, "nothing is written")
+    #expect(world.launchd.calls.isEmpty, "the service is not touched")
+  }
+
+  @Test func test_everyDifferenceIsNamedAtOnce() throws {
+    let world = try MailWorld()
+    try world.installByHand()
+    try world.write("rebuilt", to: world.bin.appendingPathComponent("mail-flip"))
+    try world.write("x", to: world.bin.appendingPathComponent("notes"))
+
+    let error = #expect(throws: InstallError.self) {
+      _ = try world.installer.installMailPrograms()
+    }
+
+    let message = "\(try #require(error))"
+    #expect(message.contains("mail-flip") && message.contains("notes"), "both: \(message)")
+  }
+
+  @Test func test_aTakeOverStoppedAfterAnyWrite_isFinishedByTheNextRun() throws {
+    var stops = 0
+    while true {
+      let world = try MailWorld(files: StoppingFiles(allowed: stops))
+      try world.installByHand()
+      let data = try world.mailData()
+      do {
+        _ = try world.installer.installMailPrograms()
+        break
+      } catch {
+        _ = try world.healthyInstaller().installMailPrograms()
+        try world.expectTakenOver(data: data, "stopped after \(stops) writes")
+      }
+      stops += 1
+    }
+    #expect(stops >= 12, "every write of a take-over was a stopping point: \(stops)")
+  }
+
+  @Test func test_aFirstInstallStoppedAfterAnyWrite_isFinishedByTheNextRun() throws {
+    var stops = 0
+    while true {
+      let world = try MailWorld(files: StoppingFiles(allowed: stops))
+      do {
+        _ = try world.installer.installMailPrograms()
+        break
+      } catch {
+        _ = try world.healthyInstaller().installMailPrograms()
+        for name in MailWorld.names {
+          let program = world.bin.appendingPathComponent(name)
+          #expect(try Data(contentsOf: program) == Data("new \(name)".utf8), "\(stops): \(name)")
+        }
+      }
+      stops += 1
+    }
+    #expect(stops >= 8, "every write was a stopping point: \(stops)")
+  }
+}
