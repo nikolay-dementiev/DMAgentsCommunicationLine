@@ -13,7 +13,7 @@ public enum HookLimits {
 
   public static let inputBytes = 1_048_576
   public static let mailboxBytes = 8 * 1_048_576
-  public static let ledgerBytes = 1_048_576
+  public static let ledgerBytes = 4_194_304
   public static let stateBytes = 1_048_576
   public static let configBytes = 262_144
 

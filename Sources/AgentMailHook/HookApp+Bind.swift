@@ -20,7 +20,8 @@ extension HookApp {
       let waiting = try await counted(binding, complaints: complaints)
       return Result(
         output: Data("\(binding.agent.name): \(waiting.keys.count) unhandled".utf8),
-        complaints: waiting.degraded.map { "not counted: \($0)" })
+        complaints: waiting.degraded.map { "not counted: \($0)" }
+          + [Self.ledgerNote(waiting)].compactMap { $0 })
     } catch {
       return Result(status: 1, complaints: [Self.short(error)])
     }

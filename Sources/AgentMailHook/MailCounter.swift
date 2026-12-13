@@ -12,6 +12,8 @@ public struct MailCounter: Sendable {
     public let keys: [String]
     /// Channels that did not answer.
     public let degraded: [String]
+    /// Lines of the ledger of handled mail that could not be read.
+    public let unreadableLines: Int
     public let stateDir: String
     /// Nil for a commline entry, which has no settings script.
     public let settingsDir: String?
@@ -96,13 +98,14 @@ public struct MailCounter: Sendable {
     _ stack: ChannelStack, stateDir: String, settingsDir: String?
   ) async -> Outcome {
     if let reason = Self.unfit(stateDir: stateDir) { return .skipped(reason) }
-    guard !stack.ledger.snapshot().isDegraded else {
-      return .skipped("the ledger of handled mail is not fully readable")
-    }
+    // Counted as `agent-mail inbox` counts: a torn line stays for good and must not end the hook.
+    let ledger = stack.ledger.snapshot()
+    if let reason = ledger.unreadableReason { return .skipped(reason) }
     let report = await stack.set.peek()
     return .waiting(
       Waiting(
         keys: report.items.map(\.key.qualified), degraded: report.degraded.map(\.reason),
+        unreadableLines: ledger.unreadableLines,
         stateDir: stateDir, settingsDir: settingsDir))
   }
 

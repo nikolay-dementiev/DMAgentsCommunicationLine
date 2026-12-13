@@ -136,6 +136,7 @@ public struct HookApp: Sendable {
         "\(binding.agent.name) counted without a channel: \(waiting.degraded.joined(separator: "; "))"
       )
     }
+    if let note = Self.ledgerNote(waiting) { general.record("\(binding.agent.name): \(note)") }
     guard !waiting.keys.isEmpty else { return Result() }
     let output: Data
     do {
@@ -160,6 +161,12 @@ public struct HookApp: Sendable {
       return skip("the hook state is not usable: \(Self.stable(error))")
     }
     return Result(output: output)
+  }
+
+  static func ledgerNote(_ waiting: MailCounter.Waiting) -> String? {
+    waiting.unreadableLines == 0
+      ? nil
+      : "the ledger of handled mail has \(waiting.unreadableLines) line(s) that cannot be read"
   }
 
   private func reason(
