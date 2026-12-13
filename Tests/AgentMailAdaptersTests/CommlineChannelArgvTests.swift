@@ -66,6 +66,16 @@ private func entry(
 }
 
 @Suite struct CommlineChannelArgvTests {
+  @Test func aPageLimitReturnsWhatThosePagesHeld() async throws {
+    let runner = ScriptedRunner([page([entry("m1", idX)], next: 7)])
+    let channel = CommlineChannel(
+      config: config, peers: [bobPeer], runner: runner, timeout: .seconds(5), pageLimit: 1)
+
+    let copies = try await channel.pending()
+
+    #expect(copies.count == 1 && runner.specs.count == 1, "one page, no error: \(copies)")
+  }
+
   private let mail = OutgoingMail(
     mailID: idX, tag: "INFO", subject: "Hello", body: "line1\nline2", route: .dual)
 
