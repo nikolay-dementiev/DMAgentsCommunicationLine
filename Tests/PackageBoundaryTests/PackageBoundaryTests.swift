@@ -14,14 +14,14 @@ struct PackageBoundaryTests {
   private static let commlinePrefix = "CommunicationLine"
   private static let commlinePrograms: Set<String> = ["commline", "commline-service"]
   private static let mailPrograms: Set<String> = [
-    "agent-mail", "mail-settings", "mail-flip", "mail-status", "mail-retire",
+    "agent-mail", "mail-settings", "mail-flip", "mail-status", "mail-retire", "mail-hook",
   ]
 
   /// The programs each test target may depend on, and nothing else outside its own family.
   private static let allowedPrograms: [String: Set<String>] = [
     "AgentMailAdaptersTests": commlinePrograms,
     "AgentMailCLITests": ["agent-mail"],
-    "AgentMailHookTests": commlinePrograms,
+    "AgentMailHookTests": commlinePrograms.union(["mail-hook"]),
     "AgentMailKitTests": mailPrograms,
   ]
 

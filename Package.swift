@@ -18,6 +18,7 @@ let package = Package(
     .executable(name: "mail-flip", targets: ["mail-flip"]),
     .executable(name: "mail-status", targets: ["mail-status"]),
     .executable(name: "mail-retire", targets: ["mail-retire"]),
+    .executable(name: "mail-hook", targets: ["mail-hook"]),
   ],
   targets: [
     .target(name: "CommunicationLineDomain"),
@@ -124,12 +125,13 @@ let package = Package(
     .target(
       name: "AgentMailHook",
       dependencies: ["AgentMailDomain", "AgentMailApplication", "AgentMailAdapters"]),
+    .executableTarget(name: "mail-hook", dependencies: ["AgentMailHook", "AgentMailAdapters"]),
     .testTarget(
       name: "AgentMailHookTests",
       dependencies: [
         "AgentMailHook", "AgentMailAdapters", "AgentMailApplication", "AgentMailDomain",
         "AgentMailTestSupport",
-        "commline", "commline-service",
+        "commline", "commline-service", "mail-hook",
       ]),
     .testTarget(
       name: "AgentMailAdaptersTests",
