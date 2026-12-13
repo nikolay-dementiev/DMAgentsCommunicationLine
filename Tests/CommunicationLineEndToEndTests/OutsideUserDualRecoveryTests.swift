@@ -4,7 +4,7 @@ import Testing
 
 /// What a `dual` agent goes through when a send is cut short or repeated, from an installed tree.
 /// A script in place of the installed `commline` holds a send where the test needs it.
-struct OutsideUserDualRecoveryTests {
+@Suite(.timeLimit(.minutes(10))) struct OutsideUserDualRecoveryTests {
   @Test func test_aSenderKilledBetweenTheTwoWrites_isFinishedByResend() async throws {
     let user = try await OutsideUser.start(.dual)
     let marker = user.home.appendingPathComponent("held.pid")
@@ -12,7 +12,7 @@ struct OutsideUserDualRecoveryTests {
     try hold(user, "alice", onSend: "echo $$ > m.tmp && /bin/mv m.tmp MARKER; exec /bin/sleep 60")
     let sender = try user.spawn(
       "alice", ["--channel-timeout", "60"] + sendArguments(to: "bob"), input: "body\n")
-    try await OutsideUser.wait(for: "the commline send starting") {
+    try await OutsideUser.wait {
       FileManager.default.fileExists(atPath: marker.path)
     }
     #expect(kill(sender.identifier, SIGKILL) == 0, "the sender was still sending")

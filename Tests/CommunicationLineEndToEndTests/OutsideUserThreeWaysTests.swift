@@ -2,7 +2,7 @@ import Foundation
 import Testing
 
 /// Each way to use the mail programs, from an installed tree: send, wait, inbox, read, ack.
-struct OutsideUserThreeWaysTests {
+@Suite(.timeLimit(.minutes(10))) struct OutsideUserThreeWaysTests {
   @Test(arguments: [OutsideUser.Way.file, .commline, .dual])
   func test_aMessageGoesFromOneAgentToAnother(way: OutsideUser.Way) async throws {
     let user = try await OutsideUser.start(way)
@@ -10,7 +10,7 @@ struct OutsideUserThreeWaysTests {
 
     let waiter = try user.spawn("bob", ["wait", "--poll-seconds", "0.3"])
     defer { if waiter.isRunning { waiter.terminate() } }
-    try await OutsideUser.wait(for: "the waiter taking its lock") {
+    try await OutsideUser.wait {
       try await user.run("bob", ["status"]).out.contains("waiter running")
     }
     let body = "first line\n\nthird line"

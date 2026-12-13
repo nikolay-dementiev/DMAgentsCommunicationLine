@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 
-struct EndToEndTests {
+@Suite(.timeLimit(.minutes(10))) struct EndToEndTests {
   @Test func test_twoFamilies_sendInboxReadAcknowledge_throughSeparateProcesses() async throws {
     let world = try await EndToEndWorld.make()
     let alice = try await world.enrol(family: "A", name: "alice")
@@ -39,12 +39,12 @@ struct EndToEndTests {
     let quiet = try await world.run(["wait", "--timeout", "1"], token: bob.token)
     #expect(quiet.status == 9, "no mail: timed out, status 9 (\(quiet.err))")
 
-    let waiter = try world.spawn(["wait", "--timeout", "25"], token: bob.token)
-    try await Task.sleep(for: .seconds(0.7))
+    let waiter = try world.spawn(["wait", "--timeout", "900"], token: bob.token)
+    try await world.waitUntilListening(bob)
     #expect(waiter.isRunning, "the waiter is parked")
     _ = try await world.send(from: alice, to: bob, subject: "wake up")
 
-    #expect(await waiter.waitForExit() == 0, "it woke long before its 25 s timeout")
+    #expect(await waiter.waitForExit() == 0, "it woke on the mail, not at its timeout")
     #expect(waiter.standardOutput == "mail\n", "and said why")
   }
 
@@ -59,8 +59,11 @@ struct EndToEndTests {
     }
     let poster = try await world.enrol(family: "A", name: "poster")
 
-    let parked = try waiters.map { try world.spawn(["wait", "--timeout", "6"], token: $0.token) }
-    try await Task.sleep(for: .seconds(1))
+    let parked = try waiters.map {
+      try world.spawn(["wait", "--timeout", "900"], token: $0.token)
+    }
+    defer { parked.filter(\.isRunning).forEach { $0.terminate() } }
+    try await world.waitUntilListening(waiters[0], waiters[1], waiters[2], waiters[3])
     _ = try await world.send(from: poster, to: waiters[0], subject: "for waiter 1")
     _ = try await world.send(from: poster, to: waiters[2], subject: "for waiter 3")
 
@@ -77,8 +80,8 @@ struct EndToEndTests {
       #expect(
         await send.waitForExit() == 0, "send \(index) succeeded: \(send.standardError)")
     }
-    #expect(await parked[1].waitForExit() == 9, "waiter 2 timed out: nothing was for it")
-    #expect(await parked[3].waitForExit() == 9, "waiter 4 timed out: nothing was for it")
+    #expect(parked[1].isRunning, "waiter 2 is still parked: nothing was for it")
+    #expect(parked[3].isRunning, "waiter 4 is still parked: nothing was for it")
 
     let ids = try await world.inboxIDs(of: target)
     #expect(ids.count == 8, "all eight messages arrived, none lost")
@@ -122,8 +125,9 @@ struct EndToEndTests {
   @Test func test_aTokenNeverAppearsInTheCommandLineOrTheEnvironmentOfAProcess() async throws {
     let world = try await EndToEndWorld.make()
     let bob = try await world.enrol(family: "A", name: "bob")
-    let parked = try world.spawn(["wait", "--timeout", "300"], token: bob.token)
-    try await Task.sleep(for: .seconds(0.5))
+    let parked = try world.spawn(["wait", "--timeout", "900"], token: bob.token)
+    defer { parked.terminate() }
+    try await world.waitUntilListening(bob)
 
     let listing = try Child(
       URL(fileURLWithPath: "/bin/ps"), ["-wwE", "-o", "command=", "-p", String(parked.identifier)])

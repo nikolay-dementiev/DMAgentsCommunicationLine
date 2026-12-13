@@ -3,7 +3,7 @@ import CommunicationLineInstall
 import Foundation
 import Testing
 
-struct InstallEndToEndTests {
+@Suite(.timeLimit(.minutes(10))) struct InstallEndToEndTests {
   @Test func test_installAddWaitReadAcknowledgeUpgradeUninstallInstall() async throws {
     let world = try InstalledWorld()
 
@@ -22,7 +22,13 @@ struct InstallEndToEndTests {
 
     // 3. Bob's waiter parks; Alice sends; it wakes.
     let waiter = try world.spawn(["wait", "--until-mail"], tokenFile: bob.tokenFile)
-    try await Task.sleep(for: .seconds(0.7))
+    while !isListening(
+      principalFields(
+        in: try await world.run(["principal", "list"], tokenFile: world.layout.ownerTokenURL.path)
+          .out)[bob.principalID])
+    {
+      try await Task.sleep(for: .milliseconds(50))
+    }
     #expect(waiter.isRunning, "the waiter is parked")
     let sent = try await world.run(
       ["send", "--to", bob.principalID, "--subject", "hello", "--body", "text"],
@@ -147,7 +153,7 @@ struct InstallEndToEndTests {
   }
 }
 
-struct MailProgramsEndToEndTests {
+@Suite(.timeLimit(.minutes(10))) struct MailProgramsEndToEndTests {
   /// Two agents who share one mailbox file, so that no service is needed for their mail.
   private func writeSettings(under home: URL) throws {
     let manager = FileManager.default
@@ -195,7 +201,12 @@ struct MailProgramsEndToEndTests {
     let waiter = try Child(
       agentMail, ["--as", "bob", "wait", "--poll-seconds", "0.3"], environment: environment)
     defer { if waiter.isRunning { waiter.terminate() } }
-    try await Task.sleep(for: .seconds(1.5))
+    while try await Child(
+      agentMail, ["--as", "bob", "wait", "--running"], environment: environment
+    ).waitForExit() != 0 {
+      try #require(waiter.isRunning, "the waiter ended: \(waiter.standardError)")
+      try await Task.sleep(for: .milliseconds(50))
+    }
     #expect(waiter.isRunning, "the waiter is parked: \(waiter.standardError)")
     let before = try fileNumber(agentMail)
 

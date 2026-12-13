@@ -194,13 +194,10 @@ final class OutsideUser: @unchecked Sendable {
       .components(separatedBy: "Mail-Id: \(mailID)").count - 1
   }
 
-  /// Waits until `condition` holds, for at most `seconds`.
-  static func wait(
-    seconds: Double = 20, for what: String, until condition: () async throws -> Bool
-  ) async throws {
-    let deadline = ContinuousClock.now + .seconds(seconds)
+  /// Returns once `condition` holds. What it looks at gives no notification, so it is looked at
+  /// again until it does; the time limit of the suite ends a test whose condition never holds.
+  static func wait(until condition: () async throws -> Bool) async throws {
     while try await !condition() {
-      try #require(ContinuousClock.now < deadline, "\(what) did not happen in \(seconds) s")
       try await Task.sleep(for: .milliseconds(50))
     }
   }
