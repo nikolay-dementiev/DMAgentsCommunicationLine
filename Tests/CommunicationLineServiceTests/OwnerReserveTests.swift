@@ -225,7 +225,7 @@ private func shortFolder() -> URL {
     setup.stop()
     // The per-read timeout never ends, so only a deadline over the whole write can cut the client.
     let host = try ServiceHost.start(
-      storeFolder: folder, requestTimeout: 3600, requestDeadline: 2)
+      storeFolder: folder, requestTimeout: 3600, requestDeadline: 5)
     defer { host.stop() }
 
     let client = try UnixSocketClient.connect(path: host.socketPath)

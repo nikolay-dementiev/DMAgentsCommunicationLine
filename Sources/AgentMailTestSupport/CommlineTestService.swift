@@ -237,7 +237,7 @@ public final class CommlineTestService: @unchecked Sendable {
     guard let process, process.isRunning else { return }
     process.terminate()
     // A service that keeps a client open can ignore SIGTERM, and `waitUntilExit` has been seen
-    // to hang after a kill, so the exit is polled and a test never waits on it for long.
+    // to hang after a kill, so the exit is polled; the wait after SIGKILL is only a hang guard.
     if !waitForExit(process, seconds: 3) {
       Foundation.kill(process.processIdentifier, SIGKILL)
       if !waitForExit(process, seconds: hangGuard) {

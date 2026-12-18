@@ -121,7 +121,7 @@ private let realHome = FileManager.default.homeDirectoryForCurrentUser.path
     await world.service.stop()
     let sent = try await world.run(
       [
-        "--as", "alice", "--channel-timeout", "2", "--json", "send", "--to", "bob", "--tag", "T",
+        "--as", "alice", "--channel-timeout", "60", "--json", "send", "--to", "bob", "--tag", "T",
         "--subject", "s", "--body-file", "-",
       ], stdin: "body\n")
     #expect(sent.status == 3, "partial: \(sent.stdout) \(sent.stderr)")

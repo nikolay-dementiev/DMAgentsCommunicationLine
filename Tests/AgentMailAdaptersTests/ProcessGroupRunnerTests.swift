@@ -38,7 +38,7 @@ private func shell(_ script: String, limit: Int = 1_048_576) -> ProcessSpec {
   /// A script with a watchdog of its own has to be able to end what it started.
   @Test func test_run_theChildCanEndItsOwnChild() async throws {
     let result = try await runner.run(
-      shell("sleep 5 & p=$!; kill -TERM $p; wait $p; echo $?"), timeout: .seconds(hangGuard))
+      shell("sleep 3600 & p=$!; kill -TERM $p; wait $p; echo $?"), timeout: .seconds(hangGuard))
 
     let answer = String(decoding: result.stdout, as: UTF8.self)
     #expect(answer == "143\n", "ended by SIGTERM, not left to sleep: \(answer)")
@@ -73,19 +73,28 @@ private func shell(_ script: String, limit: Int = 1_048_576) -> ProcessSpec {
     let result = try await runner.run(
       shell("sleep 3600 >/dev/null 2>&1 & echo $!"), timeout: .seconds(hangGuard))
 
-    #expect(await isGone(try pid(result)), "the background process ends with its parent")
+    let background = try pid(result)
+    defer { kill(background, SIGKILL) }
+    #expect(await isGone(background), "the background process ends with its parent")
   }
 
   @Test func test_run_atTheDeadline_killsTheWholeGroup() async throws {
+    let folder = TemporaryFolder()
+    defer { withExtendedLifetime(folder) {} }
+    let said = folder.file("said")
     let started = ContinuousClock.now
 
     let result = try await runner.run(
-      shell("sleep 3600 & echo $!; wait"), timeout: .milliseconds(300))
+      shell("sleep 3600 & echo $!; echo $! > '\(said).tmp'; mv '\(said).tmp' '\(said)'; wait"),
+      timeout: .milliseconds(300))
 
     #expect(result.timedOut, "\(result)")
     #expect(ContinuousClock.now - started < .seconds(hangGuard), "no wait for the sleep of an hour")
-    // A shell that was ended before it said the id had started nothing to look for.
-    if let grandchild = try? pid(result) {
+    // A shell that was ended before it said the id had started nothing to look for; one that said
+    // it has written the id to the output already.
+    if FileManager.default.fileExists(atPath: said) {
+      let grandchild = try pid(result)
+      defer { kill(grandchild, SIGKILL) }
       #expect(await isGone(grandchild), "the grandchild too")
     }
   }

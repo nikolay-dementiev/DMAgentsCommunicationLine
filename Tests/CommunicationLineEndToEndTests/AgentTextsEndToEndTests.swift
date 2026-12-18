@@ -105,7 +105,7 @@ private struct AgentDesk {
     let child = try world.spawn(command, tokenFile: agent.tokenFile)
     guard let status = await child.waitForExit() else {
       child.terminate()
-      throw ProcessError.didNotStart("commline \(command) did not finish in 10 s")
+      throw ProcessError.didNotStart("commline \(command) did not finish")
     }
     #expect(status == 0, "commline \(command) succeeds: \(child.standardError)")
     return child.standardOutput
