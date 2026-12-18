@@ -82,6 +82,10 @@ import Testing
     }
     #expect(parked[1].isRunning, "waiter 2 is still parked: nothing was for it")
     #expect(parked[3].isRunning, "waiter 4 is still parked: nothing was for it")
+    #expect(
+      try await world.inboxIDs(of: waiters[1]).isEmpty, "nothing reached waiter 2's inbox")
+    #expect(
+      try await world.inboxIDs(of: waiters[3]).isEmpty, "nothing reached waiter 4's inbox")
 
     let ids = try await world.inboxIDs(of: target)
     #expect(ids.count == 8, "all eight messages arrived, none lost")
