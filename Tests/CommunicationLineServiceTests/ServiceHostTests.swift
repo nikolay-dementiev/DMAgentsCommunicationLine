@@ -486,15 +486,15 @@ private final class Trickle: @unchecked Sendable {
   {
     let folder = shortFolder()
     defer { try? FileManager.default.removeItem(at: folder) }
-    let host = try ServiceHost.start(storeFolder: folder, requestDeadline: 60)
-    defer { host.stop() }
+    // The setup runs on a host of its own with no short limit: only the wait meets the deadline.
+    let setup = try ServiceHost.start(storeFolder: folder)
     func call(_ operation: String, token: String? = nil, _ arguments: [String: WireValue] = [:])
       throws -> WireResponse
     {
       try SocketExchange.call(
-        socketPath: host.socketPath,
+        socketPath: setup.socketPath,
         request: WireRequest(token: token, operation: operation, arguments: arguments),
-        maximumFrame: host.frameMaximum)
+        maximumFrame: setup.frameMaximum)
     }
     func field(_ response: WireResponse, _ key: String) throws -> String {
       guard case .object(let fields)? = response.result, case .string(let value)? = fields[key]
@@ -509,12 +509,15 @@ private final class Trickle: @unchecked Sendable {
     let token = try field(
       try call("credential.issue", token: owner, ["principal": .string(agent)]), "token")
 
-    // The wait has been read in full long before the deadline and answers after it. The deadline
-    // is generous because every request of this test has to arrive within it.
+    setup.stop()
+    let host = try ServiceHost.start(storeFolder: folder, requestDeadline: 3)
+    defer { host.stop() }
+
+    // The wait is sent in one piece right after the connection and answers after the deadline.
     let answer = try await offPool {
       try SocketExchange.call(
         socketPath: host.socketPath,
-        request: WireRequest(token: token, operation: "wait", arguments: ["timeout": .integer(62)]),
+        request: WireRequest(token: token, operation: "wait", arguments: ["timeout": .integer(4)]),
         maximumFrame: host.frameMaximum)
     }
 
