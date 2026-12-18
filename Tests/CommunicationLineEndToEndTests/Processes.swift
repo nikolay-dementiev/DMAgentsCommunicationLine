@@ -71,6 +71,15 @@ final class Child: @unchecked Sendable {
     directory: URL? = nil
   ) throws {
     try HostCommandGuard.check(arguments)
+    // Foundation raises an exception, which ends the whole test process, for a directory that is
+    // not a folder path.
+    if let directory {
+      var isFolder: ObjCBool = false
+      guard directory.isFileURL, !directory.path.isEmpty,
+        FileManager.default.fileExists(atPath: directory.path, isDirectory: &isFolder),
+        isFolder.boolValue
+      else { throw ProcessError.didNotStart("the working directory is not a folder: \(directory)") }
+    }
     process.executableURL = executable
     process.arguments = arguments
     process.currentDirectoryURL = directory
