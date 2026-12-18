@@ -24,11 +24,25 @@ public struct ChannelSet: Sendable {
   let clock: any WallClock
   let timeout: Duration
   let routeOverride: Mode?
+  /// Times the limit of one call; a test replaces it to end a limit when it has seen the call hang.
+  let timer: @Sendable (Duration) async throws -> Void
 
   public init(
     channels: [any Channel], peers: [Peer], outbox: any Outbox, ledger: any Ledger,
     events: any EventLog, clock: any WallClock, timeout: Duration, routeOverride: Mode? = nil
   ) {
+    self.init(
+      channels: channels, peers: peers, outbox: outbox, ledger: ledger, events: events,
+      clock: clock, timeout: timeout, routeOverride: routeOverride,
+      timer: { try await Task.sleep(for: $0) })
+  }
+
+  package init(
+    channels: [any Channel], peers: [Peer], outbox: any Outbox, ledger: any Ledger,
+    events: any EventLog, clock: any WallClock, timeout: Duration, routeOverride: Mode? = nil,
+    timer: @escaping @Sendable (Duration) async throws -> Void
+  ) {
+    self.timer = timer
     self.routeOverride = routeOverride
     self.channels = channels
     self.peers = peers
@@ -123,7 +137,7 @@ public struct ChannelSet: Sendable {
       route: record.route)
     let outcome: ChannelResult.Outcome
     do {
-      let delivery = try await ChannelTimeout.run(within: timeout) {
+      let delivery = try await ChannelTimeout.run(within: timeout, sleep: timer) {
         try await channel.deliver(mail, to: peer)
       }
       outcome = delivery == .delivered ? .delivered : .alreadyThere

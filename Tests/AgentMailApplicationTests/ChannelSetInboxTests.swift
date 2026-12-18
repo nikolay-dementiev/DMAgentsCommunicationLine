@@ -26,6 +26,10 @@ private final class InboxChannel: Channel, @unchecked Sendable {
   var items: [ChannelCopy]
   var failure: ChannelError?
   var hangs = false
+  /// Called once a call is hanging, with no other call left in progress, so a test knows when the
+  /// limit may end.
+  var onHang: (@Sendable () async -> Void)?
+  var onPending: (@Sendable () -> Void)?
   var ackFailure: ChannelError?
   private let lock = NSLock()
   private var acked: Set<String> = []
@@ -39,8 +43,12 @@ private final class InboxChannel: Channel, @unchecked Sendable {
   func deliver(_ mail: OutgoingMail, to peer: Peer) async throws -> DeliveryResult { .delivered }
 
   func pending() async throws -> [ChannelCopy] {
-    if hangs { try await Task.sleep(for: .seconds(3600)) }
+    if hangs {
+      await onHang?()
+      try await Task.sleep(for: .seconds(3600))
+    }
     if let failure { throw failure }
+    defer { onPending?() }
     return lock.withLock { items.filter { !acked.contains($0.key.value) } }
   }
 
@@ -105,7 +113,8 @@ private struct Fixture {
 
   init(
     file fileItems: [ChannelCopy], commline commlineItems: [ChannelCopy],
-    timeout: Duration = .seconds(600)
+    timeout: Duration = .seconds(600),
+    timer: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
   ) {
     let log = log
     file = InboxChannel(.file, log: log, items: fileItems)
@@ -113,7 +122,7 @@ private struct Fixture {
     ledger = MemoryLedger(log: log)
     set = ChannelSet(
       channels: [file, commline], peers: [], outbox: NoOutbox(), ledger: ledger, events: events,
-      clock: Clock0(), timeout: timeout)
+      clock: Clock0(), timeout: timeout, timer: timer)
   }
 }
 
@@ -155,9 +164,25 @@ private struct Fixture {
   }
 
   @Test func aHangingChannelTimesOut() async throws {
-    let f = Fixture(file: [copy(.file, idA, ms: 1)], commline: [], timeout: .seconds(60))
+    let keeper = ManualWaiterTimekeeper()
+    let fileAnswered = CallLatch()
+    let hung = CallLatch()
+    let f = Fixture(
+      file: [copy(.file, idA, ms: 1)], commline: [], timeout: .seconds(60),
+      timer: keeper.sleep(for:))
+    f.file.onPending = { fileAnswered.signal() }
     f.commline.hangs = true
-    let report = try await f.set.inbox()
+    f.commline.onHang = {
+      // Each call has its own limit: the hanging call is the only one left when only one is timed.
+      await keeper.untilSleepsBegun(2)
+      await fileAnswered.untilCalled()
+      await keeper.untilSleepers { $0 == 1 }
+      hung.signal()
+    }
+    let listing = Task { try await f.set.inbox() }
+    await hung.untilCalled()
+    keeper.advance(by: .seconds(60))
+    let report = try await listing.value
     #expect(report.items.count == 1, "the answer did not wait for the hang")
     #expect(report.degraded.first?.reason.hasPrefix("timed out") == true, "timeout is the reason")
   }
