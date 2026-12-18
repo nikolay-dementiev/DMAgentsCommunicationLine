@@ -121,7 +121,7 @@ struct BlockingPrimitiveGuardTests {
   ) throws -> [String] {
     var found: [String] = []
     for path in try scannedFiles(root: root) where allowList[path] == nil {
-      let text = try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
+      let text = try Self.sourceText(root.appendingPathComponent(path))
       let allowed = allowedLines[path] ?? [:]
       let source = text.split(separator: "\n", omittingEmptySubsequences: false)
       for hit in hits(in: text) {
@@ -131,6 +131,20 @@ struct BlockingPrimitiveGuardTests {
       }
     }
     return found
+  }
+
+  /// A read that a signal interrupted is read again; nothing else is retried.
+  private static func sourceText(_ url: URL) throws -> String {
+    while true {
+      do {
+        return try String(contentsOf: url, encoding: .utf8)
+      } catch let error as CocoaError {
+        let underlying = (error as NSError).userInfo[NSUnderlyingErrorKey] as? NSError
+        guard underlying?.domain == NSPOSIXErrorDomain, underlying?.code == Int(EINTR) else {
+          throw error
+        }
+      }
+    }
   }
 
   // MARK: - The repository

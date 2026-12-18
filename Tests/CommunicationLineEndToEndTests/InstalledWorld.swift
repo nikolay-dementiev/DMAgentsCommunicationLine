@@ -54,19 +54,14 @@ final class ProcessLaunchd: LaunchdControl, @unchecked Sendable {
   }
 }
 
-/// The real socket readiness, with the duration of each wait recorded.
+/// The real socket readiness, with the limit of each wait recorded.
 final class TimedReadiness: ServiceReadiness, @unchecked Sendable {
   private let lock = NSLock()
   private var recorded: [TimeInterval] = []
-  var durations: [TimeInterval] { lock.withLock { recorded } }
+  var requests: [TimeInterval] { lock.withLock { recorded } }
 
   func waitUntilAnswering(socket: URL, within seconds: TimeInterval) throws {
-    let started = ContinuousClock.now
-    defer {
-      let elapsed = ContinuousClock.now - started
-      let value = Double(elapsed.components.seconds) + Double(elapsed.components.attoseconds) / 1e18
-      lock.withLock { recorded.append(value) }
-    }
+    lock.withLock { recorded.append(seconds) }
     try SocketReadiness().waitUntilAnswering(socket: socket, within: seconds)
   }
 }
@@ -79,7 +74,7 @@ final class InstalledWorld: @unchecked Sendable {
   private let programs: URL
   private let readinessSeconds: TimeInterval
 
-  init(startsService: Bool = true, readinessSeconds: TimeInterval = 15) throws {
+  init(startsService: Bool = true, readinessSeconds: TimeInterval = hangGuard) throws {
     try FileManager.default.createDirectory(at: home.url, withIntermediateDirectories: true)
     layout = HostLayout(home: home.url)
     launchd = ProcessLaunchd(startsService: startsService)

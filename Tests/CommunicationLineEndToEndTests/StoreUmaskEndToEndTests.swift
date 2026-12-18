@@ -7,7 +7,6 @@ import Testing
 /// umask of the test process, where it would change the mode of every folder other tests create at
 /// the same time.
 @Suite struct StoreUmaskEndToEndTests {
-  private static let serviceStartLimit: TimeInterval = 10
 
   /// `commline-service <folder>` started by a shell that has set `mask` first.
   private static func startService(under mask: mode_t, folder: String) throws -> Child {
@@ -33,7 +32,7 @@ import Testing
 
     let socket = folder + "/commline.sock"
     let started = await offPool {
-      let deadline = Date().addingTimeInterval(Self.serviceStartLimit)
+      let deadline = Date().addingTimeInterval(hangGuard)
       while !FileManager.default.fileExists(atPath: socket) && service.isRunning
         && Date() < deadline
       {

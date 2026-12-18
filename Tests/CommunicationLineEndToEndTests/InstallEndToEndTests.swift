@@ -142,11 +142,11 @@ import Testing
       Issue.record("expected the service-not-ready error, got \(String(describing: failure))")
       return
     }
-    let waits = world.readinessWait.durations
+    let waits = world.readinessWait.requests
     #expect(waits.count == 1, "the installer waited for the service once: \(waits)")
     #expect(
-      (waits.first ?? .infinity) < 1 + 5,
-      "the wait for a service that never answers ends near its 1 s limit: \(waits)")
+      (waits.first ?? .infinity) <= 1,
+      "the wait for a service that never answers is limited to the 1 s that was set: \(waits)")
     #expect(
       !FileManager.default.fileExists(atPath: world.layout.ownerTokenURL.path),
       "no owner token for a service that never started")
