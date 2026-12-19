@@ -134,3 +134,23 @@ struct UpgradeFromReleasesTests {
       "the manifest carries the version of this install")
   }
 }
+
+struct StagedFileTests {
+  @Test func test_aWriteThatCannotReplaceItsTarget_leavesNoStagedFileBehind() throws {
+    let folder = FileManager.default.temporaryDirectory
+      .appendingPathComponent("staged-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(
+      at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+    defer { try? FileManager.default.removeItem(at: folder) }
+    // A folder where the file goes: the staged file is written, and the rename over it fails.
+    let target = folder.appendingPathComponent("mail-hook")
+    try FileManager.default.createDirectory(at: target, withIntermediateDirectories: false)
+
+    #expect(throws: (any Error).self, "a folder cannot be replaced by a file") {
+      try HostMailFiles().write(Data("program".utf8), to: target, mode: 0o755)
+    }
+
+    let left = try FileManager.default.contentsOfDirectory(atPath: folder.path)
+    #expect(left == ["mail-hook"], "only the target is there, no staged copy: \(left)")
+  }
+}
