@@ -10,15 +10,16 @@ It is a seventh mail program, placed by `commline install` beside the others. In
 
 `mail-wake` watches what the mail programs know, so three things must exist before `enable` is useful:
 
-1. The settings file `~/.config/agent-mail/agents_settings.json` (the mail programs make it; `agent-mail --help` and
-   [configuration](configuration.md) say how). Without it nothing is watched.
+1. The settings file `~/.config/agent-mail/agents_settings.json`. No program makes it: you write it, and every mail
+   program needs it to exist. [The master file](kit.md#the-master-file) describes it. Without it nothing is watched.
 2. A family in it, with its agents.
 3. For a family whose agents use `commline`, its `observer_token_file`: the observer token that
    `commline observer issue` writes, given to the family in the settings file.
 
 `mail-wake status` says which of these is missing, with the path: "does not exist" and "cannot be read" are two
 different lines, and a family without an observer token is named. `enable` ends with the line
-`check with: mail-wake status`.
+`check with: mail-wake status`. When a file it keeps cannot be read, `status` says "unknown" on its first line and
+`status --json` gives `null` for `running`; it does not say that the program is stopped.
 
 ## Start and stop
 
@@ -32,7 +33,8 @@ loads it, and starts the program now and at every login. `disable` unloads it an
 this program's. `enable` writes the new plist before it stops a job that is already loaded, so a failed write leaves
 that job running. `commline uninstall` runs `disable` first when the plist exists, and stops when that fails, so a
 program is never removed from under its login item. It asks launchd only when the plist exists: a job that is
-still loaded after its plist was deleted by hand is stopped with `launchctl bootout gui/<uid>/com.commline.mail-wake`. `--home <folder>` works as for `install`.
+still loaded after its plist was deleted by hand is stopped with `launchctl bootout gui/<uid>/com.commline.mail-wake`.
+`--home <folder>` works as for `install`.
 
 macOS lists the agent under Login Items and the person may switch it off there. The heartbeat then goes stale and
 `mail-status` stops saying `notify`.
@@ -56,8 +58,8 @@ mail-wake notify-test
 - `status` says whether it runs, when it last looked at mail, how many agents it watches (by source and by
   family), every reason something is not watched, which sources are failing, what is paused and the `detail`
   setting, the last notification the system would not show (category and time, kept until one is shown) and every
-  file it cannot read (lock, heartbeat, state), each as a `problem:` line. With `--json` the same as one document. A program that runs and watches no agent says so in its first
-  line: it is not "running".
+  file it cannot read (lock, heartbeat, state), each as a `problem:` line. With `--json` the same as one
+  document. A program that runs and watches no agent says so in its first line: it is not "running".
 - `pause --all --forever` is the everyday switch. A pause is written to `wake.json` by principal id (or
   `family/name` for an agent without a commline channel), never by a bare name. `--for` takes minutes, hours or
   days and at most 365 days. Ended pauses are dropped.
@@ -157,7 +159,7 @@ There are no settings for them.
 
 ## Limits of what it can promise
 
-- A notification that macOS refuses (permission, Focus, a timeout) is not retried in a loop: the batch counts as
+- A notification that macOS refuses is not retried in a loop: the batch counts as
   told and the first reminder follows after 30 minutes. `mail-wake.log` names the cause as `notifier_failed`.
 
 - macOS attributes a notification shown by `osascript` to Script Editor. The permission, the style and the Focus

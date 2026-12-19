@@ -103,7 +103,9 @@ extension WakeApp {
       if FileManager.default.fileExists(atPath: path) {
         return ["\(path) cannot be read (\(error)): nobody is watched"]
       }
-      return ["\(path) does not exist: nobody is watched; the mail programs make it"]
+      return [
+        "\(path) does not exist: nobody is watched; you write it, see \"The master file\" in docs/agent-mail/kit.md"
+      ]
     }
   }
 
