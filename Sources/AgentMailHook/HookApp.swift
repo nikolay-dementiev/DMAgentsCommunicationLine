@@ -88,7 +88,7 @@ public struct HookApp: Sendable {
       let parsed = try HookArguments.parse(arguments)
       // This is the last thing the process does: a failure to log has nowhere else to go.
       general(parsed) { complain($0) }
-        .record("\(parsed.client.rawValue) stop: \(reason)")
+        .record("\(parsed.client.rawValue) \(parsed.command.rawValue): \(reason)")
     } catch {
       complain("\(reason); \(error)")
     }
@@ -147,9 +147,11 @@ public struct HookApp: Sendable {
       complaints: complaints)
     switch hook.stopHookActive {
     case true?:
-      await tracker.finish(.stopped)
+      await tracker.report(.stopped)
       return Result()
-    case nil: return skip("stop_hook_active is missing or not a boolean")
+    case nil:
+      await tracker.report(.stopped)
+      return skip("stop_hook_active is missing or not a boolean")
     case false?: break
     }
 
@@ -172,7 +174,7 @@ public struct HookApp: Sendable {
       do {
         output = try WakeText.output(reason: reason(for: binding, waiting, complaints: complaints))
         await tracker.report(.stoppedAndForcedATurn)
-        guard commit() else { return skip("no time left") }
+        guard commit() else { return skip("no time left, the session stays busy") }
         let store = HookStateStore(stateDir: waiting.stateDir, client: arguments.client) {
           complaints.add($0)
         }
@@ -195,7 +197,7 @@ public struct HookApp: Sendable {
     }
     let result = await decide()
     // The turn ended without being forced, or the claim was refused after a busy report.
-    if result.output == nil { await tracker.finish(.stopped) }
+    if result.output == nil { await tracker.report(.stopped) }
     return result
   }
 

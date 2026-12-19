@@ -14,7 +14,6 @@ final class PresenceTracker: @unchecked Sendable {
   private let complaints: Complaints
   /// Known once the mail was counted; asked for otherwise.
   var channel: MailCounter.Reach?
-  private var reportedBusy = false
 
   init(
     app: HookApp, arguments: HookArguments, hook: HookInput, binding: WakeBinding,
@@ -29,7 +28,6 @@ final class PresenceTracker: @unchecked Sendable {
   }
 
   func report(_ moment: PresenceReport.Moment) async {
-    if moment == .stoppedAndForcedATurn { reportedBusy = true }
     let reach: MailCounter.Reach
     if let channel {
       reach = channel
@@ -39,11 +37,6 @@ final class PresenceTracker: @unchecked Sendable {
     }
     await app.send(
       moment, reach: reach, hook: hook, binding: binding, arguments: arguments, general: general)
-  }
-
-  /// The end of the hook's work for a turn that was not forced: a busy report is taken back.
-  func finish(_ moment: PresenceReport.Moment) async {
-    await report(moment)
   }
 }
 
@@ -76,9 +69,17 @@ extension HookApp {
       general.record("\(label): wake.json is not usable: \(Self.stable(error))")
       return Result()
     }
-    guard let config,
-      let binding = config.binding(client: arguments.client, directory: hook.directory)
-    else { return Result() }
+    guard let config else {
+      general.record("\(label): \(arguments.config) does not exist")
+      return Result()
+    }
+    guard let binding = config.binding(client: arguments.client, directory: hook.directory) else {
+      if let above = config.binding(client: arguments.client, above: hook.directory) {
+        general.record(
+          "\(label): the session is below the folder bound to \(above.agent.name), not in it")
+      }
+      return Result()
+    }
     let tracker = PresenceTracker(
       app: self, arguments: arguments, hook: hook, binding: binding, general: general,
       complaints: complaints)
@@ -97,6 +98,15 @@ extension HookApp {
     binding: WakeBinding, arguments: HookArguments, general: HookLog
   ) async {
     let label = "\(arguments.client.rawValue) presence \(binding.agent.name)"
+    // Without a name to look for there is no process to find, and so no session to report.
+    guard !ClientSpec.of(arguments.client).executableNames.isEmpty else {
+      switch moment {
+      case .sessionStart, .prompt, .sessionEnd:
+        general.record("\(label) not reported: presence is not supported for this client")
+      case .stopped, .stoppedAndForcedATurn: break
+      }
+      return
+    }
     let channel: AgentSettings.CommlineChannel
     switch reach {
     case .fileOnly:
@@ -133,10 +143,20 @@ extension HookApp {
       if result.timedOut {
         general.record("\(label) not reported: the report ran out of time")
       } else if result.status != 0 {
-        general.record("\(label) not reported: commline answered with status \(result.status)")
+        general.record(
+          "\(label) not reported: commline answered with status \(result.status)"
+            + Self.firstLine(of: result.stderr))
       }
     } catch {
       general.record("\(label) not reported: \(Self.stable(error))")
     }
+  }
+
+  /// The first line of what `commline` said, printable and short, so that causes do not look alike.
+  private static func firstLine(of data: Data) -> String {
+    let text = String(decoding: data, as: UTF8.self).split(separator: "\n").first.map(String.init)
+    let kept = (text ?? "").unicodeScalars.filter { $0.value >= 0x20 && $0.value < 0x7F }
+    let line = String(String.UnicodeScalarView(kept).prefix(100))
+    return line.isEmpty ? "" : ": \(line)"
   }
 }

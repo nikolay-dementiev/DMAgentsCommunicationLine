@@ -176,4 +176,63 @@ struct HookPresenceTests {
       !setup.runner.calls.flatMap(\.arguments).joined().contains(secret), "not in a child argument")
     #expect(!setup.generalLog.contains(secret), "not in the log")
   }
+
+  @Test(arguments: ["qwen-code", "copilot-cli"])
+  func test_aClientWithoutAnExecutableName_reportsNothingAndSaysWhy(client: String) async throws {
+    let setup = try Setup()
+    try WakeConfigStore(path: setup.config).update {
+      $0.agents = [
+        WakeBinding(
+          client: ClientKind(rawValue: client) ?? .claudeCode, folder: setup.project,
+          agent: .commline(
+            name: "alice", binary: "/abs/commline", store: "/abs/store", tokenFile: "/abs/token",
+            stateDir: setup.folder.file("state")))
+      ]
+    }
+    let app = HookApp(
+      home: setup.folder.file("home"), programs: "/abs/bin", runner: setup.runner,
+      ancestry: setup.tree, processID: 50)
+    for (command, name) in [("session-start", "SessionStart"), ("session-end", "SessionEnd")] {
+      let input =
+        #"{"hook_event_name":"\#(name)","session_id":"s1","sessionId":"s1","cwd":"\#(setup.project)"}"#
+      let copilot = #"{"sessionId":"s1","cwd":"\#(setup.project)"}"#
+      _ = await app.run(
+        [command, "--client", client, "--config", setup.config], environment: [:],
+        input: { Data((client == "copilot-cli" ? copilot : input).utf8) }, commit: { true })
+    }
+
+    #expect(setup.runner.calls.isEmpty, "\(client): not even an end report")
+    #expect(
+      setup.generalLog.contains("presence is not supported for this client"),
+      "\(client): \(setup.generalLog)")
+  }
+
+  @Test func test_aStopWithoutItsLoopGuard_stillTakesTheBusyReportBack() async throws {
+    var setup = try Setup()
+    setup.tree = FakeTree(table: [
+      50: (49, "/bin/sh"), 49: (48, "/opt/bin/codex"), 48: (1, "/sbin/launchd"),
+    ])
+    try WakeConfigStore(path: setup.config).update {
+      $0.agents = [
+        WakeBinding(
+          client: .codex, folder: setup.project,
+          agent: .commline(
+            name: "alice", binary: "/abs/commline", store: "/abs/store", tokenFile: "/abs/token",
+            stateDir: setup.folder.file("state")))
+      ]
+    }
+    let app = HookApp(
+      home: setup.folder.file("home"), programs: "/abs/bin", runner: setup.runner,
+      ancestry: setup.tree, processID: 50)
+    let input = #"{"hook_event_name":"Stop","session_id":"s1","cwd":"\#(setup.project)"}"#
+
+    let result = await app.run(
+      ["stop", "--client", "codex", "--config", setup.config], environment: [:],
+      input: { Data(input.utf8) }, commit: { true })
+
+    #expect(result.output == nil, "no turn is forced")
+    #expect(
+      setup.runner.calls.map(\.arguments).last?.contains("idle") == true,
+      "the prompt's busy report is taken back: \(setup.runner.calls.map(\.arguments))")
+  }
 }

@@ -74,4 +74,22 @@ struct HookEventInputTests {
       try HookInput.event(data, event: .sessionStart, client: .claudeCode)
     }
   }
+
+  @Test func test_aSessionIDOfManyBytesOneCharacter_orWithAHiddenFormatCharacter_isRefused() {
+    let combining = "e" + String(repeating: "\u{301}", count: 150)
+    let bidi = "ab\u{202E}cd"
+    for session in [combining, bidi] {
+      let data = input("SessionStart", extra: ["session_id": "\"\(session)\""])
+      #expect(throws: (any Error).self, "\(session.unicodeScalars.count) scalars") {
+        try HookInput.event(data, event: .sessionStart, client: .claudeCode)
+      }
+    }
+  }
+
+  @Test func test_aStopWithASessionIDThatLooksLikeAnOption_isRefused() {
+    let data = input("Stop", extra: ["session_id": #""-x""#, "stop_hook_active": "false"])
+    #expect(throws: (any Error).self, "the stop path shares the check") {
+      try HookInput.stop(data, client: .claudeCode)
+    }
+  }
 }

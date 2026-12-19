@@ -42,9 +42,6 @@ public struct HookInput: Sendable, Equatable {
       throw Fault(description: "this client has no \(event.rawValue) event")
     }
     let read = try read(fields, spec: spec, eventName: name, active: nil)
-    guard !read.sessionID.hasPrefix("-") else {
-      throw Fault(description: "the input has no usable session_id")
-    }
     return read
   }
 
@@ -70,8 +67,11 @@ public struct HookInput: Sendable, Equatable {
       throw Fault(description: "the input is not in the format of this client")
     }
     guard let session = fields[spec.sessionField] as? String, !session.isEmpty,
-      session.count <= 200,
-      !session.unicodeScalars.contains(where: { $0.properties.generalCategory == .control })
+      session.utf8.count <= 200, !session.hasPrefix("-"),
+      !session.unicodeScalars.contains(where: {
+        [.control, .format, .lineSeparator, .paragraphSeparator].contains(
+          $0.properties.generalCategory)
+      })
     else { throw Fault(description: "the input has no usable session_id") }
     guard let directory = fields["cwd"] as? String, directory.hasPrefix("/") else {
       throw Fault(description: "the input has no absolute cwd")
