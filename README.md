@@ -199,3 +199,8 @@ swift build -Xswiftc -warnings-as-errors
 swift test
 swift format lint --strict --recursive Package.swift Sources Tests
 ```
+
+## License
+
+MIT, see [LICENSE](LICENSE). The repository has no package dependencies and contains no text or files from
+another project.
