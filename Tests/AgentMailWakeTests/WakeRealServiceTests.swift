@@ -123,7 +123,8 @@ struct WakeRealServiceTests {
     try waiter.run()
     defer { waiter.terminate() }
     var parked = false
-    for _ in 0..<100 where !parked {
+    let deadline = Date().addingTimeInterval(hangGuard)
+    while !parked, Date() < deadline {
       let listing = try await stack.service.run(["principal", "list"])
       parked = listing.stdout.contains("listening since")
       if !parked { _ = await OffPool.blocking { usleep(100_000) } }
@@ -136,6 +137,8 @@ struct WakeRealServiceTests {
     for minute in 1..<8 {
       _ = await stack.engine.tick(now: start.addingTimeInterval(Double(minute) * 60))
     }
+    waiter.terminate()
+    _ = await OffPool.blocking { waiter.waitUntilExit() }  // the child has ended before the checks
 
     #expect(stack.screen.shown.isEmpty, "the wake gives the agent time: \(stack.screen.shown)")
   }
