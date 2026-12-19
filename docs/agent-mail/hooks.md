@@ -201,8 +201,8 @@ default and allows at most 3 seconds (checked again on 2026-12-19), so its entry
 
 ### Qwen Code
 
-In `~/.qwen/settings.json` (or `.qwen/settings.json` of the project), as read on 2026-12-19 at
-`qwenlm.github.io/qwen-code-docs/en/users/features/hooks/`:
+In `~/.qwen/settings.json` (or `.qwen/settings.json` of the project), as read on 2026-12-19 on the hooks page of the
+documentation at `qwenlm.github.io/qwen-code-docs`:
 
 ```json
 {
