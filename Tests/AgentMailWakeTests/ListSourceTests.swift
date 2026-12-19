@@ -121,6 +121,19 @@ struct ListSourceTests {
       "disabled principals, families with no agent here and strangers are skipped")
   }
 
+  @Test func test_moreAgentsThanTheCap_areCutAndSaid() async throws {
+    let file = try master(
+      #""f":{"observer_token_file":"/obs/f"}"#, agent("a", family: "f", store: "/s1", id: "p0"))
+    let directory = FakeDirectory()
+    directory.answers["/s1"] = .success(
+      (0..<(WakeLimits.rows + 3)).map { info("p\($0)", family: "f", name: "n\($0)") })
+
+    let reading = await ListSource(master: file, directory: directory).read()
+
+    #expect(reading.rows.count == WakeLimits.rows, "no more rows than the cap")
+    #expect(reading.problems.map(\.category) == ["rows_truncated"], "and the cut is a problem")
+  }
+
   @Test func test_aFailure_isAProblemOfThatStoreAndNotARowOfNobody() async throws {
     let file = try master(
       #""f":{"observer_token_file":"/obs/f"}"#, agent("a", family: "f", store: "/s1", id: "p1"))

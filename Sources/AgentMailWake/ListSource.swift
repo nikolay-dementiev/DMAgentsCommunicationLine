@@ -43,7 +43,14 @@ public struct ListSource: RowSource {
       do {
         let listed = try await directory.principals(
           family: nil, channel: channel, observerTokenFile: token)
-        reading.rows += rows(of: listed, families: families)
+        let found = rows(of: listed, families: families)
+        reading.rows += found.prefix(WakeLimits.rows)
+        if found.count > WakeLimits.rows {
+          // Agents past the cap are not watched; that is said, not hidden.
+          reading.problems.append(
+            SourceProblem(
+              source: source, category: "rows_truncated", detail: families.joined(separator: ", ")))
+        }
       } catch let failure as KitFailure {
         reading.problems.append(
           SourceProblem(
@@ -59,7 +66,7 @@ public struct ListSource: RowSource {
 
   private func rows(of listed: [PrincipalInfo], families: [String]) -> [SourceRow] {
     let watched = Set(families)
-    return listed.filter { $0.enabled && watched.contains($0.family) }.prefix(WakeLimits.rows).map {
+    return listed.filter { $0.enabled && watched.contains($0.family) }.map {
       principal in
       let open = principal.session?.state == "open"
       let reported = principal.session.map {

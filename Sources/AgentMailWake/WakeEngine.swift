@@ -89,6 +89,7 @@ public actor WakeEngine {
 
     let before = state
     var rows = lastRows
+    var masterFailed = false
     do {
       let loaded = try dependencies.loadMaster()
       if loaded != master {
@@ -113,6 +114,9 @@ public actor WakeEngine {
           SourceProblem(source: "heartbeat", category: "heartbeat_not_written", detail: ""))
       }
     } catch {
+      // Without the master nothing is known of who is watched: time passes for nobody.
+      masterFailed = true
+      rows = []
       report.problems.append(
         SourceProblem(source: "config", category: "master_unreadable", detail: ""))
     }
@@ -123,7 +127,7 @@ public actor WakeEngine {
         rows: rows, state: before, now: now, detail: settings.detail,
         wording: Wording(timeZone: dependencies.timeZone),
         failing: Set(report.problems.map(\.source)), failuresSilenced: paused, pausedAll: paused,
-        frozen: frozenKeys(rows: rows, sick: sickKinds))
+        frozen: masterFailed ? Set(before.agents.keys) : frozenKeys(rows: rows, sick: sickKinds))
     }
     var (notice, next) = plan(rows)
     if notice != nil, let lastList, lastList != now, master != nil {

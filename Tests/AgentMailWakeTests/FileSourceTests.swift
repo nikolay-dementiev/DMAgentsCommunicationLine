@@ -197,6 +197,20 @@ struct FileSourceTests {
     #expect(peeker.peeked.count == names.count, "the rest on the next tick, each once")
   }
 
+  @Test func test_aMailboxPastThePeekBudgetWithNoCountYet_isAProblemAndNotZeroMail() async throws {
+    let world = World()
+    let names = (0..<(WakeLimits.peeksPerTick + 3)).map { "a\($0)" }
+    for name in names { world.mailbox("one", for: name) }
+    let source = FileSource(master: try world.master(agents: names), peeker: CountingPeeker())
+
+    let reading = await source.read()
+
+    #expect(reading.rows.count == WakeLimits.peeksPerTick, "only the counted agents have a row")
+    #expect(
+      reading.problems.map(\.category) == Array(repeating: "mailbox_deferred", count: 3),
+      "the others say that they were not counted")
+  }
+
   @Test func test_aWaiterLockThatCannotBeRead_isAProblemOfThatAgentAndNotASilentNobody()
     async throws
   {

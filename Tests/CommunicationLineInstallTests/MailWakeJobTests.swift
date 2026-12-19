@@ -138,3 +138,22 @@ struct MailWakeJobTests {
       "program gone")
   }
 }
+
+struct MailWakeUninstallOrderTests {
+  @Test func test_uninstallDeleteData_onAMailOnlyInstall_isRefusedBeforeTheLoginItemIsTouched()
+    throws
+  {
+    let world = try JobWorld()
+    _ = try world.job.enable()
+    let uninstaller = Uninstaller(
+      layout: HostLayout(home: world.world.home.url), userID: realUser(),
+      launchd: world.world.launchd, pendingMail: StorePendingMailCounter())
+
+    #expect(throws: UninstallError.self, "no store to delete") {
+      try uninstaller.uninstall(deleteData: true)
+    }
+
+    #expect(world.world.launchd.loaded, "the login item still runs: nothing was uninstalled")
+    #expect(FileManager.default.fileExists(atPath: world.plist.path), "and its plist stays")
+  }
+}

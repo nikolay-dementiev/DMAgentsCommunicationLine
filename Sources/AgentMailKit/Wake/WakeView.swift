@@ -7,6 +7,8 @@ import Foundation
 struct WakeView {
   let heartbeatFresh: Bool
   let settings: NotificationSettings
+  /// `wake.json` cannot be read, so `mail-wake` pauses every agent: nothing is promised.
+  var settingsUnreadable = false
   let now: Date
 
   static func read(settingsDir: String, environment: [String: String], now: Date) -> WakeView {
@@ -15,12 +17,17 @@ struct WakeView {
       fresh = HeartbeatFile(path: WakePaths(home: home).heartbeat).state(now: now) == .fresh
     }
     var settings = NotificationSettings()
-    if let config = try? WakeConfigStore(path: "\(settingsDir)/wake.json").load(),
-      (try? config.requireReadableNotifications()) != nil
-    {
-      settings = config.notifications
+    var unreadable = false
+    do {
+      if let config = try WakeConfigStore(path: "\(settingsDir)/wake.json").load() {
+        try config.requireReadableNotifications()
+        settings = config.notifications
+      }
+    } catch {
+      unreadable = true
     }
-    return WakeView(heartbeatFresh: fresh, settings: settings, now: now)
+    return WakeView(
+      heartbeatFresh: fresh, settings: settings, settingsUnreadable: unreadable, now: now)
   }
 
   func reach(
@@ -34,7 +41,8 @@ struct WakeView {
     let composed = ComposedReach.compose(
       service: principal.flatMap { ServiceReach(rawValue: $0.reach) },
       waiterParked: waiterParked, heartbeatFresh: heartbeatFresh,
-      paused: settings.isPaused(key: key, family: agent.family, now: now),
+      paused: settingsUnreadable
+        || settings.isPaused(key: key, family: agent.family, now: now),
       seen: watched && (seenByList || seenByFiles))
     return ["state": composed.state.rawValue, "reason": composed.reason ?? NSNull()]
   }

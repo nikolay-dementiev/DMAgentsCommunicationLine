@@ -125,6 +125,19 @@ struct WakeEngineTests {
     #expect(report.problems.map(\.category) == ["master_unreadable"], "and it says why")
   }
 
+  @Test func test_whenTheMasterCannotBeRead_timePassesForNobody() async throws {
+    let world = try World()
+    world.list.reading = SourceReading(rows: [row("p1")])
+    let engine = world.engine()
+    _ = await engine.tick(now: start)
+
+    world.master.value = .failure(World.WakeFault())
+    let broken = await engine.tick(now: start.addingTimeInterval(121))
+
+    #expect(broken.notice == nil, "no notice on counts that nobody can vouch for")
+    #expect(world.notifier.shown.isEmpty, "nothing was shown")
+  }
+
   @Test func test_theListIsReadOncePerMinute_theFilesEveryTick() async throws {
     let world = try World()
     let engine = world.engine()

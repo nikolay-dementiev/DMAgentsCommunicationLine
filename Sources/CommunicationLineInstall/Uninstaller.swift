@@ -111,8 +111,6 @@ public struct Uninstaller {
     guard userID != 0 else { throw UninstallError.refusedAsRoot }
     // Read before launchd is asked anything: a mail install that cannot be trusted refuses it all.
     let mail = try installedMail()
-    // The program a login item runs is not removed from under it.
-    if mail != nil { try disableMailWake() }
     // A launch agent with no manifest is an install of commline that lost it, not a mail-only one.
     let commlineFiles = [layout.manifestURL, layout.plistURL]
     if let mail, !commlineFiles.contains(where: { FileManager.default.fileExists(atPath: $0.path) })
@@ -124,6 +122,9 @@ public struct Uninstaller {
     // Asked before the count: counting opens the database, which is a write when a migration is due.
     if !manifest.registrations.isEmpty { try throughLaunchd { _ = try service.isLoaded() } }
     if deleteData { try requireNoPendingMail(manifest) }
+    // The program a login item runs is not removed from under it; this comes after every refusal
+    // that needs no change on the host.
+    if mail != nil { try disableMailWake() }
     let stopped = try unregister(manifest)
     do {
       return try removeEverything(manifest, mail: mail, deleteData: deleteData)
@@ -183,6 +184,7 @@ public struct Uninstaller {
 
   private func removeMailOnly(_ mail: MailManifest, deleteData: Bool) throws -> UninstallReport {
     guard !deleteData else { throw UninstallError.noStore }
+    try disableMailWake()
     return UninstallReport(
       removed: try removeMail(mail), storeFolder: nil, storeDeleted: false,
       mailRollbacks: rollbackFolders(mail), home: layout.home.path)

@@ -59,6 +59,11 @@ public final class FileSource: RowSource, @unchecked Sendable {
         }
       } else if signature.hasPrefix("absent") {
         count = 0
+      } else if cached == nil {
+        // Not counted yet and the budget of this tick is spent: no count is not "no mail".
+        reading.problems.append(
+          SourceProblem(source: source, category: "mailbox_deferred", detail: agent.name))
+        continue
       }
       let listening: Bool
       do {

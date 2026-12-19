@@ -39,8 +39,9 @@ public enum WakeDecision {
     return next
   }
 
-  /// A parked waiter that is gone with mail pending woke its agent, unless the session says it
-  /// ended; the notice then waits for the agent to read.
+  /// A parked waiter that is gone woke its agent, unless the session says it ended, even when the
+  /// mail it woke for is already read by the next look: the agent is working, and the next mail
+  /// waits as long as the notice would for this one.
   private static func track(_ state: inout AgentState, _ observation: AgentObservation, now: Date) {
     if observation.delivery == .wakes {
       state.wasListening = true

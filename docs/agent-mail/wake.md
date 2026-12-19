@@ -60,7 +60,8 @@ the end of the turn (`turn_end`, taken as ended after 4 hours); the agent is pau
 - The notice comes when the mail has been unreachable for the grace of 2 minutes. A turn or a wake restarts the
   grace; what was already told stays told, so an agent that keeps one message open over short turns is announced
   once, then reminded.
-- A waiter that ended with mail pending woke its agent. The next notice waits at least 30 minutes from that wake.
+- A parked waiter that ended woke its agent, whether or not the mail it woke for is already read when
+  `mail-wake` next looks. The next notice waits at least 30 minutes from that wake.
   If the session reported that it ended, only the 2 minutes count. The cost: a closed session without hooks is
   told up to 30 minutes late.
 - Up to 3 reminders, 30 minutes apart, then silence for that batch. Mail that rises above the count already
@@ -136,6 +137,9 @@ All are mode 0600 in a folder of yours. `wake.json` keeps keys it does not know.
 There are no settings for them.
 
 ## Limits of what it can promise
+
+- A notification that macOS refuses (permission, Focus, a timeout) is not retried in a loop: the batch counts as
+  told and the first reminder follows after 30 minutes. `mail-wake.log` names the cause as `notifier_failed`.
 
 - macOS attributes a notification shown by `osascript` to Script Editor. The permission, the style and the Focus
   rules that apply are those of Script Editor, so allow it in System Settings, Notifications. A click opens

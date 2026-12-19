@@ -202,6 +202,19 @@ import Testing
     #expect(try reach(doc, "alice") == ("none", "notifications are paused"), "paused family")
   }
 
+  @Test func aWakeJsonThatCannotBeReadMeansNoReach() async throws {
+    let family = try await RealFamily()
+    let home = TemporaryFolder()
+    try HeartbeatFile(path: WakePaths(home: home.path).heartbeat).write(at: Date())
+    let directory = try family.writeSettings()
+    try Data("{ not json".utf8).write(to: URL(fileURLWithPath: "\(directory)/wake.json"))
+
+    let doc = try document(try await statusWithHome(family, home: home.path))
+
+    #expect(
+      try reach(doc, "alice").0 == "none", "mail-wake pauses everything then: so does the view")
+  }
+
   @Test func theTextFormShowsTheReach() async throws {
     let family = try await RealFamily()
 
