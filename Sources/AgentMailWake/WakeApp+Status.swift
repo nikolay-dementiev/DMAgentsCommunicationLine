@@ -21,19 +21,34 @@ extension WakeApp {
     } catch {
       settingsNote = "wake.json or its notifications field cannot be read: \(error)"
     }
-    let running: String
+    var running: String
     switch (beat, held) {
     case (.fresh, _): running = "running"
     case (_, true): running = "running, but it has not looked at mail for a while"
     default: running = "not running; start it with: commline mail-wake enable"
     }
+    // Running and watching nobody is not running: the first line says so.
+    if beat == .fresh, state.lastTick != nil, state.watch.agents == 0 {
+      running = "running, but it watches no agent"
+    }
     if json {
       return Self.document(
-        running: beat == .fresh || held, heartbeat: beat, state: state, settings: settings,
+        running: (beat == .fresh || held)
+          && !(beat == .fresh && state.lastTick != nil && state.watch.agents == 0),
+        heartbeat: beat, state: state, settings: settings,
         note: settingsNote)
     }
     var lines = ["mail-wake: \(running)"]
-    if let last = state.lastTick { lines.append("last look at mail: \(Self.stamp(last))") }
+    if let last = state.lastTick {
+      lines.append("last look at mail: \(Self.stamp(last))")
+      let watch = state.watch
+      lines.append(
+        "watching \(watch.agents) agents: commline \(watch.commline), files \(watch.file)")
+      for (family, count) in watch.families.sorted(by: { $0.key < $1.key }) {
+        lines.append("  family \(family): \(count)")
+      }
+      for reason in watch.reasons { lines.append("not watched: \(reason)") }
+    }
     for (source, failure) in state.failures.sorted(by: { $0.key < $1.key }) {
       lines.append("failing since \(Self.stamp(failure.since)): \(source)")
     }
@@ -74,6 +89,11 @@ extension WakeApp {
       "version": 1, "running": running, "heartbeat": "\(heartbeat)",
       "detail": settings.detail.rawValue,
       "failing": state.failures.keys.sorted(),
+      "watching": [
+        "agents": state.watch.agents, "commline": state.watch.commline, "file": state.watch.file,
+        "families": state.watch.families,
+      ] as [String: Any],
+      "not_watched": state.watch.reasons,
       "paused": settings.jsonObject()["paused"] ?? [String: Any](),
     ]
     if let last = state.lastTick { object["last_tick_ms"] = Int(last.timeIntervalSince1970 * 1000) }

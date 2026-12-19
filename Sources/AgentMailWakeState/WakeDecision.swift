@@ -6,42 +6,76 @@ public enum WakeDecision {
   public static func decide(
     _ observation: AgentObservation, state: AgentState, now: Date, slept: Bool
   ) -> (WakeAction, AgentState) {
-    if observation.paused || observation.total == 0 {
+    if observation.paused {
       return (.none, AgentState(wasListening: observation.delivery == .wakes))
+    }
+    var base = clamped(state, to: now)
+    track(&base, observation, now: now)
+    if observation.total == 0 {
+      // The batch is over; only the wake of the agent is remembered.
+      var next = AgentState(wasListening: base.wasListening)
+      next.wokenAt = base.wokenAt
+      return (.none, next)
     }
     switch observation.delivery {
     case .wakes:
-      return (.none, AgentState(wasListening: true))
+      return (.none, reachable(base, observation))
     case .turnEnd(let reportedAt) where now.timeIntervalSince(reportedAt) < WakeLimits.staleTurn:
-      return (.none, AgentState(wasListening: false))
+      return (.none, reachable(base, observation))
     case .turnEnd, .nothing:
-      return unreachable(observation, state: state, now: now, slept: slept)
+      return unreachable(observation, state: base, now: now, slept: slept)
+    }
+  }
+
+  /// The mail is reachable now: what was told stays told, and the grace starts afresh when the
+  /// mail is unreachable again. Everything that happens between two turns is one batch.
+  private static func reachable(_ state: AgentState, _ observation: AgentObservation)
+    -> AgentState
+  {
+    var next = state
+    next.epochStart = nil
+    next.risenAt = nil
+    lower(&next, to: observation)
+    return next
+  }
+
+  /// A parked waiter that is gone with mail pending woke its agent, unless the session says it
+  /// ended; the notice then waits for the agent to read.
+  private static func track(_ state: inout AgentState, _ observation: AgentObservation, now: Date) {
+    if observation.delivery == .wakes {
+      state.wasListening = true
+      state.wokenAt = nil
+    } else {
+      if state.wasListening { state.wokenAt = observation.sessionEnded ? nil : now }
+      state.wasListening = false
+    }
+  }
+
+  private static func lower(_ state: inout AgentState, to observation: AgentObservation) {
+    for (source, count) in state.noticed {
+      state.noticed[source] = min(count, observation.pending[source] ?? 0)
     }
   }
 
   private static func unreachable(
     _ observation: AgentObservation, state: AgentState, now: Date, slept: Bool
   ) -> (WakeAction, AgentState) {
-    var next = clamped(state, to: now)
+    var next = state
     if next.epochStart == nil {
-      next = AgentState()
       next.epochStart = now
-      next.graceLength = state.wasListening ? WakeLimits.wokenGrace : WakeLimits.grace
     }
-    next.wasListening = false
-    for (source, count) in next.noticed {
-      next.noticed[source] = min(count, observation.pending[source] ?? 0)
-    }
+    lower(&next, to: observation)
+    if next.told == nil, slept { next.epochStart = now }
+    let ready = settled(next, now: now)
     guard let told = next.told else {
-      if slept { next.epochStart = now }
-      guard let start = next.epochStart, now.timeIntervalSince(start) >= next.graceLength else {
-        return (.none, next)
-      }
+      guard ready else { return (.none, next) }
       return (.notify, noticing(&next, observation, at: now))
     }
     let rose = observation.pending.contains { $0.value > (next.noticed[$0.key] ?? 0) }
     next.risenAt = rose ? (next.risenAt ?? now) : nil
-    guard now.timeIntervalSince(told) >= WakeLimits.reminderInterval else { return (.none, next) }
+    guard ready, now.timeIntervalSince(told) >= WakeLimits.reminderInterval else {
+      return (.none, next)
+    }
     if rose {
       guard let risen = next.risenAt, now.timeIntervalSince(risen) >= WakeLimits.grace else {
         return (.none, next)
@@ -52,6 +86,17 @@ public enum WakeDecision {
     next.told = now
     next.reminders += 1
     return (.remind, next)
+  }
+
+  /// The grace has run out, and the agent that was woken has had its half hour.
+  private static func settled(_ state: AgentState, now: Date) -> Bool {
+    guard let start = state.epochStart, now.timeIntervalSince(start) >= WakeLimits.grace else {
+      return false
+    }
+    if let woken = state.wokenAt, now.timeIntervalSince(woken) < WakeLimits.wokenWait {
+      return false
+    }
+    return true
   }
 
   private static func noticing(
@@ -71,6 +116,7 @@ public enum WakeDecision {
     if let time = state.epochStart, time > now { state.epochStart = now }
     if let time = state.told, time > now { state.told = now }
     if let time = state.risenAt, time > now { state.risenAt = now }
+    if let time = state.wokenAt, time > now { state.wokenAt = now }
     return state
   }
 }

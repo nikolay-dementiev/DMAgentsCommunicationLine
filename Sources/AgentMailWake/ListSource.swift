@@ -17,7 +17,7 @@ public struct ListSource: RowSource {
   public func read() async -> SourceReading {
     var reading = SourceReading()
     let agents = master.agents.values.filter {
-      $0.commline != nil && master.families[$0.family]?.retired == false
+      $0.commline != nil && master.families[$0.family] != nil
     }
     let stores = Dictionary(grouping: agents) { $0.commline?.store ?? "" }
     for store in stores.keys.sorted() {

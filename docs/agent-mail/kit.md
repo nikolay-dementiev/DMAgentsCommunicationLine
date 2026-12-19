@@ -218,6 +218,7 @@ A row of `agents`:
 | `waiter` | object | `running` |
 | `commline` | object or null | `pending`, `enabled`, `listening_since_ms` from the directory |
 | `events` | object | `last_hour` (counts by kind), `last_wake_channel_failure_ms`, `last_settings_fallback_ms` |
+| `reach` | object | `state` (`wakes`, `turn_end`, `notify` or `none`) and `reason` (a sentence when `state` is `none`, else null): how mail reaches the agent. `notify` means only that `mail-wake` is alive, sees the agent, has not paused it, and nothing else delivers the mail |
 
 ## mail-retire
 

@@ -24,6 +24,9 @@ enum StatusTool {
       families = [wanted]
     }
     let timeout = Duration.seconds(options.channelTimeoutSeconds)
+    let wake = WakeView.read(
+      settingsDir: options.settingsDir, environment: environment,
+      now: Date(timeIntervalSince1970: Double(dependencies.clock.nowMs()) / 1000))
     var rows: [[String: Any]] = []
     var findings: [Finding] = []
     var degraded: [[String: Any]] = []
@@ -37,7 +40,7 @@ enum StatusTool {
         rows.append(
           await row(
             agent, master: master, directory: directory, dependencies: dependencies,
-            timeout: timeout, degraded: &degraded))
+            timeout: timeout, wake: wake, degraded: &degraded))
       }
       let report = await Reconciler(
         runner: dependencies.runner, timeout: timeout,
@@ -96,7 +99,8 @@ enum StatusTool {
 
   private static func row(
     _ agent: MasterFile.Agent, master: MasterFile, directory: [PrincipalInfo]?,
-    dependencies: KitDependencies, timeout: Duration, degraded: inout [[String: Any]]
+    dependencies: KitDependencies, timeout: Duration, wake: WakeView,
+    degraded: inout [[String: Any]]
   ) async -> [String: Any] {
     var channels: [[String: Any]] = []
     let settings: AgentSettings?
@@ -156,6 +160,7 @@ enum StatusTool {
       "name": agent.name, "family": agent.family, "mode": agent.mode.rawValue,
       "facade": facade(agent.facade), "channels": channels, "waiter": ["running": running],
       "commline": commline, "events": eventsInfo,
+      "reach": wake.reach(of: agent, principal: principal, waiterParked: running, master: master),
     ]
   }
 
@@ -226,6 +231,10 @@ enum StatusTool {
       }
       let waiter = (row["waiter"] as? [String: Any])?["running"] as? Bool == true
       out += "  waiter \(waiter ? "running" : "not running")\n"
+      let reach = row["reach"] as? [String: Any]
+      out += "  reach \(reach?["state"] as? String ?? "none")"
+      if let reason = reach?["reason"] as? String { out += " (\(reason))" }
+      out += "\n"
     }
     for finding in findings {
       out += "FINDING \(finding.kind) \(finding.mailID) agent \(finding.agent): \(finding.detail)\n"

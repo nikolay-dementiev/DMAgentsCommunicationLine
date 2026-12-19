@@ -27,7 +27,7 @@ public final class FileSource: RowSource, @unchecked Sendable {
     var reading = SourceReading()
     var peeks = 0
     let agents = master.agents.values.filter {
-      $0.file != nil && $0.mode != .commline && master.families[$0.family]?.retired == false
+      $0.file != nil && $0.mode != .commline && master.families[$0.family] != nil
     }.sorted { $0.name < $1.name }
     for agent in agents.prefix(WakeLimits.rows) {
       guard let file = agent.file else { continue }
@@ -60,8 +60,16 @@ public final class FileSource: RowSource, @unchecked Sendable {
       } else if signature.hasPrefix("absent") {
         count = 0
       }
-      let listening =
-        (try? FlockWaiterLock(path: "\(agent.stateDir)/waiter.lock").isHeld()) ?? false
+      let listening: Bool
+      do {
+        listening = try FlockWaiterLock(path: "\(agent.stateDir)/waiter.lock").isHeld()
+      } catch {
+        // Nobody-listens is a claim; an unreadable lock proves nothing, so the agent is left out
+        // of this tick and keeps its state.
+        reading.problems.append(
+          SourceProblem(source: source, category: "waiter_lock_unreadable", detail: agent.name))
+        continue
+      }
       reading.rows.append(
         SourceRow(
           key: key, name: agent.name, family: agent.family, source: "file", pending: count,

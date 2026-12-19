@@ -10,7 +10,7 @@ public enum WakeLimits {
   /// How long mail waits with nothing delivering it before the person is told, and the longer wait
   /// for a session whose waiter has just ended with mail pending: that session is working on it.
   public static let grace: TimeInterval = 120
-  public static let wokenGrace: TimeInterval = 30 * 60
+  public static let wokenWait: TimeInterval = 30 * 60
   public static let reminderInterval: TimeInterval = 30 * 60
   public static let reminders = 3
   public static let notificationsPerHour = 10

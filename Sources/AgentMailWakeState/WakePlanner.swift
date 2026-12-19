@@ -5,7 +5,8 @@ import Foundation
 public enum WakePlanner {
   public static func plan(
     rows: [AgentRow], state: WakeState, now: Date, detail: NotificationDetail, wording: Wording,
-    failing: Set<String> = [], failuresSilenced: Bool = false, pausedAll: Bool = false
+    failing: Set<String> = [], failuresSilenced: Bool = false, pausedAll: Bool = false,
+    frozen: Set<String> = []
   ) -> (WakeNotice?, WakeState) {
     let slept = state.lastTick.map { now.timeIntervalSince($0) >= WakeLimits.sleepGap } ?? false
     var next = WakeState()
@@ -20,7 +21,13 @@ public enum WakePlanner {
       let (action, after) = WakeDecision.decide(
         row.observation, state: before, now: now, slept: slept)
       next.agents[row.key] = after
+      next.agents[row.key]?.pending = row.observation.pending
       if action != .none { ripe.append((row, action)) }
+    }
+    // An agent whose source failed is not decided: it keeps what it was told, so that the same
+    // mail is not news when the source answers again.
+    for key in frozen where next.agents[key] == nil {
+      if let kept = state.agents[key] { next.agents[key] = kept }
     }
     next.pausedAllSince = pausedAll ? min(state.pausedAllSince ?? now, now) : nil
     for source in failing {

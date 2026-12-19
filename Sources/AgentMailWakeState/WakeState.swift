@@ -52,6 +52,20 @@ public struct WakeState: Equatable, Codable, Sendable {
   /// Since when everything has been paused, as far as this program has seen; a week of it is told
   /// to the person, then again every week.
   public var pausedAllSince: Date?
+  /// What the last tick watched, for `mail-wake status`.
+  public var watch = WatchSummary()
+
+  public init() {}
+}
+
+/// How many agents the last tick watched, and why anything is not watched. Counts and the names
+/// of the person's own set-up only.
+public struct WatchSummary: Equatable, Codable, Sendable {
+  public var agents = 0
+  public var commline = 0
+  public var file = 0
+  public var families: [String: Int] = [:]
+  public var reasons: [String] = []
 
   public init() {}
 }

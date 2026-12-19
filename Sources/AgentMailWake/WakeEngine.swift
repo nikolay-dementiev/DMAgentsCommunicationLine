@@ -51,6 +51,8 @@ public actor WakeEngine {
   private var fileSource: (any RowSource)?
   private var listRows: [SourceRow] = []
   private var listProblems: [SourceProblem] = []
+  private var fileRows: [SourceRow] = []
+  private var fileProblems: [SourceProblem] = []
   private var lastList: Date?
   private var lastRows: [AgentRow] = []
   private var lastLogged: [String: Date] = [:]
@@ -85,6 +87,7 @@ public actor WakeEngine {
         SourceProblem(source: "config", category: "wake_json_unreadable", detail: ""))
     }
 
+    let before = state
     var rows = lastRows
     do {
       let loaded = try dependencies.loadMaster()
@@ -94,32 +97,43 @@ public actor WakeEngine {
         fileSource = dependencies.makeFileSource(loaded)
         lastList = nil
       }
-      if lastList.map({ now.timeIntervalSince($0) >= WakeLimits.listInterval || $0 > now }) ?? true,
-        let listSource
+      if lastList.map({ now.timeIntervalSince($0) >= WakeLimits.listInterval || $0 > now }) ?? true
       {
-        let reading = await listSource.read()
-        listRows = reading.rows
-        listProblems = reading.problems
-        lastList = now
+        await readList(at: now)
       }
       let fileReading = await fileSource?.read() ?? SourceReading()
-      report.problems += listProblems + fileReading.problems
-      rows = assemble(
-        list: listRows, file: fileReading.rows, config: config, settings: settings,
-        settingsBroken: settingsBroken, now: now)
+      fileProblems = fileReading.problems
+      fileRows = fileReading.rows
+      rows = assemble(config: config, settings: settings, settingsBroken: settingsBroken, now: now)
       lastRows = rows
-      try? dependencies.heartbeat.write(at: now)
+      do {
+        try dependencies.heartbeat.write(at: now)
+      } catch {
+        report.problems.append(
+          SourceProblem(source: "heartbeat", category: "heartbeat_not_written", detail: ""))
+      }
     } catch {
       report.problems.append(
         SourceProblem(source: "config", category: "master_unreadable", detail: ""))
     }
-
-    let failing = Set(report.problems.map(\.source))
-    let (notice, next) = WakePlanner.plan(
-      rows: rows, state: state, now: now, detail: settings.detail,
-      wording: Wording(timeZone: dependencies.timeZone), failing: failing,
-      failuresSilenced: settings.pausedAll?.covers(now) == true,
-      pausedAll: settings.pausedAll?.covers(now) == true)
+    report.problems += listProblems + fileProblems
+    let paused = settings.pausedAll?.covers(now) == true
+    func plan(_ rows: [AgentRow]) -> (WakeNotice?, WakeState) {
+      WakePlanner.plan(
+        rows: rows, state: before, now: now, detail: settings.detail,
+        wording: Wording(timeZone: dependencies.timeZone),
+        failing: Set(report.problems.map(\.source)), failuresSilenced: paused, pausedAll: paused,
+        frozen: frozenKeys(rows: rows, sick: sickKinds))
+    }
+    var (notice, next) = plan(rows)
+    if notice != nil, let lastList, lastList != now, master != nil {
+      // The listing may be a minute old: an agent that has just handled its mail is not told.
+      await readList(at: now)
+      rows = assemble(config: config, settings: settings, settingsBroken: settingsBroken, now: now)
+      lastRows = rows
+      (notice, next) = plan(rows)
+    }
+    next.watch = summary(rows: rows)
     state = next
     if let notice {
       report.notice = notice
@@ -146,13 +160,29 @@ public actor WakeEngine {
     dependencies.log.record(category: problem.category, source: problem.source, at: now)
   }
 
+  private func readList(at now: Date) async {
+    guard let listSource else { return }
+    let reading = await listSource.read()
+    listRows = reading.rows
+    listProblems = reading.problems
+    lastList = now
+  }
+
+  /// The sources that answered badly this tick, by the kind of count they give.
+  private var sickKinds: Set<String> {
+    var kinds: Set<String> = []
+    if !listProblems.isEmpty { kinds.insert("commline") }
+    if !fileProblems.isEmpty { kinds.insert("file") }
+    return kinds
+  }
+
   private func assemble(
-    list: [SourceRow], file: [SourceRow], config: WakeConfig?, settings: NotificationSettings,
-    settingsBroken: Bool, now: Date
+    config: WakeConfig?, settings: NotificationSettings, settingsBroken: Bool, now: Date
   ) -> [AgentRow] {
+    let sick = sickKinds
     var order: [String] = []
     var grouped: [String: [SourceRow]] = [:]
-    for row in list + file {
+    for row in listRows + fileRows {
       if grouped[row.key] == nil { order.append(row.key) }
       grouped[row.key, default: []].append(row)
     }
@@ -160,6 +190,11 @@ public actor WakeEngine {
       guard let parts = grouped[key], let first = parts.first else { return nil }
       var pending: [String: Int] = [:]
       for part in parts { pending[part.source] = part.pending }
+      // A count that could not be read is not zero: the last one stands.
+      for (kind, count) in state.agents[key]?.pending ?? [:]
+      where pending[kind] == nil && sick.contains(kind) {
+        pending[kind] = count
+      }
       let session = parts.first { $0.client != nil }
       let folder = config?.agents.first { binding in
         binding.agent.name == first.name
@@ -170,8 +205,41 @@ public actor WakeEngine {
         sessionOpen: session?.sessionOpen ?? false, busySince: session?.busySince,
         observation: AgentObservation(
           pending: pending, delivery: Self.merged(parts.map(\.delivery)),
-          paused: settingsBroken || settings.isPaused(key: key, family: first.family, now: now)))
+          paused: settingsBroken || settings.isPaused(key: key, family: first.family, now: now),
+          sessionEnded: session.map { !$0.sessionOpen } ?? false))
     }
+  }
+
+  /// Agents of a failing source that gave no row: they are left as they are.
+  private func frozenKeys(rows: [AgentRow], sick: Set<String>) -> Set<String> {
+    let present = Set(rows.map(\.key))
+    var frozen: Set<String> = []
+    for (key, agent) in state.agents where !present.contains(key) {
+      let kinds = Set(agent.pending.keys)
+      if !kinds.isEmpty, kinds.isSubset(of: sick) { frozen.insert(key) }
+    }
+    return frozen
+  }
+
+  private func summary(rows: [AgentRow]) -> WatchSummary {
+    var watch = WatchSummary()
+    watch.agents = rows.count
+    for row in rows {
+      if row.observation.pending["commline"] != nil { watch.commline += 1 }
+      if row.observation.pending["file"] != nil { watch.file += 1 }
+    }
+    for source in listRows + fileRows { watch.families[source.family, default: 0] += 0 }
+    var seen: Set<String> = []
+    for source in listRows + fileRows where seen.insert("\(source.key)").inserted {
+      watch.families[source.family, default: 0] += 1
+    }
+    for family in (master?.families.keys ?? [:].keys).sorted() where watch.families[family] == nil {
+      watch.reasons.append("family \(family): no agent is watched")
+    }
+    for problem in listProblems + fileProblems {
+      watch.reasons.append("\(problem.category) \(problem.source)")
+    }
+    return watch
   }
 
   /// A parked waiter beats a hooked turn, which beats nothing.
