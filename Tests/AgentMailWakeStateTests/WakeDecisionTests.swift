@@ -80,11 +80,18 @@ struct WakeDecisionTests {
       "a report from the future is not a reason to stay silent for a day")
   }
 
-  @Test func test_aTurnReportedAFewSecondsAhead_stillCountsAsFresh() {
+  @Test(arguments: [(60.0, WakeAction.none), (61.0, WakeAction.notify)])
+  func test_aReportAheadOfTheClock_isFreshForAMinuteAndNoLonger(
+    ahead: TimeInterval, expected: WakeAction
+  ) {
     var sim = Sim()
+    _ = sim.tick(0)
 
-    #expect(sim.tick(0, delivery: Sim.turn(5)) == .none, "a small skew is a fresh turn")
-    #expect(sim.tick(WakeLimits.grace, delivery: Sim.turn(5)) == .none, "and stays one")
+    // The grace is over at this tick: only a fresh turn keeps the notice back.
+    let reported = Sim.turn(WakeLimits.grace + ahead)
+
+    #expect(
+      sim.tick(WakeLimits.grace, delivery: reported) == expected, "\(ahead) s ahead of the clock")
   }
 
   @Test func test_whenTheGraceRestarts_afterAWakeOrATurn() {

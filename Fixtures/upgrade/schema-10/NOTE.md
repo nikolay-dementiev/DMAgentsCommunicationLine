@@ -6,7 +6,8 @@ the migrations of the current code.
 To make it again:
 
 1. `git archive v0.2.0 | tar -x -C <dir>`
-2. In `<dir>`: `swift build -c release --product commline --product commline-service`
+2. In `<dir>`, two builds (the last `--product` of one command wins): `swift build -c release --product commline`, then
+   `swift build -c release --product commline-service`
 3. `python3 Fixtures/upgrade/make-upgrade-store.py <dir>/.build/release <out> --mail-id`
    (the script of the current tree is the one that was used; it is the same file as at `v0.2.0`).
 

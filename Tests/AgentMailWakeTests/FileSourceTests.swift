@@ -223,6 +223,21 @@ struct FileSourceTests {
     )
   }
 
+  @Test func test_severalBudgetsOfFailingMailboxes_areAllLookedAtWithinFourTicks() async throws {
+    let world = World()
+    let names = (0..<(3 * WakeLimits.peeksPerTick + 1)).map { String(format: "c%03d", $0) }
+    for name in names { world.mailbox("one", for: name) }
+    let peeker = CountingPeeker()
+    peeker.answer = .fault("unreadable")
+    let source = FileSource(master: try world.master(agents: names), peeker: peeker)
+
+    for _ in 0..<4 { _ = await source.read() }
+
+    #expect(
+      Set(peeker.peeked) == Set(names),
+      "every mailbox is looked at within four ticks, whatever its place in the order")
+  }
+
   @Test func test_aMailboxPastThePeekBudgetWithNoCountYet_isAProblemAndNotZeroMail() async throws {
     let world = World()
     let names = (0..<(WakeLimits.peeksPerTick + 3)).map { "a\($0)" }
