@@ -39,15 +39,16 @@ final class RecordingRunner: ProcessRunner, @unchecked Sendable {
 private struct Setup {
   let folder = TemporaryFolder()
   let runner = RecordingRunner()
-  var tree = FakeTree(table: [
-    50: (49, "/bin/sh"), 49: (48, "/Apps/claude.app/Contents/MacOS/claude"),
-    48: (1, "/sbin/launchd"),
-  ])
+  var tree: FakeTree
   var project: String { folder.file("project") }
   var config: String { folder.file("cfg/wake.json") }
   var generalLog: String { folder.read("cfg/hook-events.jsonl") ?? "" }
 
-  init(fileOnly: Bool = false) throws {
+  init(fileOnly: Bool = false, client: ClientKind = .claudeCode) throws {
+    let program = client == .codex ? "/a/codex" : "/Apps/claude.app/Contents/MacOS/claude"
+    tree = FakeTree(table: [
+      50: (49, "/bin/sh"), 49: (48, program), 48: (1, "/sbin/launchd"),
+    ])
     for name in ["project", "cfg", "state", "home"] {
       try FileManager.default.createDirectory(
         atPath: folder.file(name), withIntermediateDirectories: true,
@@ -56,7 +57,7 @@ private struct Setup {
     try WakeConfigStore(path: config).update {
       $0.agents = [
         WakeBinding(
-          client: .claudeCode, folder: project,
+          client: client, folder: project,
           agent: .commline(
             name: "alice", binary: "/abs/commline", store: "/abs/store", tokenFile: "/abs/token",
             stateDir: folder.file("state")))
@@ -299,14 +300,20 @@ struct HookPresenceTests {
     #expect(!everything.contains("SENTINEL"), "nothing of the failure text is passed on or logged")
   }
 
+  /// The cause is part of the claim: a client that is bound and has its program in the tree
+  /// would be reported if the event were accepted, so silence can only come from the refusal.
   @Test(arguments: [
-    ("codex", "StopFailure"), ("claude-code", "Stop"), ("claude-code", "SessionEnd"),
-    ("qwen-code", "Interrupt"), ("copilot-cli", "Interrupt"),
+    ("codex", "StopFailure", "the input is not for the Interrupt event"),
+    ("claude-code", "Stop", "the input is not for the Interrupt or StopFailure event"),
+    ("claude-code", "SessionEnd", "the input is not for the Interrupt or StopFailure event"),
+    ("qwen-code", "Interrupt", "this client has no turn-ended event"),
+    ("copilot-cli", "Interrupt", "this client has no turn-ended event"),
   ])
   func test_anEventOutsideTheClosedListOfTheClient_isRefusedAndNothingIsReported(
-    client: String, event: String
+    client: String, event: String, cause: String
   ) async throws {
-    let setup = try Setup()
+    let kind = try #require(ClientKind(rawValue: client), "a known client")
+    let setup = try Setup(client: kind)
     let app = HookApp(
       home: setup.folder.file("home"), programs: "/abs/bin", runner: setup.runner,
       ancestry: setup.tree, processID: 50)
@@ -319,6 +326,7 @@ struct HookPresenceTests {
 
     #expect(result.status == 0 && result.output == nil, "silent")
     #expect(setup.runner.calls.isEmpty, "\(client) \(event) is not a turn that ended")
+    #expect(setup.generalLog.contains(cause), "the log names the cause: \(setup.generalLog)")
   }
 
   @Test func test_aMissingSessionID_namesTheFieldOfTheClient() {
