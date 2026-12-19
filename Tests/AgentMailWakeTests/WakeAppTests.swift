@@ -317,6 +317,23 @@ struct WakeAppTests {
     #expect(!text.contains("start it with"), "no advice to start what may be running: \(text)")
   }
 
+  @Test func test_statusJSON_withAnUnreadableHeartbeat_saysRunningIsUnknown() async throws {
+    let world = World()
+    let app = try world.app()
+    try FileManager.default.createDirectory(
+      atPath: world.paths.folder, withIntermediateDirectories: true,
+      attributes: [.posixPermissions: 0o700])
+    try Data("{ nonsense".utf8).write(to: URL(fileURLWithPath: world.paths.heartbeat))
+    try FileManager.default.setAttributes(
+      [.posixPermissions: 0o600], ofItemAtPath: world.paths.heartbeat)
+
+    let text = await app.run(["status", "--json"]).stdout
+    let object = try #require(
+      try JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any])
+
+    #expect(object["running"] is NSNull, "unknown is null, not false: \(text)")
+  }
+
   @Test func test_status_saysNotRunningAndHowToStartIt() async throws {
     let world = World()
 
