@@ -126,13 +126,15 @@ let package = Package(
     .testTarget(name: "AgentMailWakeStateTests", dependencies: ["AgentMailWakeState"]),
     .target(
       name: "AgentMailHook",
-      dependencies: ["AgentMailDomain", "AgentMailApplication", "AgentMailAdapters"]),
+      dependencies: [
+        "AgentMailDomain", "AgentMailApplication", "AgentMailAdapters", "AgentMailWakeState",
+      ]),
     .executableTarget(name: "mail-hook", dependencies: ["AgentMailHook", "AgentMailAdapters"]),
     .testTarget(
       name: "AgentMailHookTests",
       dependencies: [
         "AgentMailHook", "AgentMailAdapters", "AgentMailApplication", "AgentMailDomain",
-        "AgentMailTestSupport",
+        "AgentMailTestSupport", "AgentMailWakeState",
         "commline", "commline-service", "mail-hook",
       ]),
     .testTarget(

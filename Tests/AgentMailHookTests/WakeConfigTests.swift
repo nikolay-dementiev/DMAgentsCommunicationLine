@@ -1,6 +1,7 @@
 import AgentMailAdapters
 import AgentMailHook
 import AgentMailTestSupport
+import AgentMailWakeState
 import Foundation
 import Testing
 
@@ -29,6 +30,44 @@ struct WakeConfigFormatTests {
     let config = WakeConfig(agents: [facade("/abs/project"), commline])
 
     #expect(try WakeConfig.parse(config.encoded()) == config, "round trip")
+  }
+
+  @Test func test_notifications_surviveARoundTrip() throws {
+    var config = WakeConfig(agents: [facade("/abs/project")])
+    config.notifications.pausedFamilies["fam"] = .forever
+    config.notifications.detail = .minimal
+
+    let back = try WakeConfig.parse(config.encoded())
+
+    #expect(back.notifications == config.notifications, "pauses and detail")
+    #expect(back.notificationsFault == nil, "nothing is wrong")
+  }
+
+  @Test func test_brokenNotifications_doNotRefuseTheFile_andAreKeptAsTheyWere() throws {
+    let text = """
+      {"version":1,"agents":[\(entry)],"notifications":{"detail":"loud","paused":{"all":"x"}}}
+      """
+
+    let config = try WakeConfig.parse(Data(text.utf8))
+
+    #expect(config.agents.count == 1, "the hook still finds its binding")
+    #expect(config.notificationsFault != nil, "the fault is known to the one who writes")
+    #expect(config.notifications == NotificationSettings(), "nothing is paused by a broken field")
+    let written = try String(decoding: config.encoded(), as: UTF8.self)
+    #expect(written.contains("loud"), "a rewrite of the file does not erase what it cannot read")
+  }
+
+  @Test func test_unknownTopLevelKeys_arePreserved() throws {
+    let text = """
+      {"version":1,"agents":[\(entry)],"future":{"a":[1,2,{"b":null}]},"flag":true}
+      """
+
+    let written = try WakeConfig.parse(Data(text.utf8)).encoded()
+
+    let object = try #require(
+      JSONSerialization.jsonObject(with: written) as? [String: Any], "an object")
+    #expect(object["flag"] as? Bool == true, "a plain value")
+    #expect((object["future"] as? [String: Any])?["a"] != nil, "a nested value")
   }
 
   @Test func test_minimalFacadeEntry_hasNoFolders() throws {

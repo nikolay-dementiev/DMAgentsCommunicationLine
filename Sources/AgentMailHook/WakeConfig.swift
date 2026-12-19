@@ -1,3 +1,4 @@
+import AgentMailWakeState
 import Foundation
 
 /// The clients `mail-hook` speaks to.
@@ -39,9 +40,22 @@ public struct WakeConfig: Sendable, Equatable {
   }
 
   public var agents: [WakeBinding]
+  /// What `mail-wake` owns. A field it cannot read is not a reason to refuse the file: the hook
+  /// must keep finding its binding. The one who writes sees `notificationsFault`.
+  public var notifications = NotificationSettings()
+  public private(set) var notificationsFault: String?
+  /// The unreadable field as it was, so that a rewrite does not erase it.
+  private var unreadableNotifications: Data?
+  /// Top-level keys this version does not know, as JSON fragments, written back unchanged.
+  private var extras: [String: Data] = [:]
 
   public init(agents: [WakeBinding] = []) {
     self.agents = agents
+  }
+
+  /// Nil when the field is readable, else why not.
+  public func requireReadableNotifications() throws {
+    if let notificationsFault { throw Fault(description: "notifications: \(notificationsFault)") }
   }
 
   public static func parse(_ data: Data) throws -> WakeConfig {
@@ -49,16 +63,52 @@ public struct WakeConfig: Sendable, Equatable {
     guard document.version == 1 else {
       throw Fault(description: "wake.json version \(document.version) is not known")
     }
-    let config = WakeConfig(agents: try document.agents.map { try $0.binding() })
+    var config = WakeConfig(agents: try document.agents.map { try $0.binding() })
     try config.validate()
+    config.readTheRest(of: data)
     return config
+  }
+
+  private mutating func readTheRest(of data: Data) {
+    guard let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
+      return
+    }
+    for (key, value) in object where !["version", "agents", "notifications"].contains(key) {
+      if let fragment = try? JSONSerialization.data(
+        withJSONObject: value, options: .fragmentsAllowed)
+      {
+        extras[key] = fragment
+      }
+    }
+    guard let raw = object["notifications"] else { return }
+    do {
+      notifications = try NotificationSettings.parse(raw)
+    } catch {
+      notificationsFault = "\(error)"
+      unreadableNotifications = try? JSONSerialization.data(
+        withJSONObject: raw, options: .fragmentsAllowed)
+    }
   }
 
   public func encoded() throws -> Data {
     try validate()
     let encoder = JSONEncoder()
-    encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-    return try encoder.encode(Document(version: 1, agents: agents.map(Entry.init)))
+    encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+    let base = try encoder.encode(Document(version: 1, agents: agents.map(Entry.init)))
+    guard var object = try JSONSerialization.jsonObject(with: base) as? [String: Any] else {
+      throw Fault(description: "the document is not an object")
+    }
+    for (key, fragment) in extras {
+      object[key] = try JSONSerialization.jsonObject(with: fragment, options: .fragmentsAllowed)
+    }
+    if let unreadableNotifications {
+      object["notifications"] = try JSONSerialization.jsonObject(
+        with: unreadableNotifications, options: .fragmentsAllowed)
+    } else if notifications != NotificationSettings() {
+      object["notifications"] = notifications.jsonObject()
+    }
+    return try JSONSerialization.data(
+      withJSONObject: object, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
   }
 
   /// The entry of that client whose folder is this directory itself: not one below or above it.
