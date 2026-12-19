@@ -18,12 +18,21 @@ public struct HookApp: Sendable {
   let runner: any ProcessRunner
   let scriptTimeout: Duration
   let channelTimeout: Duration
+  let presenceTimeout: Duration
+  let ancestry: any ProcessAncestry
+  /// The hook's own process: the walk to the client starts at its parent.
+  let processID: Int32
 
   public init(
     home: String, programs: String, runner: any ProcessRunner,
     scriptTimeout: Duration = HookLimits.scriptTimeout,
-    channelTimeout: Duration = HookLimits.channelTimeout
+    channelTimeout: Duration = HookLimits.channelTimeout,
+    presenceTimeout: Duration = HookLimits.presenceTimeout,
+    ancestry: any ProcessAncestry = SystemProcessAncestry(), processID: Int32 = getpid()
   ) {
+    self.presenceTimeout = presenceTimeout
+    self.ancestry = ancestry
+    self.processID = processID
     self.scriptTimeout = scriptTimeout
     self.channelTimeout = channelTimeout
     self.home = home
@@ -53,6 +62,9 @@ public struct HookApp: Sendable {
       // The only variable that is read, and it can only turn blocking off.
       if environment["AGENT_MAIL_HOOK"] == "off" { return Result() }
       result = await stop(parsed, input: input, commit: commit, complaints: complaints)
+    case .sessionStart, .prompt, .sessionEnd, .turnEnded:
+      if environment["AGENT_MAIL_HOOK"] == "off" { return Result() }
+      result = await presenceEvent(parsed, input: input, complaints: complaints)
     case .check: result = await check(parsed, complaints: complaints)
     case .bind: result = await bind(parsed, complaints: complaints)
     case .unbind: result = unbind(parsed)
@@ -76,7 +88,7 @@ public struct HookApp: Sendable {
       let parsed = try HookArguments.parse(arguments)
       // This is the last thing the process does: a failure to log has nowhere else to go.
       general(parsed) { complain($0) }
-        .record("\(parsed.client.rawValue) stop: \(reason)")
+        .record("\(parsed.client.rawValue) \(parsed.command.rawValue): \(reason)")
     } catch {
       complain("\(reason); \(error)")
     }
@@ -89,7 +101,7 @@ public struct HookApp: Sendable {
     _ = line.withUnsafeBytes { Darwin.write(2, $0.baseAddress, $0.count) }
   }
 
-  private static func general(
+  static func general(
     _ arguments: HookArguments, complain: @escaping @Sendable (String) -> Void
   ) -> HookLog {
     let folder = (arguments.config as NSString).deletingLastPathComponent
@@ -130,47 +142,71 @@ public struct HookApp: Sendable {
       return skip("the session is below the folder bound to \(above.agent.name), not in it")
     }
     agent = " \(binding.agent.name)"
+    let tracker = PresenceTracker(
+      app: self, arguments: arguments, hook: hook, binding: binding, general: general,
+      complaints: complaints)
     switch hook.stopHookActive {
-    case true?: return Result()
-    case nil: return skip("stop_hook_active is missing or not a boolean")
+    case true?:
+      await tracker.report(.stopped)
+      return Result()
+    case nil:
+      await tracker.report(.stopped)
+      return skip("stop_hook_active is missing or not a boolean")
     case false?: break
     }
 
-    let waiting: MailCounter.Waiting
-    switch await counter(complaints).count(binding) {
-    case .skipped(let reason): return skip(reason)
-    case .waiting(let value): waiting = value
-    }
-    if !waiting.degraded.isEmpty {
-      general.record(
-        "\(binding.agent.name) counted without a channel: \(waiting.degraded.joined(separator: "; "))"
-      )
-    }
-    if let note = Self.ledgerNote(waiting) { general.record("\(binding.agent.name): \(note)") }
-    guard !waiting.keys.isEmpty else { return Result() }
-    let output: Data
-    do {
-      output = try WakeText.output(reason: reason(for: binding, waiting, complaints: complaints))
-      guard commit() else { return skip("no time left") }
-      let store = HookStateStore(stateDir: waiting.stateDir, client: arguments.client) {
-        complaints.add($0)
+    func decide() async -> Result {
+      let waiting: MailCounter.Waiting
+      switch await counter(complaints).count(binding) {
+      case .skipped(let reason): return skip(reason)
+      case .waiting(let value):
+        waiting = value
+        tracker.channel = value.commline.map { .commline($0) } ?? .fileOnly
       }
-      switch try store.claim(
-        session: hook.sessionID, binding: "\(binding.folder)\n\(binding.agent.name)",
-        keys: waiting.keys)
-      {
-      case .block: break
-      case .nothingNew: return Result()
-      case .ceiling:
-        HookLog(path: "\(waiting.stateDir)/events.jsonl") { complaints.add($0) }
-          .record("the ceiling of forced turns is reached")
-        return Result()
+      if !waiting.degraded.isEmpty {
+        general.record(
+          "\(binding.agent.name) counted without a channel: \(waiting.degraded.joined(separator: "; "))"
+        )
       }
-    } catch {
-      complaints.add("the hook state is not usable: \(error)")
-      return skip("the hook state is not usable: \(Self.stable(error))")
+      if let note = Self.ledgerNote(waiting) { general.record("\(binding.agent.name): \(note)") }
+      guard !waiting.keys.isEmpty else { return Result() }
+      let output: Data
+      do {
+        output = try WakeText.output(reason: reason(for: binding, waiting, complaints: complaints))
+        let store = HookStateStore(stateDir: waiting.stateDir, client: arguments.client) {
+          complaints.add($0)
+        }
+        let owner = "\(binding.folder)\n\(binding.agent.name)"
+        // Asked first, so that a turn that will not be forced costs one report, not two: the
+        // claim below stays the only decision that forces one.
+        switch try store.preview(session: hook.sessionID, binding: owner, keys: waiting.keys) {
+        case .block: break
+        case .nothingNew: return Result()
+        case .ceiling:
+          HookLog(path: "\(waiting.stateDir)/events.jsonl") { complaints.add($0) }
+            .record("the ceiling of forced turns is reached")
+          return Result()
+        }
+        await tracker.report(.stoppedAndForcedATurn)
+        guard commit() else { return skip("no time left, the session stays busy") }
+        switch try store.claim(session: hook.sessionID, binding: owner, keys: waiting.keys) {
+        case .block: break
+        case .nothingNew: return Result()
+        case .ceiling:
+          HookLog(path: "\(waiting.stateDir)/events.jsonl") { complaints.add($0) }
+            .record("the ceiling of forced turns is reached")
+          return Result()
+        }
+      } catch {
+        complaints.add("the hook state is not usable: \(error)")
+        return skip("the hook state is not usable: \(Self.stable(error))")
+      }
+      return Result(output: output)
     }
-    return Result(output: output)
+    let result = await decide()
+    // The turn ended without being forced, or the claim was refused after a busy report.
+    if result.output == nil { await tracker.report(.stopped) }
+    return result
   }
 
   static func ledgerNote(_ waiting: MailCounter.Waiting) -> String? {

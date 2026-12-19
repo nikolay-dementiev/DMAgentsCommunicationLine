@@ -4,6 +4,8 @@ import Foundation
 public enum ClientKind: String, Sendable, CaseIterable, Codable {
   case claudeCode = "claude-code"
   case codex
+  case qwenCode = "qwen-code"
+  case copilotCli = "copilot-cli"
 }
 
 /// One line of `wake.json`: which agent a session of a client in a folder is.

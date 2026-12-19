@@ -78,6 +78,11 @@ The first line that holds. The set may grow in a later release, so a reader acce
 the notification. A principal with that reach is not counted in `not_reachable_with_pending`. A `busy` turn is
 taken as last reported, however old, while the process of the session runs.
 
+`mail-hook` reports `turn_end` for a session of Claude Code or Codex whose agent has a `commline` channel: busy
+from a prompt to the end of the turn, idle at session start and after a stop, ended when the session ends (see
+[mail-hook](agent-mail/hooks.md#what-is-reported-and-to-whom)). Qwen Code and Copilot CLI have the mail check at the
+end of a turn but report nothing, because their process cannot be identified, so their sessions show `none`.
+
 A client that reports the coverage `wakes` is not reached that way unless a `wait` is parked. A session is `ended`
 once its process is gone or its process id belongs to another process; reading the document changes nothing in
 the database.

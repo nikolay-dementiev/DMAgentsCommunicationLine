@@ -140,4 +140,29 @@ struct HookStateTests {
     #expect(!folder.exists("state/hook/\(old)"), "removed")
     #expect(try files().filter { $0.hasPrefix("claude-code-") }.count == 1, "the new one stays")
   }
+
+  @Test func test_preview_answersAsClaimWould_andWritesNothing() throws {
+    let store = store()
+    let first = try store.preview(session: "s1", binding: "a", keys: ["k"])
+    let again = try store.preview(session: "s1", binding: "a", keys: ["k"])
+    let written = (try? files()) ?? []
+    let claimed = try store.claim(session: "s1", binding: "a", keys: ["k"])
+    let known = try store.preview(session: "s1", binding: "a", keys: ["k"])
+
+    #expect(first == .block && again == .block, "asking twice does not use up the turn")
+    #expect(written.allSatisfy { $0 == "lock" }, "nothing but the lock is written: \(written)")
+    #expect(claimed == .block, "the claim after it still blocks")
+    #expect(known == .nothingNew, "once announced, the preview says so too")
+  }
+
+  @Test func test_preview_atTheCeiling_saysCeiling_withoutCountingATurn() throws {
+    let store = store()
+    for index in 0..<HookLimits.blocksPerHour {
+      _ = try store.claim(session: "s\(index)", binding: "a", keys: ["k\(index)"])
+    }
+
+    let answer = try store.preview(session: "new", binding: "a", keys: ["fresh"])
+
+    #expect(answer == .ceiling, "the same rule as the claim")
+  }
 }

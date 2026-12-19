@@ -13,13 +13,48 @@ public struct HookInput: Sendable, Equatable {
   /// Nil when the client does not say it as a boolean: a turn is forced only on a clear `false`.
   public let stopHookActive: Bool?
 
-  public init(sessionID: String, directory: String, stopHookActive: Bool?) {
+  /// A session start that only follows a compaction of the context: the session was running.
+  public let compaction: Bool
+
+  public init(
+    sessionID: String, directory: String, stopHookActive: Bool?, compaction: Bool = false
+  ) {
+    self.compaction = compaction
     self.sessionID = sessionID
     self.directory = directory
     self.stopHookActive = stopHookActive
   }
 
   public static func stop(_ data: Data, client: ClientKind) throws -> HookInput {
+    let spec = ClientSpec.of(client)
+    let fields = try object(data)
+    for required in spec.requiredFields where fields[required] == nil {
+      throw Fault(description: "the input has no \(required)")
+    }
+    return try read(
+      fields, spec: spec, eventNames: [spec.stopEvent], active: boolean(fields["stop_hook_active"]))
+  }
+
+  /// The other events carry the person's prompt or the reason a session ended; only the session and
+  /// the folder are read, and a session id the service would refuse is refused here.
+  public static func event(_ data: Data, event: HookEvent, client: ClientKind) throws -> HookInput {
+    let fields = try object(data)
+    let spec = ClientSpec.of(client)
+    let needed = (spec.sendsEventName ? ["hook_event_name"] : []) + [spec.sessionField, "cwd"]
+    for required in needed where fields[required] == nil {
+      throw Fault(description: "the input has no \(required)")
+    }
+    guard let names = spec.eventNames[event] else {
+      throw Fault(description: "this client has no \(event.rawValue) event")
+    }
+    let read = try read(fields, spec: spec, eventNames: names, active: nil)
+    // The only place that looks at `source`, and the value is not kept.
+    guard event == .sessionStart, fields["source"] as? String == "compact" else { return read }
+    return HookInput(
+      sessionID: read.sessionID, directory: read.directory, stopHookActive: nil, compaction: true)
+  }
+
+  private static func object(_ data: Data) throws -> [String: Any] {
     guard let fields = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
       throw Fault(description: "the input is not a JSON object")
     }
@@ -28,22 +63,32 @@ public struct HookInput: Sendable, Equatable {
     where fields[foreign] != nil {
       throw Fault(description: "the input of another client: it has \(foreign)")
     }
-    let spec = ClientSpec.of(client)
-    for required in spec.requiredFields where fields[required] == nil {
-      throw Fault(description: "the input has no \(required)")
+    return fields
+  }
+
+  private static func read(
+    _ fields: [String: Any], spec: ClientSpec, eventNames: [String], active: Bool?
+  ) throws -> HookInput {
+    if spec.sendsEventName,
+      !eventNames.contains(where: { fields["hook_event_name"] as? String == $0 })
+    {
+      throw Fault(
+        description: "the input is not for the \(eventNames.joined(separator: " or ")) event")
     }
-    guard fields["hook_event_name"] as? String == spec.stopEvent else {
-      throw Fault(description: "the input is not for the \(spec.stopEvent) event")
+    if !spec.sendsEventName, fields["hook_event_name"] != nil {
+      throw Fault(description: "the input is not in the format of this client")
     }
-    guard let session = fields["session_id"] as? String, !session.isEmpty, session.count <= 200,
-      !session.unicodeScalars.contains(where: { $0.properties.generalCategory == .control })
-    else { throw Fault(description: "the input has no usable session_id") }
+    guard let session = fields[spec.sessionField] as? String, !session.isEmpty,
+      session.utf8.count <= 200, !session.hasPrefix("-"),
+      !session.unicodeScalars.contains(where: {
+        [.control, .format, .lineSeparator, .paragraphSeparator].contains(
+          $0.properties.generalCategory)
+      })
+    else { throw Fault(description: "the input has no usable \(spec.sessionField)") }
     guard let directory = fields["cwd"] as? String, directory.hasPrefix("/") else {
       throw Fault(description: "the input has no absolute cwd")
     }
-    return HookInput(
-      sessionID: session, directory: directory,
-      stopHookActive: boolean(fields["stop_hook_active"]))
+    return HookInput(sessionID: session, directory: directory, stopHookActive: active)
   }
 
   private static func boolean(_ value: Any?) -> Bool? {

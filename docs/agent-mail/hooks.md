@@ -4,6 +4,9 @@
 the agent has not been told of it yet, the client takes one more turn with a fixed text that names the command
 to read the mail. The text never holds anything that came with the mail.
 
+It also tells `commline` what the session is doing (see [What is reported](#what-is-reported-and-to-whom)), so
+a sender can see in `health` that mail will be shown when the turn ends.
+
 It does nothing until you add an entry to the client's configuration and bind a folder to an agent. No program
 of this project writes a client's configuration.
 
@@ -11,6 +14,8 @@ of this project writes a client's configuration.
 |---|---|
 | Claude Code | not checked by hand yet |
 | Codex | not checked by hand yet |
+| Qwen Code | not checked by hand yet |
+| Copilot CLI | not checked by hand yet |
 
 The program is installed with the other mail programs in `Library/Application Support/agent-mail/bin/`. In the
 commands below, replace `<home>` by your home folder: the paths must be absolute.
@@ -40,6 +45,11 @@ another name. It refuses `/`, your home folder and a second entry for one client
 
 ## 2. Add the entry to the client
 
+Each client gets the end of a turn (`stop`) and the events that report what the session is doing
+(`session-start`, `prompt`, `session-end`); Claude Code and Codex also get `turn-ended` for a turn that ends
+without a stop (an interrupt, and for Claude Code a failure of the service). Only `stop` prints anything, and only when it forces a turn. The `timeout` of each entry is the
+client's own limit for it, in seconds (Copilot CLI: `timeoutSec`); the program ends by itself after 3 seconds.
+
 ### Claude Code
 
 In `.claude/settings.json` of the project, or in `~/.claude/settings.json`:
@@ -47,14 +57,110 @@ In `.claude/settings.json` of the project, or in `~/.claude/settings.json`:
 ```json
 {
   "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "<home>/Library/Application Support/agent-mail/bin/mail-hook",
+            "args": [
+              "session-start",
+              "--client",
+              "claude-code",
+              "--config",
+              "<home>/.config/agent-mail/wake.json"
+            ],
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "<home>/Library/Application Support/agent-mail/bin/mail-hook",
+            "args": [
+              "prompt",
+              "--client",
+              "claude-code",
+              "--config",
+              "<home>/.config/agent-mail/wake.json"
+            ],
+            "timeout": 5
+          }
+        ]
+      }
+    ],
     "Stop": [
       {
         "hooks": [
           {
             "type": "command",
             "command": "<home>/Library/Application Support/agent-mail/bin/mail-hook",
-            "args": ["stop", "--client", "claude-code", "--config", "<home>/.config/agent-mail/wake.json"],
+            "args": [
+              "stop",
+              "--client",
+              "claude-code",
+              "--config",
+              "<home>/.config/agent-mail/wake.json"
+            ],
             "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "<home>/Library/Application Support/agent-mail/bin/mail-hook",
+            "args": [
+              "session-end",
+              "--client",
+              "claude-code",
+              "--config",
+              "<home>/.config/agent-mail/wake.json"
+            ],
+            "timeout": 2
+          }
+        ]
+      }
+    ],
+    "Interrupt": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "<home>/Library/Application Support/agent-mail/bin/mail-hook",
+            "args": [
+              "turn-ended",
+              "--client",
+              "claude-code",
+              "--config",
+              "<home>/.config/agent-mail/wake.json"
+            ],
+            "timeout": 2
+          }
+        ]
+      }
+    ],
+    "StopFailure": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "<home>/Library/Application Support/agent-mail/bin/mail-hook",
+            "args": [
+              "turn-ended",
+              "--client",
+              "claude-code",
+              "--config",
+              "<home>/.config/agent-mail/wake.json"
+            ],
+            "timeout": 2
           }
         ]
       }
@@ -64,7 +170,11 @@ In `.claude/settings.json` of the project, or in `~/.claude/settings.json`:
 ```
 
 With `args` no shell is involved, so spaces need no quoting. Interactive sessions run hooks only after the
-folder is trusted; `claude -p` and SDK sessions do not ask.
+folder is trusted; `claude -p` and SDK sessions do not ask. A `SessionEnd` hook has a short budget of its own
+(1.5 seconds by the page read on 2026-12-19, read again before a release), so its entry says 2 and the report
+there takes at most 0.5 seconds. `Interrupt` and `StopFailure` are the events "when an interrupt ends the turn"
+(from version 2.1.335) and "instead of Stop when the turn ends due to an API error", read on 2026-12-19; an older
+client does not send them.
 
 Other programs, among them Cursor and Devin, may run the hooks of `~/.claude/settings.json` too. `mail-hook`
 ignores input that names them, but that is not a proof: put the entry in the project's settings if you use
@@ -77,6 +187,28 @@ In `~/.codex/hooks.json` (or `$CODEX_HOME/hooks.json`):
 ```json
 {
   "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'<home>/Library/Application Support/agent-mail/bin/mail-hook' session-start --client codex --config '<home>/.config/agent-mail/wake.json'",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'<home>/Library/Application Support/agent-mail/bin/mail-hook' prompt --client codex --config '<home>/.config/agent-mail/wake.json'",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
     "Stop": [
       {
         "hooks": [
@@ -87,12 +219,175 @@ In `~/.codex/hooks.json` (or `$CODEX_HOME/hooks.json`):
           }
         ]
       }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'<home>/Library/Application Support/agent-mail/bin/mail-hook' session-end --client codex --config '<home>/.config/agent-mail/wake.json'",
+            "timeout": 2
+          }
+        ]
+      }
+    ],
+    "Interrupt": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'<home>/Library/Application Support/agent-mail/bin/mail-hook' turn-ended --client codex --config '<home>/.config/agent-mail/wake.json'",
+            "timeout": 2
+          }
+        ]
+      }
     ]
   }
 }
 ```
 
-Codex skips a hook until you trust it with `/hooks`, and again after it changes.
+Codex skips a hook until you trust it with `/hooks`, and again after it changes. `SessionEnd` has 1 second by
+default and allows at most 3 seconds (checked again on 2026-12-19), so its entry says 2; `Interrupt` has the same limits, so the same 2.
+
+### Qwen Code
+
+In `~/.qwen/settings.json` (or `.qwen/settings.json` of the project), as read on 2026-12-19 on the hooks page of the
+documentation at `qwenlm.github.io/qwen-code-docs`:
+
+```json
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "<home>/Library/Application Support/agent-mail/bin/mail-hook",
+            "args": [
+              "session-start",
+              "--client",
+              "qwen-code",
+              "--config",
+              "<home>/.config/agent-mail/wake.json"
+            ],
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "<home>/Library/Application Support/agent-mail/bin/mail-hook",
+            "args": [
+              "prompt",
+              "--client",
+              "qwen-code",
+              "--config",
+              "<home>/.config/agent-mail/wake.json"
+            ],
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "<home>/Library/Application Support/agent-mail/bin/mail-hook",
+            "args": [
+              "stop",
+              "--client",
+              "qwen-code",
+              "--config",
+              "<home>/.config/agent-mail/wake.json"
+            ],
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "<home>/Library/Application Support/agent-mail/bin/mail-hook",
+            "args": [
+              "session-end",
+              "--client",
+              "qwen-code",
+              "--config",
+              "<home>/.config/agent-mail/wake.json"
+            ],
+            "timeout": 2
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+The input has `session_id`, `cwd`, `hook_event_name` and, on `Stop`, `stop_hook_active`; the answer that asks for
+one more turn is the same as for Claude Code, and the client ends the loop after 8 such requests by default.
+The page names no timeout for `SessionEnd`.
+
+### Copilot CLI
+
+In `~/.copilot/hooks/agent-mail.json`, as read on 2026-12-19 at
+`docs.github.com/en/copilot/reference/hooks-reference`:
+
+```json
+{
+  "version": 1,
+  "hooks": {
+    "sessionStart": [
+      {
+        "type": "command",
+        "bash": "'<home>/Library/Application Support/agent-mail/bin/mail-hook' session-start --client copilot-cli --config '<home>/.config/agent-mail/wake.json'",
+        "timeoutSec": 5
+      }
+    ],
+    "userPromptSubmitted": [
+      {
+        "type": "command",
+        "bash": "'<home>/Library/Application Support/agent-mail/bin/mail-hook' prompt --client copilot-cli --config '<home>/.config/agent-mail/wake.json'",
+        "timeoutSec": 5
+      }
+    ],
+    "agentStop": [
+      {
+        "type": "command",
+        "bash": "'<home>/Library/Application Support/agent-mail/bin/mail-hook' stop --client copilot-cli --config '<home>/.config/agent-mail/wake.json'",
+        "timeoutSec": 10
+      }
+    ],
+    "sessionEnd": [
+      {
+        "type": "command",
+        "bash": "'<home>/Library/Application Support/agent-mail/bin/mail-hook' session-end --client copilot-cli --config '<home>/.config/agent-mail/wake.json'",
+        "timeoutSec": 5
+      }
+    ]
+  }
+}
+```
+
+The input of this format has `sessionId` and `cwd` and, on `agentStop`, `stop_hook_active`; it has no event
+name. Exit code 2 only warns there, so the program never relies on it. The client ends the loop after 8 forced
+turns.
+
+### What the two newer clients do not get
+
+Neither page names the executable of the client, and a plain `node` process cannot be told from another one by
+its path. So Qwen Code and Copilot CLI get the mail check at the end of a turn, and **no presence**: nothing
+is reported for them, and `health` shows `none` for their sessions. The same holds for any client whose
+process cannot be identified.
 
 ## 3. Check
 
@@ -122,6 +417,39 @@ what one turn does.
 Set `AGENT_MAIL_HOOK=off` in its environment to keep it from taking the mail. This is the only variable the hook
 reads.
 
+## What is reported, and to whom
+
+Only an agent that has a `commline` channel is reported: an agent bound with `--name`, or an agent of the mail
+programs whose settings give it one. A file-only agent sends nothing.
+
+| Event | Reported as |
+|---|---|
+| `session-start` | open, idle; nothing when its `source` says the context was compacted (the turn goes on) |
+| `prompt` | open, busy |
+| `stop` | open, idle; open, busy when this run forces a turn |
+| `session-end` | ended, idle |
+| `turn-ended` (`Interrupt`, `StopFailure`) | open, idle |
+
+The coverage is always `turn_end`, and a report never asks to be notified: nothing in this release notifies, and
+that request would hide mail that waits. The prompt of the person and the text of the session are never read,
+stored, logged or passed to `commline`; only the session id, the folder and the client's name are used.
+
+An open report needs the process of the client: the program walks up at most 12 parents and takes a process
+only by one of a closed list of shapes of its executable path, never by arguments: for Claude Code the whole
+last name `claude` (the desktop program) or `claude.exe` (the npm package), or the last three parts
+`claude/versions/<one part>` (the native installer); for Codex the whole last name `codex` (the Homebrew cask and
+the program inside the npm package). `x/versions/2.1.0`, `claude/versions` alone and `claude/versions/2.1.0/helper`
+are not taken. When none is found, no open report is sent and `hook-events.jsonl` says so once an hour.
+
+A report that fails, is refused or runs out of its 0.5 seconds is logged once an hour and changes neither the
+answer nor the exit status; the forced turn is the same. Known limits: a turn reported busy that never ends with a
+stop (the client is killed, a client older than the `Interrupt` and `StopFailure` events, a stop whose input cannot be
+read or whose deadline passed, or a turn that started in the bound folder and stops in a subfolder of it, whose
+mail is not checked either) counts as busy while the client runs. For an agent of the mail
+programs, each `session-start` and `prompt` runs the settings script (up to 0.8 s) before the report, so a
+prompt of such a session waits for it; an agent bound with `--name` needs no script. The log says
+`presence is not supported for this client` for a client whose process cannot be identified.
+
 ## Limits
 
 | What | Limit |
@@ -131,6 +459,8 @@ reads.
 | after that, to record and say a forced turn | 1 s; about 4.5 seconds is the longest a turn is held |
 | the settings script | 0.8 s |
 | one mail channel | 1.2 s |
+| one presence report | 0.5 s |
+| parents looked at for the client | 12 |
 | input, state | 1 MiB each |
 | ledger of handled mail | 4 MiB |
 | mailbox file | 8 MiB |
@@ -152,7 +482,7 @@ Why a turn was not forced is written to `hook-events.jsonl` beside `wake.json`, 
 it is known: one line for one cause in an hour. Look there first. The ceiling is written to the agent's
 `events.jsonl`, which also has what the mail channels and the settings script report.
 
-`stop` always exits 0, except for a wrong command line, which is 1. It never exits 2.
+Every event always exits 0, except for a wrong command line, which is 1. It never exits 2.
 
 ## Remove
 
@@ -174,3 +504,9 @@ Per client and version, by a person, in a project folder that holds nothing of v
    get a forced turn.
 6. `AGENT_MAIL_HOOK=off claude -p 'hello'` in the folder takes nothing.
 7. After `cd` into a subfolder of the bound folder, the hook does not fire and says so in `hook-events.jsonl`.
+8. Presence, Claude Code and Codex, with a `commline` agent: start a session, send a prompt, end the turn, end the
+   session. After each, `health` for the agent shows `turn_end` only while a turn runs, and `none` after the
+   session ends.
+9. Presence with the entry removed from one client, or with `commline` stopped: the turns and the forced turn are
+   the same, and `hook-events.jsonl` has one `not reported` line.
+10. Qwen Code and Copilot CLI: the mail check at the end of a turn forces one turn and no more; `health` shows `none`.
