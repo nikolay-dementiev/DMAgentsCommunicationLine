@@ -78,4 +78,40 @@ import Testing
       ], "exactly principal list for the family, with the observer token and not the agent's")
     #expect(spy.specs.first?.executable == "/b/commline", "the binary of the agent's channel")
   }
+
+  @Test func aListWithoutAFamilyAsksForTheWholeStoreAndCarriesReachAndSession() async throws {
+    final class Spy: ProcessRunner, @unchecked Sendable {
+      var specs: [ProcessSpec] = []
+      func run(_ spec: ProcessSpec, timeout: Duration) async throws -> ProcessResult {
+        specs.append(spec)
+        let answer = """
+          [{"id":"p1","family":"f","role":null,"name":"alice","enabled":true,"pending":2,
+            "listening_since_ms":null,"reach":"turn_end",
+            "session":{"client":"codex","session_id":"secret","state":"open","turn":"busy",
+                       "reported_at_ms":1234}},
+           {"id":"p2","family":"g","role":"agent","name":"bob","enabled":true,"pending":0,
+            "listening_since_ms":99,"reach":"wakes","session":null}]
+          """
+        return ProcessResult(
+          status: 0, stdout: Data(answer.utf8), stderr: Data(), timedOut: false, truncated: false)
+      }
+    }
+    let spy = Spy()
+    let config = AgentSettings.CommlineChannel(
+      binary: "/b/commline", store: "/s", principalID: "p", tokenFile: "/agent.token")
+
+    let list = try await ProcessCommlineDirectory(runner: spy, timeout: .seconds(1)).principals(
+      family: nil, channel: config, observerTokenFile: "/obs.token")
+
+    #expect(
+      spy.specs.first?.arguments == [
+        "--store", "/s", "--token-file", "/obs.token", "--json", "principal", "list",
+      ], "no --family: the observer token sees the whole store")
+    #expect(list.map(\.reach) == ["turn_end", "wakes"], "the reach of each principal")
+    #expect(list.first?.session?.client == "codex", "the client of the session")
+    #expect(list.first?.session?.state == "open", "the state of the session")
+    #expect(list.first?.session?.turn == "busy", "the turn of the session")
+    #expect(list.first?.session?.reportedAtMs == 1234, "when it last reported")
+    #expect(list.last?.session == nil, "no session reported")
+  }
 }

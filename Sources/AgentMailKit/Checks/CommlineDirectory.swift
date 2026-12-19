@@ -12,10 +12,28 @@ public struct PrincipalInfo: Equatable, Sendable {
   public let enabled: Bool
   public let pending: Int
   public let listeningSinceMs: Int?
+  /// How new mail reaches it, as the service says: `wakes`, `turn_end` or `none`.
+  public let reach: String
+  public let session: Session?
+
+  /// The client session the principal last reported. The session id is not carried.
+  public struct Session: Equatable, Sendable {
+    public let client: String
+    public let state: String
+    public let turn: String
+    public let reportedAtMs: Int
+
+    public init(client: String, state: String, turn: String, reportedAtMs: Int) {
+      self.client = client
+      self.state = state
+      self.turn = turn
+      self.reportedAtMs = reportedAtMs
+    }
+  }
 
   public init(
     id: String, family: String, role: String, name: String, enabled: Bool, pending: Int,
-    listeningSinceMs: Int?
+    listeningSinceMs: Int?, reach: String = "none", session: Session? = nil
   ) {
     self.id = id
     self.family = family
@@ -24,14 +42,17 @@ public struct PrincipalInfo: Equatable, Sendable {
     self.enabled = enabled
     self.pending = pending
     self.listeningSinceMs = listeningSinceMs
+    self.reach = reach
+    self.session = session
   }
 }
 
-/// What the kit asks commline: the principals of one family, with the read-only observer token.
+/// What the kit asks commline: the principals of one family, or of the whole store when `family`
+/// is nil, with the read-only observer token.
 /// It is the only commline command the kit runs besides the facade's own channel calls.
 public protocol CommlineDirectory: Sendable {
   func principals(
-    family: String, channel: AgentSettings.CommlineChannel, observerTokenFile: String
+    family: String?, channel: AgentSettings.CommlineChannel, observerTokenFile: String
   ) async throws -> [PrincipalInfo]
 }
 
@@ -45,14 +66,13 @@ public struct ProcessCommlineDirectory: CommlineDirectory {
   }
 
   public func principals(
-    family: String, channel: AgentSettings.CommlineChannel, observerTokenFile: String
+    family: String?, channel: AgentSettings.CommlineChannel, observerTokenFile: String
   ) async throws -> [PrincipalInfo] {
     let spec = ProcessSpec(
       executable: channel.binary,
       arguments: [
-        "--store", channel.store, "--token-file", observerTokenFile, "--json", "principal",
-        "list", "--family", family,
-      ],
+        "--store", channel.store, "--token-file", observerTokenFile, "--json", "principal", "list",
+      ] + (family.map { ["--family", $0] } ?? []),
       environment: ["PATH": "/usr/bin:/bin", "LC_ALL": "C"],
       outputLimit: CommlineChannel.outputLimit)
     let result: ProcessResult
@@ -87,6 +107,14 @@ public struct ProcessCommlineDirectory: CommlineDirectory {
     }
   }
 
+  private func session(_ value: Any?) -> PrincipalInfo.Session? {
+    guard let object = value as? [String: Any], let client = object["client"] as? String,
+      let state = object["state"] as? String, let turn = object["turn"] as? String,
+      let reported = object["reported_at_ms"] as? Int
+    else { return nil }
+    return PrincipalInfo.Session(client: client, state: state, turn: turn, reportedAtMs: reported)
+  }
+
   private func parse(_ data: Data) throws -> [PrincipalInfo] {
     guard let object = try? JSONSerialization.jsonObject(with: data),
       let list = object as? [[String: Any]]
@@ -100,7 +128,8 @@ public struct ProcessCommlineDirectory: CommlineDirectory {
       return PrincipalInfo(
         id: id, family: family, role: entry["role"] as? String ?? "", name: name,
         enabled: enabled, pending: entry["pending"] as? Int ?? 0,
-        listeningSinceMs: entry["listening_since_ms"] as? Int)
+        listeningSinceMs: entry["listening_since_ms"] as? Int,
+        reach: entry["reach"] as? String ?? "none", session: session(entry["session"]))
     }
   }
 }

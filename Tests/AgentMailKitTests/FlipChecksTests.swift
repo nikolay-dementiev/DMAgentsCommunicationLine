@@ -12,7 +12,7 @@ private final class FakeDirectory: CommlineDirectory, @unchecked Sendable {
   var calls: Int { lock.withLock { callCount } }
 
   func principals(
-    family: String, channel: AgentSettings.CommlineChannel, observerTokenFile: String
+    family: String?, channel: AgentSettings.CommlineChannel, observerTokenFile: String
   ) async throws -> [PrincipalInfo] {
     lock.withLock { callCount += 1 }
     return try answer.get()
