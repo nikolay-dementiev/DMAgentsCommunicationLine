@@ -33,8 +33,7 @@ programs are in `~/Library/Application Support/agent-mail/bin/`: `agent-mail`, `
 `mail-status`, `mail-retire`, `mail-hook` and `mail-wake`. Put that folder on your `PATH`, or write the full path
 before each command below.
 
-**Nothing makes the settings file.** Every mail program needs `~/.config/agent-mail/agents_settings.json` to exist,
-and you write it. The rest of this page gives a complete one for each way. The fields are described in
+The rest of this page gives a complete settings file for each way. The fields are described in
 [the master file](agent-mail/kit.md#the-master-file). Paths in it must be absolute: replace `<home>` by your home
 folder, for example by running the `sed` line below.
 
@@ -44,11 +43,15 @@ Two agents, `alice` and `bob`, of the family `demo`. Each has a role that goes i
 mailbox.
 
 ```
-mkdir -p ~/.config/agent-mail ~/agent-mail-demo
+mkdir -p ~/.config/agent-mail
+mkdir -m 700 ~/agent-mail-demo
 touch ~/agent-mail-demo/MAILBOX.md
+chmod 600 ~/agent-mail-demo/MAILBOX.md
 ```
 
-The mailbox must exist: no program creates it. Write this to `~/.config/agent-mail/agents_settings.json`:
+The mailbox must exist: no program creates it. Nothing checks its rights either: they are what you give it, so the
+folder is made with mode 0700 (the `-m` of `mkdir -p` would apply to the last folder only, which is why the two
+folders are made by two commands). Write this to `~/.config/agent-mail/agents_settings.json`:
 
 ```json
 {
@@ -121,6 +124,7 @@ store, starts the service as a login item and writes the owner token; `commline 
 and its token file and prints their paths, never the token.
 
 ```
+mkdir -p ~/.config/agent-mail
 .build/release/commline install
 export PATH="$HOME/Library/Application Support/commline/bin:$HOME/Library/Application Support/agent-mail/bin:$PATH"
 export STORE="$HOME/Library/Application Support/commline/store"
@@ -169,7 +173,13 @@ the settings file; this is the complete file of a `commline` pair (`<alice-id>` 
 }
 ```
 
-After `mail-settings generate`, the same four commands as in way 1 send, list, read and acknowledge one message.
+```
+sed -i '' "s|<home>|$HOME|g" ~/.config/agent-mail/agents_settings.json
+chmod 600 ~/.config/agent-mail/agents_settings.json
+mail-settings generate
+```
+
+Then the same four commands as in way 1 send, list, read and acknowledge one message.
 The difference is where it goes: the service holds it, and `agent-mail --as bob wait` is woken by the service.
 
 ## From the first way to the second
@@ -184,7 +194,8 @@ Nothing in the mailbox is lost: the file stays where it is, and an agent can use
    `agent-mail --as <agent> status` as that agent, then `mail-settings mark-facade <agent>`. Both `mark-facade` calls
    need a terminal. [The facade marker](agent-mail/kit.md#the-facade-marker) says why.
 4. `mail-flip <agent> dual`: every message is written to both channels. Check with `mail-status`.
-5. `mail-flip <agent> commline` when you no longer want the file. `mail-flip <agent> file` goes back at any time.
+5. `mail-flip <agent> commline` when you no longer want the file. `mail-flip <agent> file` goes back, until the
+   family is retired: after `mail-retire` it answers `family_retired`.
 
 `mail-flip` checks the token files, the observer token and the principal before it changes anything, and asks
 `[y/N]`; the checks and their refusals are listed in [the kit page](agent-mail/kit.md#mail-flip).
@@ -192,7 +203,9 @@ Nothing in the mailbox is lost: the file stays where it is, and an agent can use
 ## Then `mail-wake`
 
 Without a session open, an agent does not read its mail. `mail-wake` is a program that tells *you* by a macOS
-notification that mail waits for an agent with no open session. It never reads a message. Read
+notification that mail waits for an agent with no open session. For a file agent it opens the mailbox to count what
+waits and only the count leaves the program; for a `commline` agent it reads counts from the service. It never
+puts a message into a notification. Read
 [what it needs first](agent-mail/wake.md#what-it-needs-first) (the settings file of this page is the first
 thing), then:
 

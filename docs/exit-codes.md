@@ -3,8 +3,9 @@
 One page for every program. A script tests the number, never the text. Each section is the whole table of one
 program; where a program has a page of its own, the page says more about when a code is used. A failure is never 0.
 
-The tables are checked against the code by a test: a code that is added to a program and not to its table fails
-the build.
+The tables of `commline`, `commline-service`, `agent-mail` and the switch kit are checked against the code by a test: a
+code added to one of those programs and not to its table fails the build. The tables of `mail-wake` and `mail-hook`
+are checked against a list in the test, so a new code there needs that list changed too.
 
 ## commline
 

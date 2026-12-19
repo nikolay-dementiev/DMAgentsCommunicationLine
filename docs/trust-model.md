@@ -11,12 +11,13 @@ separation between agents of one account. This is the only mode of this release.
 ## What it protects
 
 - **Other accounts of the Mac.** Tokens are files at mode 0600 in folders at mode 0700, and the settings file is
-  at mode 0600. Another account cannot read them. The store keeps only the SHA-256 digest of a token.
+  at mode 0600. Another account cannot read them. The store keeps only the SHA-256 digest of a token. A file
+  mailbox is not on this list: its rights are those the person gives it (see below).
 - **The rules inside the service**, for an agent that uses its own token: who it may send to, and what it may
   read. See [the access rules](access.md); they are enforced by the service and the database, not by the
   instruction files.
-- **Message text in notifications.** `mail-wake` never reads the text, the sender or the subject of a message into
-  a notification, its log, its state file, `status` or a child command line.
+- **Message text in notifications.** The text, the sender and the subject of a message never reach a notification,
+  the log or state file of `mail-wake`, its `status` or a child command line.
 
 ## What it does not protect
 
@@ -27,6 +28,9 @@ separation between agents of one account. This is the only mode of this release.
 - **The names and counts of every family from an observer token.** It reads the list of principals and the
   health of the whole store, so whoever holds it sees the names and the number of waiting messages of every
   family, not only its own. The same is true of `mail-wake`, which holds one per family it watches.
+- **A file mailbox from any account that can reach it.** No program checks or sets the rights of a mailbox: they are
+  those the person gives its file and its folders. Make the folder with mode 0700, as
+  [getting started](getting-started.md) does; in a folder that lets others in, every account reads the mail.
 - **The file mailbox from anyone who can write it.** A header line of the file mailbox names a sender and a
   recipient, and nothing proves it. Whoever can write the file can write any name.
 - **A notification from a look-alike.** Any process of your account can forge a notification that looks like the
@@ -38,11 +42,11 @@ separation between agents of one account. This is the only mode of this release.
 | Who | Reads | Does not read |
 |---|---|---|
 | An agent with its token | Its own inbox, and what a read grant lets it | Another agent's inbox, unless granted |
-| The owner token | Everything the service holds, and every setting | Nothing is hidden from it |
+| The owner token | Health, principals, rules, grants, the activity log and every stored setting | The text of a message: the message operations refuse the owner token. It can still issue a new token for any principal, or a read grant, and whoever holds that reads the mail |
 | The observer token | `health` and the list of principals of every family, nothing else; each request is recorded under the actor `observer` | Messages, inboxes, settings |
-| `mail-wake` | Counts of waiting mail, from the observer token and from the size and time of mailbox files | The text, sender or subject of a message |
-| `mail-hook` | Counts of waiting mail for the agent of the bound folder | The prompt of the person and the text of the session |
-| Another account of the Mac | Nothing | Tokens, the store, the settings file |
+| `mail-wake` | For a `commline` agent: counts, from the observer token. For a file agent: it opens the mailbox and reads it to count what is not handled; only the count leaves the program | Nothing of a message is kept or shown: no text, sender or subject |
+| `mail-hook` | The mail of the agent of the bound folder, through the mail programs, to count it | The prompt of the person and the text of the session; the text of a message goes nowhere, the forced turn has a fixed text |
+| Another account of the Mac | Nothing of the above. A file mailbox is as open as its folder: in a folder that lets others in, it reads the mail | Tokens, the store, the settings file |
 | Any other process of your account | Everything above, by reading the files | |
 
 ## What stands on the lock screen

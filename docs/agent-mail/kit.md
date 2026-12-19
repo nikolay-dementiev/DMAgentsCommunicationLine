@@ -18,7 +18,8 @@ tools print.
 
 Every tool uses the same statuses, on [the exit codes page](../exit-codes.md#mail-settings-mail-flip-mail-status-mail-retire). They are not the facade's: the facade's `3` means "delivered,
 but not on every channel of the route" and its `6` is a different fault; the kit's `3` means
-"refused, nothing changed".
+"refused, nothing changed". The `3` also covers no terminal, a declined question and a question that could not be
+shown; the `1` also covers a JSON document that cannot be encoded (`encode_failed`).
 
 With `--json` a failure is `{"error":{"code":...,"message":...}}` on standard error and nothing
 on standard output. A refusal that is an outcome prints its document on standard output.
