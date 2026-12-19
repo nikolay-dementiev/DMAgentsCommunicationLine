@@ -1,0 +1,282 @@
+import AgentMailHook
+import AgentMailKit
+import AgentMailTestSupport
+import AgentMailWake
+import AgentMailWakeState
+import Foundation
+import Testing
+
+private final class FakeSource: RowSource, @unchecked Sendable {
+  private let lock = NSLock()
+  private var reads = 0
+  var reading = SourceReading()
+  var count: Int { lock.withLock { reads } }
+
+  func read() async -> SourceReading {
+    lock.withLock { reads += 1 }
+    return reading
+  }
+}
+
+private final class SpyNotifier: Notifier, @unchecked Sendable {
+  private let lock = NSLock()
+  private var recorded: [(title: String, body: String)] = []
+  var outcome: NotifyOutcome = .shown
+  var shown: [(title: String, body: String)] { lock.withLock { recorded } }
+
+  func show(title: String, body: String) async -> NotifyOutcome {
+    lock.withLock { recorded.append((title, body)) }
+    return outcome
+  }
+}
+
+private final class Box<Value: Sendable>: @unchecked Sendable {
+  private let lock = NSLock()
+  private var stored: Value
+  init(_ value: Value) { stored = value }
+  var value: Value {
+    get { lock.withLock { stored } }
+    set { lock.withLock { stored = newValue } }
+  }
+}
+
+private let start = Date(timeIntervalSince1970: 1_800_000_000)
+
+private func row(
+  _ key: String, name: String = "alice", family: String = "f", source: String = "commline",
+  pending: Int = 1, delivery: Delivery = .nothing
+) -> SourceRow {
+  SourceRow(
+    key: key, name: name, family: family, source: source, pending: pending, delivery: delivery,
+    client: nil, sessionOpen: false, busySince: nil)
+}
+
+private struct World {
+  let folder = TemporaryFolder()
+  let list = FakeSource()
+  let file = FakeSource()
+  let notifier = SpyNotifier()
+  let master: Box<Result<MasterFile, WakeFault>>
+  let config = Box<Result<WakeConfig?, WakeFault>>(.success(nil))
+
+  struct WakeFault: Error {}
+
+  init() throws {
+    let file = try MasterFile.parse(
+      Data(#"{"version":1,"families":{"f":{}},"agents":{}}"#.utf8))
+    master = Box(.success(file))
+  }
+
+  var heartbeatPath: String { folder.file("w/heartbeat.json") }
+  var logPath: String { folder.file("w/log") }
+
+  func engine() -> WakeEngine {
+    let list = self.list
+    let file = self.file
+    let master = self.master
+    let config = self.config
+    return WakeEngine(
+      WakeDependencies(
+        loadMaster: { try master.value.get() }, loadConfig: { try config.value.get() },
+        makeListSource: { _ in list }, makeFileSource: { _ in file }, notifier: notifier,
+        stateStore: WakeStateStore(path: folder.file("w/state.json")),
+        heartbeat: HeartbeatFile(path: heartbeatPath), log: WakeLog(path: logPath),
+        timeZone: TimeZone(identifier: "UTC") ?? .current))
+  }
+}
+
+private func drive(
+  _ engine: WakeEngine, steps: Int, every seconds: Double = 60, from first: Date = start
+) async -> [TickReport] {
+  var reports: [TickReport] = []
+  for step in 0..<steps {
+    reports.append(await engine.tick(now: first.addingTimeInterval(Double(step) * seconds)))
+  }
+  return reports
+}
+
+struct WakeEngineTests {
+  @Test func test_mailThatNothingDelivers_isToldOnceItsGraceHasPassed() async throws {
+    let world = try World()
+    world.list.reading = SourceReading(rows: [row("p1")])
+    let engine = world.engine()
+
+    let first = await engine.tick(now: start)
+    let late = await engine.tick(now: start.addingTimeInterval(120))
+    let again = await engine.tick(now: start.addingTimeInterval(135))
+
+    #expect(first.notice == nil, "inside the grace")
+    #expect(late.notice?.title == "Mail for alice", "after the grace")
+    #expect(again.notice == nil, "not told twice")
+    #expect(world.notifier.shown.count == 1, "one notification reached the person")
+  }
+
+  @Test func test_everyTickWithAMasterWritesTheHeartbeat_andNoMasterDoesNot() async throws {
+    let world = try World()
+    let engine = world.engine()
+
+    _ = await engine.tick(now: start)
+    #expect(HeartbeatFile(path: world.heartbeatPath).state(now: start) == .fresh, "alive")
+
+    try FileManager.default.removeItem(atPath: world.heartbeatPath)
+    world.master.value = .failure(World.WakeFault())
+    let report = await engine.tick(now: start.addingTimeInterval(15))
+    #expect(HeartbeatFile(path: world.heartbeatPath).state(now: start) == .absent, "not looking")
+    #expect(report.problems.map(\.category) == ["master_unreadable"], "and it says why")
+  }
+
+  @Test func test_theListIsReadOncePerMinute_theFilesEveryTick() async throws {
+    let world = try World()
+    let engine = world.engine()
+
+    for step in 0..<5 { _ = await engine.tick(now: start.addingTimeInterval(Double(step) * 15)) }
+    _ = await engine.tick(now: start.addingTimeInterval(60))
+
+    #expect(world.list.count == 2, "ticks at 0 and 60 read the list")
+    #expect(world.file.count == 6, "every tick reads the files")
+  }
+
+  @Test func test_aWaiterOfEitherSource_deliversTheMail_andWithoutOneTheMailIsToldAbout()
+    async throws
+  {
+    let withWaiter = try World()
+    withWaiter.list.reading = SourceReading(rows: [row("p1", pending: 2)])
+    withWaiter.file.reading = SourceReading(rows: [
+      row("p1", source: "file", pending: 1, delivery: .wakes)
+    ])
+    let without = try World()
+    without.list.reading = SourceReading(rows: [row("p1", pending: 2)])
+    without.file.reading = SourceReading(rows: [row("p1", source: "file", pending: 1)])
+
+    _ = await drive(withWaiter.engine(), steps: 6)
+    _ = await drive(without.engine(), steps: 6)
+
+    #expect(withWaiter.notifier.shown.isEmpty, "a parked waiter delivers: nobody is told")
+    #expect(without.notifier.shown.count == 1, "one row for two sources, told once")
+  }
+
+  @Test func test_aPausedAgent_aPausedFamily_andAPauseOfAll_areNotToldAbout() async throws {
+    for pause in [
+      #""agents":{"p1":"forever"}"#, #""families":{"f":"forever"}"#, #""all":"forever""#,
+      #""agents":{"other":"forever"}"#,
+    ] {
+      let world = try World()
+      world.list.reading = SourceReading(rows: [row("p1")])
+      let text = #"{"version":1,"agents":[],"notifications":{"paused":{\#(pause)}}}"#
+      world.config.value = .success(try WakeConfig.parse(Data(text.utf8)))
+
+      _ = await drive(world.engine(), steps: 6)
+
+      #expect(
+        world.notifier.shown.isEmpty == !pause.contains("other"), "pause \(pause): silent or not")
+    }
+  }
+
+  @Test func test_whenThePauseEnds_theMailThatWaitedIsToldAbout() async throws {
+    let world = try World()
+    world.list.reading = SourceReading(rows: [row("p1")])
+    let end = Int((start.timeIntervalSince1970 + 300) * 1000)
+    let text = #"{"version":1,"agents":[],"notifications":{"paused":{"all":\#(end)}}}"#
+    world.config.value = .success(try WakeConfig.parse(Data(text.utf8)))
+
+    let reports = await drive(world.engine(), steps: 10)
+
+    #expect(reports.prefix(5).allSatisfy { $0.notice == nil }, "nothing inside the pause")
+    #expect(reports.suffix(5).contains { $0.notice != nil }, "told once the pause ended")
+  }
+
+  @Test func test_aSourceThatFailsForAnHour_isTold_andNothingElseAboutIt() async throws {
+    let world = try World()
+    world.list.reading = SourceReading(
+      problems: [SourceProblem(source: "commline:f", category: "commline_unreachable", detail: "f")]
+    )
+
+    let reports = await drive(world.engine(), steps: 61)
+
+    #expect(
+      reports.last?.notice?.title == "Mail notifications are not working", "the fixed notice")
+    #expect(world.notifier.shown.count == 1, "once")
+  }
+
+  @Test func test_aPauseOfAll_silencesTheFailureNoticeToo() async throws {
+    let world = try World()
+    world.list.reading = SourceReading(
+      problems: [SourceProblem(source: "commline:f", category: "commline_unreachable", detail: "f")]
+    )
+    let text = #"{"version":1,"agents":[],"notifications":{"paused":{"all":"forever"}}}"#
+    world.config.value = .success(try WakeConfig.parse(Data(text.utf8)))
+
+    _ = await drive(world.engine(), steps: 62)
+
+    #expect(world.notifier.shown.isEmpty, "everything is paused")
+  }
+
+  @Test func test_aBrokenSettingsField_silencesAgentNotices_butNotTheFailureNotice() async throws {
+    let world = try World()
+    world.list.reading = SourceReading(rows: [row("p1")])
+    let text = #"{"version":1,"agents":[],"notifications":{"detail":"loud"}}"#
+    world.config.value = .success(try WakeConfig.parse(Data(text.utf8)))
+
+    let reports = await drive(world.engine(), steps: 61)
+
+    #expect(reports.dropLast().allSatisfy { $0.notice == nil }, "no agent notice meanwhile")
+    #expect(
+      reports.last?.notice?.title == "Mail notifications are not working", "but the person learns")
+  }
+
+  @Test func test_aNewBatchInAnotherSource_isToldEvenThoughTheLargerCountDidNotChange() async throws
+  {
+    let world = try World()
+    world.list.reading = SourceReading(rows: [row("p1", pending: 1)])
+    let engine = world.engine()
+    _ = await drive(engine, steps: 4)
+    #expect(world.notifier.shown.count == 1, "the first batch")
+
+    world.file.reading = SourceReading(rows: [row("p1", source: "file", pending: 1)])
+    _ = await drive(engine, steps: 40, from: start.addingTimeInterval(240))
+
+    #expect(world.notifier.shown.count == 2, "the file copy is its own batch")
+    #expect(world.notifier.shown.last?.title == "Mail for alice", "a new batch, not a reminder")
+  }
+
+  @Test func test_aNotifierThatFails_isAProblem_andTheEngineGoesOn() async throws {
+    let world = try World()
+    world.notifier.outcome = .failed(category: "notifier_failed")
+    world.list.reading = SourceReading(rows: [row("p1")])
+    let engine = world.engine()
+
+    _ = await engine.tick(now: start)
+    let late = await engine.tick(now: start.addingTimeInterval(120))
+
+    #expect(late.problems.map(\.category) == ["notifier_failed"], "the category, nothing else")
+    #expect(late.shown == .failed(category: "notifier_failed"), "the outcome is kept")
+  }
+
+  @Test func test_aRestart_keepsWhatWasAlreadyToldAbout() async throws {
+    let world = try World()
+    world.list.reading = SourceReading(rows: [row("p1")])
+    let first = world.engine()
+    _ = await first.tick(now: start)
+    _ = await first.tick(now: start.addingTimeInterval(120))
+
+    let second = world.engine()
+    let after = await second.tick(now: start.addingTimeInterval(135))
+
+    #expect(after.notice == nil, "the same mail is not announced again by a new process")
+    #expect(world.notifier.shown.count == 1, "one notification in all")
+  }
+
+  @Test func test_aRepeatedProblem_isLoggedOncePerHour() async throws {
+    let world = try World()
+    world.list.reading = SourceReading(
+      problems: [SourceProblem(source: "commline:f", category: "commline_unreachable", detail: "f")]
+    )
+    let engine = world.engine()
+
+    for step in 0..<10 { _ = await engine.tick(now: start.addingTimeInterval(Double(step) * 60)) }
+
+    let text = try String(contentsOfFile: world.logPath, encoding: .utf8)
+    #expect(text.split(separator: "\n").count == 1, "one line, not ten: \(text)")
+    #expect(!text.contains("detail"), "no free text")
+  }
+}

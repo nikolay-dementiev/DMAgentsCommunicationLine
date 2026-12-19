@@ -7,7 +7,7 @@ import Foundation
 
 /// The mail of file mailboxes. A mailbox is looked at with `lstat` only until its signature, and
 /// the signature of its ledger, changes; then the file channel counts the unhandled items.
-public final class FileSource: @unchecked Sendable {
+public final class FileSource: RowSource, @unchecked Sendable {
   private struct Cached {
     var signature: String
     var count: Int

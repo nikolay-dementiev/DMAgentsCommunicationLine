@@ -5,7 +5,7 @@ import Foundation
 
 /// The commline mail of every watched store: one listing per store, read with the read-only
 /// observer token, never with the token of an agent.
-public struct ListSource: Sendable {
+public struct ListSource: RowSource {
   private let master: MasterFile
   private let directory: any CommlineDirectory
 

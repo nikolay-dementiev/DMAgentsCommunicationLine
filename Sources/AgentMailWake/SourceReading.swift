@@ -55,3 +55,8 @@ public struct SourceReading: Equatable, Sendable {
     self.problems = problems
   }
 }
+
+/// Something that can be asked, once per tick, what mail waits.
+public protocol RowSource: Sendable {
+  func read() async -> SourceReading
+}

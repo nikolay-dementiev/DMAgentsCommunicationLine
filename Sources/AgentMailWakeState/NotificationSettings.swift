@@ -11,7 +11,7 @@ public struct NotificationSettings: Equatable, Sendable {
     case forever
     case until(Date)
 
-    func covers(_ now: Date) -> Bool {
+    public func covers(_ now: Date) -> Bool {
       switch self {
       case .forever: return true
       case .until(let end): return now < end
