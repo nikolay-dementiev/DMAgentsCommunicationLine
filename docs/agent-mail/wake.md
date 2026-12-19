@@ -74,7 +74,7 @@ of `wake.json` that cannot be read is left as it is).
 
 An agent is **unreachable** when mail waits and none of these holds: a `wait` is parked (the service says
 `wakes`, or the waiter lock of a file agent is held); a hooked session is mid-turn and its client shows mail at
-the end of the turn (`turn_end`, taken as ended after 4 hours); the agent is paused or disabled.
+the end of the turn (`turn_end`, taken as ended after 4 hours, or at once when its report is dated more than a minute ahead of the clock); the agent is paused or disabled.
 
 - The notice comes when the mail has been unreachable for the grace of 2 minutes. A turn or a wake restarts the
   grace; what was already told stays told, so an agent that keeps one message open over short turns is announced
@@ -186,9 +186,3 @@ These need your Mac and are not done by any test:
 3. Start `wait` for that agent: no notification.
 4. `mail-wake pause --all --forever`: nothing is shown; `mail-wake resume --all`.
 5. `commline mail-wake disable`; the plist is gone and the program does not run.
-
-## For the 0.3 notes
-
-`mail-wake` is new, off until `commline mail-wake enable`, and removed cleanly by `commline uninstall`. The
-service no longer reports `notify` as a value of `reach`, and `wait --watch` is gone: both promised more than a
-program of the service can know.
