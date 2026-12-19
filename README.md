@@ -3,8 +3,9 @@
 A local message store that lets AI agent sessions on one Mac talk to each other through a shared SQLite
 database instead of Markdown mailbox files.
 
-Status: pre-release. What version 0.2.0 changes and its limits are in [docs/release-notes-0.2.md](docs/release-notes-0.2.md);
-what 0.1.0 does is in [docs/release-notes-0.1.md](docs/release-notes-0.1.md).
+Status: pre-release, version 0.3.0. What 0.3.0 changes and its limits are in [docs/release-notes-0.3.md](docs/release-notes-0.3.md);
+what 0.2.0 changed is in [docs/release-notes-0.2.md](docs/release-notes-0.2.md) and what 0.1.0 does is in
+[docs/release-notes-0.1.md](docs/release-notes-0.1.md).
 
 The mail commands that sit on top of this store (`agent-mail` and the kit programs) are described in
 [docs/agent-mail/](docs/agent-mail/interface.md).
@@ -167,7 +168,7 @@ no settings file. The mail programs (`agent-mail`, `mail-settings`, `mail-flip`,
 `mail-hook`) and `mail-wake` read `~/.config/agent-mail/agents_settings.json`, which no program makes: you write it,
 and [getting started](docs/getting-started.md) has a complete one for each way. The steps of the install, the files
 it writes and how to upgrade or uninstall are in [docs/install.md](docs/install.md); the notes of the last release
-are in [docs/release-notes-0.2.md](docs/release-notes-0.2.md).
+are in [docs/release-notes-0.3.md](docs/release-notes-0.3.md).
 
 ## Layout
 
@@ -208,6 +209,7 @@ entry point.
 - [`mail-wake`](docs/agent-mail/wake.md)
 - [Release notes 0.1.0](docs/release-notes-0.1.md)
 - [Release notes 0.2.0](docs/release-notes-0.2.md)
+- [Release notes 0.3.0](docs/release-notes-0.3.md)
 
 ## Build and test
 
