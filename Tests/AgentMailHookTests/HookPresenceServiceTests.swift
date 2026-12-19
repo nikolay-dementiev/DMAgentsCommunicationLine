@@ -269,6 +269,8 @@ private struct World {
       !runner.arguments.contains("presence"),
       "nothing is sent for a file-only agent: \(runner.arguments)")
     #expect(!runner.arguments.isEmpty, "the settings script was asked, so the agent was looked at")
+    let log = world.folder.read("cfg/hook-events.jsonl") ?? ""
+    #expect(log.contains("no commline channel"), "the entry that reports nothing says why: \(log)")
   }
 
   @Test func test_aFacadeAgentWhoseSettingsGiveACommlineChannel_isReported() async throws {

@@ -100,7 +100,13 @@ extension HookApp {
     let channel: AgentSettings.CommlineChannel
     switch reach {
     case .fileOnly:
-      general.record("\(label) not reported: the agent has no commline channel")
+      // A stop of a file-only agent is the normal case and says nothing; the three events exist
+      // only to report, so an entry for them that reports nothing is worth one line an hour.
+      switch moment {
+      case .sessionStart, .prompt, .sessionEnd:
+        general.record("\(label) not reported: the agent has no commline channel")
+      case .stopped, .stoppedAndForcedATurn: break
+      }
       return
     case .unusable(let reason):
       general.record("\(label) not reported: \(reason)")
