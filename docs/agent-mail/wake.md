@@ -160,14 +160,13 @@ There are no settings for them.
 ## Limits of what it can promise
 
 - A notification that macOS refuses is not retried in a loop: the batch counts as
-  told and the first reminder follows after 30 minutes. `mail-wake.log` names the cause as `notifier_failed`.
-
+  told and the first reminder follows after 30 minutes. `status` and `mail-wake.log` say so, and the log names
+  the cause as `notifier_failed`.
 - macOS attributes a notification shown by `osascript` to Script Editor. The permission, the style and the Focus
   rules that apply are those of Script Editor, so allow it in System Settings, Notifications. A click opens
   Script Editor, so the text carries the instruction and never depends on a click.
 - Any process of your user can post a look-alike notification. A notification is not authenticated.
 - With `detail names` a locked screen may show agent names. Choose `minimal` if that matters.
-- When the notifier cannot show anything the program says so in `status` and the log; it does not retry in a loop.
 - `mail-status` says `notify` for an agent only when `mail-wake` is alive (a fresh heartbeat), sees the agent,
   has not paused it, and nothing else delivers its mail.
 - Downgrading to a release without `mail-wake` is refused by the check of the mail manifest.
