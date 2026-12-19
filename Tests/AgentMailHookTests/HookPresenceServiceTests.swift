@@ -1,0 +1,251 @@
+import AgentMailAdapters
+import AgentMailApplication
+import AgentMailHook
+import AgentMailTestSupport
+import Foundation
+import Testing
+
+private struct Tree: ProcessAncestry {
+  let hook: Int32
+  let client: Int32
+  func parent(of pid: Int32) -> Int32? { pid == hook ? client : (pid == client ? 1 : nil) }
+  func executablePath(of pid: Int32) -> String? {
+    pid == client ? "/Apps/claude.app/Contents/MacOS/claude" : "/bin/sh"
+  }
+}
+
+/// Runs everything for real except a `presence` call, which is made to misbehave on request.
+private struct CannotStart: Error {}
+
+private final class PresenceBreaker: ProcessRunner, @unchecked Sendable {
+  enum Mode { case works, refuses, fails, hangs, missing }
+  private let real = ProcessGroupRunner(groups: ProcessGroups())
+  let mode: Mode
+  private let lock = NSLock()
+  private var seen: [String] = []
+  var arguments: [String] { lock.withLock { seen } }
+  init(_ mode: Mode) { self.mode = mode }
+
+  func run(_ spec: ProcessSpec, timeout: Duration) async throws -> ProcessResult {
+    lock.withLock { seen += spec.arguments }
+    guard spec.arguments.contains("presence") else {
+      return try await real.run(spec, timeout: timeout)
+    }
+    switch mode {
+    case .works: return try await real.run(spec, timeout: timeout)
+    case .refuses:
+      return ProcessResult(
+        status: 1, stdout: Data(), stderr: Data(), timedOut: false, truncated: false)
+    case .fails: throw CannotStart()
+    case .hangs:
+      return ProcessResult(
+        status: 143, stdout: Data(), stderr: Data(), timedOut: true, truncated: false)
+    case .missing:
+      let missing = ProcessSpec(
+        executable: "/nonexistent/commline", arguments: spec.arguments,
+        environment: spec.environment, outputLimit: spec.outputLimit)
+      return try await real.run(missing, timeout: timeout)
+    }
+  }
+}
+
+private struct World {
+  let folder = TemporaryFolder()
+  let service: CommlineTestService
+  let alice: CommlineTestService.Agent
+  let sleeper: Process
+
+  var project: String { folder.file("project") }
+  var config: String { folder.file("cfg/wake.json") }
+
+  init(service: CommlineTestService, alice: CommlineTestService.Agent) throws {
+    self.service = service
+    self.alice = alice
+    for name in ["project", "cfg", "state", "home"] {
+      try FileManager.default.createDirectory(
+        atPath: folder.file(name), withIntermediateDirectories: true,
+        attributes: [.posixPermissions: 0o700])
+    }
+    sleeper = Process()
+    sleeper.executableURL = URL(fileURLWithPath: "/bin/sleep")
+    sleeper.arguments = ["600"]
+    try sleeper.run()
+    try WakeConfigStore(path: config).update {
+      $0.agents = [
+        WakeBinding(
+          client: .claudeCode, folder: project,
+          agent: .commline(
+            name: alice.name, binary: service.commlineBinary, store: service.store,
+            tokenFile: alice.tokenFile, stateDir: folder.file("state")))
+      ]
+    }
+  }
+
+  func end() {
+    sleeper.terminate()
+    sleeper.waitUntilExit()
+  }
+
+  func event(
+    _ command: String, name: String, runner: any ProcessRunner, session: String = "s1",
+    extra: String = ""
+  ) async -> HookApp.Result {
+    let app = HookApp(
+      home: folder.file("home"), programs: "/abs/bin", runner: runner,
+      ancestry: Tree(hook: 50, client: sleeper.processIdentifier), processID: 50)
+    let input = """
+      {"hook_event_name":"\(name)","session_id":"\(session)","cwd":"\(project)",\
+      "transcript_path":"/t","stop_hook_active":false,"prompt":"\(extra)"}
+      """
+    return await app.run(
+      [command, "--client", "claude-code", "--config", config], environment: [:],
+      input: { Data(input.utf8) }, commit: { true })
+  }
+
+  func reach() async throws -> (reach: String, state: String?) {
+    let listed = try await service.run(["principal", "list", "--json"])
+    let entries =
+      try JSONSerialization.jsonObject(with: Data(listed.stdout.utf8)) as? [[String: Any]]
+    let entry = try #require(entries?.first { $0["name"] as? String == alice.name }, "\(listed)")
+    let session = entry["session"] as? [String: Any]
+    return (entry["reach"] as? String ?? "?", session?["state"] as? String)
+  }
+
+  func mail(from sender: CommlineTestService.Agent, body: String = "b") async throws {
+    let sent = try await service.run(
+      ["send", "--to", alice.principalID, "--subject", "s", "--body", body], as: sender)
+    try #require(sent.status == 0, "send: \(sent.stderr)")
+  }
+}
+
+@Suite(.timeLimit(.minutes(10))) struct HookPresenceServiceTests {
+  @Test func test_eachEvent_isSeenThroughHealth_andTurnEndOnlyWhileBusy() async throws {
+    let service = try await CommlineTestService.start()
+    let alice = try await service.addAgent(family: "fam", name: "alice")
+    let world = try World(service: service, alice: alice)
+    let runner = PresenceBreaker(.works)
+
+    _ = await world.event("session-start", name: "SessionStart", runner: runner)
+    let started = try await world.reach()
+    _ = await world.event("prompt", name: "UserPromptSubmit", runner: runner)
+    let busy = try await world.reach()
+    _ = await world.event("stop", name: "Stop", runner: runner)
+    let stopped = try await world.reach()
+    _ = await world.event("session-end", name: "SessionEnd", runner: runner)
+    let ended = try await world.reach()
+
+    world.end()
+    await service.stop()
+    #expect(started.reach == "none" && started.state == "open", "idle at start: \(started)")
+    #expect(busy.reach == "turn_end" && busy.state == "open", "busy after a prompt: \(busy)")
+    #expect(stopped.reach == "none" && stopped.state == "open", "idle after a stop: \(stopped)")
+    #expect(ended.reach == "none" && ended.state == "ended", "ended: \(ended)")
+  }
+
+  @Test func test_aStopThatForcesATurn_isTheSameWhateverHappensToTheReport() async throws {
+    let service = try await CommlineTestService.start()
+    let alice = try await service.addAgent(family: "fam", name: "alice")
+    let bob = try await service.addAgent(family: "fam", name: "bob")
+    var outputs: [String: String] = [:]
+    for mode in [PresenceBreaker.Mode.works, .refuses, .fails, .hangs, .missing] {
+      let world = try World(service: service, alice: alice)
+      try await world.mail(from: bob)
+      let result = await world.event("stop", name: "Stop", runner: PresenceBreaker(mode))
+      world.end()
+      let text = try #require(result.output, "a turn is forced with presence \(mode)")
+      #expect(result.status == 0, "status with presence \(mode)")
+      outputs["\(mode)"] = String(decoding: text, as: UTF8.self)
+      // The next round starts from an empty inbox, so that the count in the text is the same.
+      let inbox = try await service.run(["inbox"], as: alice)
+      for line in inbox.stdout.split(separator: "\n") {
+        let id = String(line.split(separator: "\t").first ?? "")
+        _ = try await service.run(["acknowledge", id], as: alice)
+      }
+    }
+
+    await service.stop()
+    #expect(
+      Set(outputs.values).count == 1, "byte for byte the same output: \(outputs)")
+  }
+
+  @Test func test_neitherThePromptNorTheMail_isInAnOutputALogAStateFileOrAnArgument() async throws {
+    let service = try await CommlineTestService.start()
+    let alice = try await service.addAgent(family: "fam", name: "alice")
+    let bob = try await service.addAgent(family: "fam", name: "bob")
+    let world = try World(service: service, alice: alice)
+    let prompt = "SENTINEL-PROMPT-7f3a"
+    let mail = "SENTINEL-MAIL-91c2"
+    try await world.mail(from: bob, body: mail)
+    let runner = PresenceBreaker(.works)
+
+    var outputs: [String] = []
+    for (command, name, extra) in [
+      ("session-start", "SessionStart", ""), ("prompt", "UserPromptSubmit", prompt),
+      ("stop", "Stop", ""), ("session-end", "SessionEnd", ""),
+    ] {
+      let result = await world.event(command, name: name, runner: runner, extra: extra)
+      outputs.append(result.output.map { String(decoding: $0, as: UTF8.self) } ?? "")
+    }
+
+    var files = ""
+    let walker = FileManager.default.enumerator(atPath: world.folder.path)
+    while let relative = walker?.nextObject() as? String {
+      let path = world.folder.file(relative)
+      if let text = try? String(contentsOfFile: path, encoding: .utf8) { files += text }
+    }
+    world.end()
+    await service.stop()
+    let everything = outputs.joined() + files + runner.arguments.joined(separator: " ")
+    #expect(!everything.contains(prompt), "the prompt is nowhere")
+    #expect(!everything.contains(mail), "the text of the mail is nowhere")
+    #expect(outputs[2].contains("unhandled message"), "the forced turn did happen: \(outputs)")
+  }
+
+  private func facadeEvent(_ world: MailWorld, _ config: String, runner: any ProcessRunner) async {
+    let app = HookApp(
+      home: world.home, programs: "/abs/bin", runner: runner,
+      ancestry: Tree(hook: 50, client: 49), processID: 50)
+    let input = """
+      {"hook_event_name":"SessionStart","session_id":"s1","cwd":"\(world.project)"}
+      """
+    _ = await app.run(
+      ["session-start", "--client", "claude-code", "--config", config], environment: [:],
+      input: { Data(input.utf8) }, commit: { true })
+  }
+
+  private func bound(_ world: MailWorld) throws -> String {
+    let config = world.folder.file("cfg/wake.json")
+    try FileManager.default.createDirectory(
+      atPath: world.folder.file("cfg"), withIntermediateDirectories: true,
+      attributes: [.posixPermissions: 0o700])
+    try WakeConfigStore(path: config).update { $0.agents = [world.binding] }
+    return config
+  }
+
+  @Test func test_anAgentWithOnlyAFileMailbox_isNeverReported() async throws {
+    let world = try MailWorld()
+    let runner = PresenceBreaker(.works)
+
+    await facadeEvent(world, try bound(world), runner: runner)
+
+    #expect(
+      !runner.arguments.contains("presence"),
+      "nothing is sent for a file-only agent: \(runner.arguments)")
+    #expect(!runner.arguments.isEmpty, "the settings script was asked, so the agent was looked at")
+  }
+
+  @Test func test_aFacadeAgentWhoseSettingsGiveACommlineChannel_isReported() async throws {
+    let service = try await CommlineTestService.start()
+    let alice = try await service.addAgent(family: "fam", name: "alice")
+    let world = try MailWorld()
+    try world.addCommline(service, as: alice)
+    let runner = PresenceBreaker(.works)
+
+    await facadeEvent(world, try bound(world), runner: runner)
+
+    await service.stop()
+    #expect(
+      runner.arguments.contains("presence") && runner.arguments.contains("--client-pid"),
+      "the session is reported through the channel of the settings: \(runner.arguments)")
+  }
+}
