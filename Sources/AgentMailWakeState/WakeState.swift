@@ -1,0 +1,52 @@
+import Foundation
+
+/// How much the notification says. The agent's name, the counts and a project folder show on a
+/// lock screen and stay in the history; sender, subject and text never do, whatever this is.
+public enum NotificationDetail: String, Codable, Sendable {
+  case names
+  case minimal
+}
+
+/// One agent as a tick saw it, with what the text of a notice about it needs.
+public struct AgentRow: Equatable, Sendable {
+  public var key: String
+  public var name: String
+  public var client: String?
+  public var folder: String?
+  public var sessionOpen: Bool
+  /// When the open hooked turn that is taken as ended began, if there is one.
+  public var busySince: Date?
+  public var observation: AgentObservation
+
+  public init(
+    key: String, name: String, client: String?, folder: String?, sessionOpen: Bool,
+    busySince: Date?, observation: AgentObservation
+  ) {
+    self.key = key
+    self.name = name
+    self.client = client
+    self.folder = folder
+    self.sessionOpen = sessionOpen
+    self.busySince = busySince
+    self.observation = observation
+  }
+}
+
+public struct WakeNotice: Equatable, Sendable {
+  public var title: String
+  public var body: String
+  public var keys: [String]
+}
+
+/// Everything `mail-wake` keeps between ticks: counts and times, nothing that was in a message.
+public struct WakeState: Equatable, Codable, Sendable {
+  public var version = 1
+  public var agents: [String: AgentState] = [:]
+  /// When the notifications of the last hour were shown.
+  public var notificationTimes: [Date] = []
+  /// How many agents the last tick held back because the hourly limit was full.
+  public var heldBack = 0
+  public var lastTick: Date?
+
+  public init() {}
+}
