@@ -17,6 +17,9 @@ public final class FileSource: RowSource, @unchecked Sendable {
   private let peeker: any FilePeeker
   private let lock = NSLock()
   private var cache: [String: Cached] = [:]
+  /// Where the next tick starts looking. A mailbox that fails still spends the budget of its tick, so
+  /// the next tick starts after the last one looked at, and none stays behind failing ones for good.
+  private var start = 0
 
   public init(master: MasterFile, peeker: any FilePeeker = ChannelFilePeeker()) {
     self.master = master
@@ -29,7 +32,16 @@ public final class FileSource: RowSource, @unchecked Sendable {
     let agents = master.agents.values.filter {
       $0.file != nil && $0.mode != .commline && master.families[$0.family] != nil
     }.sorted { $0.name < $1.name }
-    for agent in agents.prefix(WakeLimits.rows) {
+    let bounded = Array(agents.prefix(WakeLimits.rows))
+    let first = lock.withLock { bounded.isEmpty ? 0 : start % bounded.count }
+    var lastPeeked: Int?
+    defer {
+      if let lastPeeked, !bounded.isEmpty {
+        lock.withLock { start = (first + lastPeeked + 1) % bounded.count }
+      }
+    }
+    for offset in bounded.indices {
+      let agent = bounded[(first + offset) % bounded.count]
       guard let file = agent.file else { continue }
       let source = "file:\(agent.family)/\(agent.name)"
       let key = agent.commline?.principalID ?? "\(agent.family)/\(agent.name)"
@@ -48,6 +60,7 @@ public final class FileSource: RowSource, @unchecked Sendable {
         !signature.hasPrefix("absent")
       {
         peeks += 1
+        lastPeeked = offset
         switch await peeker.unhandled(settings(agent, file)) {
         case .count(let found):
           count = found
