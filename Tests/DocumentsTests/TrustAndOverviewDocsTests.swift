@@ -1,9 +1,8 @@
-import AgentMailHook
 import Foundation
 import Testing
 
-/// The statements of the trust page and the presence page that a reader acts on.
-struct TrustAndPresenceDocsTests {
+/// The statements of the trust page and the overview page that a reader acts on.
+struct TrustAndOverviewDocsTests {
   @Test func test_theTrustPage_namesWhatTheLockScreenShowsForBothDetailSettings() throws {
     let page = try Repository.text("docs/trust-model.md")
 
@@ -28,37 +27,44 @@ struct TrustAndPresenceDocsTests {
     #expect(wake.contains("mail-wake detail names|minimal"), "the synopsis lists both values")
   }
 
-  @Test func test_thePresencePage_namesEveryClientOfTheHookPage() throws {
-    let page = try Repository.text("docs/presence-hooks-notifications.md")
+  @Test func test_theOverviewPage_namesEveryClientOfTheHookPage() throws {
+    let page = try Repository.text("docs/agent-mail/overview.md")
     let hooks = try Repository.text("docs/agent-mail/hooks.md")
 
     for client in ["Claude Code", "Codex", "Qwen Code", "Copilot CLI"] {
-      #expect(page.contains("| \(client) |"), "\(client) has a row on the presence page")
+      #expect(page.contains("| \(client) |"), "\(client) has a row on the overview page")
       #expect(hooks.contains("| \(client) |"), "\(client) has a row on the hook page")
     }
   }
 
-  @Test func test_thePresencePage_saysTheTwoNewerClientsGetNoPresence() throws {
-    let page = try Repository.text("docs/presence-hooks-notifications.md")
+  @Test func test_theOverviewPage_saysTheTwoNewerClientsGetNoPresence() throws {
+    let page = try Repository.text("docs/agent-mail/overview.md")
     let hooks = try Repository.text("docs/agent-mail/hooks.md")
 
     #expect(
       hooks.contains(
         "So Qwen Code and Copilot CLI get the mail check at the end of a turn, and **no presence**"),
       "the hook page says it")
-    #expect(page.contains("| Qwen Code | yes | no:"), "the presence page agrees for Qwen Code")
-    #expect(page.contains("| Copilot CLI | yes | no:"), "the presence page agrees for Copilot CLI")
+    #expect(page.contains("| Qwen Code | yes | no |"), "the overview page agrees for Qwen Code")
+    #expect(page.contains("| Copilot CLI | yes | no |"), "the overview page agrees for Copilot CLI")
   }
 
-  @Test func test_theClientNamesOfThePage_areTheOnesBindTakes() throws {
-    let page = try Repository.text("docs/presence-hooks-notifications.md")
-    let arguments = [
-      "bind", "--config", "/c/wake.json", "--client", "claude-code", "--folder", "/p", "--as", "a",
-    ]
+  @Test func test_theTrustPage_saysWhatTheStoreFolderAndTheObserverTokenGive() throws {
+    let page = try Repository.text("docs/trust-model.md")
 
-    #expect(throws: Never.self, "the client of the example is taken") {
-      _ = try HookArguments.parse(arguments)
-    }
-    #expect(page.contains("--client claude-code"), "the page uses that client name")
+    #expect(
+      page.contains("Anyone\n  who can read that folder reads them"),
+      "who reads the store reads the messages")
+    #expect(
+      page.contains("names and the number of waiting messages of every\n  family"),
+      "the observer token sees every family")
+    #expect(page.contains("can forge a notification"), "a notification can be forged")
+  }
+
+  @Test func test_installPage_keepsOnlyALinkToTheTrustModel() throws {
+    let page = try Repository.text("docs/install.md")
+
+    #expect(page.contains("[The trust model](trust-model.md)"), "the section links the trust page")
+    #expect(!page.contains("mode 0600 in folders at mode 0700"), "and does not repeat it")
   }
 }

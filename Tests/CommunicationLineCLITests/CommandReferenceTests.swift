@@ -13,16 +13,16 @@ struct CommandReferenceTests {
   ]
 
   /// The lines under a heading of the second level, or those before the first one.
-  private func section(_ heading: String?) throws -> [String] {
+  private func section(_ heading: String?, in file: String = "docs/cli.md") throws -> [String] {
     let root = URL(fileURLWithPath: #filePath)
       .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     let text = try String(
-      contentsOf: root.appendingPathComponent("docs/cli.md"), encoding: .utf8)
+      contentsOf: root.appendingPathComponent(file), encoding: .utf8)
     let lines = text.components(separatedBy: "\n")
     var start = 0
     if let heading {
       start =
-        try #require(lines.firstIndex(of: heading), "docs/cli.md has the section \(heading)") + 1
+        try #require(lines.firstIndex(of: heading), "\(file) has the section \(heading)") + 1
     }
     let end = lines[start...].firstIndex { $0.hasPrefix("## ") } ?? lines.count
     return Array(lines[start..<end])
@@ -94,7 +94,7 @@ struct CommandReferenceTests {
   }
 
   @Test func test_theExitTable_listsEveryStatusOnce_withItsName() throws {
-    let lines = try section("## Exit statuses")
+    let lines = try section("## commline", in: "docs/exit-codes.md")
     let header = try #require(
       lines.firstIndex(of: "| Status | Name | Meaning |"), "the section has the status table")
 

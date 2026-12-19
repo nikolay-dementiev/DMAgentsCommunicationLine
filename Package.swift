@@ -195,7 +195,8 @@ let package = Package(
       name: "AgentMailKitTests",
       dependencies: [
         "AgentMailKit", "AgentMailAdapters", "AgentMailApplication", "AgentMailDomain",
-        "AgentMailTestSupport", "AgentMailHook", "AgentMailWakeState", "agent-mail",
+        "AgentMailTestSupport", "AgentMailHook", "AgentMailWake", "AgentMailWakeState",
+        "agent-mail",
         "mail-settings", "mail-flip", "mail-status", "mail-retire",
       ]),
   ]

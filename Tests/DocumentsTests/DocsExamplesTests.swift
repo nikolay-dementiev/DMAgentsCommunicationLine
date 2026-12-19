@@ -128,6 +128,33 @@ struct DocsExamplesTests {
       "the check looks at the programs the documents show: \(found)")
   }
 
+  /// A fenced block that no test reads is a block that can drift. The pages of this release hold
+  /// only blocks a test reads: shell lines (the examples) and JSON (parsed here).
+  @Test func test_everyFencedBlockOfTheNewPages_isShellOrJSON_andJSONParses() throws {
+    var unread: [String] = []
+    for path in [
+      "docs/getting-started.md", "docs/trust-model.md", "docs/exit-codes.md",
+      "docs/agent-mail/overview.md",
+    ] {
+      let parts = try Repository.text(path).components(separatedBy: "```")
+      for (index, part) in stride(from: 1, to: parts.count, by: 2).map({ ($0, parts[$0]) }) {
+        let language = String(part.prefix { $0 != "\n" })
+        guard ["", "bash", "sh", "json"].contains(language) else {
+          unread.append("\(path) block \(index / 2 + 1): \(language)")
+          continue
+        }
+        if language == "json" {
+          let body = Data(part.dropFirst(language.count + 1).utf8)
+          do { _ = try JSONSerialization.jsonObject(with: body) } catch {
+            unread.append("\(path) block \(index / 2 + 1): not JSON")
+          }
+        }
+      }
+    }
+
+    #expect(unread == [], "no block that nothing reads: \(unread)")
+  }
+
   @Test func test_everyExampleOfCommline_isACommandOfTheCatalogWithItsOptions() throws {
     var wrong: [String] = []
     for example in try Examples.all() where example.program == "commline" {

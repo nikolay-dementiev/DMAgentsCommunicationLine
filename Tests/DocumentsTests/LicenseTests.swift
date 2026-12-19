@@ -25,12 +25,11 @@ struct LicenseTests {
     #expect(readme.contains("[LICENSE](LICENSE)"), "and it links the file")
   }
 
-  @Test func test_theReleaseChecklistRequiresTheLicenseInEveryReleaseFile() throws {
-    let text = try Repository.text("docs/release-checklist.md")
+  @Test func test_theReadmeSaysItHasNoTextFromAnotherProject() throws {
+    let readme = try Repository.text("README.md")
 
-    #expect(text.contains("`LICENSE`"), "the checklist names the file")
     #expect(
-      text.contains("A release without `LICENSE` is\n   not published."),
-      "and says what happens without it")
+      readme.contains("contains no text or files from\nanother project"),
+      "the scan result is stated next to the licence")
   }
 }

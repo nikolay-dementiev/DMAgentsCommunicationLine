@@ -23,9 +23,13 @@ struct DocLinksTests {
   }
 
   static func links(in path: String) throws -> [String] {
+    try links(inText: Repository.text(path))
+  }
+
+  static func links(inText text: String) throws -> [String] {
     var inBlock = false
     var found: [String] = []
-    for line in try Repository.text(path).components(separatedBy: "\n") {
+    for line in text.components(separatedBy: "\n") {
       if line.hasPrefix("```") { inBlock.toggle() }
       guard !inBlock else { continue }
       var rest = Substring(line)
@@ -68,12 +72,16 @@ struct DocLinksTests {
     #expect(broken == [], "no broken link: \(broken)")
   }
 
-  @Test func test_theReadmeLinksEveryPageOfThisRelease() throws {
-    let readme = try Repository.text("README.md")
-    for page in [
-      "two-ways", "presence-hooks-notifications", "trust-model", "exit-codes", "release-checklist",
-    ] {
-      #expect(readme.contains("](docs/\(page).md)"), "the README links docs/\(page).md")
-    }
+  /// The pages of `docs/`, as the paths the README links.
+  @Test func test_theReadmeListsEveryPageOfTheDocsFolder_andOnlyThose() throws {
+    let pages = Set(try Repository.documents().filter { $0.hasPrefix("docs/") })
+    let section = try #require(
+      try Repository.text("README.md").components(separatedBy: "\n## Documentation\n").last?
+        .components(separatedBy: "\n## ").first,
+      "the README has a Documentation section")
+    let listed = Set(try Self.links(inText: section).filter { $0.hasPrefix("docs/") })
+
+    #expect(listed.subtracting(pages) == [], "every listed page exists")
+    #expect(pages.subtracting(listed) == [], "every page is listed: \(pages.subtracting(listed))")
   }
 }

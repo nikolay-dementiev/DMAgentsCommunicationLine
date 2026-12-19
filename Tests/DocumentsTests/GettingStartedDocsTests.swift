@@ -2,10 +2,10 @@ import AgentMailKit
 import Foundation
 import Testing
 
-/// The two settings files of the page `two-ways.md`, taken by the parser of the programs.
-struct TwoWaysDocsTests {
+/// The two settings files of the page `getting-started.md`, taken by the parser of the programs.
+struct GettingStartedDocsTests {
   private func settings(_ index: Int) throws -> MasterFile {
-    let blocks = try Repository.blocks("json", in: "docs/two-ways.md")
+    let blocks = try Repository.blocks("json", in: "docs/getting-started.md")
     var text = try #require(blocks.dropFirst(index).first, "the page has block \(index)")
     for (name, value) in [
       ("<home>", "/home/reader"), ("<alice-id>", "11111111-1111-4111-8111-111111111111"),
@@ -40,8 +40,16 @@ struct TwoWaysDocsTests {
   }
 
   @Test func test_thePageHoldsExactlyTheTwoSettingsFiles() throws {
-    let blocks = try Repository.blocks("json", in: "docs/two-ways.md")
+    let blocks = try Repository.blocks("json", in: "docs/getting-started.md")
 
     #expect(blocks.count == 2, "one complete file for each way: \(blocks.count)")
+  }
+
+  @Test func test_thePageSaysWhatNeedsTheSettingsFile_andThatCommlineAloneDoesNot() throws {
+    let page = try Repository.text("docs/getting-started.md")
+
+    #expect(page.contains("**What needs the settings file.**"), "the paragraph is there")
+    #expect(page.contains("`commline` alone does\nnot"), "commline alone does not need it")
+    #expect(page.contains("No program makes the file; you write it."), "and nothing makes it")
   }
 }
