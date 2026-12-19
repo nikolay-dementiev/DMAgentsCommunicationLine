@@ -100,6 +100,22 @@ struct MailWakeJobTests {
     #expect(!FileManager.default.fileExists(atPath: world.plist.path), "no plist written")
   }
 
+  @Test func test_enable_whenAnotherProgramsPlistIsThere_isRefusedAndLeavesIt() throws {
+    let world = try JobWorld()
+    try FileManager.default.createDirectory(
+      at: world.plist.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try Data("<plist>another program</plist>".utf8).write(to: world.plist)
+
+    #expect(throws: InstallError.self, "a plist that is not ours is not replaced") {
+      try world.job.enable()
+    }
+
+    #expect(
+      (try? String(contentsOf: world.plist, encoding: .utf8)) == "<plist>another program</plist>",
+      "the file is as it was")
+    #expect(!world.world.launchd.loaded, "and nothing was loaded")
+  }
+
   @Test func test_disable_unloadsAndRemovesWhatIsOurs_andKeepsWhatIsNot() throws {
     let world = try JobWorld()
     _ = try world.job.enable()
