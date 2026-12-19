@@ -19,5 +19,8 @@ public enum HookLimits {
   public static let stateBytes = 1_048_576
   public static let configBytes = 262_144
 
+  /// How many parents above the hook are looked at for the client's process.
+  public static let ancestorDepth = 12
+
   public static let stateRetention: TimeInterval = 14 * 24 * 60 * 60
 }

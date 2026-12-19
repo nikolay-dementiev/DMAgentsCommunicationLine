@@ -12,6 +12,8 @@ public struct ClientSpec: Sendable, Equatable {
   public let stopEvent: String
   /// The names of the other events in the client's input.
   public let eventNames: [HookEvent: String]
+  /// The names of the client's executable, whole; no other process is taken for the client.
+  public let executableNames: [String]
   /// Fields every end-of-turn input of this client has.
   public let requiredFields: [String]
   /// A background command of this client wakes the agent when it ends, so the agent can be asked
@@ -27,6 +29,7 @@ public struct ClientSpec: Sendable, Equatable {
     case .claudeCode:
       return ClientSpec(
         kind: kind, stopEvent: "Stop", eventNames: Self.sharedEventNames,
+        executableNames: ["claude"],
         requiredFields: [
           "hook_event_name", "session_id", "cwd", "transcript_path", "stop_hook_active",
         ],
@@ -34,7 +37,7 @@ public struct ClientSpec: Sendable, Equatable {
     case .codex:
       return ClientSpec(
         kind: kind, stopEvent: "Stop", eventNames: Self.sharedEventNames,
-        requiredFields: ["hook_event_name", "session_id", "cwd"],
+        executableNames: ["codex"], requiredFields: ["hook_event_name", "session_id", "cwd"],
         wakesOnBackgroundCommand: false)
     }
   }
