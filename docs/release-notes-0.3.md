@@ -6,8 +6,9 @@ and `commline-service --version` print `0.3.0`. This page is for a reader who ha
 ## Read this first
 
 - **The store goes from schema 10 to 11** when the new service starts. There is no way back to 0.2.0 on the same
-  store: a 0.2.0 service refuses a newer schema and leaves the file as it is. Keep a copy before you upgrade, see
-  [upgrade](install.md#upgrade).
+  store: a 0.2.0 service refuses a newer schema and leaves the file as it is. Make a copy with the SQLite backup
+  command before you upgrade, and see [the way back](install.md#going-back-to-the-previous-release): everything
+  after the copy is lost.
 - **`commline` and `commline-service` are upgraded together.** `commline install` of this release does both.
 - **A downgrade needs `commline uninstall` of this release first.** 0.2.0 placed no mail programs and knows
   nothing of their manifest, so it would neither replace nor remove them. The uninstall removes them and keeps
@@ -34,8 +35,8 @@ and `commline-service --version` print `0.3.0`. This page is for a reader who ha
 ## Changed
 
 - A new family, name or role must not contain `@` or `$`; the refusal names the character.
-- An interrupted `family migrate` undoes what it did and names the grants it removed, see
-  [migration](migration.md#when-a-run-is-interrupted).
+- An interrupted `family migrate` undoes what it did while it creates the agents and names the grants it
+  removed; what it leaves in the proof step is in [migration](migration.md#when-a-run-is-interrupted).
 - Two limits of 0.2.0 are closed. A message sent on both channels to a reader that is not a peer of the sender is
   one item, for entries written by this release; older entries stay two items. Stale settings no longer stop a
   `resend`: only the write to the file mailbox is refused.

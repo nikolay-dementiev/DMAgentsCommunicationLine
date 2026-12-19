@@ -131,6 +131,42 @@ and starts the service again, which runs any pending migration. It keeps the dat
 so pending mail survives and no second owner credential is issued. If the service has an owner credential
 but `owner.token` is missing, the install stops with an error and does not replace the credential.
 
+### Copy the store first
+
+A release that changes the schema cannot be undone on the same store: 0.3.0 moves it from schema 10 to 11, and
+the service of 0.2.0 refuses schema 11. The copy made before the install is the only way back. The store runs
+with a write-ahead log, so `cp` of `commline.sqlite` alone loses the mail that is still only in the log. Use the
+SQLite backup command, which is part of macOS, while the service runs. The folder is private because the copy
+holds the mail:
+
+```
+mkdir -m 700 "$HOME/commline-backup"
+/usr/bin/sqlite3 "$HOME/Library/Application Support/commline/store/commline.sqlite" ".backup '$HOME/commline-backup/commline.sqlite'"
+/usr/bin/sqlite3 "$HOME/commline-backup/commline.sqlite" "PRAGMA integrity_check; PRAGMA user_version;"
+```
+
+The last command prints `ok` and then the schema version of the store you copied (10 for 0.2.0).
+
+### Going back to the previous release
+
+1. Run `commline uninstall` of the release you want to leave. It stops the service, removes the programs and the
+   mail programs, and keeps the store.
+2. Move `commline.sqlite` **together with its `-wal` and `-shm` files** out of the store folder, and put the
+   copy in its place:
+
+   ```
+   mkdir -m 700 "$HOME/commline-store-new"
+   mv "$HOME/Library/Application Support/commline/store"/commline.sqlite* "$HOME/commline-store-new/"
+   cp "$HOME/commline-backup/commline.sqlite" "$HOME/Library/Application Support/commline/store/commline.sqlite"
+   chmod 600 "$HOME/Library/Application Support/commline/store/commline.sqlite"
+   ```
+
+3. Run `install` of the previous release from the folder it was built or unpacked into.
+
+The two other files go too because the log belongs to the main file it was written for: an old main file with a
+newer log is a damaged store. Everything after the copy is lost: messages, and every agent added after it (its
+token file stays in `store/agents/` and names a principal that no longer exists; remove it).
+
 ## Which service is stopped
 
 launchd knows the service by one label, `com.commline.service`, for the whole account, so the loaded service
