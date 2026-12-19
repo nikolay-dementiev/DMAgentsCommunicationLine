@@ -46,6 +46,7 @@ public struct MailWakeJob {
     try requireProgram()
     try requireLaunchAgentsFolder()
     try refuseLink(at: plistURL)
+    _ = try requirePlistIsOursOrAbsent()
     let loaded = try launchd.loadedJob(label: Self.label, userID: userID)
     if let loaded, !isOurs(loaded) {
       throw InstallError.launchd(
@@ -102,7 +103,9 @@ public struct MailWakeJob {
     return lstat(plistURL.path, &info) == 0
   }
 
-  private func removePlistIfOurs() throws -> Bool {
+  /// Whether a plist is there, and refuses one that is not a regular file or does not name this
+  /// job and this program: it is somebody else's and stays as it is.
+  private func requirePlistIsOursOrAbsent() throws -> Bool {
     var info = stat()
     guard lstat(plistURL.path, &info) == 0 else { return false }
     guard info.st_mode & S_IFMT == S_IFREG else {
@@ -116,6 +119,11 @@ public struct MailWakeJob {
     else {
       throw InstallError.filesystem("\(plistURL.path) is not this program's; it was left")
     }
+    return true
+  }
+
+  private func removePlistIfOurs() throws -> Bool {
+    guard try requirePlistIsOursOrAbsent() else { return false }
     guard unlink(plistURL.path) == 0 else {
       throw InstallError.filesystem("\(plistURL.path) could not be removed (errno \(errno))")
     }
