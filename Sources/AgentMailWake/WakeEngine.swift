@@ -47,6 +47,7 @@ public actor WakeEngine {
   private let dependencies: WakeDependencies
   private var state: WakeState
   private var master: MasterFile?
+  private var identities: [String: (name: String, family: String)] = [:]
   private var listSource: (any RowSource)?
   private var fileSource: (any RowSource)?
   private var listRows: [SourceRow] = []
@@ -129,7 +130,7 @@ public actor WakeEngine {
         rows: rows, state: before, now: now, detail: settings.detail,
         wording: Wording(timeZone: dependencies.timeZone),
         failing: Set(report.problems.map(\.source)), failuresSilenced: paused, pausedAll: paused,
-        frozen: masterFailed ? Set(before.agents.keys) : frozenKeys(rows: rows, sick: sickKinds))
+        frozen: masterFailed ? Set(before.agents.keys) : frozenKeys(rows: rows))
     }
     var (notice, next) = plan(rows)
     if notice != nil, let lastList, lastList != now, master != nil {
@@ -177,18 +178,9 @@ public actor WakeEngine {
     lastList = now
   }
 
-  /// The sources that answered badly this tick, by the kind of count they give.
-  private var sickKinds: Set<String> {
-    var kinds: Set<String> = []
-    if !listProblems.isEmpty { kinds.insert("commline") }
-    if !fileProblems.isEmpty { kinds.insert("file") }
-    return kinds
-  }
-
   private func assemble(
     config: WakeConfig?, settings: NotificationSettings, settingsBroken: Bool, now: Date
   ) -> [AgentRow] {
-    let sick = sickKinds
     carriedKeys = []
     var order: [String] = []
     var grouped: [String: [SourceRow]] = [:]
@@ -198,11 +190,12 @@ public actor WakeEngine {
     }
     return order.compactMap { key in
       guard let parts = grouped[key], let first = parts.first else { return nil }
+      identities[key] = (first.name, first.family)
       var pending: [String: Int] = [:]
       for part in parts { pending[part.source] = part.pending }
       // A count that could not be read is not zero: the last one stands.
       for (kind, count) in state.agents[key]?.pending ?? [:]
-      where pending[kind] == nil && sick.contains(kind) {
+      where pending[kind] == nil && isSick(key: key, kind: kind) {
         pending[kind] = count
         // Half of what is known is old: the agent is not decided on it either way.
         carriedKeys.insert(key)
@@ -223,14 +216,45 @@ public actor WakeEngine {
   }
 
   /// Agents of a failing source that gave no row: they are left as they are.
-  private func frozenKeys(rows: [AgentRow], sick: Set<String>) -> Set<String> {
+  private func frozenKeys(rows: [AgentRow]) -> Set<String> {
     let present = Set(rows.map(\.key))
     var frozen = carriedKeys
     for (key, agent) in state.agents where !present.contains(key) {
       let kinds = Set(agent.pending.keys)
-      if !kinds.isEmpty, kinds.isSubset(of: sick) { frozen.insert(key) }
+      if !kinds.isEmpty, kinds.allSatisfy({ isSick(key: key, kind: $0) }) { frozen.insert(key) }
     }
     return frozen
+  }
+
+  /// A count is kept only when the settings still give the agent that channel and the failing
+  /// source is the one that serves it: its own mailbox, or the store of its family. A broken
+  /// source of somebody else never silences an agent that does not use it. An agent whose
+  /// identity is not known yet (after a restart, without a row) falls back to the kind of count.
+  private func isSick(key: String, kind: String) -> Bool {
+    let configured = master?.agents.values.first {
+      ($0.commline?.principalID ?? "\($0.family)/\($0.name)") == key
+    }
+    guard let identity = configured.map({ ($0.name, $0.family) }) ?? identities[key] else {
+      return kind == "file" ? !fileProblems.isEmpty : !listProblems.isEmpty
+    }
+    let (name, family) = identity
+    switch kind {
+    case "file":
+      if let configured, configured.file == nil || configured.mode == .commline { return false }
+      return fileProblems.contains { $0.source == "file:\(family)/\(name)" }
+    case "commline":
+      if let configured, configured.commline == nil { return false }
+      let own = "commline:"
+      return listProblems.contains { problem in
+        guard problem.source.hasPrefix(own),
+          !["observer_token_conflict", "rows_truncated"].contains(problem.category)
+        else { return false }
+        return problem.source.dropFirst(own.count).split(separator: ",").map(String.init)
+          .contains(family)
+      }
+    default:
+      return false
+    }
   }
 
   private func summary(rows: [AgentRow]) -> WatchSummary {
