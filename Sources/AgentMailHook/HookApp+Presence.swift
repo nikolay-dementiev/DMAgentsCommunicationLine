@@ -99,7 +99,7 @@ extension HookApp {
   ) async {
     let label = "\(arguments.client.rawValue) presence \(binding.agent.name)"
     // Without a name to look for there is no process to find, and so no session to report.
-    guard !ClientSpec.of(arguments.client).executableNames.isEmpty else {
+    guard !ClientSpec.of(arguments.client).executableShapes.isEmpty else {
       switch moment {
       case .sessionStart, .prompt, .sessionEnd:
         general.record("\(label) not reported: presence is not supported for this client")

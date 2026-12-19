@@ -5,6 +5,27 @@ public enum HookEvent: String, Sendable, CaseIterable {
   case sessionEnd = "session-end"
 }
 
+/// How the program of a client is recognised: by its whole last name, or by the last three parts
+/// of its path where an installer puts the program in a folder named for its version.
+public enum ExecutableShape: Sendable, Equatable {
+  case name(String)
+  /// `<folder>/versions/<one part>`: the part after `versions` is the version, whatever it is.
+  case versioned(folder: String)
+
+  func matches(_ path: String) -> Bool {
+    let parts = path.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+    switch self {
+    case .name(let name):
+      return parts.last == name
+    case .versioned(let folder):
+      guard parts.count >= 4, !path.hasSuffix("/") else { return false }
+      let tail = parts.suffix(3)
+      return tail.first == folder && tail.dropFirst().first == "versions"
+        && !(tail.last ?? "").isEmpty
+    }
+  }
+}
+
 /// What differs between the clients.
 public struct ClientSpec: Sendable, Equatable {
   public let kind: ClientKind
@@ -12,8 +33,8 @@ public struct ClientSpec: Sendable, Equatable {
   public let stopEvent: String
   /// The names of the other events in the client's input.
   public let eventNames: [HookEvent: String]
-  /// The names of the client's executable, whole; no other process is taken for the client.
-  public let executableNames: [String]
+  /// The shapes of the client's executable; no other process is taken for the client.
+  public let executableShapes: [ExecutableShape]
   /// The key that holds the session id in the client's input.
   public let sessionField: String
   /// False where the input does not say which event it is, as Copilot CLI's own format.
@@ -33,7 +54,8 @@ public struct ClientSpec: Sendable, Equatable {
     case .claudeCode:
       return ClientSpec(
         kind: kind, stopEvent: "Stop", eventNames: Self.sharedEventNames,
-        executableNames: ["claude"], sessionField: "session_id", sendsEventName: true,
+        executableShapes: [.name("claude"), .name("claude.exe"), .versioned(folder: "claude")],
+        sessionField: "session_id", sendsEventName: true,
         requiredFields: [
           "hook_event_name", "session_id", "cwd", "transcript_path", "stop_hook_active",
         ],
@@ -41,13 +63,13 @@ public struct ClientSpec: Sendable, Equatable {
     case .codex:
       return ClientSpec(
         kind: kind, stopEvent: "Stop", eventNames: Self.sharedEventNames,
-        executableNames: ["codex"], sessionField: "session_id", sendsEventName: true,
+        executableShapes: [.name("codex")], sessionField: "session_id", sendsEventName: true,
         requiredFields: ["hook_event_name", "session_id", "cwd"],
         wakesOnBackgroundCommand: false)
     case .qwenCode:
       // No executable name is documented: the end-of-turn check works, presence does not.
       return ClientSpec(
-        kind: kind, stopEvent: "Stop", eventNames: Self.sharedEventNames, executableNames: [],
+        kind: kind, stopEvent: "Stop", eventNames: Self.sharedEventNames, executableShapes: [],
         sessionField: "session_id", sendsEventName: true,
         requiredFields: ["hook_event_name", "session_id", "cwd"],
         wakesOnBackgroundCommand: false)
@@ -58,7 +80,7 @@ public struct ClientSpec: Sendable, Equatable {
           .sessionStart: "sessionStart", .prompt: "userPromptSubmitted",
           .sessionEnd: "sessionEnd",
         ],
-        executableNames: [], sessionField: "sessionId", sendsEventName: false,
+        executableShapes: [], sessionField: "sessionId", sendsEventName: false,
         requiredFields: ["sessionId", "cwd"], wakesOnBackgroundCommand: false)
     }
   }

@@ -13,13 +13,13 @@ public enum ClientProcessFinder {
   public static func find(from start: Int32, client: ClientKind, ancestry: any ProcessAncestry)
     -> Int32?
   {
-    let names = ClientSpec.of(client).executableNames
+    let shapes = ClientSpec.of(client).executableShapes
     var seen: Set<Int32> = []
     var current = start
     for _ in 0..<HookLimits.ancestorDepth {
       guard current > 1, seen.insert(current).inserted else { return nil }
       if let path = ancestry.executablePath(of: current),
-        let last = path.split(separator: "/").last, names.contains(String(last))
+        shapes.contains(where: { $0.matches(path) })
       {
         return current
       }

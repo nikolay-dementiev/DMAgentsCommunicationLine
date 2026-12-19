@@ -72,7 +72,7 @@ struct HookMoreClientsInputTests {
   @Test func test_neitherClient_isKnownByAProcessName() {
     for client in [ClientKind.qwenCode, .copilotCli] {
       #expect(
-        ClientSpec.of(client).executableNames.isEmpty,
+        ClientSpec.of(client).executableShapes.isEmpty,
         "\(client): no documented executable, so no presence")
     }
   }
