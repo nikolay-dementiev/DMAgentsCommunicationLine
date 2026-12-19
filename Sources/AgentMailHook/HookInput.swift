@@ -20,6 +20,32 @@ public struct HookInput: Sendable, Equatable {
   }
 
   public static func stop(_ data: Data, client: ClientKind) throws -> HookInput {
+    let spec = ClientSpec.of(client)
+    let fields = try object(data)
+    for required in spec.requiredFields where fields[required] == nil {
+      throw Fault(description: "the input has no \(required)")
+    }
+    return try read(fields, eventName: spec.stopEvent, active: boolean(fields["stop_hook_active"]))
+  }
+
+  /// The other events carry the person's prompt or the reason a session ended; only the session and
+  /// the folder are read, and a session id the service would refuse is refused here.
+  public static func event(_ data: Data, event: HookEvent, client: ClientKind) throws -> HookInput {
+    let fields = try object(data)
+    for required in ["hook_event_name", "session_id", "cwd"] where fields[required] == nil {
+      throw Fault(description: "the input has no \(required)")
+    }
+    guard let name = ClientSpec.of(client).eventNames[event] else {
+      throw Fault(description: "this client has no \(event.rawValue) event")
+    }
+    let read = try read(fields, eventName: name, active: nil)
+    guard !read.sessionID.hasPrefix("-") else {
+      throw Fault(description: "the input has no usable session_id")
+    }
+    return read
+  }
+
+  private static func object(_ data: Data) throws -> [String: Any] {
     guard let fields = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
       throw Fault(description: "the input is not a JSON object")
     }
@@ -28,12 +54,14 @@ public struct HookInput: Sendable, Equatable {
     where fields[foreign] != nil {
       throw Fault(description: "the input of another client: it has \(foreign)")
     }
-    let spec = ClientSpec.of(client)
-    for required in spec.requiredFields where fields[required] == nil {
-      throw Fault(description: "the input has no \(required)")
-    }
-    guard fields["hook_event_name"] as? String == spec.stopEvent else {
-      throw Fault(description: "the input is not for the \(spec.stopEvent) event")
+    return fields
+  }
+
+  private static func read(_ fields: [String: Any], eventName: String, active: Bool?) throws
+    -> HookInput
+  {
+    guard fields["hook_event_name"] as? String == eventName else {
+      throw Fault(description: "the input is not for the \(eventName) event")
     }
     guard let session = fields["session_id"] as? String, !session.isEmpty, session.count <= 200,
       !session.unicodeScalars.contains(where: { $0.properties.generalCategory == .control })
@@ -41,9 +69,7 @@ public struct HookInput: Sendable, Equatable {
     guard let directory = fields["cwd"] as? String, directory.hasPrefix("/") else {
       throw Fault(description: "the input has no absolute cwd")
     }
-    return HookInput(
-      sessionID: session, directory: directory,
-      stopHookActive: boolean(fields["stop_hook_active"]))
+    return HookInput(sessionID: session, directory: directory, stopHookActive: active)
   }
 
   private static func boolean(_ value: Any?) -> Bool? {

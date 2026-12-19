@@ -1,26 +1,39 @@
+/// The events of a client's session that the hook acts on besides the end of a turn.
+public enum HookEvent: String, Sendable, CaseIterable {
+  case sessionStart = "session-start"
+  case prompt
+  case sessionEnd = "session-end"
+}
+
 /// What differs between the clients.
 public struct ClientSpec: Sendable, Equatable {
   public let kind: ClientKind
   /// The name of the end-of-turn event in the client's input.
   public let stopEvent: String
+  /// The names of the other events in the client's input.
+  public let eventNames: [HookEvent: String]
   /// Fields every end-of-turn input of this client has.
   public let requiredFields: [String]
   /// A background command of this client wakes the agent when it ends, so the agent can be asked
   /// to arm a waiter. With another client a waiter would hold the turn.
   public let wakesOnBackgroundCommand: Bool
 
+  private static let sharedEventNames: [HookEvent: String] = [
+    .sessionStart: "SessionStart", .prompt: "UserPromptSubmit", .sessionEnd: "SessionEnd",
+  ]
+
   public static func of(_ kind: ClientKind) -> ClientSpec {
     switch kind {
     case .claudeCode:
       return ClientSpec(
-        kind: kind, stopEvent: "Stop",
+        kind: kind, stopEvent: "Stop", eventNames: Self.sharedEventNames,
         requiredFields: [
           "hook_event_name", "session_id", "cwd", "transcript_path", "stop_hook_active",
         ],
         wakesOnBackgroundCommand: true)
     case .codex:
       return ClientSpec(
-        kind: kind, stopEvent: "Stop",
+        kind: kind, stopEvent: "Stop", eventNames: Self.sharedEventNames,
         requiredFields: ["hook_event_name", "session_id", "cwd"],
         wakesOnBackgroundCommand: false)
     }
