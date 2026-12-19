@@ -43,11 +43,13 @@ In this order:
 
 ## The mail programs
 
-`agent-mail`, `mail-settings`, `mail-flip`, `mail-status`, `mail-retire` and `mail-hook` are placed into
-`Library/Application Support/agent-mail/bin/`. Each prints the release it belongs to with `--version`.
+`agent-mail`, `mail-settings`, `mail-flip`, `mail-status`, `mail-retire`, `mail-hook` and `mail-wake` are placed
+into `Library/Application Support/agent-mail/bin/`. Each prints the release it belongs to with `--version`.
 [`mail-hook`](agent-mail/hooks.md) does nothing until you add an entry for it to a client.
+[`mail-wake`](agent-mail/wake.md) does nothing until you run `commline mail-wake enable`; both `install` and
+`install --mail-only` end by printing that command.
 
-`install --mail-only` places only them. It asks launchd nothing and writes no store, token, LaunchAgent or
+`install --mail-only` places only them. It asks launchd nothing, loads no login item and writes no store, token, LaunchAgent or
 command file.
 
 The installed `commline` has no mail programs beside it, so `install` run by it leaves them as they are.
@@ -87,9 +89,9 @@ that stops half way is finished by running the same command again. To go back, c
 folder into `bin/`; `mail-hook`, which the install by hand did not have, can then be removed together with
 the hook entries that name it.
 
-`mail-hook` is not part of an install made by hand. A file at `bin/mail-hook` that the mail manifest does
-not list is never overwritten: the install is refused until it is moved aside. An installer of a release
-without `mail-hook` refuses a mail manifest that names it.
+`mail-hook` and `mail-wake` are not part of an install made by hand. A file at `bin/mail-hook` or
+`bin/mail-wake` that the mail manifest does not list is never overwritten: the install is refused until it is moved
+aside. An installer of a release without them refuses a mail manifest that names them.
 
 ## What it writes
 
@@ -192,7 +194,9 @@ programs go before the files of commline. A file uninstall did not place keeps `
 goes through.
 Uninstall cannot edit the configuration of a client: remove the hook entries that name `mail-hook` yourself.
 
-After `install --mail-only`, uninstall removes only the mail programs and asks launchd nothing.
+After `install --mail-only`, uninstall removes only the mail programs. It asks launchd about one thing: when the
+login item of `mail-wake` has a plist here, it runs `commline mail-wake disable` first, and stops without removing
+anything when that fails.
 `--delete-data` is then refused: it deletes the store of commline, which this install does not have. A store
 kept by an earlier uninstall is deleted by `install` and then `uninstall --delete-data`.
 

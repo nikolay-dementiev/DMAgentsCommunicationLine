@@ -72,7 +72,7 @@ The first line that holds. The set may grow in a later release, so a reader acce
 | turn_end | An open session whose client has a stop hook is mid-turn: mail is shown when the turn ends |
 | none | Nothing reaches the agent, or the principal is disabled |
 
-Whether a program tells the person is not a value of `reach`: the service cannot know it. A `busy` turn is
+Whether a program tells the person is not a value of `reach`: the service cannot know it. `mail-status` adds the value `notify` for its own rows, see [mail-wake](agent-mail/wake.md). A `busy` turn is
 taken as last reported, however old, while the process of the session runs.
 
 `mail-hook` reports `turn_end` for a session of Claude Code or Codex whose agent has a `commline` channel: busy
