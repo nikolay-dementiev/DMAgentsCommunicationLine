@@ -246,8 +246,11 @@ public actor WakeEngine {
       if let configured, configured.commline == nil { return false }
       let own = "commline:"
       return listProblems.contains { problem in
+        // A missing observer token is a setting, not a failure: that channel is not watched, and a
+        // dual agent keeps its mailbox watched.
         guard problem.source.hasPrefix(own),
-          !["observer_token_conflict", "rows_truncated"].contains(problem.category)
+          !["observer_token_conflict", "rows_truncated", "no_observer_token"].contains(
+            problem.category)
         else { return false }
         return problem.source.dropFirst(own.count).split(separator: ",").map(String.init)
           .contains(family)
