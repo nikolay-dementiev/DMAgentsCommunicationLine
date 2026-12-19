@@ -232,14 +232,20 @@ It needs the owner token, like `agent add`. The plan file names one family and i
   <id>` line (only the name without a role) followed by its `token file:`, `instructions:` and, when it has one, `command:` lines, and a closing
   `counts:` line.
 
-Exit statuses of this command, all from the table below:
+Exit statuses of this command. A status from 3 to 8 means the service caused the failed check, creation or proof
+step; the name and the meaning are those of [the table](#exit-statuses). No other status is used, 9, 11 and 12 included:
 
 | Status | When |
 |---|---|
 | 0 | The checks passed, the agents were created and the proof held. A dry run that found no fault |
 | 1 | A check failed (nothing was created), an agent could not be created (the ones already created in this run are disabled), a proof step failed (the principals are left enabled), or a signal stopped the run (see [interrupted runs](migration.md#when-a-run-is-interrupted)). The reason is on standard error |
 | 2 | The command line is wrong, or the plan file is refused: standard error names the file and the field |
-| 3 to 8 | The service caused the failed check, creation or proof step: the status of [the table](#exit-statuses) for what it did |
+| 3 | Nothing is listening on the socket: the service is not running |
+| 4 | The service refused a token: the owner token is unknown or revoked |
+| 5 | The service refused the operation for this token (permission) |
+| 6 | The service did not find something the plan names (for example a family or a principal) |
+| 7 | The service refused a value of the plan: a name, a rule or a limit |
+| 8 | The answer on the socket was not a valid answer, or the service reported a protocol fault, a full inbox or a full store |
 | 10 | The owner token cannot be read |
 
 A run that failed or was stopped after it had given read grants names every grant id in its message and says
