@@ -36,15 +36,17 @@ extension WakeApp {
       settingsNote = "wake.json or its notifications field cannot be read: \(error)"
     }
     var running: String
+    var unknown = false
     switch (beat, held) {
     case (.fresh, _): running = "running"
     case (_, true): running = "running, but it has not looked at mail for a while"
     default:
       // A file that cannot be read proves nothing: it is not said that the program is stopped.
+      unknown = !unreadable.isEmpty
       running =
-        unreadable.isEmpty
-        ? "not running; start it with: commline mail-wake enable"
-        : "unknown: a file it keeps cannot be read (see the problem lines)"
+        unknown
+        ? "unknown: a file it keeps cannot be read (see the problem lines)"
+        : "not running; start it with: commline mail-wake enable"
     }
     // Running and watching nobody is not running: the first line says so.
     if beat == .fresh, state.lastTick != nil, state.watch.agents == 0 {
@@ -52,8 +54,10 @@ extension WakeApp {
     }
     if json {
       return Self.document(
-        running: (beat == .fresh || held)
-          && !(beat == .fresh && state.lastTick != nil && state.watch.agents == 0),
+        running: unknown
+          ? nil
+          : (beat == .fresh || held)
+            && !(beat == .fresh && state.lastTick != nil && state.watch.agents == 0),
         heartbeat: beat, state: state, settings: settings,
         note: settingsNote, reasons: missing + state.watch.reasons, unreadable: unreadable)
     }
@@ -127,11 +131,12 @@ extension WakeApp {
   }
 
   private static func document(
-    running: Bool, heartbeat: HeartbeatFile.State, state: WakeState, settings: NotificationSettings,
+    running: Bool?, heartbeat: HeartbeatFile.State, state: WakeState,
+    settings: NotificationSettings,
     note: String?, reasons: [String], unreadable: [String]
   ) -> KitResult {
     var object: [String: Any] = [
-      "version": 1, "running": running, "heartbeat": "\(heartbeat)",
+      "version": 1, "running": running as Any? ?? NSNull(), "heartbeat": "\(heartbeat)",
       "detail": settings.detail.rawValue,
       "failing": state.failures.keys.sorted(),
       "watching": [
