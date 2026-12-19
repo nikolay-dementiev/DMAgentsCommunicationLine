@@ -130,7 +130,8 @@ public actor WakeEngine {
         rows: rows, state: before, now: now, detail: settings.detail,
         wording: Wording(timeZone: dependencies.timeZone),
         failing: Set(report.problems.map(\.source)), failuresSilenced: paused, pausedAll: paused,
-        frozen: masterFailed ? Set(before.agents.keys) : frozenKeys(rows: rows))
+        // Unreadable settings decide nothing: what was told stays told until they can be read.
+        frozen: masterFailed || settingsBroken ? Set(before.agents.keys) : frozenKeys(rows: rows))
     }
     var (notice, next) = plan(rows)
     if notice != nil, let lastList, lastList != now, master != nil {
