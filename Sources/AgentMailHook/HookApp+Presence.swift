@@ -99,7 +99,9 @@ extension HookApp {
     let label = "\(arguments.client.rawValue) presence \(binding.agent.name)"
     let channel: AgentSettings.CommlineChannel
     switch reach {
-    case .fileOnly: return
+    case .fileOnly:
+      general.record("\(label) not reported: the agent has no commline channel")
+      return
     case .unusable(let reason):
       general.record("\(label) not reported: \(reason)")
       return

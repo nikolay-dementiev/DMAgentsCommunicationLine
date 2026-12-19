@@ -58,7 +58,9 @@ private struct World {
   var project: String { folder.file("project") }
   var config: String { folder.file("cfg/wake.json") }
 
-  init(service: CommlineTestService, alice: CommlineTestService.Agent) throws {
+  init(
+    service: CommlineTestService, alice: CommlineTestService.Agent, binary: String? = nil
+  ) throws {
     self.service = service
     self.alice = alice
     for name in ["project", "cfg", "state", "home"] {
@@ -75,7 +77,7 @@ private struct World {
         WakeBinding(
           client: .claudeCode, folder: project,
           agent: .commline(
-            name: alice.name, binary: service.commlineBinary, store: service.store,
+            name: alice.name, binary: binary ?? service.commlineBinary, store: service.store,
             tokenFile: alice.tokenFile, stateDir: folder.file("state")))
       ]
     }
@@ -163,9 +165,44 @@ private struct World {
       }
     }
 
+    // A real `commline` that takes a minute to answer a report and is as quick as ever otherwise.
+    let wrapperFolder = TemporaryFolder()
+    let wrapper = wrapperFolder.write(
+      "commline",
+      "#!/bin/sh\ncase \"$*\" in *presence*) sleep 60 ;; esac\nexec '\(service.commlineBinary)' \"$@\"\n"
+    )
+    try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: wrapper)
+    let slow = try World(service: service, alice: alice, binary: wrapper)
+    try await slow.mail(from: bob)
+    let started = ContinuousClock.now
+    let held = await slow.event("stop", name: "Stop", runner: PresenceBreaker(.works))
+    let seconds = started.duration(to: .now)
+    slow.end()
+    let slowText = String(decoding: try #require(held.output, "a turn is forced"), as: UTF8.self)
+    outputs["slow"] = slowText.replacingOccurrences(of: wrapper, with: service.commlineBinary)
+
     await service.stop()
     #expect(
       Set(outputs.values).count == 1, "byte for byte the same output: \(outputs)")
+    #expect(seconds < .seconds(3), "the slow report was cut off inside the deadline: \(seconds)")
+  }
+
+  @Test func test_aForcedTurn_staysBusy_untilTheClientEndsIt() async throws {
+    let service = try await CommlineTestService.start()
+    let alice = try await service.addAgent(family: "fam", name: "alice")
+    let bob = try await service.addAgent(family: "fam", name: "bob")
+    let world = try World(service: service, alice: alice)
+    let runner = PresenceBreaker(.works)
+    _ = await world.event("session-start", name: "SessionStart", runner: runner)
+    try await world.mail(from: bob)
+
+    let forced = await world.event("stop", name: "Stop", runner: runner)
+    let during = try await world.reach()
+
+    world.end()
+    await service.stop()
+    #expect(forced.output != nil, "the turn was forced")
+    #expect(during.reach == "turn_end", "the extra turn is a busy one: \(during)")
   }
 
   @Test func test_neitherThePromptNorTheMail_isInAnOutputALogAStateFileOrAnArgument() async throws {
