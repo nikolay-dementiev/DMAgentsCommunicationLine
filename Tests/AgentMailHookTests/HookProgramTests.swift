@@ -104,6 +104,41 @@ struct HookProgramTests {
     #expect(log.contains("deadline"), "and it leaves a trace: \(log)")
   }
 
+  @Test(.timeLimit(.minutes(10)), arguments: ["session-start", "prompt", "session-end"])
+  func test_anEventWhoseInputNeverEnds_isLeftAtTheDeadline(command: String) async throws {
+    try FileManager.default.createDirectory(
+      atPath: program.world.folder.file("cfg"), withIntermediateDirectories: true,
+      attributes: [.posixPermissions: 0o700])
+
+    let result = try await program.run(
+      [command, "--client", "claude-code", "--config", program.config], input: nil)
+
+    #expect(result.status == 0 && result.out.isEmpty, "\(command): \(result)")
+    let log = program.world.folder.read("cfg/hook-events.jsonl") ?? ""
+    #expect(log.contains("deadline"), "\(command) leaves a trace: \(log)")
+  }
+
+  /// Whether a client is found above the program depends on who runs the tests, so that is left
+  /// to the tests with a fixed tree. Here: the program, as built, says nothing and ends at once.
+  @Test(.timeLimit(.minutes(10))) func test_anEventOfACommlineAgent_printsNothingAndExitsZero()
+    async throws
+  {
+    let service = try await CommlineTestService.start()
+    let alice = try await service.addAgent(family: "fam", name: "alice")
+    try program.world.addCommline(service, as: alice)
+    try await program.bind()
+    let input = """
+      {"hook_event_name":"SessionStart","session_id":"s1","cwd":"\(program.world.project)"}
+      """
+
+    let result = try await program.run(
+      ["session-start", "--client", "claude-code", "--config", program.config], input: input)
+
+    await service.stop()
+    #expect(result.status == 0 && result.out.isEmpty && result.err.isEmpty, "\(result)")
+    #expect(result.seconds < 3, "inside the deadline: \(result.seconds)")
+  }
+
   @Test(.timeLimit(.minutes(10))) func test_anAnswerNobodyReads_isLogged() async throws {
     try await program.bind()
     try program.world.deliver("one")
