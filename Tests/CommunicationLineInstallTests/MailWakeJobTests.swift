@@ -62,6 +62,22 @@ struct MailWakeJobTests {
     #expect(world.world.launchd.calls.isEmpty, "launchd was not asked")
   }
 
+  @Test func test_enable_whenThePlistCannotBeWritten_theOldJobKeepsRunning() throws {
+    let world = try JobWorld()
+    _ = try world.job.enable()
+    let folder = world.plist.deletingLastPathComponent().path
+    try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: folder)
+    defer {
+      try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder)
+    }
+
+    #expect(throws: InstallError.self, "the write fails") { try world.job.enable() }
+
+    #expect(world.world.launchd.loaded, "the job that ran is still loaded")
+    let calls = world.world.launchd.calls.map { $0.split(separator: " ").first.map(String.init) }
+    #expect(calls == ["bootstrap"], "nothing was stopped before the write: \(calls)")
+  }
+
   @Test func test_enable_aLinkWhereThePlistGoes_isRefused() throws {
     let world = try JobWorld()
     let folder = world.plist.deletingLastPathComponent()

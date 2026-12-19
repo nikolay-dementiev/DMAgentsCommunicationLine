@@ -365,7 +365,8 @@ struct WakeEngineReviewTests {
     #expect(watch.agents == 3, "alice, bob and carl")
     #expect(watch.commline == 2 && watch.file == 1, "by source")
     #expect(watch.families == ["f": 3], "by family")
-    #expect(watch.reasons == ["commline_unreachable commline:f"], "and the one problem")
+    #expect(watch.problems == ["commline_unreachable commline:f"], "and the one problem")
+    #expect(watch.reasons.isEmpty, "a problem is not a reason for not watching")
   }
 
   @Test func test_aFamilyWithNoAgentWatched_isSaidSo() async throws {

@@ -1,3 +1,4 @@
+import AgentMailAdapters
 import AgentMailWakeState
 import Foundation
 import Testing
@@ -26,7 +27,7 @@ struct WakeDocsTests {
       "| heartbeat stale after | \(WakeLimits.heartbeatIntervals) list intervals |",
       "| the notifier | \(WakeLimits.notifierTimeout.components.seconds) s |",
       "| one child program | \(WakeLimits.childTimeout.components.seconds) s |",
-      "| output of one child | \(WakeLimits.childOutputBytes / 1_048_576) MiB |",
+      "| output of one child | \(CommlineChannel.outputLimit / 1_048_576) MiB (the shared limit of the mail programs) |",
       "| agents per source | \(WakeLimits.rows) |",
       "| mailboxes read in one tick | \(WakeLimits.peeksPerTick) |",
       "| entries of a pause | \(WakeLimits.pauseEntries) |",

@@ -185,13 +185,24 @@ struct WakeAppTests {
     #expect(text.contains("loud"), "what the person wrote is still there")
   }
 
+  @Test func test_aLengthThatOverflows_isAUsageErrorAndNotACrash() async throws {
+    let world = World()
+    let app = try world.app()
+
+    let huge = await app.run(["pause", "--all", "--for", "999999999999999999d"])
+    let seconds = await app.run(["pause", "--all", "--for", "30s"])
+
+    #expect(huge.status == 2, "usage error, not a trap: \(huge.stderr)")
+    #expect(seconds.status == 2, "the document says minutes, hours or days: \(seconds.stderr)")
+  }
+
   @Test func test_endedPausesAreNotKept() async throws {
     let world = World()
     let app = try world.app()
-    _ = await app.run(["pause", "--family", "f", "--for", "1s"])
+    _ = await app.run(["pause", "--family", "f", "--for", "1m"])
     let later = WakeApp(
       WakeAppDependencies(
-        paths: world.paths, now: { now.addingTimeInterval(10) }, notifier: ShownNotifier(),
+        paths: world.paths, now: { now.addingTimeInterval(120) }, notifier: ShownNotifier(),
         loadMaster: {
           try MasterFile.parse(Data(#"{"version":1,"families":{"f":{}},"agents":{}}"#.utf8))
         }))
@@ -241,6 +252,53 @@ struct WakeAppTests {
     #expect(shown.status == 0, "shown")
     #expect(failed.status == 1, "not shown is a failure")
     #expect(failed.stderr.contains("notifier_failed"), "the category, for the person to look up")
+  }
+
+  @Test func test_status_saysWhichFamilyHasNoObserverToken() async throws {
+    let world = World()
+    let agent =
+      #""a":{"family":"f","mode":"commline","state_dir":"/s/a","commline":{"principal_id":"p1","binary":"/b/commline","store":"/st","token_file":"/t/a"}}"#
+    let app = try world.app(agents: agent)
+
+    let text = await app.run(["status"]).stdout
+    let json = await app.run(["status", "--json"]).stdout
+
+    #expect(text.contains("not watched: family f has no observer_token_file"), "\(text)")
+    #expect(json.contains("family f has no observer_token_file"), "and the document says it too")
+  }
+
+  @Test func test_status_showsTheLastNotificationThatCouldNotBeShown() async throws {
+    let world = World()
+    let app = try world.app()
+    var state = WakeState()
+    state.notifier = NotifierFailure(category: "notifier_failed", at: now)
+    try FileManager.default.createDirectory(
+      atPath: world.paths.folder, withIntermediateDirectories: true,
+      attributes: [.posixPermissions: 0o700])
+    try WakeStateStore(path: world.paths.state).save(state)
+
+    let text = await app.run(["status"]).stdout
+    let json = await app.run(["status", "--json"]).stdout
+
+    #expect(
+      text.contains("problem: the last notification could not be shown (notifier_failed)"),
+      "\(text)")
+    #expect(json.contains(#""notifier":{"at_ms""#), "the document has it: \(json)")
+  }
+
+  @Test func test_status_saysAnUnreadableStateFile_andNotJustNotRunning() async throws {
+    let world = World()
+    let app = try world.app()
+    try FileManager.default.createDirectory(
+      atPath: world.paths.folder, withIntermediateDirectories: true,
+      attributes: [.posixPermissions: 0o700])
+    try Data("{ nonsense".utf8).write(to: URL(fileURLWithPath: world.paths.state))
+    try FileManager.default.setAttributes(
+      [.posixPermissions: 0o600], ofItemAtPath: world.paths.state)
+
+    let text = await app.run(["status"]).stdout
+
+    #expect(text.contains("problem: the state file"), "\(text)")
   }
 
   @Test func test_status_saysNotRunningAndHowToStartIt() async throws {
