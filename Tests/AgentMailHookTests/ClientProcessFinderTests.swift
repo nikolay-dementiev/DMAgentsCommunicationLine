@@ -1,3 +1,4 @@
+import Darwin
 import AgentMailHook
 import Testing
 
@@ -55,5 +56,16 @@ struct ClientProcessFinderTests {
     let loop = FakeTree(table: [5: (6, "/bin/sh"), 6: (5, "/bin/sh")])
     #expect(
       ClientProcessFinder.find(from: 5, client: .codex, ancestry: loop) == nil, "no endless walk")
+  }
+
+  @Test func test_theSystemTree_knowsTheParentAndThePathOfThisProcess() {
+    let system = SystemProcessAncestry()
+    let me = getpid()
+
+    #expect(system.parent(of: me) == getppid(), "the parent comes from the kernel")
+    let path = system.executablePath(of: me) ?? ""
+    #expect(path.hasPrefix("/"), "an absolute path: \(path)")
+    #expect(system.parent(of: 2_000_000_000) == nil, "a pid nobody has")
+    #expect(system.executablePath(of: 2_000_000_000) == nil, "a pid nobody has")
   }
 }
