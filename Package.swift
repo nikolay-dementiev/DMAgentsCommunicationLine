@@ -157,7 +157,9 @@ let package = Package(
       ]),
     .target(
       name: "AgentMailKit",
-      dependencies: ["AgentMailDomain", "AgentMailApplication", "AgentMailAdapters"]),
+      dependencies: [
+        "AgentMailDomain", "AgentMailApplication", "AgentMailAdapters", "AgentMailWakeState",
+      ]),
     .executableTarget(name: "mail-settings", dependencies: ["AgentMailKit"]),
     .executableTarget(name: "mail-flip", dependencies: ["AgentMailKit"]),
     .executableTarget(name: "mail-status", dependencies: ["AgentMailKit"]),
