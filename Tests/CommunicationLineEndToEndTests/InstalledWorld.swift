@@ -44,6 +44,9 @@ final class ProcessLaunchd: LaunchdControl, @unchecked Sendable {
     stop()
   }
 
+  /// Ends the service this job started, if one runs.
+  func stopService() { stop() }
+
   private func stop() {
     let running = lock.withLock { () -> Child? in
       defer { child = nil }
@@ -80,6 +83,17 @@ final class InstalledWorld: @unchecked Sendable {
     launchd = ProcessLaunchd(startsService: startsService)
     programs = try builtExecutable("commline").deletingLastPathComponent()
     self.readinessSeconds = readinessSeconds
+  }
+
+  /// The service runs from inside `home`. Stored properties go away in declaration order after this
+  /// body, so without this the folder would be removed under a running service, the removal would
+  /// fail and the home would stay in the temporary folder for good.
+  deinit { launchd.stopService() }
+
+  /// Ends the service and removes the home now, and says why when it cannot.
+  func dispose() throws {
+    launchd.stopService()
+    try FileManager.default.removeItem(at: home.url)
   }
 
   /// The time `waitUntilAnswering` of the installer took, so a test can bound the wait itself and

@@ -139,7 +139,18 @@ final class ShortFolder {
       fileURLWithPath: "/tmp/cle-" + UUID().uuidString.prefix(8).lowercased(), isDirectory: true)
   }
 
-  deinit { try? FileManager.default.removeItem(at: url) }
+  /// A folder that cannot be removed is said so on standard error, with the reason: a silent
+  /// failure here is how a test home was once left behind in the temporary folder for good.
+  deinit {
+    do { try FileManager.default.removeItem(at: url) } catch let error as CocoaError
+      where error.code == .fileNoSuchFile
+    {
+      // Already gone: a test that cleans up itself.
+    } catch {
+      FileHandle.standardError.write(
+        Data("ShortFolder: could not remove \(url.path): \(error)\n".utf8))
+    }
+  }
 
   var path: String { url.path }
 }
