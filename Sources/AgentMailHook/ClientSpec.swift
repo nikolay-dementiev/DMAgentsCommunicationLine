@@ -14,6 +14,10 @@ public struct ClientSpec: Sendable, Equatable {
   public let eventNames: [HookEvent: String]
   /// The names of the client's executable, whole; no other process is taken for the client.
   public let executableNames: [String]
+  /// The key that holds the session id in the client's input.
+  public let sessionField: String
+  /// False where the input does not say which event it is, as Copilot CLI's own format.
+  public let sendsEventName: Bool
   /// Fields every end-of-turn input of this client has.
   public let requiredFields: [String]
   /// A background command of this client wakes the agent when it ends, so the agent can be asked
@@ -29,7 +33,7 @@ public struct ClientSpec: Sendable, Equatable {
     case .claudeCode:
       return ClientSpec(
         kind: kind, stopEvent: "Stop", eventNames: Self.sharedEventNames,
-        executableNames: ["claude"],
+        executableNames: ["claude"], sessionField: "session_id", sendsEventName: true,
         requiredFields: [
           "hook_event_name", "session_id", "cwd", "transcript_path", "stop_hook_active",
         ],
@@ -37,8 +41,25 @@ public struct ClientSpec: Sendable, Equatable {
     case .codex:
       return ClientSpec(
         kind: kind, stopEvent: "Stop", eventNames: Self.sharedEventNames,
-        executableNames: ["codex"], requiredFields: ["hook_event_name", "session_id", "cwd"],
+        executableNames: ["codex"], sessionField: "session_id", sendsEventName: true,
+        requiredFields: ["hook_event_name", "session_id", "cwd"],
         wakesOnBackgroundCommand: false)
+    case .qwenCode:
+      // No executable name is documented: the end-of-turn check works, presence does not.
+      return ClientSpec(
+        kind: kind, stopEvent: "Stop", eventNames: Self.sharedEventNames, executableNames: [],
+        sessionField: "session_id", sendsEventName: true,
+        requiredFields: ["hook_event_name", "session_id", "cwd"],
+        wakesOnBackgroundCommand: false)
+    case .copilotCli:
+      return ClientSpec(
+        kind: kind, stopEvent: "agentStop",
+        eventNames: [
+          .sessionStart: "sessionStart", .prompt: "userPromptSubmitted",
+          .sessionEnd: "sessionEnd",
+        ],
+        executableNames: [], sessionField: "sessionId", sendsEventName: false,
+        requiredFields: ["sessionId", "cwd"], wakesOnBackgroundCommand: false)
     }
   }
 }

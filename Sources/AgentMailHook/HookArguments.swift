@@ -30,7 +30,7 @@ public struct HookArguments: Sendable, Equatable {
   public subscript(_ name: String) -> String? { options[name] }
 
   public static let usage = """
-    usage: mail-hook stop --client <claude-code|codex> --config <wake.json>
+    usage: mail-hook stop --client <claude-code|codex|qwen-code|copilot-cli> --config <wake.json>
            mail-hook session-start|prompt|session-end --client <c> --config <wake.json>
            mail-hook bind --config <wake.json> --client <c> --folder <dir>
                      (--as <name> [--settings-dir <d>] [--state-dir <d>]

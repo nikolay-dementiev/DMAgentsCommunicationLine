@@ -25,20 +25,23 @@ public struct HookInput: Sendable, Equatable {
     for required in spec.requiredFields where fields[required] == nil {
       throw Fault(description: "the input has no \(required)")
     }
-    return try read(fields, eventName: spec.stopEvent, active: boolean(fields["stop_hook_active"]))
+    return try read(
+      fields, spec: spec, eventName: spec.stopEvent, active: boolean(fields["stop_hook_active"]))
   }
 
   /// The other events carry the person's prompt or the reason a session ended; only the session and
   /// the folder are read, and a session id the service would refuse is refused here.
   public static func event(_ data: Data, event: HookEvent, client: ClientKind) throws -> HookInput {
     let fields = try object(data)
-    for required in ["hook_event_name", "session_id", "cwd"] where fields[required] == nil {
+    let spec = ClientSpec.of(client)
+    let needed = (spec.sendsEventName ? ["hook_event_name"] : []) + [spec.sessionField, "cwd"]
+    for required in needed where fields[required] == nil {
       throw Fault(description: "the input has no \(required)")
     }
-    guard let name = ClientSpec.of(client).eventNames[event] else {
+    guard let name = spec.eventNames[event] else {
       throw Fault(description: "this client has no \(event.rawValue) event")
     }
-    let read = try read(fields, eventName: name, active: nil)
+    let read = try read(fields, spec: spec, eventName: name, active: nil)
     guard !read.sessionID.hasPrefix("-") else {
       throw Fault(description: "the input has no usable session_id")
     }
@@ -57,13 +60,17 @@ public struct HookInput: Sendable, Equatable {
     return fields
   }
 
-  private static func read(_ fields: [String: Any], eventName: String, active: Bool?) throws
-    -> HookInput
-  {
-    guard fields["hook_event_name"] as? String == eventName else {
+  private static func read(
+    _ fields: [String: Any], spec: ClientSpec, eventName: String, active: Bool?
+  ) throws -> HookInput {
+    if spec.sendsEventName, fields["hook_event_name"] as? String != eventName {
       throw Fault(description: "the input is not for the \(eventName) event")
     }
-    guard let session = fields["session_id"] as? String, !session.isEmpty, session.count <= 200,
+    if !spec.sendsEventName, fields["hook_event_name"] != nil {
+      throw Fault(description: "the input is not in the format of this client")
+    }
+    guard let session = fields[spec.sessionField] as? String, !session.isEmpty,
+      session.count <= 200,
       !session.unicodeScalars.contains(where: { $0.properties.generalCategory == .control })
     else { throw Fault(description: "the input has no usable session_id") }
     guard let directory = fields["cwd"] as? String, directory.hasPrefix("/") else {
