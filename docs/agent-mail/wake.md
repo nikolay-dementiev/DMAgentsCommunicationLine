@@ -103,6 +103,10 @@ the source worked again and failed anew. `pause --all` silences it. It counts to
 
 ## What the notification says
 
+With `detail names` the title names the agent and the count, and the body says what to do: when the client and
+the folder of the agent are known, it names them ("Open <client> in <folder> and ask: check mail"). `minimal`
+names neither.
+
 Names go through one filter: control characters and line breaks are dropped and the text is cut (80 characters
 for the title, 200 for the body). The text of a message, its sender and its subject are never read into a
 notification, a log, the state file, `status` or a child's command line. The title starts with a fixed word, so no

@@ -130,7 +130,7 @@ commline observer issue --store "$STORE" --token-file "$STORE/owner.token" --tok
 ```
 
 The answer of each `agent add` gives the `principal` id and the `token file` of the agent. The observer token is
-what lets `mail-wake` and `mail-status` read the list of principals and nothing else. Write the ids and paths into
+what lets `mail-wake` and `mail-status` read the list of principals and the health document, nothing else. Write the ids and paths into
 the settings file; this is the complete file of a `commline` pair (`<alice-id>` and `<bob-id>` are the ids that
 `agent add` printed, `<alice-token>` and `<bob-token>` its token files):
 

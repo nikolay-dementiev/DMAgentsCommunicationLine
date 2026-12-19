@@ -52,7 +52,8 @@ by `/usr/bin/osascript`, so macOS attributes it to Script Editor, and the permis
 rules are those of Script Editor.
 
 - With `detail names` (the default) the notification holds the name of the agent and the number of waiting
-  messages. **A locked screen may show agent names.**
+  messages, and, when they are known, the name of the client and the folder it is bound to. **A locked screen may
+  show agent names and folders.**
 - With `detail minimal` it says only that mail waits and for how many agents. It builds no text from your folders
   or names. Choose it with `mail-wake detail minimal` when the names are private.
 - It never holds the text, the sender or the subject of a message.

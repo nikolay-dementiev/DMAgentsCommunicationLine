@@ -87,3 +87,4 @@ Details: [hooks.md](agent-mail/hooks.md#files-and-exit-status).
 |---|---|
 | 0 | Every client event, always: a hook never fails a turn |
 | 1 | A wrong command line, or a failed `bind`, `unbind` or other command a person runs |
+| 129, 130, 143 | A signal (SIGHUP, SIGINT, SIGTERM) ended a command a person runs: 128 plus its number. An event never ends this way |
