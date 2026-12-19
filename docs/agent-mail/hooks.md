@@ -45,8 +45,9 @@ another name. It refuses `/`, your home folder and a second entry for one client
 
 ## 2. Add the entry to the client
 
-Each client gets four entries: the end of a turn (`stop`) and the three events that report what the session is
-doing (`session-start`, `prompt`, `session-end`). Only `stop` prints anything. The `timeout` of each entry is the
+Each client gets the end of a turn (`stop`) and the events that report what the session is doing
+(`session-start`, `prompt`, `session-end`); Claude Code and Codex also get `turn-ended` for a turn that ends
+without a stop (an interrupt, and for Claude Code a failure of the service). Only `stop` prints anything, and only when it forces a turn. The `timeout` of each entry is the
 client's own limit for it, in seconds (Copilot CLI: `timeoutSec`); the program ends by itself after 3 seconds.
 
 ### Claude Code
@@ -127,6 +128,42 @@ In `.claude/settings.json` of the project, or in `~/.claude/settings.json`:
           }
         ]
       }
+    ],
+    "Interrupt": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "<home>/Library/Application Support/agent-mail/bin/mail-hook",
+            "args": [
+              "turn-ended",
+              "--client",
+              "claude-code",
+              "--config",
+              "<home>/.config/agent-mail/wake.json"
+            ],
+            "timeout": 2
+          }
+        ]
+      }
+    ],
+    "StopFailure": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "<home>/Library/Application Support/agent-mail/bin/mail-hook",
+            "args": [
+              "turn-ended",
+              "--client",
+              "claude-code",
+              "--config",
+              "<home>/.config/agent-mail/wake.json"
+            ],
+            "timeout": 2
+          }
+        ]
+      }
     ]
   }
 }
@@ -135,7 +172,9 @@ In `.claude/settings.json` of the project, or in `~/.claude/settings.json`:
 With `args` no shell is involved, so spaces need no quoting. Interactive sessions run hooks only after the
 folder is trusted; `claude -p` and SDK sessions do not ask. A `SessionEnd` hook has a short budget of its own
 (1.5 seconds by the page read on 2026-12-19, read again before a release), so its entry says 2 and the report
-there takes at most 0.5 seconds.
+there takes at most 0.5 seconds. `Interrupt` and `StopFailure` are the events "when an interrupt ends the turn"
+(from version 2.1.335) and "instead of Stop when the turn ends due to an API error", read on 2026-12-19; an older
+client does not send them.
 
 Other programs, among them Cursor and Devin, may run the hooks of `~/.claude/settings.json` too. `mail-hook`
 ignores input that names them, but that is not a proof: put the entry in the project's settings if you use
@@ -191,13 +230,24 @@ In `~/.codex/hooks.json` (or `$CODEX_HOME/hooks.json`):
           }
         ]
       }
+    ],
+    "Interrupt": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "'<home>/Library/Application Support/agent-mail/bin/mail-hook' turn-ended --client codex --config '<home>/.config/agent-mail/wake.json'",
+            "timeout": 2
+          }
+        ]
+      }
     ]
   }
 }
 ```
 
 Codex skips a hook until you trust it with `/hooks`, and again after it changes. `SessionEnd` has 1 second by
-default and allows at most 3 seconds (checked again on 2026-12-19), so its entry says 2.
+default and allows at most 3 seconds (checked again on 2026-12-19), so its entry says 2; `Interrupt` has the same limits, so the same 2.
 
 ### Qwen Code
 
@@ -374,23 +424,28 @@ programs whose settings give it one. A file-only agent sends nothing.
 
 | Event | Reported as |
 |---|---|
-| `session-start` | open, idle |
+| `session-start` | open, idle; nothing when its `source` says the context was compacted (the turn goes on) |
 | `prompt` | open, busy |
 | `stop` | open, idle; open, busy when this run forces a turn |
 | `session-end` | ended, idle |
+| `turn-ended` (`Interrupt`, `StopFailure`) | open, idle |
 
 The coverage is always `turn_end`, and a report never asks to be notified: nothing in this release notifies, and
 that request would hide mail that waits. The prompt of the person and the text of the session are never read,
 stored, logged or passed to `commline`; only the session id, the folder and the client's name are used.
 
 An open report needs the process of the client: the program walks up at most 12 parents and takes a process
-only when the name of its executable is the whole name the client is known by (`claude`, `codex`). Arguments never
-identify it. When none is found, no open report is sent and `hook-events.jsonl` says so once an hour.
+only by one of a closed list of shapes of its executable path, never by arguments: for Claude Code the whole
+last name `claude` (the desktop program) or `claude.exe` (the npm package), or the last three parts
+`claude/versions/<one part>` (the native installer); for Codex the whole last name `codex` (the Homebrew cask and
+the program inside the npm package). `x/versions/2.1.0`, `claude/versions` alone and `claude/versions/2.1.0/helper`
+are not taken. When none is found, no open report is sent and `hook-events.jsonl` says so once an hour.
 
 A report that fails, is refused or runs out of its 0.5 seconds is logged once an hour and changes neither the
 answer nor the exit status; the forced turn is the same. Known limits: a turn reported busy that never ends with a
-stop (the client is killed, an interrupt that has no entry here, or a stop whose input cannot be read or whose
-deadline passed) counts as busy while the client runs. No interrupt event is mapped yet. For an agent of the mail
+stop (the client is killed, a client older than the `Interrupt` and `StopFailure` events, a stop whose input cannot be
+read or whose deadline passed, or a turn that started in the bound folder and stops in a subfolder of it, whose
+mail is not checked either) counts as busy while the client runs. For an agent of the mail
 programs, each `session-start` and `prompt` runs the settings script (up to 0.8 s) before the report, so a
 prompt of such a session waits for it; an agent bound with `--name` needs no script. The log says
 `presence is not supported for this client` for a client whose process cannot be identified.
