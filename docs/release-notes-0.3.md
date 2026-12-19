@@ -22,7 +22,7 @@ and `commline-service --version` print `0.3.0`. This page is for a reader who ha
   `mail-wake`. See [install](install.md).
 - **`mail-hook`** tells an agent of its mail when a turn ends. Four clients are supported (Claude Code, Codex,
   Qwen Code, Copilot CLI); two of them also report presence. See [hooks](agent-mail/hooks.md) and
-  [what each client gets](agent-mail/overview.md).
+  [the overview](agent-mail/overview.md).
 - **`mail-wake`** shows a macOS notification when mail waits for an agent that nobody reaches. It is off until
   `commline mail-wake enable`. See [wake](agent-mail/wake.md).
 - **`reach`** in `health`, in the principal list and in `mail-status`: how mail reaches an agent now, and why
@@ -40,7 +40,7 @@ and `commline-service --version` print `0.3.0`. This page is for a reader who ha
   one item, for entries written by this release; older entries stay two items. Stale settings no longer stop a
   `resend`: only the write to the file mailbox is refused.
 - `commline` keeps its exit status when standard error is closed or cannot be written.
-- `mail-wake status --json` reports `running` as `null` when a file it depends on cannot be read.
+- `mail-wake status --json` gives `null` for `running` when a file it keeps cannot be read, instead of saying the program is stopped.
 
 ## Known limits
 
