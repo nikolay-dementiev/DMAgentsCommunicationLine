@@ -162,8 +162,12 @@ swift build -c release
 .build/release/commline install
 ```
 
-Then add an agent with `commline agent add`. The steps, the files they write and how to upgrade or uninstall are in
-[docs/install.md](docs/install.md); what 0.2.0 changes and its limits are in [docs/release-notes-0.2.md](docs/release-notes-0.2.md).
+Then add an agent with `commline agent add`. `commline` alone (install, `agent add`, `send`, `inbox`, `wait`) needs
+no settings file. The mail programs (`agent-mail`, `mail-settings`, `mail-flip`, `mail-status`, `mail-retire`,
+`mail-hook`) and `mail-wake` read `~/.config/agent-mail/agents_settings.json`, which no program makes: you write it,
+and [getting started](docs/getting-started.md) has a complete one for each way. The steps of the install, the files
+it writes and how to upgrade or uninstall are in [docs/install.md](docs/install.md); the notes of the last release
+are in [docs/release-notes-0.2.md](docs/release-notes-0.2.md).
 
 ## Layout
 
@@ -178,20 +182,30 @@ entry point.
 
 ## Documentation
 
+- [Getting started](docs/getting-started.md)
+- [Trust model](docs/trust-model.md)
+- [Exit codes of every program](docs/exit-codes.md)
 - [Database schema](docs/schema.md)
 - [Settings catalog](docs/settings.md)
 - [Identity and access rules](docs/access.md)
 - [Messaging](docs/messaging.md)
 - [Service and socket protocol](docs/service.md)
 - [The `commline` command](docs/cli.md)
+- [The JSON convention](docs/json.md)
+- [The health document](docs/health.md)
+- [The help document](docs/help-document.md)
+- [The agent documents](docs/agent-documents.md)
 - [Install, upgrade, uninstall](docs/install.md)
 - [Agents](docs/agents.md)
-- [Two ways to carry mail](docs/two-ways.md)
-- [Presence, hooks and notifications](docs/presence-hooks-notifications.md)
-- [Trust model](docs/trust-model.md)
-- [Exit codes of every program](docs/exit-codes.md)
-- [Release checklist](docs/release-checklist.md)
+- [Moving an agent family to commline](docs/migration.md)
 - [Acceptance](docs/acceptance.md)
+- [Mail for agents: clients, hooks, notifications](docs/agent-mail/overview.md)
+- [Configuration of the mail programs](docs/agent-mail/configuration.md)
+- [Mailbox formats](docs/agent-mail/formats.md)
+- [The `agent-mail` interface](docs/agent-mail/interface.md)
+- [The switch kit](docs/agent-mail/kit.md)
+- [`mail-hook`](docs/agent-mail/hooks.md)
+- [`mail-wake`](docs/agent-mail/wake.md)
 - [Release notes 0.1.0](docs/release-notes-0.1.md)
 - [Release notes 0.2.0](docs/release-notes-0.2.md)
 

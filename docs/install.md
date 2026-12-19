@@ -228,15 +228,13 @@ activity log.
 
 ## Trust in this release
 
-The basic mode has no separation between agents of one account. Every agent runs as you, so an
-agent can read the token file of any other agent, and the owner token, and act in their name. Use it for
-mutually trusted local agents only. The tokens are files at mode 0600 in folders at mode 0700: that keeps
-other accounts out, not other agents of the same account.
+The basic mode has no separation between agents of one account. [The trust model](trust-model.md) says
+what it protects, what it does not and who can read what.
 
 ## Exit statuses
 
-`install` and `uninstall` exit 0 on success and 1 on any failure, with the reason on standard error. Usage
-errors exit 2.
+The statuses are on [the exit codes page](exit-codes.md#commline): 0 on success, 1 on any failure with the reason on
+standard error, 2 for a usage error.
 
 With `--json`, `install`, `uninstall` and `owner recover` print one document on success, and one error document
 on standard error on failure, see [the JSON convention](json.md#host-commands).

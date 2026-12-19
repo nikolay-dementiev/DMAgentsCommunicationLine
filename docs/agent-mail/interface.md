@@ -19,18 +19,8 @@ folder options; an option beats its variable, a variable beats the default.
 
 ## Exit statuses
 
-| Status | Meaning |
-|---|---|
-| 0 | Done |
-| 1 | Failed |
-| 2 | The command line is wrong; nothing was done |
-| 3 | Delivered or handled, but not on every channel it should have reached |
-| 4 | A read completed from the channels that answered while another is degraded |
-| 5 | `wait` ended because a channel failed |
-| 6 | `wait`: another waiter of this agent is running |
-
-These are the statuses of `agent-mail`. The tools of the switch kit use their own, in which `3`
-means "refused, nothing changed": see [kit.md](kit.md#exit-statuses).
+The statuses of `agent-mail` are on [the exit codes page](../exit-codes.md#agent-mail). The tools of the switch kit
+use their own, in which `3` means "refused, nothing changed": see [kit.md](kit.md#exit-statuses).
 
 ## Failures under `--json`
 

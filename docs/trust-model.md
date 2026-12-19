@@ -11,15 +11,10 @@ separation between agents of one account. This is the only mode of this release.
 ## What it protects
 
 - **Other accounts of the Mac.** Tokens are files at mode 0600 in folders at mode 0700, and the settings file is
-  at mode 0600. Another account cannot read them.
-- **The store from a stolen token.** The store keeps only the SHA-256 digest of a token, so reading the database
-  does not give a token that works. A token is shown once, when it is issued.
-- **An agent from an owner operation.** The service never accepts an agent token for an owner operation, and the
-  owner token is never a principal.
-- **The rules inside the service.** An agent can send only inside its family, unless the owner added a rule, and
-  can read only what a read grant lets it. These are enforced by the service and the database, not by the
-  instruction files. They hold against an agent that uses its own token; see the next section for why they do not
-  hold against an agent that takes another token.
+  at mode 0600. Another account cannot read them. The store keeps only the SHA-256 digest of a token.
+- **The rules inside the service**, for an agent that uses its own token: who it may send to, and what it may
+  read. See [the access rules](access.md); they are enforced by the service and the database, not by the
+  instruction files.
 - **Message text in notifications.** `mail-wake` never reads the text, the sender or the subject of a message into
   a notification, its log, its state file, `status` or a child command line.
 
@@ -27,9 +22,14 @@ separation between agents of one account. This is the only mode of this release.
 
 - **One agent from another.** An agent runs as you, so it can read the token file of any other agent and the
   owner token, and act in their name. Use the mode only for agents that trust each other.
+- **The messages from whoever can read the store folder.** The messages are in the database of the store. Anyone
+  who can read that folder reads them, whatever tokens say.
+- **The names and counts of every family from an observer token.** It reads the list of principals and the
+  health of the whole store, so whoever holds it sees the names and the number of waiting messages of every
+  family, not only its own. The same is true of `mail-wake`, which holds one per family it watches.
 - **The file mailbox from anyone who can write it.** A header line of the file mailbox names a sender and a
   recipient, and nothing proves it. Whoever can write the file can write any name.
-- **A notification from a look-alike.** Any process of your account can post a notification that looks like the
+- **A notification from a look-alike.** Any process of your account can forge a notification that looks like the
   one `mail-wake` shows. A notification is not authenticated.
 - **Your account from itself.** Nothing here defends against a program that already runs as you.
 
@@ -39,7 +39,7 @@ separation between agents of one account. This is the only mode of this release.
 |---|---|---|
 | An agent with its token | Its own inbox, and what a read grant lets it | Another agent's inbox, unless granted |
 | The owner token | Everything the service holds, and every setting | Nothing is hidden from it |
-| The observer token | `health` and the list of principals, nothing else; each request is recorded under the actor `observer` | Messages, inboxes, settings |
+| The observer token | `health` and the list of principals of every family, nothing else; each request is recorded under the actor `observer` | Messages, inboxes, settings |
 | `mail-wake` | Counts of waiting mail, from the observer token and from the size and time of mailbox files | The text, sender or subject of a message |
 | `mail-hook` | Counts of waiting mail for the agent of the bound folder | The prompt of the person and the text of the session |
 | Another account of the Mac | Nothing | Tokens, the store, the settings file |
@@ -64,5 +64,4 @@ See [what the notification says](agent-mail/wake.md#what-the-notification-says) 
 ## Where to read more
 
 - [Identity and access rules](access.md): credentials, families, rules and read grants.
-- [Install, upgrade, uninstall](install.md#trust-in-this-release): the statement of this release.
-- [The two ways to carry mail](two-ways.md): what each way needs and gives.
+- [Getting started](getting-started.md): what each way needs and gives.

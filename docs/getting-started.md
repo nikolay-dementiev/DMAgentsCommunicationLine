@@ -1,4 +1,4 @@
-# Two ways to carry mail between agents
+# Getting started: two ways to carry mail between agents
 
 This page is for a reader who knows nothing about the project. Two or more AI agent sessions, each a program run on
 your Mac by your own account, need to leave messages for each other. The project gives two ways to do it. You can
@@ -14,6 +14,10 @@ use one, or move from the first to the second without losing what is in the firs
 | Notifications | `mail-wake` watches the files | `mail-wake` asks the service through an observer token |
 
 [The trust model](trust-model.md) says what each way protects and what it does not.
+
+**What needs the settings file.** The mail programs (`agent-mail`, `mail-settings`, `mail-flip`, `mail-status`,
+`mail-retire`, `mail-hook`) and `mail-wake` read `~/.config/agent-mail/agents_settings.json`. `commline` alone does
+not: `install`, `agent add`, `send`, `inbox` and `wait` work without it. No program makes the file; you write it.
 
 ## Start from an empty home folder
 

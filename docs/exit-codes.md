@@ -8,27 +8,27 @@ the build.
 
 ## commline
 
-The same table for every command that talks to the service. Details: [cli.md](cli.md#exit-statuses).
+The same table for every command that talks to the service. It is stable.
 
 | Status | Name | Meaning |
 |---|---|---|
 | 0 | success | The operation succeeded; for `wait`, mail is pending |
-| 1 | failure | The service failed in a way it did not name, or `commline` failed |
+| 1 | failure | The service failed in a way it did not name (`internal`), or `commline` failed |
 | 2 | usage | The command line is wrong. Nothing was sent |
 | 3 | unreachable | Nothing is listening on the socket |
-| 4 | authentication | The token is missing, unknown, revoked or disabled |
-| 5 | permission | The token is valid but the operation is not allowed for it |
-| 6 | not found | The thing asked for does not exist |
-| 7 | invalid input | A value the service refused |
-| 8 | protocol | The answer on the socket was not a valid answer, or the request was not valid |
+| 4 | authentication | `token_required`, `unknown_token`, `token_revoked`, `principal_disabled` |
+| 5 | permission | `owner_required`, `agent_required`, `recipient_refused` |
+| 6 | not found | `unknown_principal`, `unknown_family`, `unknown_recipient`, `message_unavailable`, `unknown_grant`, `unknown_key` |
+| 7 | invalid input | A value the service refused (names, rules, limits such as `too_many_recipients`, settings, expiry, `invalid_mail_id`, `duplicate_mail_id`) |
+| 8 | protocol | `bad_request`, `frame_too_large`, `recipient_inbox_full`, `too_many_waiters`, `too_many_connections`, `storage_full`, an answer that is not a response, or a `send --mail-id` that an older service answered without the Mail-Id |
 | 9 | timed out | `wait` ended without mail |
-| 10 | token input | The token file is missing, unreadable, not private or empty, or no token was supplied |
-| 11 | not installed | `wait --until-mail` found no store folder |
-| 12 | files differ | `agent check` found a file that differs, is missing or cannot be read |
+| 10 | token input | The token file is missing, unreadable, not private, or empty, or no token was supplied |
+| 11 | not installed | `wait --until-mail` found no store folder: commline is not installed here, or was removed |
+| 12 | files differ | `agent check` found a file that differs, is missing or cannot be read. An outcome: the report is on standard output and standard error is empty |
 
 `install`, `uninstall`, `owner recover`, `mail-wake enable` and `mail-wake disable` use 0 (done), 1 (failed, with
-the reason on standard error) and 2 (usage error), see [install.md](install.md#exit-statuses).
-`family migrate` uses the table above, see [cli.md](cli.md#family-migrate).
+the reason on standard error) and 2 (usage error), see [install.md](install.md#exit-statuses) for what the message says when launchd is involved.
+`family migrate` uses the table above, see [cli.md](cli.md#family-migrate). `agent add` uses it too, see [cli.md](cli.md#exit-statuses-of-agent-add).
 
 ## commline-service
 
@@ -43,7 +43,7 @@ Started by launchd, not by a person. Details: [service.md](service.md).
 
 ## agent-mail
 
-The facade. Details: [interface.md](agent-mail/interface.md#exit-statuses).
+The facade. Details: [interface.md](agent-mail/interface.md).
 
 | Status | Meaning |
 |---|---|
@@ -57,7 +57,7 @@ The facade. Details: [interface.md](agent-mail/interface.md#exit-statuses).
 
 ## mail-settings, mail-flip, mail-status, mail-retire
 
-The switch kit. Its `3` is not the facade's `3`. Details: [kit.md](agent-mail/kit.md#exit-statuses).
+The switch kit. Its `3` is not the facade's `3`. Details: [kit.md](agent-mail/kit.md).
 
 | Status | Meaning |
 |---|---|
