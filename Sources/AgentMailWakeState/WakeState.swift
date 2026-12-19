@@ -84,6 +84,17 @@ public struct WatchSummary: Equatable, Codable, Sendable {
   public var problems: [String] = []
 
   public init() {}
+
+  public init(from decoder: any Decoder) throws {
+    let values = try decoder.container(keyedBy: CodingKeys.self)
+    agents = try values.decode(Int.self, forKey: .agents)
+    commline = try values.decode(Int.self, forKey: .commline)
+    file = try values.decode(Int.self, forKey: .file)
+    families = try values.decode([String: Int].self, forKey: .families)
+    reasons = try values.decode([String].self, forKey: .reasons)
+    // Absent in a state file written before the field existed: that file is still understood.
+    problems = try values.decodeIfPresent([String].self, forKey: .problems) ?? []
+  }
 }
 
 /// One run of failures of one source. The person is told once per episode; a source that worked

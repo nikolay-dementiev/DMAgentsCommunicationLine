@@ -39,7 +39,12 @@ extension WakeApp {
     switch (beat, held) {
     case (.fresh, _): running = "running"
     case (_, true): running = "running, but it has not looked at mail for a while"
-    default: running = "not running; start it with: commline mail-wake enable"
+    default:
+      // A file that cannot be read proves nothing: it is not said that the program is stopped.
+      running =
+        unreadable.isEmpty
+        ? "not running; start it with: commline mail-wake enable"
+        : "unknown: a file it keeps cannot be read (see the problem lines)"
     }
     // Running and watching nobody is not running: the first line says so.
     if beat == .fresh, state.lastTick != nil, state.watch.agents == 0 {
@@ -92,7 +97,7 @@ extension WakeApp {
       }
     } catch {
       if FileManager.default.fileExists(atPath: path) {
-        return ["\(path) cannot be read: nobody is watched"]
+        return ["\(path) cannot be read (\(error)): nobody is watched"]
       }
       return ["\(path) does not exist: nobody is watched; the mail programs make it"]
     }

@@ -59,8 +59,20 @@ public struct MailWakeJob {
       throw InstallError.filesystem(
         "\(plistURL.path) could not be written: \(error); the job was not changed")
     }
-    if loaded != nil { try launchd.bootout(label: Self.label, userID: userID) }
-    try launchd.bootstrap(plist: plistURL, userID: userID)
+    if loaded != nil {
+      do {
+        try launchd.bootout(label: Self.label, userID: userID)
+      } catch {
+        throw InstallError.launchd(
+          "\(error); the new plist was written and the old job still runs: run enable again")
+      }
+    }
+    do {
+      try launchd.bootstrap(plist: plistURL, userID: userID)
+    } catch {
+      throw InstallError.launchd(
+        "\(error); the plist was written and no job is loaded now: run enable again")
+    }
     return [
       "mail-wake enabled", "plist: \(plistURL.path)", "program: \(program.path)",
       "check with: mail-wake status",

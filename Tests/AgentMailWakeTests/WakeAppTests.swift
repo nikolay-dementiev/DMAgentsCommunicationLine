@@ -301,6 +301,22 @@ struct WakeAppTests {
     #expect(text.contains("problem: the state file"), "\(text)")
   }
 
+  @Test func test_status_withAnUnreadableHeartbeat_doesNotClaimThatItIsStopped() async throws {
+    let world = World()
+    let app = try world.app()
+    try FileManager.default.createDirectory(
+      atPath: world.paths.folder, withIntermediateDirectories: true,
+      attributes: [.posixPermissions: 0o700])
+    try Data("{ nonsense".utf8).write(to: URL(fileURLWithPath: world.paths.heartbeat))
+    try FileManager.default.setAttributes(
+      [.posixPermissions: 0o600], ofItemAtPath: world.paths.heartbeat)
+
+    let text = await app.run(["status"]).stdout
+
+    #expect(text.hasPrefix("mail-wake: unknown"), "not 'not running': \(text)")
+    #expect(!text.contains("start it with"), "no advice to start what may be running: \(text)")
+  }
+
   @Test func test_status_saysNotRunningAndHowToStartIt() async throws {
     let world = World()
 

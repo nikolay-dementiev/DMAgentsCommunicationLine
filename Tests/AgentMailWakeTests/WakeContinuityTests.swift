@@ -126,3 +126,21 @@ struct WakeContinuityTests {
     #expect((told.first ?? 99) >= 35, "30 minutes from the wake at minute 5: \(told)")
   }
 }
+
+struct WakeStateUpgradeTests {
+  @Test func test_aStateFileWithoutTheProblemsField_isStillUnderstood() throws {
+    let folder = TemporaryFolder()
+    let json = """
+      {"version":1,"agents":{},"notificationTimes":[],"heldBack":0,"failures":{},
+       "watch":{"agents":2,"commline":2,"file":0,"families":{"f":2},"reasons":[]}}
+      """
+    folder.write("state.json", json)
+    try FileManager.default.setAttributes(
+      [.posixPermissions: 0o600], ofItemAtPath: folder.file("state.json"))
+
+    let loaded = WakeStateStore(path: folder.file("state.json")).load()
+
+    #expect(loaded.note == nil, "no reset: \(loaded.note ?? "")")
+    #expect(loaded.state.watch.agents == 2, "and what it said is kept")
+  }
+}
