@@ -388,9 +388,12 @@ only when the name of its executable is the whole name the client is known by (`
 identify it. When none is found, no open report is sent and `hook-events.jsonl` says so once an hour.
 
 A report that fails, is refused or runs out of its 0.5 seconds is logged once an hour and changes neither the
-answer nor the exit status; the forced turn is the same. Known limit: a turn reported busy that never ends with a
-stop (the client is killed, or an interrupt that has no entry here) counts as busy while the client runs. No
-interrupt event is mapped yet.
+answer nor the exit status; the forced turn is the same. Known limits: a turn reported busy that never ends with a
+stop (the client is killed, an interrupt that has no entry here, or a stop whose input cannot be read or whose
+deadline passed) counts as busy while the client runs. No interrupt event is mapped yet. For an agent of the mail
+programs, each `session-start` and `prompt` runs the settings script (up to 0.8 s) before the report, so a
+prompt of such a session waits for it; an agent bound with `--name` needs no script. The log says
+`presence is not supported for this client` for a client whose process cannot be identified.
 
 ## Limits
 
