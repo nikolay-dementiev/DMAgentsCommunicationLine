@@ -385,5 +385,11 @@ public enum SchemaMigrations {
         CHECK (state = 'ended' OR client_pid IS NOT NULL)
       ) WITHOUT ROWID
       """
+    ],
+    expectedColumns: [
+      "presence": [
+        "principal", "client", "coverage", "session_id", "state", "turn", "client_pid",
+        "client_pid_start_ms", "reported_at_ms",
+      ]
     ])
 }
