@@ -30,3 +30,33 @@ enum Repository {
     }
   }
 }
+
+extension Repository {
+  /// The status numbers in the first column of the table under a heading of `docs/exit-codes.md`.
+  /// Rows of later tables under the same heading are ignored.
+  static func statuses(under heading: String, in path: String = "docs/exit-codes.md") throws
+    -> [Int32]
+  {
+    var inSection = false
+    var found: [Int32] = []
+    var seenTable = false
+    for line in try text(path).split(separator: "\n", omittingEmptySubsequences: false) {
+      if line.hasPrefix("## ") {
+        inSection = line == "## \(heading)"
+        seenTable = false
+        continue
+      }
+      guard inSection else { continue }
+      if line.hasPrefix("|") {
+        seenTable = true
+        let cell = line.split(separator: "|", omittingEmptySubsequences: false).dropFirst().first
+        if let number = cell.flatMap({ Int32($0.trimmingCharacters(in: .whitespaces)) }) {
+          found.append(number)
+        }
+      } else if seenTable, !line.isEmpty {
+        break
+      }
+    }
+    return found
+  }
+}
