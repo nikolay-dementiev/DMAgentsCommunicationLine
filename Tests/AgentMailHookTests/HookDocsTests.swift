@@ -74,15 +74,16 @@ struct HookDocsTests {
         #expect(line.first?.hasSuffix("/mail-hook") == true, "\(event): \(line)")
         let parsed = try HookArguments.parse(Array(line.dropFirst()))
         #expect(parsed.command.isHookEvent, "\(event): \(line)")
-        let limit = parsed.command == .stop ? 10 : (parsed.command == .sessionEnd ? 2 : 5)
+        let limit = [.stop: 10, .sessionEnd: 2, .turnEnded: 2][parsed.command] ?? 5
         #expect(timeout >= 2 && timeout <= max(limit, 5), "\(event) timeout \(timeout)")
         seen[parsed.client, default: []].insert(parsed.command)
       }
     }
     #expect(Set(seen.keys) == Set(ClientKind.allCases), "one entry per client")
     for (client, commands) in seen {
-      #expect(
-        commands == [.stop, .sessionStart, .prompt, .sessionEnd], "\(client): all four events")
+      var wanted: Set<HookArguments.Command> = [.stop, .sessionStart, .prompt, .sessionEnd]
+      if client == .claudeCode || client == .codex { wanted.insert(.turnEnded) }
+      #expect(commands == wanted, "\(client): its events")
     }
   }
 

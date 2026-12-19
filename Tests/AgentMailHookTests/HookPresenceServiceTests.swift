@@ -267,12 +267,13 @@ private struct World {
       input: { Data(input.utf8) }, commit: { true })
   }
 
-  private func bound(_ world: MailWorld) throws -> String {
+  private func bound(_ world: MailWorld, client: ClientKind = .claudeCode) throws -> String {
     let config = world.folder.file("cfg/wake.json")
     try FileManager.default.createDirectory(
       atPath: world.folder.file("cfg"), withIntermediateDirectories: true,
       attributes: [.posixPermissions: 0o700])
-    try WakeConfigStore(path: config).update { $0.agents = [world.binding] }
+    let binding = WakeBinding(client: client, folder: world.project, agent: world.binding.agent)
+    try WakeConfigStore(path: config).update { $0.agents = [binding] }
     return config
   }
 
@@ -393,5 +394,23 @@ private struct World {
     await service.stop()
     #expect(held.output == nil, "the ceiling forces nothing")
     #expect(counting.turns == ["idle"], "one report, idle: \(counting.turns)")
+  }
+
+  @Test func test_aClientWithoutPresence_doesNotAskForTheSettingsScript() async throws {
+    let world = try MailWorld()
+    let config = try bound(world, client: .qwenCode)
+    let runner = PresenceBreaker(.works)
+    let app = HookApp(
+      home: world.home, programs: "/abs/bin", runner: runner,
+      ancestry: Tree(hook: 50, client: 49), processID: 50)
+    let input = """
+      {"hook_event_name":"UserPromptSubmit","session_id":"s1","cwd":"\(world.project)"}
+      """
+
+    _ = await app.run(
+      ["prompt", "--client", "qwen-code", "--config", config], environment: [:],
+      input: { Data(input.utf8) }, commit: { true })
+
+    #expect(runner.arguments.isEmpty, "no script, no report: \(runner.arguments)")
   }
 }
