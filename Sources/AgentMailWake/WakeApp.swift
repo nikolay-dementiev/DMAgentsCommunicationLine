@@ -1,0 +1,87 @@
+import AgentMailAdapters
+import AgentMailDomain
+import AgentMailHook
+import AgentMailKit
+import AgentMailWakeState
+import Foundation
+
+/// What the commands of `mail-wake` need from the machine.
+public struct WakeAppDependencies: Sendable {
+  public var paths: WakePaths
+  public var now: @Sendable () -> Date
+  public var notifier: any Notifier
+  public var loadMaster: @Sendable () throws -> MasterFile
+  /// Starts the loop of `run`; nil where a test does not run one.
+  public var runLoop: (@Sendable () async -> Int32)?
+
+  public init(
+    paths: WakePaths, now: @escaping @Sendable () -> Date, notifier: any Notifier,
+    loadMaster: @escaping @Sendable () throws -> MasterFile,
+    runLoop: (@Sendable () async -> Int32)? = nil
+  ) {
+    self.paths = paths
+    self.now = now
+    self.notifier = notifier
+    self.loadMaster = loadMaster
+    self.runLoop = runLoop
+  }
+}
+
+/// The command line of `mail-wake`.
+public struct WakeApp: Sendable {
+  enum Exit: Int32 { case done = 0, failed = 1, usage = 2, refused = 3 }
+
+  let dependencies: WakeAppDependencies
+
+  public init(_ dependencies: WakeAppDependencies) {
+    self.dependencies = dependencies
+  }
+
+  public func run(_ arguments: [String]) async -> KitResult {
+    if arguments == ["--help"] {
+      return KitResult(stdout: WakeArguments.usage, stderr: "", status: 0)
+    }
+    if arguments == ["--version"] {
+      return KitResult(stdout: AgentMailVersion.current + "\n", stderr: "", status: 0)
+    }
+    let command: WakeCommand
+    do {
+      command = try WakeArguments.parse(arguments)
+    } catch let usage as WakeUsage {
+      return Self.say(usage.message + "\n" + WakeArguments.usage, .usage)
+    } catch {
+      return Self.say("\(error)\n", .failed)
+    }
+    switch command {
+    case .run:
+      guard let loop = dependencies.runLoop else {
+        return Self.say("run is not available here\n", .failed)
+      }
+      return KitResult(stdout: "", stderr: "", status: await loop())
+    case .notifyTest: return await notifyTest()
+    case .status(let json): return status(json: json)
+    case .pause(let target, let length): return pause(target, length)
+    case .resume(let target): return resume(target)
+    case .detail(let detail): return setDetail(detail)
+    }
+  }
+
+  static func say(_ text: String, _ exit: Exit) -> KitResult {
+    exit == .done
+      ? KitResult(stdout: text, stderr: "", status: 0)
+      : KitResult(stdout: "", stderr: text, status: exit.rawValue)
+  }
+
+  private func notifyTest() async -> KitResult {
+    let outcome = await dependencies.notifier.show(
+      title: "mail-wake test", body: "If you can read this, notifications reach you.")
+    switch outcome {
+    case .shown:
+      return Self.say(
+        "A test notification was sent. If you did not see it, check System Settings, "
+          + "Notifications, Script Editor.\n", .done)
+    case .failed(let category):
+      return Self.say("The notification could not be shown (\(category)).\n", .failed)
+    }
+  }
+}

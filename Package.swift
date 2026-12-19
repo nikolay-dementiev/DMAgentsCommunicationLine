@@ -19,6 +19,7 @@ let package = Package(
     .executable(name: "mail-status", targets: ["mail-status"]),
     .executable(name: "mail-retire", targets: ["mail-retire"]),
     .executable(name: "mail-hook", targets: ["mail-hook"]),
+    .executable(name: "mail-wake", targets: ["mail-wake"]),
   ],
   targets: [
     .target(name: "CommunicationLineDomain"),
@@ -169,6 +170,12 @@ let package = Package(
       dependencies: [
         "AgentMailDomain", "AgentMailApplication", "AgentMailAdapters", "AgentMailKit",
         "AgentMailHook", "AgentMailWakeState",
+      ]),
+    .executableTarget(
+      name: "mail-wake",
+      dependencies: [
+        "AgentMailWake", "AgentMailWakeState", "AgentMailKit", "AgentMailHook",
+        "AgentMailAdapters",
       ]),
     .testTarget(
       name: "AgentMailWakeTests",
