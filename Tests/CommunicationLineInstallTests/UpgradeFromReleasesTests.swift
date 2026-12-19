@@ -55,6 +55,23 @@ struct UpgradeFromReleasesTests {
     #expect(try Self.count("messages", in: layout.databaseURL) == 5, "the five messages")
   }
 
+  @Test func test_install_leavesAFileOfThePersonWithTheNameOfAStagingFile() throws {
+    let world = try MailWorld()
+    try FileManager.default.createDirectory(
+      at: world.bin, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+    let mine = world.bin.appendingPathComponent(".mail-hook.new")
+    try Data("kept".utf8).write(to: mine)
+
+    _ = try world.installer.install()
+
+    #expect(
+      (try? String(contentsOf: mine, encoding: .utf8)) == "kept",
+      "a file that the install did not create is not removed or replaced")
+    #expect(
+      FileManager.default.fileExists(atPath: world.bin.appendingPathComponent("mail-hook").path),
+      "and the program is still placed")
+  }
+
   private static func count(_ table: String, in database: URL) throws -> Int {
     var handle: OpaquePointer?
     guard sqlite3_open_v2(database.path, &handle, SQLITE_OPEN_READWRITE, nil) == SQLITE_OK else {
