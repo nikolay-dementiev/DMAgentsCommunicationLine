@@ -68,4 +68,42 @@ struct ClientProcessFinderTests {
     #expect(system.parent(of: 2_000_000_000) == nil, "a pid nobody has")
     #expect(system.executablePath(of: 2_000_000_000) == nil, "a pid nobody has")
   }
+
+  private func found(_ path: String, _ client: ClientKind) -> Int32? {
+    let table: [Int32: (parent: Int32, path: String)] = [
+      50: (49, "/bin/sh"), 49: (1, path),
+    ]
+    return ClientProcessFinder.find(from: 50, client: client, ancestry: FakeTree(table: table))
+  }
+
+  @Test(arguments: [
+    "/h/.local/share/claude/versions/2.1.352",
+    "/o/lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe",
+    "/Apps/claude.app/Contents/MacOS/claude",
+  ])
+  func test_theInstallShapesOfClaudeCode_areRecognised(path: String) {
+    #expect(found(path, .claudeCode) == 49, "\(path)")
+  }
+
+  @Test(arguments: [
+    "/x/versions/2.1.0", "/h/claude/versions", "/h/claude/versions/2.1.0/helper",
+    "/h/claude/versions/", "/h/claude/version/2.1.0", "/h/other/claude/versions",
+    "/h/claude.exe/versions/1", "/h/xclaude/versions/2.1.0", "/h/claude/versions/a/b",
+  ])
+  func test_nearMissesOfTheVersionedShape_areRefused(path: String) {
+    #expect(found(path, .claudeCode) == nil, "\(path)")
+  }
+
+  @Test(arguments: [
+    "/o/lib/node_modules/@openai/codex/vendor/aarch64-apple-darwin/bin/codex",
+    "/opt/homebrew/Caskroom/codex/0.179.0/bin/codex",
+  ])
+  func test_theInstallShapesOfCodex_areRecognised(path: String) {
+    #expect(found(path, .codex) == 49, "\(path)")
+  }
+
+  @Test func test_theVersionedShapeOfOneClient_isNotTheShapeOfAnother() {
+    #expect(found("/h/claude/versions/2.1.0", .codex) == nil, "claude's layout is not codex's")
+    #expect(found("/h/codex/versions/2.1.0", .claudeCode) == nil, "codex's is not claude's")
+  }
 }

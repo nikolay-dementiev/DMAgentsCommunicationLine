@@ -235,4 +235,107 @@ struct HookPresenceTests {
       setup.runner.calls.map(\.arguments).last?.contains("idle") == true,
       "the prompt's busy report is taken back: \(setup.runner.calls.map(\.arguments))")
   }
+
+  // MARK: - Compaction and turns that end without a stop
+
+  @Test func test_aSessionStartByCompaction_reportsNothing() async throws {
+    let setup = try Setup()
+    let result = await setup.run(
+      "session-start", event: "SessionStart", extra: #","source":"compact""#)
+
+    #expect(result.status == 0 && result.output == nil, "prints nothing")
+    #expect(setup.runner.calls.isEmpty, "the state before the compaction stays")
+  }
+
+  @Test(arguments: [
+    #","source":"startup""#, #","source":"resume""#, "", #","source":5"#, #","source":null"#,
+  ])
+  func test_anyOtherSessionStart_isReportedAsBefore(extra: String) async throws {
+    let setup = try Setup()
+    _ = await setup.run("session-start", event: "SessionStart", extra: extra)
+
+    #expect(setup.runner.calls.count == 1, "reported: \(extra)")
+  }
+
+  @Test(arguments: [
+    ("claude-code", "Interrupt"), ("claude-code", "StopFailure"), ("codex", "Interrupt"),
+  ])
+  func test_aTurnThatEndedWithoutAStop_isReportedIdle(client: String, event: String) async throws {
+    var setup = try Setup()
+    let name = client == "codex" ? "codex" : "claude"
+    setup.tree = FakeTree(table: [50: (49, "/bin/sh"), 49: (1, "/a/\(name)")])
+    try WakeConfigStore(path: setup.config).update {
+      $0.agents = [
+        WakeBinding(
+          client: ClientKind(rawValue: client) ?? .claudeCode, folder: setup.project,
+          agent: .commline(
+            name: "alice", binary: "/abs/commline", store: "/abs/store", tokenFile: "/abs/token",
+            stateDir: setup.folder.file("state")))
+      ]
+    }
+    let app = HookApp(
+      home: setup.folder.file("home"), programs: "/abs/bin", runner: setup.runner,
+      ancestry: setup.tree, processID: 50)
+    let secrets = ["error", "error_details", "last_assistant_message", "reason"]
+      .map { #","\#($0)":"SENTINEL-\#($0)""# }.joined()
+    let input =
+      #"{"hook_event_name":"\#(event)","session_id":"s1","cwd":"\#(setup.project)"\#(secrets)}"#
+
+    let result = await app.run(
+      ["turn-ended", "--client", client, "--config", setup.config], environment: [:],
+      input: { Data(input.utf8) }, commit: { true })
+
+    #expect(result.status == 0 && result.output == nil, "prints nothing, forces nothing")
+    #expect(
+      setup.runner.calls.map(\.arguments).map { Array($0.dropFirst(4)) }
+        == [
+          [
+            "presence", "report", "--client", client, "--coverage", "turn_end", "--session-id",
+            "s1",
+            "--state", "open", "--turn", "idle", "--client-pid", "49",
+          ]
+        ], "open, idle: \(setup.runner.calls.map(\.arguments))")
+    let everything = setup.runner.calls.flatMap(\.arguments).joined() + setup.generalLog
+    #expect(!everything.contains("SENTINEL"), "nothing of the failure text is passed on or logged")
+  }
+
+  @Test(arguments: [
+    ("codex", "StopFailure"), ("claude-code", "Stop"), ("claude-code", "SessionEnd"),
+    ("qwen-code", "Interrupt"), ("copilot-cli", "Interrupt"),
+  ])
+  func test_anEventOutsideTheClosedListOfTheClient_isRefusedAndNothingIsReported(
+    client: String, event: String
+  ) async throws {
+    let setup = try Setup()
+    let app = HookApp(
+      home: setup.folder.file("home"), programs: "/abs/bin", runner: setup.runner,
+      ancestry: setup.tree, processID: 50)
+    let input =
+      #"{"hook_event_name":"\#(event)","session_id":"s1","sessionId":"s1","cwd":"\#(setup.project)"}"#
+
+    let result = await app.run(
+      ["turn-ended", "--client", client, "--config", setup.config], environment: [:],
+      input: { Data(input.utf8) }, commit: { true })
+
+    #expect(result.status == 0 && result.output == nil, "silent")
+    #expect(setup.runner.calls.isEmpty, "\(client) \(event) is not a turn that ended")
+  }
+
+  @Test func test_aMissingSessionID_namesTheFieldOfTheClient() {
+    let data = Data(#"{"cwd":"/a"}"#.utf8)
+    do {
+      _ = try HookInput.event(data, event: .prompt, client: .copilotCli)
+      Issue.record("accepted")
+    } catch {
+      #expect("\(error)".contains("sessionId"), "\(error)")
+    }
+    do {
+      _ = try HookInput.event(
+        Data(#"{"sessionId":"-x","cwd":"/a"}"#.utf8), event: .prompt, client: .copilotCli)
+      Issue.record("accepted")
+    } catch {
+      #expect(
+        "\(error)".contains("sessionId"), "the fault names the field of this client: \(error)")
+    }
+  }
 }

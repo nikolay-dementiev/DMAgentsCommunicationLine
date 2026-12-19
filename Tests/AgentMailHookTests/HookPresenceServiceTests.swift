@@ -49,6 +49,22 @@ private final class PresenceBreaker: ProcessRunner, @unchecked Sendable {
   }
 }
 
+/// Counts the `--turn` of every report and answers it as a service would.
+private final class CountingRunner: ProcessRunner, @unchecked Sendable {
+  private let real = ProcessGroupRunner(groups: ProcessGroups())
+  private let lock = NSLock()
+  private var seen: [String] = []
+  var turns: [String] { lock.withLock { seen } }
+
+  func run(_ spec: ProcessSpec, timeout: Duration) async throws -> ProcessResult {
+    if spec.arguments.contains("presence") {
+      let turn = spec.arguments.firstIndex(of: "--turn").map { spec.arguments[$0 + 1] } ?? "?"
+      lock.withLock { seen.append(turn) }
+    }
+    return try await real.run(spec, timeout: timeout)
+  }
+}
+
 private struct World {
   let folder = TemporaryFolder()
   let service: CommlineTestService
@@ -91,14 +107,14 @@ private struct World {
 
   func event(
     _ command: String, name: String, runner: any ProcessRunner, session: String = "s1",
-    extra: String = ""
+    extra: String = "", raw: String = ""
   ) async -> HookApp.Result {
     let app = HookApp(
       home: folder.file("home"), programs: "/abs/bin", runner: runner,
       ancestry: Tree(hook: 50, client: sleeper.processIdentifier), processID: 50)
     let input = """
       {"hook_event_name":"\(name)","session_id":"\(session)","cwd":"\(project)",\
-      "transcript_path":"/t","stop_hook_active":false,"prompt":"\(extra)"}
+      "transcript_path":"/t","stop_hook_active":false,"prompt":"\(extra)"\(raw)}
       """
     return await app.run(
       [command, "--client", "claude-code", "--config", config], environment: [:],
@@ -287,5 +303,95 @@ private struct World {
     #expect(
       runner.arguments.contains("presence") && runner.arguments.contains("--client-pid"),
       "the session is reported through the channel of the settings: \(runner.arguments)")
+  }
+
+  // MARK: - Findings of the second gate
+
+  @Test func test_aCompactionInTheMiddleOfATurn_keepsTheSessionBusy() async throws {
+    let service = try await CommlineTestService.start()
+    let alice = try await service.addAgent(family: "fam", name: "alice")
+    let world = try World(service: service, alice: alice)
+    let runner = PresenceBreaker(.works)
+    _ = await world.event("prompt", name: "UserPromptSubmit", runner: runner)
+
+    _ = await world.event(
+      "session-start", name: "SessionStart", runner: runner, raw: #","source":"compact""#)
+    let after = try await world.reach()
+
+    await world.end()
+    await service.stop()
+    #expect(after.reach == "turn_end", "still mid-turn: \(after)")
+  }
+
+  @Test(arguments: ["Interrupt", "StopFailure"])
+  func test_aTurnThatEndsWithoutAStop_isNoLongerBusy(event: String) async throws {
+    let service = try await CommlineTestService.start()
+    let alice = try await service.addAgent(family: "fam", name: "alice")
+    let world = try World(service: service, alice: alice)
+    let runner = PresenceBreaker(.works)
+    _ = await world.event("prompt", name: "UserPromptSubmit", runner: runner)
+    let busy = try await world.reach()
+
+    let result = await world.event("turn-ended", name: event, runner: runner)
+    let after = try await world.reach()
+
+    await world.end()
+    await service.stop()
+    #expect(busy.reach == "turn_end", "busy first: \(busy)")
+    #expect(result.output == nil && result.status == 0, "prints nothing")
+    #expect(after.reach == "none" && after.state == "open", "idle after \(event): \(after)")
+  }
+
+  private func stopsAfter(
+    _ prepare: (CommlineTestService, World, CommlineTestService.Agent) async throws -> Void
+  ) async throws -> [[String]] {
+    let service = try await CommlineTestService.start()
+    let alice = try await service.addAgent(family: "fam", name: "alice")
+    let bob = try await service.addAgent(family: "fam", name: "bob")
+    let world = try World(service: service, alice: alice)
+    try await world.mail(from: bob)
+    _ = await world.event("stop", name: "Stop", runner: PresenceBreaker(.works))
+    try await prepare(service, world, bob)
+    let counting = CountingRunner()
+    let before = counting.turns.count
+    let second = await world.event("stop", name: "Stop", runner: counting)
+    await world.end()
+    await service.stop()
+    return [
+      counting.turns.dropFirst(before).map { $0 }, [second.output == nil ? "silent" : "forced"],
+    ]
+  }
+
+  @Test func test_aStopWithMailTheSessionKnows_makesOneReport_idle() async throws {
+    let seen = try await stopsAfter { _, _, _ in }
+
+    #expect(seen == [["idle"], ["silent"]], "one report, nothing forced: \(seen)")
+  }
+
+  @Test func test_aStopWithNewMail_makesOneReport_busy() async throws {
+    let seen = try await stopsAfter { _, world, bob in try await world.mail(from: bob) }
+
+    #expect(seen == [["busy"], ["forced"]], "one report, a turn forced: \(seen)")
+  }
+
+  @Test func test_aStopAtTheCeiling_makesOneReport_idle() async throws {
+    let service = try await CommlineTestService.start()
+    let alice = try await service.addAgent(family: "fam", name: "alice")
+    let bob = try await service.addAgent(family: "fam", name: "bob")
+    let world = try World(service: service, alice: alice)
+    for _ in 0..<HookLimits.blocksPerHour {
+      try await world.mail(from: bob)
+      let forced = await world.event("stop", name: "Stop", runner: PresenceBreaker(.works))
+      try #require(forced.output != nil, "a turn is forced below the ceiling")
+    }
+    try await world.mail(from: bob)
+    let counting = CountingRunner()
+
+    let held = await world.event("stop", name: "Stop", runner: counting)
+
+    await world.end()
+    await service.stop()
+    #expect(held.output == nil, "the ceiling forces nothing")
+    #expect(counting.turns == ["idle"], "one report, idle: \(counting.turns)")
   }
 }
