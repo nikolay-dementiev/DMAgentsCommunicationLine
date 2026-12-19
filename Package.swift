@@ -184,6 +184,7 @@ let package = Package(
         "AgentMailWake", "AgentMailWakeState", "AgentMailKit", "AgentMailAdapters",
         "AgentMailApplication", "AgentMailDomain", "AgentMailTestSupport",
       ]),
+    .testTarget(name: "DocumentsTests", dependencies: []),
     .testTarget(
       name: "AgentMailKitTests",
       dependencies: [
