@@ -7,7 +7,20 @@ public struct HookArguments: Sendable, Equatable {
     public let description: String
   }
 
-  public enum Command: String, Sendable { case stop, bind, unbind, check }
+  public enum Command: String, Sendable {
+    case stop, bind, unbind, check
+    case sessionStart = "session-start"
+    case prompt
+    case sessionEnd = "session-end"
+
+    /// A command the client runs by itself, that must end in time and never fail.
+    public var isHookEvent: Bool {
+      switch self {
+      case .stop, .sessionStart, .prompt, .sessionEnd: return true
+      case .bind, .unbind, .check: return false
+      }
+    }
+  }
 
   public let command: Command
   public let client: ClientKind
@@ -18,6 +31,7 @@ public struct HookArguments: Sendable, Equatable {
 
   public static let usage = """
     usage: mail-hook stop --client <claude-code|codex> --config <wake.json>
+           mail-hook session-start|prompt|session-end --client <c> --config <wake.json>
            mail-hook bind --config <wake.json> --client <c> --folder <dir>
                      (--as <name> [--settings-dir <d>] [--state-dir <d>]
                       | --name <n> --store <dir> --token-file <f> --commline <bin> [--state-dir <d>])
@@ -29,7 +43,7 @@ public struct HookArguments: Sendable, Equatable {
   private static func allowed(_ command: Command) -> Set<String> {
     let shared: Set<String> = ["--client", "--config"]
     switch command {
-    case .stop: return shared
+    case .stop, .sessionStart, .prompt, .sessionEnd: return shared
     case .unbind, .check: return shared.union(["--folder"])
     case .bind:
       return shared.union([
@@ -53,7 +67,7 @@ public struct HookArguments: Sendable, Equatable {
     guard let clientText = options["--client"], let client = ClientKind(rawValue: clientText),
       let config = options["--config"], config.hasPrefix("/")
     else { throw Fault(description: "--client and an absolute --config are needed\n\(usage)") }
-    if command != .stop, options["--folder"] == nil {
+    if !command.isHookEvent, options["--folder"] == nil {
       throw Fault(description: "--folder is needed\n\(usage)")
     }
     return HookArguments(command: command, client: client, config: config, options: options)

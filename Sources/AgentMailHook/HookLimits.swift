@@ -10,6 +10,8 @@ public enum HookLimits {
   public static let deadline = Duration.seconds(3)
   public static let scriptTimeout = Duration.milliseconds(800)
   public static let channelTimeout = Duration.milliseconds(1200)
+  /// One presence report, which runs before the state is written and the answer is printed.
+  public static let presenceTimeout = Duration.milliseconds(500)
 
   public static let inputBytes = 1_048_576
   public static let mailboxBytes = 8 * 1_048_576

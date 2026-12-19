@@ -17,6 +17,16 @@ public struct MailCounter: Sendable {
     public let stateDir: String
     /// Nil for a commline entry, which has no settings script.
     public let settingsDir: String?
+    /// The agent's commline channel, when it has one: presence is reported through it.
+    public let commline: AgentSettings.CommlineChannel?
+  }
+
+  /// Where an agent's commline channel is, or why it has none for the hook.
+  public enum Reach: Sendable, Equatable {
+    case commline(AgentSettings.CommlineChannel)
+    /// A file-only agent: nothing is reported for it.
+    case fileOnly
+    case unusable(String)
   }
 
   public enum Outcome: Sendable {
@@ -40,6 +50,33 @@ public struct MailCounter: Sendable {
     self.home = home
     self.runner = runner
     self.complain = complain
+  }
+
+  /// The commline channel of an agent, for the events that report presence. A facade agent's
+  /// settings are read from the script, as for a count.
+  public func reach(_ binding: WakeBinding) async -> Reach {
+    switch binding.agent {
+    case .commline(_, let binary, let store, let tokenFile, _):
+      return .commline(
+        AgentSettings.CommlineChannel(
+          binary: binary, store: store, principalID: "", tokenFile: tokenFile))
+    case .facade(let name, let settingsDir, let stateDir):
+      let bootstrap = stateDir ?? "\(home)/.local/state/agent-mail/\(name)"
+      if let reason = Self.unfit(stateDir: bootstrap) { return .unusable(reason) }
+      let request = AgentStackLoader.Request(
+        agent: name, home: home, settingsDir: settingsDir, stateDir: stateDir, operation: "hook",
+        scriptTimeout: scriptTimeout, channelTimeout: channelTimeout,
+        commlinePageLimit: 1, strictCursor: true)
+      switch await AgentStackLoader(runner: runner, complain: complain).load(request) {
+      case .untrustedState(let reason): return .unusable(reason)
+      case .noSettings(let reason, _): return .unusable("no settings: \(reason)")
+      case .loaded(let loaded):
+        guard loaded.resolution.source == .script else {
+          return .unusable("the settings did not come from the script")
+        }
+        return loaded.settings.commline.map { .commline($0) } ?? .fileOnly
+      }
+    }
   }
 
   public func count(_ binding: WakeBinding) async -> Outcome {
@@ -80,7 +117,8 @@ public struct MailCounter: Sendable {
         return .skipped(reason)
       }
       return await peek(
-        loaded.stack, stateDir: loaded.settings.stateDir, settingsDir: loaded.settingsDir)
+        loaded.stack, stateDir: loaded.settings.stateDir, settingsDir: loaded.settingsDir,
+        commline: loaded.settings.commline)
     }
   }
 
@@ -91,11 +129,13 @@ public struct MailCounter: Sendable {
     let stack = ChannelSetBuilder(
       runner: runner, timeout: channelTimeout, commlinePageLimit: 1, complain: complain
     ).build(settings: settings, events: events, routeOverride: nil)
-    return await peek(stack, stateDir: settings.stateDir, settingsDir: nil)
+    return await peek(
+      stack, stateDir: settings.stateDir, settingsDir: nil, commline: settings.commline)
   }
 
   private func peek(
-    _ stack: ChannelStack, stateDir: String, settingsDir: String?
+    _ stack: ChannelStack, stateDir: String, settingsDir: String?,
+    commline: AgentSettings.CommlineChannel?
   ) async -> Outcome {
     if let reason = Self.unfit(stateDir: stateDir) { return .skipped(reason) }
     // Counted as `agent-mail inbox` counts: a torn line stays for good and must not end the hook.
@@ -106,7 +146,7 @@ public struct MailCounter: Sendable {
       Waiting(
         keys: report.items.map(\.key.qualified), degraded: report.degraded.map(\.reason),
         unreadableLines: ledger.unreadableLines,
-        stateDir: stateDir, settingsDir: settingsDir))
+        stateDir: stateDir, settingsDir: settingsDir, commline: commline))
   }
 
   /// Why the files in a state folder cannot be used within the limits of the hook.
