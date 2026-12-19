@@ -64,13 +64,15 @@ public struct ProcessCommlineDirectory: CommlineDirectory {
     if result.timedOut {
       throw KitFailure(code: "commline_timeout", message: "commline did not answer in time")
     }
-    if result.truncated {
-      throw KitFailure(
-        code: "commline_failed",
-        message: "commline answered with more than \(CommlineChannel.outputLimit) bytes")
-    }
     switch result.status {
-    case 0: return try parse(result.stdout)
+    case 0:
+      guard !result.truncated else {
+        throw KitFailure(
+          code: "commline_failed",
+          message: "the commline answer is cut: longer than \(CommlineChannel.outputLimit) bytes, "
+            + "or left open")
+      }
+      return try parse(result.stdout)
     case 3:
       throw KitFailure(code: "commline_unreachable", message: "the commline service is not running")
     case 4, 5:

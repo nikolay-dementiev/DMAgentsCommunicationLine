@@ -3,10 +3,11 @@ import Testing
 
 private func copy(
   _ channel: ChannelID, id: String, subject: String = "s", body: String? = "b",
-  from: String = "peer", resolved: Bool = true, tag: String = "T", at: Int = 1
+  from: String = "peer", resolved: Bool = true, tag: String = "T", at: Int = 1, line: Int? = nil
 ) -> ChannelCopy {
   ChannelCopy(
-    channel: channel, key: ItemKey(mailID: id), reference: "r-\(id)", from: from,
+    channel: channel, key: ItemKey(mailID: id),
+    reference: line.map(String.init) ?? "r-\(id)", from: from,
     fromResolved: resolved, tag: tag, subject: subject, receivedMs: at, body: body, parsed: true)
 }
 
@@ -30,6 +31,45 @@ private func copy(
   @Test func itemsComeOldestFirst() {
     let items = ItemMerger.merge([copy(.file, id: b, at: 5), copy(.commline, id: a, at: 2)])
     #expect(items.map(\.key.value) == [a, b], "ordered by the earliest copy time")
+  }
+
+  /// A header time is another writer's clock; the cursor moves by lines.
+  @Test func itemsOfTheFileKeepItsOrderWhateverTheirTimesSay() {
+    let items = ItemMerger.merge([copy(.file, id: b, at: 9), copy(.file, id: a, at: 1)])
+    #expect(items.map(\.key.value) == [b, a], "the order the channel gave")
+  }
+
+  @Test func aCommlineOnlyItemTakesItsPlaceByTimeAndTheFileWinsATie() {
+    let c = "33333333-3333-3333-3333-333333333333"
+    let items = ItemMerger.merge([
+      copy(.file, id: a, at: 5), copy(.file, id: b, at: 3),
+      copy(.commline, id: c, at: 4),
+    ])
+    #expect(items.map(\.key.value) == [c, a, b], "before the first file item that is later")
+    let tie = ItemMerger.merge([copy(.file, id: b, at: 4), copy(.commline, id: a, at: 4)])
+    #expect(tie.map(\.key.value) == [b, a], "the file item first")
+  }
+
+  @Test func commlineItemsOfOneMomentKeepTheOrderOfTheService() {
+    let items = ItemMerger.merge([copy(.commline, id: b), copy(.commline, id: a)])
+    #expect(items.map(\.key.value) == [b, a], "not the order of the Mail-Id")
+  }
+
+  @Test func aJoinedItemHasThePlaceOfItsFileCopy() {
+    let items = ItemMerger.merge([
+      copy(.file, id: a, at: 5), copy(.file, id: b, at: 6), copy(.commline, id: b, at: 1),
+    ])
+    #expect(items.map(\.key.value) == [a, b], "its commline time does not move it up")
+  }
+
+  /// The line is the place in the file; which channel is listed first says nothing about it.
+  @Test func joinedItemsFollowTheirFileLinesEvenWhenCommlineComesFirst() {
+    let items = ItemMerger.merge([
+      copy(.commline, id: b), copy(.commline, id: a),
+      copy(.file, id: a, line: 9), copy(.file, id: b, line: 10),
+    ])
+    #expect(items.map(\.key.value) == [a, b], "line 9 before line 10")
+    #expect(items.map(\.channels) == [[.file, .commline], [.file, .commline]], "still joined")
   }
 
   @Test func sameMailIDWithDifferentBodyIsAConflictAndKeepsBothCopies() {

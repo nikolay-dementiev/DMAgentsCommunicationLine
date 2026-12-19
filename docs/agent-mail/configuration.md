@@ -49,3 +49,19 @@ route of a send (a mode that is not one of the three rejects the whole document)
   not exist; every entry is shown") and every entry is shown. The first `ack` creates it.
 - Lines are counted as `grep -c ''` counts them, so a mailbox that ends in CRLF has the same
   count as one that ends in LF, and a cursor one past the last line is reported as stale.
+
+## Trusted files and folders
+
+The settings folder and its view scripts, the state folder, the settings cache, the files of the mail
+hook and the `commline` program are used only when nobody else can change them. The file or folder
+itself must belong to the caller (the program may belong to root) and must not be writable by group
+or others. Every folder above it, up to `/`, must belong to the caller or to root and must not be
+writable by group or others: who can write a folder can replace what is in it. Two folders are
+accepted although others can write them: one with the sticky bit, such as `/tmp`, where nobody can
+rename what another user owns, and one that only the `admin` group can write besides its owner,
+because members of that group can become root. Links in a path are followed one step at a time: every
+link must belong to the caller or to root, and the folder of each step is checked. A relative path is
+taken from the current directory, with every folder above that. Access control lists are not read.
+
+A view script must not leave a background process holding its output: the answer then counts as cut
+and is not used. Redirect the output of such a process.

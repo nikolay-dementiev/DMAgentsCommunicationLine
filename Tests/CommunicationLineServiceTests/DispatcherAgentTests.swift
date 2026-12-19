@@ -2,7 +2,7 @@ import CommunicationLineWire
 import Foundation
 import Testing
 
-struct DispatcherAgentTests {
+@Suite(.timeLimit(.minutes(10))) struct DispatcherAgentTests {
   private struct World {
     let fixture: ServiceFixture
     let owner: String
@@ -148,15 +148,17 @@ struct DispatcherAgentTests {
     let fixture = world.fixture
     let bobToken = world.bob.token
     Thread.detachNewThread {
-      let response = fixture.call("wait", token: bobToken, ["timeout": .integer(30)])
+      let response = fixture.call("wait", token: bobToken, ["timeout": .integer(900)])
       outcome = (try? fixture.string(response, "outcome")) ?? "error"
       finished.signal()
     }
-    try await Task.sleep(for: .seconds(0.3))
+    nonisolated(unsafe) let runtime = fixture.runtime
+    let parked = await offPool { runtime.waitForParkedWaits(1, upTo: hangGuard) }
+    #expect(parked, "the wait parked before the mail was sent")
 
     _ = send(world, from: world.alice.token, to: [world.bob.id])
 
-    #expect(await signalled(finished, within: 10), "the waiter woke well before 30 s")
+    #expect(await signalled(finished), "the wait ended")
     #expect(outcome == "mail", "it woke because mail arrived")
   }
 

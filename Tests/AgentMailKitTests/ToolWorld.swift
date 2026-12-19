@@ -104,7 +104,8 @@ final class ToolWorld: @unchecked Sendable {
     clock: any WallClock = TickClock()
   ) async -> KitResult {
     await KitMain.execute(
-      tool: tool, arguments: arguments + ["--settings-dir", settingsDir], environment: [:],
+      tool: tool, arguments: arguments + ["--settings-dir", settingsDir] + patientChannels,
+      environment: [:],
       dependencies: dependencies(terminal: terminal, clock: clock))
   }
 

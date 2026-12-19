@@ -58,13 +58,15 @@ public struct Reconciler: Sendable {
         degraded.append(AgentDegradation(agent: "mailbox", reason: "\(path): \(error)"))
       }
     }
+    // The sender as a recipient's facade names it: a Mail-Id alone is not a message.
+    let everyone = members.map {
+      Peer(name: $0.name, role: $0.file?.role, principalID: $0.commline?.principalID, mode: $0.mode)
+    }
     // A Mail-Id belongs to its sender, so an entry of one sender is not the copy of another's.
     let inMailbox = Set(
       fileEntries.compactMap { entry -> ItemKey? in
         guard let id = entry.mailID?.lowercased() else { return nil }
-        let from = entry.header?.from
-        let sender = members.first(where: { $0.file?.role == from })?.name ?? from ?? "?"
-        return ItemKey(mailID: id, sender: sender)
+        return ItemKey(mailID: id, sender: entry.keySender(peers: everyone))
       })
 
     var pending: [String: [ChannelCopy]] = [:]
@@ -115,11 +117,9 @@ public struct Reconciler: Sendable {
       // Degraded above: nothing can be said about a channel or ledger that could not be read.
       guard let waiting = pending[recipient.name], !unreadableLedgers.contains(recipient.name)
       else { continue }
-      // The sender as the recipient's facade names it, because a Mail-Id alone is not a message.
-      let from = entry.header?.from
-      let sender = members.first(where: { $0.file?.role == from })?.name ?? from ?? "?"
+      let sender = entry.keySender(peers: everyone)
       let handled = ledgers[recipient.name]?.contains(ItemKey(mailID: id, sender: sender)) == true
-      if !waiting.contains(where: { $0.key.value == id && $0.from == sender }) && !handled {
+      if !waiting.contains(where: { $0.key.value == id && $0.key.sender == sender }) && !handled {
         findings.append(
           Finding(
             kind: "missing_commline_copy", mailID: id, agent: recipient.name,

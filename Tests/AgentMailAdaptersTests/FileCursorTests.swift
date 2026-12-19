@@ -142,6 +142,19 @@ private func key(_ id: String) -> ItemKey { ItemKey(mailID: id, sender: "bob") }
     }
   }
 
+  @Test func aPollingCallerIsToldOnceThatTheLastEntryMayBeCut() async throws {
+    folder.write("box/MAILBOX.md", "## 2026-10-17 09:00 [BETA -> ALPHA: T] s\n\nbody")
+    let complaints = Complaints()
+    let channel = makeChannel(folder, complain: { complaints.add($0) })
+
+    _ = try await channel.pending()
+    _ = try await channel.pending()
+
+    #expect(
+      complaints.all.filter { $0.contains("may be cut") }.count == 1,
+      "one warning for one entry: \(complaints.all)")
+  }
+
   @Test func aCursorThatIsNotANumberShowsEveryEntryAndIsReported() async throws {
     _ = mailbox([("ALPHA", ids[0]), ("ALPHA", ids[1])], to: folder)
     folder.write("box/ALPHA.seen", "12abc\n")

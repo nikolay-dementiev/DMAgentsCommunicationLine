@@ -1,3 +1,4 @@
+import AgentMailApplication
 import AgentMailAdapters
 import AgentMailKit
 import AgentMailTestSupport
@@ -5,11 +6,36 @@ import Foundation
 import Testing
 
 @Suite struct StatusToolTests {
+  /// Answers the first inbox listing as a call that ran out of time, as the process runner does
+  /// when it ends a child at its deadline; every other call goes to the real program.
+  private final class TimingOutOnce: ProcessRunner, @unchecked Sendable {
+    private let inner: any ProcessRunner
+    private let lock = NSLock()
+    private var spent = false
+
+    init(_ inner: any ProcessRunner) { self.inner = inner }
+
+    func run(_ spec: ProcessSpec, timeout: Duration) async throws -> ProcessResult {
+      let isFirstListing = lock.withLock { () -> Bool in
+        guard spec.arguments.contains("inbox"), !spent else { return false }
+        spent = true
+        return true
+      }
+      if isFirstListing {
+        return ProcessResult(
+          status: 143, stdout: Data(), stderr: Data(), timedOut: true, truncated: false)
+      }
+      return try await inner.run(spec, timeout: timeout)
+    }
+  }
+
   private func status(
-    _ family: RealFamily, _ extra: [String] = ["--json"], timeout: Int = 5
+    _ family: RealFamily, _ extra: [String] = ["--json"], timeout: Int = Int(hangGuard),
+    firstListingTimesOut: Bool = false
   ) async throws -> KitResult {
     let directory = try family.writeSettings()
     var dependencies = KitDependencies.live
+    if firstListingTimesOut { dependencies.runner = TimingOutOnce(dependencies.runner) }
     dependencies.terminal = ScriptedTerminal()
     return await KitMain.execute(
       tool: .status,
@@ -83,21 +109,17 @@ import Testing
     #expect(try channel(bob, "file")["unhandled"] as? Int == 1, "and counts its mail")
   }
 
-  @Test func aHungCommlineIsDegradedWithinTheChannelTimeout() async throws {
+  @Test func aCommlineCallThatRanOutOfTimeIsDegradedAndNamedAsTimedOut() async throws {
     let family = try await RealFamily()
-    let hung = family.folder.write("hung-commline", "#!/bin/sh\nsleep 300\n", mode: 0o755)
-    family.useCommlineBinary(hung)
-    let started = Date()
-    let result = try await status(family, ["--json"], timeout: 1)
-    // A hang guard: it spans a whole run, which a busy concurrency pool can stretch by seconds.
-    #expect(Date().timeIntervalSince(started) < 100, "the hung program does not hold the tool")
+    // The real hang of a program is covered where the limit is driven by hand; here the call comes
+    // back as one that was ended at its deadline, so no limit has to pass.
+    let result = try await status(family, ["--json"], firstListingTimesOut: true)
     #expect(result.status == 4, "degraded: \(result.stderr)")
     let alice = try agent(try document(result), "alice")
     #expect(try channel(alice, "commline")["health"] as? String == "degraded", "named as degraded")
     let detail = try channel(alice, "commline")["detail"] as? String ?? ""
     #expect(
-      detail.contains("timed out after 1.0 seconds") || detail.contains("timed out after 1s"),
-      "the timeout of one second that was asked for ended the call: \(detail)")
+      detail.contains("timed out"), "the call that ran out of time is named as such: \(detail)")
     #expect(try channel(alice, "file")["health"] as? String == "ok", "the other channel answers")
   }
 
@@ -162,7 +184,9 @@ import Testing
 
     let result = await KitMain.execute(
       tool: .status,
-      arguments: ["--settings-dir", directory, "--channel-timeout", "5", "--json"],
+      arguments: [
+        "--settings-dir", directory, "--channel-timeout", String(Int(hangGuard)), "--json",
+      ],
       environment: [:], dependencies: dependencies)
 
     #expect(result.status == 4, "degraded: \(result.stderr) \(result.stdout)")

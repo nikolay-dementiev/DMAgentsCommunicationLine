@@ -1,30 +1,7 @@
 import Foundation
 import Testing
 
-struct OwnerToolingEndToEndTests {
-  /// The `principal list` line of every principal, by id: the fields after the id.
-  private func lines(_ world: EndToEndWorld, family: String? = nil) async throws -> [String:
-    [String]]
-  {
-    var arguments = ["principal", "list"]
-    if let family { arguments += ["--family", family] }
-    let out = try world.require(await world.asOwner(arguments), "principal list").out
-    var byID: [String: [String]] = [:]
-    for line in out.split(separator: "\n") {
-      let fields = line.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
-      byID[fields[0]] = Array(fields.dropFirst())
-    }
-    return byID
-  }
-
-  private func waitUntilListening(_ world: EndToEndWorld, _ principal: Principal) async throws {
-    let deadline = Date().addingTimeInterval(10)
-    while try await lines(world)[principal.id]?.last?.hasPrefix("listening since ") != true {
-      try #require(Date() < deadline, "the waiter never showed as listening")
-      try await Task.sleep(for: .seconds(0.05))
-    }
-  }
-
+@Suite(.timeLimit(.minutes(10))) struct OwnerToolingEndToEndTests {
   @Test func test_theOwnerSeesWhoListens_andWhoHasMailThatNobodyIsWaitingFor() async throws {
     let world = try await EndToEndWorld.make()
     let alphaHead = try await world.enrol(family: "A", name: "alpha head", role: "head")
@@ -34,9 +11,9 @@ struct OwnerToolingEndToEndTests {
 
     let waiter = try world.spawn(["wait", "--until-mail"], token: alphaAgent.token)
     defer { waiter.terminate() }
-    try await waitUntilListening(world, alphaAgent)
+    try await world.waitUntilListening(alphaAgent)
 
-    let listening = try await lines(world)
+    let listening = try await world.principalLines()
     #expect(
       listening[alphaAgent.id]?.last?.hasPrefix("listening since ") == true,
       "the agent with a parked waiter is listening")
@@ -44,15 +21,16 @@ struct OwnerToolingEndToEndTests {
       #expect(listening[other.id]?.last == "not listening", "\(other.id) has no waiter")
     }
     #expect(
-      try await lines(world, family: "B").keys.sorted() == [betaAgent.id, betaHead.id].sorted(),
+      try await world.principalLines(family: "B").keys.sorted()
+        == [betaAgent.id, betaHead.id].sorted(),
       "the family filter keeps only family B")
 
     _ = try await world.send(from: alphaHead, to: alphaAgent, subject: "wake up")
 
-    #expect(await waiter.waitForExit(seconds: 10) == 0, "the mail ended the waiter")
+    #expect(await waiter.waitForExit() == 0, "the mail ended the waiter")
     #expect(
       waiter.standardOutput.trimmingCharacters(in: .newlines) == "mail", "it printed mail")
-    let after = try await lines(world)
+    let after = try await world.principalLines()
     #expect(after[alphaAgent.id]?.last == "not listening", "an ended waiter is not listening")
     #expect(after[alphaAgent.id]?.contains("pending 1") == true, "its mail is still pending")
     let health = try world.require(await world.asOwner(["health"]), "health").out
@@ -69,7 +47,7 @@ struct OwnerToolingEndToEndTests {
     try world.require(
       await world.run(["acknowledge", inbox[0]], token: alphaAgent.token), "acknowledge")
 
-    let done = try await lines(world)
+    let done = try await world.principalLines()
     #expect(done[alphaAgent.id]?.contains("pending 0") == true, "nothing is pending any more")
     let healthAfter = try world.require(await world.asOwner(["health"]), "health").out
     #expect(
@@ -108,6 +86,6 @@ struct OwnerToolingEndToEndTests {
         "invalid_name: name must not contain control, format or line separator characters, backticks, @ or $ (found `)"
       ),
       "the wire code and the rule are named: \(refused.err)")
-    #expect(try await lines(world).isEmpty, "nothing was created")
+    #expect(try await world.principalLines().isEmpty, "nothing was created")
   }
 }

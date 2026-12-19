@@ -7,7 +7,6 @@ import Testing
 /// umask of the test process, where it would change the mode of every folder other tests create at
 /// the same time.
 @Suite struct StoreUmaskEndToEndTests {
-  private static let serviceStartLimit: TimeInterval = 10
 
   /// `commline-service <folder>` started by a shell that has set `mask` first.
   private static func startService(under mask: mode_t, folder: String) throws -> Child {
@@ -33,7 +32,7 @@ import Testing
 
     let socket = folder + "/commline.sock"
     let started = await offPool {
-      let deadline = Date().addingTimeInterval(Self.serviceStartLimit)
+      let deadline = Date().addingTimeInterval(hangGuard)
       while !FileManager.default.fileExists(atPath: socket) && service.isRunning
         && Date() < deadline
       {
@@ -66,9 +65,14 @@ import Testing
 
       // One of them wins the folder and keeps running; the others stop at the lock, after they
       // have opened the store. A refusal that names anything else, such as an unreadable lock file, is a failed start.
+      let allButOneEnded = await offPool {
+        let deadline = Date().addingTimeInterval(hangGuard)
+        while services.filter(\.isRunning).count > 1, Date() < deadline { pause(milliseconds: 20) }
+        return services.filter(\.isRunning).count <= 1
+      }
+      #expect(allButOneEnded, "round \(round): the services that lost the lock ended")
       let losers = try await sequentially(services) { service in
-        let status = await service.waitForExit(seconds: 0.5)
-        return status == nil ? nil : service.standardError
+        service.isRunning ? nil : await service.waitForExit().map { _ in service.standardError }
       }
       for refusal in losers.compactMap({ $0 }) {
         #expect(

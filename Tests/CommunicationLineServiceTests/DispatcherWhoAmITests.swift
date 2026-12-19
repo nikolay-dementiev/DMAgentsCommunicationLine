@@ -3,7 +3,7 @@ import Foundation
 import Testing
 
 /// `whoami` answers a token about itself, in one shape for every kind of caller.
-struct DispatcherWhoAmITests {
+@Suite(.timeLimit(.minutes(10))) struct DispatcherWhoAmITests {
   private struct World {
     let fixture: ServiceFixture
     let owner: String
@@ -148,19 +148,16 @@ struct DispatcherWhoAmITests {
     let token = world.alpha.token
     let finished = DispatcherWhoAmITests.park(fixture, token: token)
 
-    // A hang guard: under a starved pool the loop below resumes late, and the answer is what counts.
-    let deadline = Date().addingTimeInterval(60)
-    var since: WireValue = .null
-    while since == .null, Date() < deadline {
-      since = try fixture.field(fixture.call("whoami", token: token), "listening_since_ms")
-      try await Task.sleep(for: .seconds(0.01))
-    }
+    nonisolated(unsafe) let runtime = fixture.runtime
+    let parked = await offPool { runtime.waitForParkedWaits(1, upTo: hangGuard) }
+    #expect(parked, "the wait parked")
+    let since = try fixture.field(fixture.call("whoami", token: token), "listening_since_ms")
     let betaView = try fixture.field(
       fixture.call("whoami", token: world.beta.token), "listening_since_ms")
     _ = fixture.call(
       "send", token: world.head.token,
       ["to": .array([.string(world.alpha.id)]), "subject": .string("s"), "body": .string("b")])
-    _ = await signalled(finished, within: 60)
+    _ = await signalled(finished)
     let after = try fixture.field(fixture.call("whoami", token: token), "listening_since_ms")
 
     guard case .integer = since else {
@@ -174,7 +171,7 @@ struct DispatcherWhoAmITests {
   private static func park(_ fixture: ServiceFixture, token: String) -> DispatchSemaphore {
     let finished = DispatchSemaphore(value: 0)
     Thread.detachNewThread {
-      _ = fixture.call("wait", token: token, ["timeout": .integer(30)])
+      _ = fixture.call("wait", token: token, ["timeout": .integer(900)])
       finished.signal()
     }
     return finished

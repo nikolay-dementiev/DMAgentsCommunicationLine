@@ -120,22 +120,21 @@ public struct CommlineChannel: Channel {
     let spec = ProcessSpec(
       executable: config.binary, arguments: arguments,
       environment: ["PATH": "/usr/bin:/bin", "LC_ALL": "C"], outputLimit: Self.outputLimit)
-    let result: ProcessResult
     do {
-      result = try await runner.run(spec, timeout: limit ?? timeout)
+      return try await runner.run(spec, timeout: limit ?? timeout)
     } catch {
       throw ChannelError.unavailable("cannot run commline: \(error)")
     }
-    if result.truncated {
-      throw ChannelError.unavailable(
-        "commline answered with more than can be read: longer than \(Self.outputLimit) bytes")
-    }
-    return result
   }
 
   func json(_ command: [String]) async throws -> [String: Any] {
     let result = try await execute(command)
     guard result.status == 0 else { throw CommlineFault.error(for: result, timeout: timeout) }
+    // Only an answer that is read is spoiled by a cut; elsewhere the exit status says enough.
+    if result.truncated {
+      throw ChannelError.unavailable(
+        "the commline answer is cut: longer than \(Self.outputLimit) bytes, or left open")
+    }
     guard let object = try? JSONSerialization.jsonObject(with: result.stdout),
       let document = object as? [String: Any]
     else { throw ChannelError.unavailable("commline answered with something that is not JSON") }

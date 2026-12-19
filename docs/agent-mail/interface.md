@@ -43,8 +43,20 @@ The message is for a person.
 | Code | Status | Meaning |
 |---|---|---|
 | `ambiguous_key` | 2 | Several senders have unhandled mail with this Mail-Id; type one of the `<mail-id>@<sender>` names the message lists |
-| `stale_settings` | 1 | `send` or `resend` of an agent with a file mailbox while the settings script fails and the cached settings are older than the master file or name a retired family; nothing was sent |
-| `state_dir_untrusted` | 1 | `state_dir` is a link, is not a folder, is not the caller's or is writable by group or others |
+| `stale_settings` | 1 | `send` of an agent with a file mailbox, or `resend` of a message whose only route is the file mailbox and whose copy is missing there, while the settings script fails and the cached settings are older than the master file or name a retired family; nothing was sent |
+| `state_dir_untrusted` | 1 | `state_dir` is a link, is not a folder, is not the caller's, is writable by group or others, or lies under such a folder (see [configuration](configuration.md#trusted-files-and-folders)) |
+
+While the settings are stale in that way, `resend` still sends the copies that do not need the file
+mailbox. A copy that would be written to the file mailbox is reported as `skipped` with the reason, and
+the status says that it is missing (3, or 1 when no copy is delivered).
+
+## Order of items
+
+`inbox` lists items in an order that acknowledgements can follow, and `wait` wakes with the first of
+it. Items with a copy in the file mailbox are listed in the order of their header lines there, whatever
+the header times say: the cursor moves by lines. Items that only commline holds are ordered by the time
+the service received them, ties in the order the service returns them, and each takes its place before
+the first file item with a later time. An item on both channels has the place of its file entry.
 
 ## Item keys
 

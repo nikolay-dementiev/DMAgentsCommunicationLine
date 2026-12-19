@@ -13,6 +13,7 @@ final class ManualWaiterTimekeeper: WaiterTimekeeper, @unchecked Sendable {
 
   private let lock = NSLock()
   private var current: Duration = .zero
+  private var begun = 0
   private var nextID = 0
   private var sleepers: [Int: Sleeper] = [:]
   private var cancelledSleeps: Set<Int> = []
@@ -21,8 +22,26 @@ final class ManualWaiterTimekeeper: WaiterTimekeeper, @unchecked Sendable {
 
   func now() -> Duration { lock.withLock { current } }
 
+  /// Returns once `count` sleeps have begun in all, however many of them have ended since.
+  func untilSleepsBegun(_ count: Int) async {
+    while lock.withLock({ begun }) < count {
+      try? await Task.sleep(for: .milliseconds(2))
+      if Task.isCancelled { return }
+    }
+  }
+
+  /// Returns when the number of sleeps in progress satisfies `condition`. A sleep that ends or is
+  /// cancelled gives no notice, so the count is read again until it does.
+  func untilSleepers(_ condition: (Int) -> Bool) async {
+    while !condition(lock.withLock { sleepers.count }) {
+      try? await Task.sleep(for: .milliseconds(2))
+      if Task.isCancelled { return }
+    }
+  }
+
   func sleep(for duration: Duration) async throws {
     let id = newID()
+    lock.withLock { begun += 1 }
     try await withTaskCancellationHandler {
       try await withCheckedThrowingContinuation {
         (continuation: CheckedContinuation<Void, Error>) in

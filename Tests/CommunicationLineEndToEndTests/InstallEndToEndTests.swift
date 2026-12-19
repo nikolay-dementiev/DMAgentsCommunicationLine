@@ -3,7 +3,7 @@ import CommunicationLineInstall
 import Foundation
 import Testing
 
-struct InstallEndToEndTests {
+@Suite(.timeLimit(.minutes(10))) struct InstallEndToEndTests {
   @Test func test_installAddWaitReadAcknowledgeUpgradeUninstallInstall() async throws {
     let world = try InstalledWorld()
 
@@ -22,13 +22,19 @@ struct InstallEndToEndTests {
 
     // 3. Bob's waiter parks; Alice sends; it wakes.
     let waiter = try world.spawn(["wait", "--until-mail"], tokenFile: bob.tokenFile)
-    try await Task.sleep(for: .seconds(0.7))
+    while !isListening(
+      principalFields(
+        in: try await world.run(["principal", "list"], tokenFile: world.layout.ownerTokenURL.path)
+          .out)[bob.principalID])
+    {
+      try await Task.sleep(for: .milliseconds(50))
+    }
     #expect(waiter.isRunning, "the waiter is parked")
     let sent = try await world.run(
       ["send", "--to", bob.principalID, "--subject", "hello", "--body", "text"],
       tokenFile: alice.tokenFile)
     #expect(sent.status == 0, "send: \(sent.err)")
-    #expect(await waiter.waitForExit(seconds: 10) == 0, "the waiter woke")
+    #expect(await waiter.waitForExit() == 0, "the waiter woke")
     #expect(waiter.standardOutput == "mail\n", "and said why")
 
     // 4. Read and acknowledge.
@@ -136,18 +142,18 @@ struct InstallEndToEndTests {
       Issue.record("expected the service-not-ready error, got \(String(describing: failure))")
       return
     }
-    let waits = world.readinessWait.durations
+    let waits = world.readinessWait.requests
     #expect(waits.count == 1, "the installer waited for the service once: \(waits)")
     #expect(
-      (waits.first ?? .infinity) < 1 + 5,
-      "the wait for a service that never answers ends near its 1 s limit: \(waits)")
+      (waits.first ?? .infinity) <= 1,
+      "the wait for a service that never answers is limited to the 1 s that was set: \(waits)")
     #expect(
       !FileManager.default.fileExists(atPath: world.layout.ownerTokenURL.path),
       "no owner token for a service that never started")
   }
 }
 
-struct MailProgramsEndToEndTests {
+@Suite(.timeLimit(.minutes(10))) struct MailProgramsEndToEndTests {
   /// Two agents who share one mailbox file, so that no service is needed for their mail.
   private func writeSettings(under home: URL) throws {
     let manager = FileManager.default
@@ -195,7 +201,12 @@ struct MailProgramsEndToEndTests {
     let waiter = try Child(
       agentMail, ["--as", "bob", "wait", "--poll-seconds", "0.3"], environment: environment)
     defer { if waiter.isRunning { waiter.terminate() } }
-    try await Task.sleep(for: .seconds(1.5))
+    while try await Child(
+      agentMail, ["--as", "bob", "wait", "--running"], environment: environment
+    ).waitForExit() != 0 {
+      try #require(waiter.isRunning, "the waiter ended: \(waiter.standardError)")
+      try await Task.sleep(for: .milliseconds(50))
+    }
     #expect(waiter.isRunning, "the waiter is parked: \(waiter.standardError)")
     let before = try fileNumber(agentMail)
 
@@ -208,8 +219,8 @@ struct MailProgramsEndToEndTests {
       agentMail,
       ["--as", "alice", "send", "--to", "bob", "--tag", "T", "--subject", "s", "--body-file", "-"],
       input: "x\n", environment: environment)
-    #expect(await send.waitForExit(seconds: 30) == 0, "sent: \(send.standardError)")
-    #expect(await waiter.waitForExit(seconds: 20) == 0, "it woke: \(waiter.standardError)")
+    #expect(await send.waitForExit() == 0, "sent: \(send.standardError)")
+    #expect(await waiter.waitForExit() == 0, "it woke: \(waiter.standardError)")
     #expect(
       waiter.standardOutput.contains("from alice: s"), "for that mail: \(waiter.standardOutput)")
     _ = try await world.uninstall(deleteData: true)
@@ -221,7 +232,7 @@ struct MailProgramsEndToEndTests {
 
     for name in MailLayout.programNames {
       let child = try Child(MailLayout(home: world.home.url).program(name), ["--version"])
-      #expect(await child.waitForExit(seconds: 30) == 0, "\(name): \(child.standardError)")
+      #expect(await child.waitForExit() == 0, "\(name): \(child.standardError)")
       #expect(child.standardOutput == "\(ProductVersion.current)\n", "\(name)")
     }
     _ = try await world.uninstall(deleteData: true)

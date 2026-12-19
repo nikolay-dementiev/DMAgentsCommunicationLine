@@ -42,7 +42,7 @@ private enum Reference {
   }
 }
 
-@Suite(.serialized) struct ReferenceScriptsTests {
+@Suite(.serialized, .timeLimit(.minutes(10))) struct ReferenceScriptsTests {
   @Test func theFixturesAreTheReferenceScripts() throws {
     #expect(
       try Reference.sha256("file-mailbox-wait.sh")
@@ -73,7 +73,7 @@ private enum Reference {
 
     try await sendToAlice("first")
     let wake = try Reference.start("file-mailbox-wait.sh", arguments: ["ALPHA"], world: world)
-    let wokenOutcome = await wake.wait(seconds: 10)
+    let wokenOutcome = await wake.outcomeOnExit()
     let woken = try #require(wokenOutcome, "the reference waiter sees the facade entry")
     #expect(woken.status == 0, "reference wait exits 0: \(woken.stderr)")
     #expect(woken.stdout.contains("MAIL for ALPHA:"), "the header is printed: \(woken.stdout)")
@@ -98,7 +98,7 @@ private enum Reference {
 
     try await sendToAlice("second")
     let seen = try Reference.start("file-mailbox-seen.sh", arguments: ["ALPHA"], world: world)
-    let markedOutcome = await seen.wait(seconds: 10)
+    let markedOutcome = await seen.outcomeOnExit()
     let marked = try #require(markedOutcome, "the seen script ends")
     #expect(marked.status == 0, "seen exits 0: \(marked.stderr)")
     #expect(

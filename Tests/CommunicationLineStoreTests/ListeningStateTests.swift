@@ -4,7 +4,7 @@ import CommunicationLineStore
 import Foundation
 import Testing
 
-@Suite struct ListeningStateTests {
+@Suite(.timeLimit(.minutes(10))) struct ListeningStateTests {
   /// Parks `token` in a wait on another thread; returns once the quota counts one more place.
   ///
   /// The wait lasts `seconds` or until the returned token is cancelled, so what a
@@ -13,30 +13,25 @@ import Testing
   /// out on that clock ends at its next look, which is the race this value closes.
   @discardableResult
   private func park(
-    _ fixture: MessagingFixture, token: CredentialToken, seconds: TimeInterval = 600
-  ) async throws -> WaitCancellation {
+    _ fixture: MessagingFixture, token: CredentialToken, seconds: TimeInterval = 900
+  ) async throws -> (cancellation: WaitCancellation, ended: DispatchSemaphore) {
     nonisolated(unsafe) let messages = fixture.messages
     let cancellation = WaitCancellation()
+    let ended = DispatchSemaphore(value: 0)
     let before = fixture.waitQuota.activeCount
     Thread.detachNewThread {
       _ = try? messages.wait(token: token, timeout: seconds, cancellation: cancellation)
+      ended.signal()
     }
     let quota = fixture.waitQuota
-    let parked = await poll(within: 5) { quota.activeCount != before }
-    try #require(parked, "the waiter never parked")
-    return cancellation
-  }
-
-  private func waitUntilIdle(_ fixture: MessagingFixture) async throws {
-    let quota = fixture.waitQuota
-    let idle = await poll(within: 5) { quota.activeCount == 0 }
-    try #require(idle, "the waiter never ended")
+    try await fixture.waitUntilParked { _ in quota.activeCount != before }
+    return (cancellation, ended)
   }
 
   @Test func test_aParkedWait_makesItsPrincipalListening_sinceTheTimeItStarted() async throws {
     let fixture = try MessagingFixture(arrival: InProcessMailArrival())
     let parked = try await park(fixture, token: fixture.alphaPeerToken)
-    defer { parked.cancel() }
+    defer { parked.cancellation.cancel() }
 
     #expect(
       fixture.waitQuota.listeningSince(fixture.alphaPeer.id) == fixture.clock.now(),
@@ -51,8 +46,9 @@ import Testing
 
   @Test func test_whenTheWaitEnds_thePrincipalIsNoLongerListening() async throws {
     let fixture = try MessagingFixture(arrival: InProcessMailArrival())
-    try await park(fixture, token: fixture.alphaPeerToken, seconds: 0.3)
-    try await waitUntilIdle(fixture)
+    nonisolated(unsafe) let messages = fixture.messages
+    let token = fixture.alphaPeerToken
+    try await offPool { _ = try messages.wait(token: token, timeout: 0.3) }
 
     #expect(
       fixture.waitQuota.listeningSince(fixture.alphaPeer.id) == nil,
@@ -71,16 +67,14 @@ import Testing
     let oldest = try await park(fixture, token: fixture.alphaPeerToken)
     fixture.clock.instant = first.addingTimeInterval(60)
     let youngest = try await park(fixture, token: fixture.alphaPeerToken)
-    defer { youngest.cancel() }
+    defer { youngest.cancellation.cancel() }
 
     #expect(
       fixture.waitQuota.listeningSince(fixture.alphaPeer.id) == first,
       "the oldest parked wait decides the time")
 
-    oldest.cancel()
-    let quota = fixture.waitQuota
-    let ended = await poll(within: 5) { quota.activeCount <= 1 }
-    try #require(ended, "the first wait never ended")
+    oldest.cancellation.cancel()
+    try #require(await signalled(oldest.ended), "the first wait ended")
     #expect(
       fixture.waitQuota.listeningSince(fixture.alphaPeer.id) == first.addingTimeInterval(60),
       "when the oldest wait ends, the younger one decides")

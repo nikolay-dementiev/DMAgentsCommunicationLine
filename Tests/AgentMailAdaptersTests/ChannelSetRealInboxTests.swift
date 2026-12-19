@@ -36,13 +36,13 @@ private struct World {
       config: AgentSettings.CommlineChannel(
         binary: service.commlineBinary, store: service.store, principalID: agent.principalID,
         tokenFile: agent.tokenFile),
-      peers: peers, runner: FoundationProcessRunner(), timeout: .seconds(10))
+      peers: peers, runner: FoundationProcessRunner(), timeout: .seconds(hangGuard))
   }
 
   private func file(role: String, peers: [Peer]) -> FileMailboxChannel {
     FileMailboxChannel(
       config: fileConfig(folder, role: role), peers: peers, timeZone: utc, now: { fixedNow },
-      writer: SingleWriteEntryWriter(), lockTimeout: 5)
+      writer: SingleWriteEntryWriter(), lockTimeout: hangGuard)
   }
 
   private var bobAsSeenByAlice: Peer {
@@ -59,7 +59,7 @@ private struct World {
       outbox: JSONOutbox(directory: folder.file("alice/outbox")),
       ledger: JSONLLedger(
         path: folder.file("alice/ledger.jsonl"), lockPath: folder.file("alice/l.lock")),
-      events: Events(), clock: Clock1(), timeout: .seconds(10))
+      events: Events(), clock: Clock1(), timeout: .seconds(hangGuard))
     _ = try await set.send(to: "bob", tag: "INFO", subject: "Hi", body: "hello bob", mailID: mailID)
   }
 
@@ -68,7 +68,7 @@ private struct World {
     return ChannelSet(
       channels: [file(role: "BETA", peers: peers), commline(bob, peers: peers)], peers: peers,
       outbox: JSONOutbox(directory: folder.file("bob/outbox")),
-      ledger: bobLedger, events: events ?? bobEvents, clock: Clock1(), timeout: .seconds(10))
+      ledger: bobLedger, events: events ?? bobEvents, clock: Clock1(), timeout: .seconds(hangGuard))
   }
 
   var bobLedger: JSONLLedger {

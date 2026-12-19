@@ -43,6 +43,10 @@ func sequentially<Element, Value>(
   return values
 }
 
+/// The longest any wait for an event lasts. It only keeps a broken test from hanging: a slow
+/// machine does not come near it, so it never decides a result.
+let hangGuard: Double = 600
+
 /// A running child with its captured output.
 final class Child: @unchecked Sendable {
   let process = Process()
@@ -50,7 +54,7 @@ final class Child: @unchecked Sendable {
   fileprivate var out = Data()
   fileprivate var err = Data()
   private let finished = DispatchSemaphore(value: 0)
-  private let readersDone = DispatchSemaphore(value: 0)
+  private let readers = DispatchGroup()
   private let stdoutPipe = Pipe()
   private let stderrPipe = Pipe()
   private let stdinPipe = Pipe()
@@ -63,11 +67,22 @@ final class Child: @unchecked Sendable {
   /// `environment` replaces the environment of the caller when given.
   init(
     _ executable: URL, _ arguments: [String], input: String = "",
-    environment: [String: String]? = nil
+    environment: [String: String]? = nil,
+    directory: URL? = nil
   ) throws {
     try HostCommandGuard.check(arguments)
+    // Foundation raises an exception, which ends the whole test process, for a directory that is
+    // not a folder path.
+    if let directory {
+      var isFolder: ObjCBool = false
+      guard directory.isFileURL, !directory.path.isEmpty,
+        FileManager.default.fileExists(atPath: directory.path, isDirectory: &isFolder),
+        isFolder.boolValue
+      else { throw ProcessError.didNotStart("the working directory is not a folder: \(directory)") }
+    }
     process.executableURL = executable
     process.arguments = arguments
+    process.currentDirectoryURL = directory
     if let environment { process.environment = environment }
     process.standardOutput = stdoutPipe
     process.standardError = stderrPipe
@@ -84,26 +99,28 @@ final class Child: @unchecked Sendable {
   private func drain(_ pipe: Pipe, into buffer: ReferenceWritableKeyPath<Child, Data>) {
     let handle = pipe.fileHandleForReading
     nonisolated(unsafe) let target = buffer
+    readers.enter()
     Thread.detachNewThread { [self] in
       while true {
         let chunk = handle.availableData
         if chunk.isEmpty { break }
         lock.withLock { self[keyPath: target].append(chunk) }
       }
-      readersDone.signal()
+      readers.leave()
     }
   }
 
-  /// The exit status, or nil when the child is still running after `seconds`.
-  func waitForExit(seconds: TimeInterval) -> Int32? {
+  /// The exit status once the child has ended and all it wrote is read; nil when it is still
+  /// running after `seconds`.
+  func waitForExit(seconds: TimeInterval = hangGuard) -> Int32? {
     guard finished.wait(timeout: .now() + seconds) == .success else { return nil }
     finished.signal()
     // Both output pipes reach their end once the child is gone; wait for what it wrote.
-    for _ in 0..<2 { _ = readersDone.wait(timeout: .now() + 5) }
+    guard readers.wait(timeout: .now() + hangGuard) == .success else { return nil }
     return process.terminationStatus
   }
 
-  func waitForExit(seconds: TimeInterval) async -> Int32? {
+  func waitForExit(seconds: TimeInterval = hangGuard) async -> Int32? {
     await offPool { self.waitForExit(seconds: seconds) }
   }
 

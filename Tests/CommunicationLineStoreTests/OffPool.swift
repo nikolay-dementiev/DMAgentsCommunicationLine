@@ -18,8 +18,12 @@ func offPool<Value: Sendable>(_ work: @escaping @Sendable () throws -> Value) as
   try await offPool { Result { try work() } }.get()
 }
 
+/// The longest any wait for an event lasts. It only keeps a broken test from hanging: a slow
+/// machine does not come near it, so it never decides a result.
+let hangGuard: Double = 600
+
 /// Whether `semaphore` is signalled within `seconds`, waiting on a dispatch thread.
-func signalled(_ semaphore: DispatchSemaphore, within seconds: Double) async -> Bool {
+func signalled(_ semaphore: DispatchSemaphore, within seconds: Double = hangGuard) async -> Bool {
   await offPool { semaphore.wait(timeout: .now() + seconds) == .success }
 }
 
@@ -32,21 +36,6 @@ extension MessageService {
     return try await offPool {
       try service.wait(token: token, timeout: timeout, cancellation: cancellation)
     }
-  }
-}
-
-/// Polls `condition` every few milliseconds on a thread of its own, so that how soon it notices
-/// does not depend on how busy the concurrency pool is. False when `seconds` pass first.
-func poll(within seconds: TimeInterval, until condition: @escaping @Sendable () -> Bool) async
-  -> Bool
-{
-  await offPool {
-    let deadline = Date().addingTimeInterval(seconds)
-    while !condition() {
-      if Date() >= deadline { return false }
-      Thread.sleep(forTimeInterval: 0.005)
-    }
-    return true
   }
 }
 

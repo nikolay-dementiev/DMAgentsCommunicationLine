@@ -4,7 +4,7 @@ import Testing
 
 /// The health document lists every principal with its presence, read from the same place as
 /// `principal.list`, so the two cannot disagree.
-struct HealthPresenceTests {
+@Suite(.timeLimit(.minutes(10))) struct HealthPresenceTests {
   private struct World {
     let fixture: ServiceFixture
     let owner: String
@@ -43,20 +43,17 @@ struct HealthPresenceTests {
     let finished = DispatchSemaphore(value: 0)
     let fixture = world.fixture
     Thread.detachNewThread {
-      _ = fixture.call("wait", token: token, ["timeout": .integer(30)])
+      _ = fixture.call("wait", token: token, ["timeout": .integer(900)])
       finished.signal()
     }
     return finished
   }
 
-  private func waitUntilListening(_ world: World, _ id: String) async throws {
-    let deadline = Date().addingTimeInterval(10)
-    while listeningSince(
-      of: id, in: try principals(world.fixture.call("health", token: world.owner))) == .null
-    {
-      try #require(Date() < deadline, "the wait never showed as listening")
-      try await Task.sleep(for: .seconds(0.01))
-    }
+  /// Returns once `count` waits are parked in the service; a parked wait shows as listening.
+  private func waitUntilParked(_ world: World, _ count: Int = 1) async throws {
+    nonisolated(unsafe) let runtime = world.fixture.runtime
+    let parked = await offPool { runtime.waitForParkedWaits(count, upTo: hangGuard) }
+    try #require(parked, "the wait never parked")
   }
 
   @Test func test_health_listsThePrincipalsExactlyAsPrincipalList() throws {
@@ -89,7 +86,7 @@ struct HealthPresenceTests {
   @Test func test_health_showsAParkedWaitAsListening_andEndingItClearsIt() async throws {
     let world = try makeWorld()
     let finished = park(world, token: world.alpha.token)
-    try await waitUntilListening(world, world.alpha.id)
+    try await waitUntilParked(world)
 
     let items = try principals(world.fixture.call("health", token: world.owner))
     #expect(
@@ -101,7 +98,7 @@ struct HealthPresenceTests {
     _ = world.fixture.call(
       "send", token: world.alphaHead.token,
       ["to": .array([.string(world.alpha.id)]), "subject": .string("s"), "body": .string("b")])
-    #expect(await signalled(finished, within: 10), "mail ended the wait")
+    #expect(await signalled(finished), "mail ended the wait")
     let after = try principals(world.fixture.call("health", token: world.owner))
     #expect(
       listeningSince(of: world.alpha.id, in: after) == .null, "an ended wait is not listening")
@@ -110,15 +107,10 @@ struct HealthPresenceTests {
   @Test func test_health_reportsTheOldestOfTwoWaitsOfOnePrincipal() async throws {
     let world = try makeWorld()
     let first = park(world, token: world.alpha.token)
-    try await waitUntilListening(world, world.alpha.id)
+    try await waitUntilParked(world)
     world.fixture.clock.advance(seconds: 10)
     let second = park(world, token: world.alpha.token)
-    // A wait that is still running 0.3 s after it started has parked: it would have ended at once
-    // with too_many_waiters, or with mail, otherwise. Nothing else shows a second wait of the
-    // same principal, and probing with a third wait would take the place that second one needs.
-    try await Task.sleep(for: .seconds(0.3))
-    let secondEnded = await signalled(second, within: 0)
-    try #require(!secondEnded, "the second wait is still parked")
+    try await waitUntilParked(world, 2)
 
     let items = try principals(world.fixture.call("health", token: world.owner))
 
@@ -126,7 +118,7 @@ struct HealthPresenceTests {
       listeningSince(of: world.alpha.id, in: items) == .integer(1_800_000_000_000),
       "listening since the oldest wait, not the newest")
     world.fixture.runtime.cancelWaits()
-    #expect(await signalled(first, within: 10), "the first wait ended")
-    #expect(await signalled(second, within: 10), "the second wait ended")
+    #expect(await signalled(first), "the first wait ended")
+    #expect(await signalled(second), "the second wait ended")
   }
 }

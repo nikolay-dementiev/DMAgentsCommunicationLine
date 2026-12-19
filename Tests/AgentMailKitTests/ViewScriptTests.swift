@@ -251,7 +251,7 @@ import Testing
     #expect(output.status == 0, "env -i PATH=/usr/bin:/bin works: \(output.stderr)")
     // A hang guard, not a speed budget: the wall time of a child under a parallel test run says
     // little about its cost, so the measured time is printed below instead.
-    #expect(output.seconds < 20.0, "one call took \(output.seconds) s")
+    #expect(output.seconds < hangGuard, "one call took \(output.seconds) s")
     print("view script call: \(output.seconds) s")
   }
 }

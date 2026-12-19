@@ -61,9 +61,9 @@ import Testing
       var full = ["--store", copy.store]
       if let token { full += ["--token-file", copy.token(token)] }
       let child = try Child(try builtExecutable("commline"), full + arguments)
-      guard let status = child.waitForExit(seconds: 30) else {
+      guard let status = child.waitForExit() else {
         child.terminate()
-        throw ProcessError.didNotStart("commline \(arguments) did not finish in 30 s")
+        throw ProcessError.didNotStart("commline \(arguments) did not finish")
       }
       return (status, child.standardOutput.trimmingCharacters(in: .newlines), child.standardError)
     }
@@ -90,7 +90,7 @@ import Testing
   private func sql(_ database: String, _ statement: String) async throws -> String {
     try await offPool {
       let child = try Child(URL(fileURLWithPath: "/usr/bin/sqlite3"), [database, statement])
-      guard child.waitForExit(seconds: 30) == 0 else {
+      guard child.waitForExit() == 0 else {
         throw ProcessError.didNotStart("sqlite3 failed: \(child.standardError)")
       }
       return child.standardOutput.trimmingCharacters(in: .newlines)
@@ -102,7 +102,7 @@ import Testing
     let child = try Child(try builtExecutable("commline-service"), [copy.store])
     let socket = copy.store + "/commline.sock"
     let up = await offPool {
-      let deadline = Date().addingTimeInterval(20)
+      let deadline = Date().addingTimeInterval(hangGuard)
       while !socketAccepts(socket), child.isRunning, Date() < deadline { pause(milliseconds: 20) }
       return socketAccepts(socket)
     }
@@ -190,7 +190,7 @@ import Testing
     #expect(readByLead.status == 0, "the lead still reads its family's mail: \(readByLead.err)")
 
     service.terminate()
-    _ = await service.waitForExit(seconds: 10)
+    _ = await service.waitForExit()
     let grant = """
       SELECT count(*) FROM read_grants WHERE reader = '\(lead)' AND target_kind = 'family' \
       AND target = 'fam' AND revoked_at_ms IS NULL AND expires_at_ms IS NULL

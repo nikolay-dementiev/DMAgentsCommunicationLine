@@ -28,7 +28,7 @@ struct BlockingPrimitiveGuardTests {
   /// reported, because only these exact lines are allowed.
   static let lineAllowList: [String: [String: String]] = [
     "Tests/AgentMailAdaptersTests/HardDeadlineExpiryTests.swift": [
-      "fallback: .milliseconds(100), kill: { _ = release.wait(timeout: .now() + 30) },":
+      "fallback: .milliseconds(100), kill: { _ = release.wait(timeout: .now() + 3600) },":
         "runs on the detached thread that plays the expiring program"
     ],
     "Tests/CommunicationLineInstallTests/HostServicesTests.swift": [
@@ -54,11 +54,8 @@ struct BlockingPrimitiveGuardTests {
       "let early = reading.wait(timeout: .now() + 0.3) == .success":
         "inside the off-pool closure that also lets the sender commit",
     ],
-    "Tests/CommunicationLineStoreTests/MessageWaitTests.swift": [
-      "Thread.sleep(forTimeInterval: 0.05)": "the signal helper sleeps on a detached thread"
-    ],
     "Tests/CommunicationLineServiceTests/DeadlineIndependenceTests.swift": [
-      "DispatchQueue.global().async { [release] in _ = release.wait(timeout: .now() + 60) }":
+      "DispatchQueue.global().async { [release] in _ = release.wait(timeout: .now() + 3600) }":
         "fills the shared dispatch queue on purpose; it never blocks the concurrency pool"
     ],
   ]
@@ -124,7 +121,7 @@ struct BlockingPrimitiveGuardTests {
   ) throws -> [String] {
     var found: [String] = []
     for path in try scannedFiles(root: root) where allowList[path] == nil {
-      let text = try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
+      let text = try Self.sourceText(root.appendingPathComponent(path))
       let allowed = allowedLines[path] ?? [:]
       let source = text.split(separator: "\n", omittingEmptySubsequences: false)
       for hit in hits(in: text) {
@@ -134,6 +131,20 @@ struct BlockingPrimitiveGuardTests {
       }
     }
     return found
+  }
+
+  /// A read that a signal interrupted is read again; nothing else is retried.
+  private static func sourceText(_ url: URL) throws -> String {
+    while true {
+      do {
+        return try String(contentsOf: url, encoding: .utf8)
+      } catch let error as CocoaError {
+        let underlying = (error as NSError).userInfo[NSUnderlyingErrorKey] as? NSError
+        guard underlying?.domain == NSPOSIXErrorDomain, underlying?.code == Int(EINTR) else {
+          throw error
+        }
+      }
+    }
   }
 
   // MARK: - The repository

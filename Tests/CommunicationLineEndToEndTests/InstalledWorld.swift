@@ -50,23 +50,18 @@ final class ProcessLaunchd: LaunchdControl, @unchecked Sendable {
       return child
     }
     running?.terminate()
-    _ = running?.waitForExit(seconds: 10)
+    _ = running?.waitForExit()
   }
 }
 
-/// The real socket readiness, with the duration of each wait recorded.
+/// The real socket readiness, with the limit of each wait recorded.
 final class TimedReadiness: ServiceReadiness, @unchecked Sendable {
   private let lock = NSLock()
   private var recorded: [TimeInterval] = []
-  var durations: [TimeInterval] { lock.withLock { recorded } }
+  var requests: [TimeInterval] { lock.withLock { recorded } }
 
   func waitUntilAnswering(socket: URL, within seconds: TimeInterval) throws {
-    let started = ContinuousClock.now
-    defer {
-      let elapsed = ContinuousClock.now - started
-      let value = Double(elapsed.components.seconds) + Double(elapsed.components.attoseconds) / 1e18
-      lock.withLock { recorded.append(value) }
-    }
+    lock.withLock { recorded.append(seconds) }
     try SocketReadiness().waitUntilAnswering(socket: socket, within: seconds)
   }
 }
@@ -79,7 +74,7 @@ final class InstalledWorld: @unchecked Sendable {
   private let programs: URL
   private let readinessSeconds: TimeInterval
 
-  init(startsService: Bool = true, readinessSeconds: TimeInterval = 15) throws {
+  init(startsService: Bool = true, readinessSeconds: TimeInterval = hangGuard) throws {
     try FileManager.default.createDirectory(at: home.url, withIntermediateDirectories: true)
     layout = HostLayout(home: home.url)
     launchd = ProcessLaunchd(startsService: startsService)
@@ -165,9 +160,9 @@ final class InstalledWorld: @unchecked Sendable {
     -> (status: Int32, out: String, err: String)
   {
     let child = try spawn(arguments, tokenFile: tokenFile)
-    guard let status = child.waitForExit(seconds: 30) else {
+    guard let status = child.waitForExit() else {
       child.terminate()
-      throw ProcessError.didNotStart("commline \(arguments) did not finish in 30 s")
+      throw ProcessError.didNotStart("commline \(arguments) did not finish")
     }
     return (status, child.standardOutput.trimmingCharacters(in: .newlines), child.standardError)
   }

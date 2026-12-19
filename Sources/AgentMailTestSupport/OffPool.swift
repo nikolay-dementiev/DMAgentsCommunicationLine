@@ -26,6 +26,10 @@ public enum OffPool {
   }
 }
 
+/// The longest any wait for an event lasts, in seconds. It only keeps a broken test from hanging:
+/// a slow machine does not come near it, so it never decides a result.
+public let hangGuard: Double = 600
+
 /// Blocking primitives for code that already runs on a thread of its own (inside `OffPool.run` or
 /// a detached thread). Calling them from the pool starves every timer of the test process.
 public enum Blocking {
@@ -89,14 +93,14 @@ public enum Blocking {
     errThread.start()
     let outData = out.fileHandleForReading.readDataToEndOfFile()
     errBox.done.wait()
-    _ = waitForExit(child, seconds: 30)
+    _ = waitForExit(child, seconds: hangGuard)
     return (outData, errBox.data)
   }
 
   /// Reads one pipe to the end, then waits for the child's exit.
   public static func collect(_ child: Process, out: Pipe) -> Data {
     let data = out.fileHandleForReading.readDataToEndOfFile()
-    _ = waitForExit(child, seconds: 30)
+    _ = waitForExit(child, seconds: hangGuard)
     return data
   }
 }
@@ -111,7 +115,7 @@ private final class DataBox: @unchecked Sendable {
 
 /// Polls an async condition without blocking a thread; false when `limit` passes first.
 public func eventually(
-  within limit: Duration = .seconds(30), _ condition: @Sendable () async throws -> Bool
+  within limit: Duration = .seconds(hangGuard), _ condition: @Sendable () async throws -> Bool
 ) async rethrows -> Bool {
   let clock = ContinuousClock()
   let deadline = clock.now + limit

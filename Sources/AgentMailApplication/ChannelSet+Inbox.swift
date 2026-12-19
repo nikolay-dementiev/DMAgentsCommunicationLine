@@ -108,9 +108,10 @@ extension ChannelSet {
       for copy in copies {
         guard let channel = channels.first(where: { $0.id == copy.channel }) else { continue }
         let limit = timeout
+        let timer = timer
         group.addTask {
           do {
-            let full = try await ChannelTimeout.run(within: limit) {
+            let full = try await ChannelTimeout.run(within: limit, sleep: timer) {
               try await channel.readCopy(copy)
             }
             return (copy, nil, full)
@@ -159,12 +160,15 @@ extension ChannelSet {
     _ call: @escaping @Sendable (any Channel) async throws -> Value
   ) async -> [Answer<Value>] {
     let limit = timeout
+    let timer = timer
     var answers: [(Int, Answer<Value>)] = []
     await withTaskGroup(of: (Int, Answer<Value>).self) { group in
       for (index, channel) in channels.enumerated() {
         group.addTask {
           do {
-            let value = try await ChannelTimeout.run(within: limit) { try await call(channel) }
+            let value = try await ChannelTimeout.run(within: limit, sleep: timer) {
+              try await call(channel)
+            }
             return (index, Answer(channel: channel.id, outcome: .success(value)))
           } catch {
             return (index, Answer(channel: channel.id, outcome: .failure("\(error)")))

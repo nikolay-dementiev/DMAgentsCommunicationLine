@@ -38,7 +38,8 @@ public struct ChannelSetBuilder: Sendable {
       let seconds = Double(max(1, timeout.components.seconds))
       channels.append(
         FileMailboxChannel(
-          config: file, peers: settings.peers, timeZone: .current, now: { Date() },
+          config: file, peers: settings.peers, senderID: settings.commline?.principalID,
+          timeZone: .current, now: { Date() },
           lockTimeout: seconds, strictCursor: strictCursor, complain: complain))
     }
     if let config = settings.commline {

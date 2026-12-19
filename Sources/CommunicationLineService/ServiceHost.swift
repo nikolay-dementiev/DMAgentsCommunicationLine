@@ -68,6 +68,8 @@ public final class ServiceHost: @unchecked Sendable {
   /// the connection so that a late deadline never touches a descriptor that was reused.
   private var awaitingRequest: [Int32: UInt64] = [:]
   private var connectionCounter: UInt64 = 0
+  /// How many served connections have ended since the start.
+  private var closedConnections = 0
   /// Connections accepted past the agent share. They are held only to read their first request:
   /// an owner request may take one of the reserve places for its length, anything else is
   /// answered with too_many_connections. They are also in `activeConnections`, so that `stop()`
@@ -205,6 +207,34 @@ public final class ServiceHost: @unchecked Sendable {
     while (!acceptLoopEnded || !cleanupLoopEnded || !activeConnections.isEmpty)
       && state.wait(until: deadline)
     {}
+  }
+
+  /// Blocks until no connection is open and gives the number that have ended so far; nil when
+  /// `limit` passes first. It wakes on the end of a connection, so a test need not poll.
+  package func closedCountWhenIdle(upTo limit: TimeInterval) -> Int? {
+    let deadline = Date().addingTimeInterval(limit)
+    state.lock()
+    defer { state.unlock() }
+    while !activeConnections.isEmpty {
+      guard state.wait(until: deadline) else { return nil }
+    }
+    return closedConnections
+  }
+
+  /// Blocks until `count` connections have ended since the start; false when `limit` passes first.
+  package func waitForClosedConnections(_ count: Int, upTo limit: TimeInterval) -> Bool {
+    let deadline = Date().addingTimeInterval(limit)
+    state.lock()
+    defer { state.unlock() }
+    while closedConnections < count {
+      guard state.wait(until: deadline) else { return false }
+    }
+    return true
+  }
+
+  /// Blocks until `count` waits are parked in the service; false when `limit` passes first.
+  package func waitForParkedWaits(_ count: Int, upTo limit: TimeInterval) -> Bool {
+    runtime.waitForParkedWaits(count, upTo: limit)
   }
 
   /// Blocks until ``stop()`` has finished: the store is closed and the instance lock released.
@@ -366,6 +396,7 @@ public final class ServiceHost: @unchecked Sendable {
       refusedConnections.remove(descriptor)
       unclassified[descriptor] = nil
       awaitingRequest[descriptor] = nil
+      closedConnections += 1
       state.broadcast()
       state.unlock()
       stream.close()

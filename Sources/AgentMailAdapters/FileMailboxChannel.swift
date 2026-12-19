@@ -25,15 +25,12 @@ public struct SingleWriteEntryWriter: EntryWriter {
   }
 }
 
-/// Answers `true` the first time only.
+/// Answers `true` the first time only, for each value asked about.
 private final class OneShot: @unchecked Sendable {
   private let lock = NSLock()
-  private var used = false
-  func claim() -> Bool {
-    lock.withLock {
-      defer { used = true }
-      return !used
-    }
+  private var used: Set<Int> = []
+  func claim(_ value: Int = 0) -> Bool {
+    lock.withLock { used.insert(value).inserted }
   }
 }
 
@@ -43,6 +40,7 @@ public struct FileMailboxChannel: Channel {
 
   private let config: AgentSettings.FileChannel
   private let peers: [Peer]
+  private let senderID: String?
   private let timeZone: TimeZone
   private let now: @Sendable () -> Date
   private let writer: any EntryWriter
@@ -51,9 +49,10 @@ public struct FileMailboxChannel: Channel {
   /// A cursor that cannot be used fails the channel instead of showing every entry.
   private let strictCursor: Bool
   private let missingCursorSaid = OneShot()
+  private let cutEntrySaid = OneShot()
 
   public init(
-    config: AgentSettings.FileChannel, peers: [Peer], timeZone: TimeZone,
+    config: AgentSettings.FileChannel, peers: [Peer], senderID: String? = nil, timeZone: TimeZone,
     now: @escaping @Sendable () -> Date, writer: any EntryWriter = SingleWriteEntryWriter(),
     lockTimeout: TimeInterval = 5, strictCursor: Bool = false,
     complain: @escaping @Sendable (String) -> Void = { _ in }
@@ -62,6 +61,7 @@ public struct FileMailboxChannel: Channel {
     self.complain = complain
     self.config = config
     self.peers = peers
+    self.senderID = senderID
     self.timeZone = timeZone
     self.now = now
     self.writer = writer
@@ -84,7 +84,7 @@ public struct FileMailboxChannel: Channel {
     let entry = EntryFormatter.format(
       time: HeaderTime.string(from: now(), timeZone: timeZone), from: config.role, to: role,
       tag: mail.tag, subject: mail.subject, arrow: config.arrow, mailID: mail.mailID,
-      route: mail.route.rawValue, body: mail.body)
+      route: mail.route.rawValue, senderID: senderID, body: mail.body)
     try requireMailbox()
     do {
       return try FlockLock.withLock(at: config.lock, timeout: lockTimeout) {
@@ -189,15 +189,19 @@ public struct FileMailboxChannel: Channel {
     try readMailboxWithLineCount().entries
   }
 
-  private func readMailboxWithLineCount() throws -> (entries: [MailboxEntry], lines: Int) {
+  /// `unended` is true when the last line has no line end, as a write that stopped half way leaves it.
+  private func readMailboxWithLineCount() throws -> (
+    entries: [MailboxEntry], lines: Int, unended: Bool
+  ) {
     try requireMailbox()
     let text = try NoFollow.readString(config.mailbox)
     // The count of `grep -c ''`: every LF byte, plus a last line that has no LF. A Swift string
     // would count "\r\n" as one character and miss the trailing line break.
     let bytes = Array(text.utf8)
     var lines = bytes.filter { $0 == 0x0A }.count
-    if let last = bytes.last, last != 0x0A { lines += 1 }
-    return (MailboxParser.parse(text), lines)
+    let unended = bytes.last.map { $0 != 0x0A } ?? false
+    if unended { lines += 1 }
+    return (MailboxParser.parse(text), lines, unended)
   }
 
   /// The line of the newest header the role has read. A cursor that cannot be used shows every
@@ -244,7 +248,7 @@ public struct FileMailboxChannel: Channel {
   }
 
   public func pending() async throws -> [ChannelCopy] {
-    let (entries, lineCount) = try readMailboxWithLineCount()
+    let (entries, lineCount, unended) = try readMailboxWithLineCount()
     let cursor = try cursor(lines: lineCount)
     var lastMs = 0
     var copies: [ChannelCopy] = []
@@ -252,6 +256,13 @@ public struct FileMailboxChannel: Channel {
       let receivedMs = entry.header.flatMap { milliseconds($0.time) } ?? lastMs
       lastMs = receivedMs
       copies.append(copy(of: entry, receivedMs: receivedMs, body: nil))
+    }
+    if unended, let last = entries.last, copies.last?.reference == String(last.line),
+      cutEntrySaid.claim(last.line)
+    {
+      complain(
+        "the last line of \(config.mailbox) has no line end: the entry at line \(last.line) may be cut"
+      )
     }
     return copies
   }
@@ -273,7 +284,7 @@ public struct FileMailboxChannel: Channel {
     try requireMailbox()
     do {
       return try FlockLock.withLock(at: config.lock, timeout: lockTimeout) {
-        let (entries, lineCount) = try readMailboxWithLineCount()
+        let (entries, lineCount, _) = try readMailboxWithLineCount()
         let current = try cursor(lines: lineCount)
         var target = current
         var acknowledged: [ItemKey] = []
@@ -314,23 +325,20 @@ public struct FileMailboxChannel: Channel {
     return header.to == config.role
   }
 
-  private func sender(of entry: MailboxEntry) -> (name: String, peer: Peer?) {
-    let peer = entry.header.flatMap { header in peers.first { $0.role == header.from } }
-    return (peer?.name ?? entry.header?.from ?? "?", peer)
-  }
-
   private func key(of entry: MailboxEntry) -> ItemKey {
     let key = entry.key
-    return key.isPositional ? key : ItemKey(mailID: key.value, sender: sender(of: entry).name)
+    return key.isPositional
+      ? key : ItemKey(mailID: key.value, sender: entry.keySender(peers: peers))
   }
 
   private func copy(of entry: MailboxEntry, receivedMs: Int, body: String?) -> ChannelCopy {
-    let (name, peer) = sender(of: entry)
+    let peer = entry.header.flatMap { header in peers.first { $0.role == header.from } }
     return ChannelCopy(
       channel: .file, key: entry.key, reference: String(entry.line),
-      from: name, fromResolved: peer != nil,
+      from: peer?.name ?? entry.header?.from ?? "?", fromResolved: peer != nil,
       tag: entry.header?.tag ?? "", subject: entry.header?.subject ?? entry.headerLine,
-      receivedMs: receivedMs, body: body, parsed: entry.header != nil)
+      receivedMs: receivedMs, body: body, parsed: entry.header != nil,
+      keySender: entry.keySender(peers: peers))
   }
 
   private func milliseconds(_ time: String) -> Int? {

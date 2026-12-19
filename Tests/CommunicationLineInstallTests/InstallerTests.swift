@@ -52,14 +52,14 @@ struct InstallerTests {
 
   @Test func test_install_waitsForTheServiceNoLongerThanTheConfiguredSeconds() throws {
     let readiness = RecordingReadiness()
-    let world = try World(readiness: readiness, readinessSeconds: 1)
+    let world = try World(readiness: readiness, readinessSeconds: 1000)
 
     _ = try world.installer.install()
 
     #expect(readiness.within.count == 1, "one wait: \(readiness.within)")
     #expect(
-      readiness.within.allSatisfy { $0 > 0 && $0 <= 1 },
-      "the configured 1 s bounds the wait, not the 15 s default: \(readiness.within)")
+      readiness.within.allSatisfy { $0 > Installer.readinessSeconds && $0 <= 1000 },
+      "the configured 1000 s bounds the wait, not the default: \(readiness.within)")
   }
 
   @Test func test_install_asRoot_isRefusedAndWritesNothing() throws {

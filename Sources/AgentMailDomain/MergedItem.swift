@@ -20,4 +20,10 @@ public struct MergedItem: Sendable, Equatable {
   public var unparsed: Bool { copies.contains { !$0.parsed } }
   public var receivedMs: Int { copies.map(\.receivedMs).min() ?? 0 }
   public var primary: ChannelCopy { copies[0] }
+  /// The copy whose sender, tag and subject are shown. Where the file header names nobody known,
+  /// they are those commline authenticated, so that `verified` speaks about what stands beside it.
+  public var shown: ChannelCopy {
+    if primary.fromResolved { return primary }
+    return copies.first { $0.channel == .commline } ?? primary
+  }
 }

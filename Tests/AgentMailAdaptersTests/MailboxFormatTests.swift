@@ -73,7 +73,7 @@ private let sample = """
       ProcessSpec(
         executable: "/usr/bin/grep", arguments: ["-c", "^## ", path],
         environment: ["PATH": "/usr/bin:/bin"]),
-      timeout: .seconds(5))
+      timeout: .seconds(hangGuard))
     let expected = Int(
       String(decoding: result.stdout, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
     )

@@ -66,6 +66,29 @@ private func entry(
 }
 
 @Suite struct CommlineChannelArgvTests {
+  /// The exit status says whether commline did it; an output left open does not undo that.
+  @Test func aCutAnswerDoesNotOverrideTheExitStatus() async throws {
+    let done = ScriptedRunner.Reply(status: 0, truncated: true)
+    let outcome = try await channel(ScriptedRunner([done])).deliver(
+      OutgoingMail(mailID: idX, tag: "T", subject: "s", body: "b", route: .commline),
+      to: bobPeer)
+    #expect(outcome == .delivered, "sent")
+
+    let waited = try await channel(ScriptedRunner([done])).wait(timeout: .seconds(1))
+    #expect(waited == .mail, "mail is waiting")
+
+    let down = ScriptedRunner.Reply(status: 3, truncated: true)
+    await #expect("a stopped service is tried again") {
+      _ = try await channel(ScriptedRunner([down])).wait(timeout: .seconds(1))
+    } throws: { error in
+      if case WaitFailure.unreachable = error { return true }
+      return false
+    }
+    await #expect(throws: ChannelError.self, "a cut list is still not a list") {
+      _ = try await channel(ScriptedRunner([done])).pending()
+    }
+  }
+
   @Test func aPageLimitReturnsWhatThosePagesHeld() async throws {
     let runner = ScriptedRunner([page([entry("m1", idX)], next: 7)])
     let channel = CommlineChannel(

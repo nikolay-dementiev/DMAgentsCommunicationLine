@@ -23,7 +23,7 @@ import Testing
     try await service.disable(bob)
     let observer = try await service.issueObserverToken()
     let directory = ProcessCommlineDirectory(
-      runner: FoundationProcessRunner(), timeout: .seconds(5))
+      runner: FoundationProcessRunner(), timeout: .seconds(hangGuard))
     let list = try await directory.principals(
       family: "fam", channel: channel(service, alice), observerTokenFile: observer)
     #expect(list.map(\.name).sorted() == ["alice", "bob"], "only the family's principals")
@@ -37,7 +37,7 @@ import Testing
     let alice = try await service.addAgent(family: "fam", name: "alice")
     let observer = try await service.issueObserverToken()
     let directory = ProcessCommlineDirectory(
-      runner: FoundationProcessRunner(), timeout: .seconds(5))
+      runner: FoundationProcessRunner(), timeout: .seconds(hangGuard))
     let list = try await directory.principals(
       family: "ghosts", channel: channel(service, alice), observerTokenFile: observer)
     #expect(list.isEmpty, "a family without principals is not a failure of the directory")
@@ -49,7 +49,7 @@ import Testing
     let observer = try await service.issueObserverToken()
     await service.stop()
     let directory = ProcessCommlineDirectory(
-      runner: FoundationProcessRunner(), timeout: .seconds(5))
+      runner: FoundationProcessRunner(), timeout: .seconds(hangGuard))
     let failure = await #expect(throws: KitFailure.self, "no service, no answer") {
       _ = try await directory.principals(
         family: "fam", channel: channel(service, alice), observerTokenFile: observer)

@@ -122,7 +122,7 @@ import Testing
     let family = try await RealFamily()
     try await family.send(RealFamily.id1)
     let reconciler = Reconciler(
-      runner: FoundationProcessRunner(), timeout: .seconds(5),
+      runner: FoundationProcessRunner(), timeout: .seconds(hangGuard),
       viewDocument: { master, name in
         if name == "bob" { throw NoView(description: "no view for bob") }
         return try master.viewDocument(for: name)

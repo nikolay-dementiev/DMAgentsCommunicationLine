@@ -5,7 +5,7 @@ import AgentMailTestSupport
 import Foundation
 import Testing
 
-@Suite struct WaiterAdaptersTests {
+@Suite(.timeLimit(.minutes(10))) struct WaiterAdaptersTests {
   @Test func theWaiterLockAdmitsOneHolderAndIsFreedOnRelease() throws {
     let folder = TemporaryFolder()
     let lock = FlockWaiterLock(path: folder.file("state/waiter.lock"))
@@ -65,7 +65,7 @@ private final class ComplaintBox: @unchecked Sendable {
   func add(_ line: String) { lock.withLock { lines.append(line) } }
 }
 
-@Suite struct WaiterLockRaceTests {
+@Suite(.timeLimit(.minutes(10))) struct WaiterLockRaceTests {
   @Test func aStatusProbeNeverMakesAStartingWaiterBelieveAnotherOneRuns() throws {
     let folder = TemporaryFolder()
     let path = folder.file("state/waiter.lock")
@@ -109,7 +109,7 @@ private final class FlagBox: @unchecked Sendable {
   func set() { lock.withLock { value = true } }
 }
 
-@Suite struct CommlineWaitTests {
+@Suite(.timeLimit(.minutes(10))) struct CommlineWaitTests {
   private struct World {
     let service: CommlineTestService
     let alice: CommlineTestService.Agent
@@ -126,7 +126,7 @@ private final class FlagBox: @unchecked Sendable {
         config: AgentSettings.CommlineChannel(
           binary: service.commlineBinary, store: service.store, principalID: agent.principalID,
           tokenFile: tokenFile ?? agent.tokenFile),
-        peers: [], runner: FoundationProcessRunner(), timeout: .seconds(10))
+        peers: [], runner: FoundationProcessRunner(), timeout: .seconds(hangGuard))
     }
 
     func sendToBob() async throws {
@@ -142,14 +142,14 @@ private final class FlagBox: @unchecked Sendable {
   @Test func pendingMailEndsTheWaitAtOnce() async throws {
     let world = try await World()
     try await world.sendToBob()
-    let result = try await world.channel(world.bob).wait(timeout: .seconds(5))
+    let result = try await world.channel(world.bob).wait(timeout: .seconds(hangGuard))
     #expect(result == .mail, "mail was pending")
   }
 
   @Test func mailArrivingDuringTheWaitWakesIt() async throws {
     let world = try await World()
     let channel = world.channel(world.bob)
-    let waiting = Task { try await channel.wait(timeout: .seconds(10)) }
+    let waiting = Task { try await channel.wait(timeout: .seconds(hangGuard)) }
     let parked = try await eventually { try await world.service.waitProcessCount() == 1 }
     #expect(parked, "the wait is parked before the mail is sent")
     try await world.sendToBob()
@@ -165,10 +165,10 @@ private final class FlagBox: @unchecked Sendable {
     let world = try await World()
     await world.service.stop()
     await #expect(throws: WaitFailure.self, "exit 3 is the transient kind") {
-      _ = try await world.channel(world.bob).wait(timeout: .seconds(1))
+      _ = try await world.channel(world.bob).wait(timeout: .seconds(hangGuard))
     }
     do {
-      _ = try await world.channel(world.bob).wait(timeout: .seconds(1))
+      _ = try await world.channel(world.bob).wait(timeout: .seconds(hangGuard))
     } catch let failure as WaitFailure {
       guard case .unreachable = failure else {
         Issue.record("expected unreachable, got \(failure)")
@@ -181,7 +181,7 @@ private final class FlagBox: @unchecked Sendable {
     let world = try await World()
     let channel = world.channel(world.bob, tokenFile: world.service.root + "/missing.token")
     do {
-      _ = try await channel.wait(timeout: .seconds(1))
+      _ = try await channel.wait(timeout: .seconds(hangGuard))
       Issue.record("must fail")
     } catch let failure as WaitFailure {
       guard case .terminal = failure else {
@@ -194,14 +194,16 @@ private final class FlagBox: @unchecked Sendable {
   @Test func cancellingTheCallerLeavesNoWaitProcessBehind() async throws {
     let world = try await World()
     let channel = world.channel(world.bob)
-    let waiting = Task { try await channel.wait(timeout: .seconds(30)) }
+    let waiting = Task { try await channel.wait(timeout: .seconds(3600)) }
     let parked = try await eventually { try await world.service.waitProcessCount() == 1 }
     #expect(parked, "one `commline wait` is parked")
     waiting.cancel()
+    let gone = try await eventually { try await world.service.waitProcessCount() == 0 }
+    #expect(gone, "the child was stopped with the caller")
+    // A call whose child was left running has nothing to report yet: it is not waited for.
+    guard gone else { return }
     await #expect(throws: CancellationError.self, "a cancel is reported as a cancel") {
       _ = try await waiting.value
     }
-    let gone = try await eventually { try await world.service.waitProcessCount() == 0 }
-    #expect(gone, "the child was stopped with the caller")
   }
 }

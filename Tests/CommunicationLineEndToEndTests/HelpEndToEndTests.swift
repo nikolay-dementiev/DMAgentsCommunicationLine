@@ -22,7 +22,7 @@ struct HelpEndToEndTests {
       let child = try Child(commline, arguments, environment: ["HOME": home.path])
 
       #expect(
-        await child.waitForExit(seconds: 10) == 0, "\(arguments) exits 0: \(child.standardError)")
+        await child.waitForExit() == 0, "\(arguments) exits 0: \(child.standardError)")
       #expect(child.standardOutput.contains("commline"), "\(arguments) prints help")
       #expect(child.standardError.isEmpty, "\(arguments) prints nothing to stderr")
       let left = try FileManager.default.contentsOfDirectory(atPath: home.path)
@@ -36,7 +36,7 @@ struct HelpEndToEndTests {
     let child = try Child(
       try builtExecutable("commline"), ["send", "--bogus"], environment: ["HOME": home.path])
 
-    #expect(await child.waitForExit(seconds: 10) == 2, "a usage error exits 2")
+    #expect(await child.waitForExit() == 2, "a usage error exits 2")
     #expect(
       child.standardError.hasSuffix("commline: see commline send --help\n"),
       "and points at the help: \(child.standardError)")
@@ -55,7 +55,7 @@ struct HelpEndToEndTests {
       let child = try Child(commline, arguments, environment: ["HOME": home.path])
 
       #expect(
-        await child.waitForExit(seconds: 10) == 0, "\(arguments) exits 0: \(child.standardError)")
+        await child.waitForExit() == 0, "\(arguments) exits 0: \(child.standardError)")
       #expect(child.standardError.isEmpty, "\(arguments) prints nothing to stderr")
       let document = try #require(
         JSONSerialization.jsonObject(with: Data(child.standardOutput.utf8)) as? [String: Any],

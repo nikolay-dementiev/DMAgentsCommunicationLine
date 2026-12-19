@@ -4,7 +4,7 @@ import Testing
 
 private let realHome = FileManager.default.homeDirectoryForCurrentUser.path
 
-@Suite(.serialized) struct EndToEndTests {
+@Suite(.serialized, .timeLimit(.minutes(10))) struct EndToEndTests {
   @Test func statusReportsBothChannelsOkAndNoWaiter() async throws {
     let world = try await World()
     let text = try await world.run(["--as", "alice", "status"])
@@ -121,7 +121,7 @@ private let realHome = FileManager.default.homeDirectoryForCurrentUser.path
     await world.service.stop()
     let sent = try await world.run(
       [
-        "--as", "alice", "--channel-timeout", "2", "--json", "send", "--to", "bob", "--tag", "T",
+        "--as", "alice", "--channel-timeout", "60", "--json", "send", "--to", "bob", "--tag", "T",
         "--subject", "s", "--body-file", "-",
       ], stdin: "body\n")
     #expect(sent.status == 3, "partial: \(sent.stdout) \(sent.stderr)")
@@ -390,10 +390,14 @@ private let realHome = FileManager.default.homeDirectoryForCurrentUser.path
       keepStdinOpen: true)
     try await Task.sleep(for: .seconds(1))
     kill(send.process.processIdentifier, SIGINT)
-    try await Task.sleep(for: .milliseconds(500))
-    kill(send.process.processIdentifier, SIGINT)
+    // Signals that arrive before the first one is handled count as one, so it is sent again until
+    // the process has ended.
+    _ = await eventually {
+      if send.isRunning { kill(send.process.processIdentifier, SIGINT) }
+      return !send.isRunning
+    }
     await #expect(
-      send.wait(seconds: 5) != nil,
+      send.outcomeOnExit() != nil,
       "the second Ctrl-C ends the process although the read on standard input never returns")
     if send.isRunning { kill(send.process.processIdentifier, SIGKILL) }
   }
@@ -401,31 +405,36 @@ private let realHome = FileManager.default.homeDirectoryForCurrentUser.path
   @Test func theWaiterLockSignalsAndNoLeakedChild() async throws {
     let world = try await World()
     let first = try world.start(["--as", "bob", "wait", "--poll-seconds", "0.3"])
-    try await Task.sleep(for: .seconds(2))
-    await #expect(try world.run(["--as", "bob", "wait", "--running"]).status == 0, "a waiter runs")
+    let listening = try await eventually {
+      try await world.run(["--as", "bob", "wait", "--running"]).status == 0
+    }
+    #expect(listening, "a waiter runs")
+    let parked = await eventually { await world.commlineWaitProcesses() == 1 }
+    #expect(parked, "and it has its commline wait")
     let second = try await world.run(["--as", "bob", "wait"])
     #expect(second.status == 6, "exit 6 for a second waiter: \(second.stderr)")
     await #expect(world.commlineWaitProcesses() == 1, "one parked commline wait")
     first.terminate()
-    let ended = await first.wait(seconds: 5)
+    let ended = await first.outcomeOnExit()
     #expect(ended != nil, "SIGTERM stops the waiter")
-    try await Task.sleep(for: .milliseconds(500))
     await #expect(
       try world.run(["--as", "bob", "wait", "--running"]).status == 1, "no waiter after the stop")
+    // The waiter has exited, and it exits only after its child has.
     await #expect(world.commlineWaitProcesses() == 0, "no commline wait left behind")
   }
 
   @Test func aMailSentWhileTheWaiterIsParkedWakesIt() async throws {
     let world = try await World()
     let waiter = try world.start(["--as", "bob", "--json", "wait", "--poll-seconds", "0.3"])
-    try await Task.sleep(for: .seconds(1.5))
+    let parked = await eventually { await world.commlineWaitProcesses() == 1 }
+    #expect(parked, "the waiter is parked before the mail is sent")
     _ = try await world.run(
       [
         "--as", "alice", "send", "--to", "bob", "--tag", "T", "--subject", "wake", "--body-file",
         "-",
       ],
       stdin: "x\n")
-    let outcomeOutcome = await waiter.wait(seconds: 10)
+    let outcomeOutcome = await waiter.outcomeOnExit()
     let outcome = try #require(outcomeOutcome, "the waiter ended")
     #expect(outcome.status == 0, "mail woke it: \(outcome.stderr)")
     #expect(try outcome.json()["outcome"] as? String == "mail", "json outcome")

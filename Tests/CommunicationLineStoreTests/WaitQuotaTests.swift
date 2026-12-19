@@ -5,7 +5,7 @@ import Dispatch
 import Foundation
 import Testing
 
-@Suite struct WaitQuotaTests {
+@Suite(.timeLimit(.minutes(10))) struct WaitQuotaTests {
   private func set(_ fixture: MessagingFixture, _ key: String, to value: Int64) throws {
     _ = try fixture.settings.change(
       SettingAddress(key: key, scope: .global, subject: nil), to: .integer(value),
@@ -18,7 +18,7 @@ import Testing
   /// test asserts while it is parked never depends on how fast the test gets back to run.
   @discardableResult
   private func park(
-    _ fixture: MessagingFixture, token: CredentialToken, seconds: TimeInterval = 60
+    _ fixture: MessagingFixture, token: CredentialToken, seconds: TimeInterval = 900
   ) async throws -> WaitCancellation {
     nonisolated(unsafe) let messages = fixture.messages
     let cancellation = WaitCancellation()
@@ -27,8 +27,7 @@ import Testing
       _ = try? messages.wait(token: token, timeout: seconds, cancellation: cancellation)
     }
     let quota = fixture.waitQuota
-    let parked = await poll(within: 5) { quota.activeCount != before }
-    try #require(parked, "the waiter never parked")
+    try await fixture.waitUntilParked { _ in quota.activeCount != before }
     return cancellation
   }
 

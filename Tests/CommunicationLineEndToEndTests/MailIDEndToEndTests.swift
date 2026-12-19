@@ -20,7 +20,7 @@ struct MailIDEndToEndTests {
           "--mail-id", mailID,
         ], token: sender.token)
     }
-    let statuses = try await sequentially(sends) { await $0.waitForExit(seconds: 30) }
+    let statuses = try await sequentially(sends) { await $0.waitForExit() }
 
     #expect(statuses.filter { $0 == 0 }.count == 1, "exactly one send is stored: \(statuses)")
     #expect(statuses.filter { $0 == 7 }.count == 7, "the others exit 7: \(statuses)")

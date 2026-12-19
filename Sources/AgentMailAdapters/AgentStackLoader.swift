@@ -73,10 +73,13 @@ public struct AgentStackLoader: Sendable {
       script: ScriptSettingsSource(
         directory: settingsDir, runner: runner, timeout: request.scriptTimeout),
       cache: JSONFileChannelCache(path: cache), events: bootstrapEvents)
-    // The resolver writes its events and cache into this folder, so an existing one is checked
-    // first. A path that cannot hold a folder takes no write and is reported by the event log.
+    // The resolver writes its events and cache into this folder, making it if need be, so it is
+    // checked first. A path that cannot hold a folder takes no write and is reported by the event
+    // log.
     var bootstrapInfo = stat()
-    if lstat(bootstrap, &bootstrapInfo) == 0, let refusal = Self.refusal(ofStateFolder: bootstrap) {
+    if lstat(bootstrap, &bootstrapInfo) == 0 || errno == ENOENT,
+      let refusal = Self.refusal(ofStateFolder: bootstrap)
+    {
       return .untrustedState(refusal)
     }
     let resolution = await resolver.resolve(agent: request.agent)
@@ -109,9 +112,15 @@ public struct AgentStackLoader: Sendable {
   /// Why the state folder cannot hold an agent's ledger, outbox and locks: it must be a real
   /// folder of the caller that nobody else can write. A missing one is made later, private.
   public static func refusal(ofStateFolder path: String) -> String? {
+    var path = path
+    while path.count > 1, path.hasSuffix("/") { path.removeLast() }
     var info = stat()
-    if lstat(path, &info) != 0, errno == ENOENT { return nil }
     do {
+      if lstat(path, &info) != 0, errno == ENOENT {
+        // Nothing to check yet but the folders it will be made in.
+        try FileTrust.checkFolders(above: path, of: "state folder \(path)", callerID: getuid())
+        return nil
+      }
       try FileTrust.check(path: path, kind: .directory, label: "state folder", callerID: getuid())
       return nil
     } catch {

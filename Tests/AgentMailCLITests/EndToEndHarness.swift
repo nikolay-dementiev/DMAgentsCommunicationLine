@@ -177,7 +177,7 @@ final class RunningProcess: @unchecked Sendable {
   func terminate() { process.terminate() }
 
   /// Waits up to `seconds` for the process to end; `nil` when it is still running.
-  func wait(seconds: Double) async -> Outcome? {
+  func outcomeOnExit(seconds: Double = hangGuard) async -> Outcome? {
     let process = process
     let ended = await OffPool.blocking { Blocking.waitForExit(process, seconds: seconds) }
     return ended ? await finish() : nil
@@ -187,8 +187,8 @@ final class RunningProcess: @unchecked Sendable {
     let process = process
     let group = group
     await OffPool.blocking {
-      _ = Blocking.waitForExit(process, seconds: 30)
-      _ = Blocking.join(group, seconds: 10)
+      _ = Blocking.waitForExit(process, seconds: hangGuard)
+      _ = Blocking.join(group, seconds: hangGuard)
     }
     return lock.withLock {
       Outcome(

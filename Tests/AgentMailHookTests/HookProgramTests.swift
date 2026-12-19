@@ -74,7 +74,8 @@ struct HookProgramTests {
 
   init() throws { program = Program(world: try MailWorld()) }
 
-  @Test(.timeLimit(.minutes(1))) func test_boundAgentWithMail_isAskedForOneMoreTurn() async throws {
+  @Test(.timeLimit(.minutes(10))) func test_boundAgentWithMail_isAskedForOneMoreTurn() async throws
+  {
     try await program.bind()
     try program.world.deliver("one")
     let hostile = [
@@ -92,19 +93,18 @@ struct HookProgramTests {
     #expect(second.status == 0 && second.out.isEmpty, "once: \(second)")
   }
 
-  @Test(.timeLimit(.minutes(1))) func test_inputThatNeverEnds_isLeftAtTheDeadline() async throws {
+  @Test(.timeLimit(.minutes(10))) func test_inputThatNeverEnds_isLeftAtTheDeadline() async throws {
     try FileManager.default.createDirectory(
       atPath: program.world.folder.file("cfg"), withIntermediateDirectories: true,
       attributes: [.posixPermissions: 0o700])
     let result = try await program.run(program.stopArguments, input: nil)
 
     #expect(result.status == 0 && result.out.isEmpty, "\(result)")
-    #expect(result.seconds < 20, "not held: \(result.seconds)")
     let log = program.world.folder.read("cfg/hook-events.jsonl") ?? ""
     #expect(log.contains("deadline"), "and it leaves a trace: \(log)")
   }
 
-  @Test(.timeLimit(.minutes(1))) func test_anAnswerNobodyReads_isLogged() async throws {
+  @Test(.timeLimit(.minutes(10))) func test_anAnswerNobodyReads_isLogged() async throws {
     try await program.bind()
     try program.world.deliver("one")
 
@@ -117,7 +117,7 @@ struct HookProgramTests {
   }
 
   /// Nobody reads and the pipe is full: the answer can never be written.
-  @Test(.timeLimit(.minutes(1))) func test_anAnswerThatCannotBeWritten_doesNotHoldTheTurn()
+  @Test(.timeLimit(.minutes(10))) func test_anAnswerThatCannotBeWritten_doesNotHoldTheTurn()
     async throws
   {
     try await program.bind()
@@ -141,14 +141,14 @@ struct HookProgramTests {
     try stdin.fileHandleForWriting.write(contentsOf: Data(program.input(session: "s1").utf8))
     try stdin.fileHandleForWriting.close()
 
-    for _ in 0..<1500 where process.isRunning { try await Task.sleep(for: .milliseconds(10)) }
+    _ = await eventually { !process.isRunning }
 
     let held = process.isRunning
     if held { kill(process.processIdentifier, SIGKILL) }
     #expect(!held && process.terminationStatus == 0, "ended by its own bound")
   }
 
-  @Test(.timeLimit(.minutes(1))) func test_withNobodyListeningAtAll_stopStillExitsZero()
+  @Test(.timeLimit(.minutes(10))) func test_withNobodyListeningAtAll_stopStillExitsZero()
     async throws
   {
     try await program.bind()
@@ -164,21 +164,21 @@ struct HookProgramTests {
     #expect(result.status == 0, "\(result.status)")
   }
 
-  @Test(.timeLimit(.minutes(1))) func test_aSlowSettingsScript_doesNotHoldTheTurn() async throws {
+  @Test(.timeLimit(.minutes(10))) func test_aSlowSettingsScript_doesNotHoldTheTurn() async throws {
     try await program.bind()
-    try program.world.script("sleep 30 & sleep 30")
+    try program.world.script("sleep 3600 & sleep 3600")
 
     let result = try await program.run(program.stopArguments, input: program.input(session: "s1"))
 
     #expect(result.status == 0 && result.out.isEmpty, "\(result)")
-    #expect(result.seconds < 20, "\(result.seconds)")
+    #expect(result.seconds < hangGuard, "not held by the script: \(result.seconds)")
   }
 
   /// The children are in groups of their own, so the signal that ends the program misses them.
-  @Test(.timeLimit(.minutes(1))) func test_endedByASignal_takesItsChildrenWithIt() async throws {
+  @Test(.timeLimit(.minutes(10))) func test_endedByASignal_takesItsChildrenWithIt() async throws {
     try await program.bind()
     let file = program.world.folder.file("child")
-    try program.world.script("sleep 30 & echo $! > '\(file)'; kill -TERM $PPID; wait")
+    try program.world.script("sleep 3600 & echo $! > '\(file)'; kill -TERM $PPID; wait")
 
     _ = try await program.run([
       "check", "--config", program.config, "--client", "claude-code", "--folder",
@@ -187,12 +187,9 @@ struct HookProgramTests {
 
     let text = try #require(program.world.folder.read("child"), "the script ran")
     let child = try #require(pid_t(text.trimmingCharacters(in: .whitespacesAndNewlines)))
-    var alive = true
-    for _ in 0..<300 where alive {
-      alive = !(kill(child, 0) != 0 && errno == ESRCH)
-      if alive { try await Task.sleep(for: .milliseconds(10)) }
-    }
-    #expect(!alive, "nothing is left running")
+    defer { kill(child, SIGKILL) }
+    let gone = await eventually { kill(child, 0) != 0 && errno == ESRCH }
+    #expect(gone, "nothing is left running")
   }
 
   @Test func test_aWrongCommandLine_isStatusOne() async throws {

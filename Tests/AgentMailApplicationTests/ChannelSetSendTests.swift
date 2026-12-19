@@ -83,19 +83,21 @@ private func peer(_ mode: Mode?) -> Peer {
 
 private func makeSet(
   mode: Mode?, channels: [FakeChannel], outbox: MemoryOutbox = MemoryOutbox(),
-  events: MemoryEvents = MemoryEvents(), timeout: Duration = .seconds(5), routeOverride: Mode? = nil
+  events: MemoryEvents = MemoryEvents(), timeout: Duration = .seconds(600),
+  routeOverride: Mode? = nil,
+  timer: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
 ) -> ChannelSet {
   ChannelSet(
     channels: channels, peers: [peer(mode)], outbox: outbox, ledger: EmptyLedger(), events: events,
     clock: FixedClock(),
-    timeout: timeout, routeOverride: routeOverride)
+    timeout: timeout, routeOverride: routeOverride, timer: timer)
 }
 
 private func send(_ set: ChannelSet) async throws -> SendReport {
   try await set.send(to: "bob", tag: "INFO", subject: "s", body: "b", mailID: mailID)
 }
 
-@Suite struct ChannelSetSendTests {
+@Suite(.timeLimit(.minutes(10))) struct ChannelSetSendTests {
   @Test func aDualPeerGetsFileThenCommlineAndTheOutboxIsWrittenFirst() async throws {
     let recorder = Recorder()
     let outbox = MemoryOutbox()
@@ -144,6 +146,24 @@ private func send(_ set: ChannelSet) async throws -> SendReport {
     #expect(outbox.history.last?.results["commline"] == .failed, "the outbox remembers the failure")
   }
 
+  @Test func aRefusedChannelIsNotRecordedAsAFailover() async throws {
+    let recorder = Recorder()
+    let events = MemoryEvents()
+    let set = makeSet(
+      mode: .commline,
+      channels: [
+        FakeChannel(.file, recorder: recorder) { _ in throw ChannelError.unavailable("full") },
+        FakeChannel(.commline, recorder: recorder) { _ in throw ChannelError.unavailable("down") },
+      ], events: events)
+    _ = try await set.send(
+      to: "bob", tag: "INFO", subject: "s", body: "b", mailID: mailID)
+    let before = events.kinds.filter { $0 == "failover" }.count
+
+    _ = try await set.resend(mailID: mailID, refused: [.file: "stale"])
+
+    #expect(events.kinds.filter { $0 == "failover" }.count == before, "nothing was written")
+  }
+
   @Test func aCommlinePeerFailsOverToFileWhenCommlineIsDown() async throws {
     let recorder = Recorder()
     let events = MemoryEvents()
@@ -188,18 +208,25 @@ private func send(_ set: ChannelSet) async throws -> SendReport {
 
   @Test func aHangingChannelTimesOutAndDoesNotBlockTheOther() async throws {
     let recorder = Recorder()
+    // The limit is moved by the test once the call has hung, so it never depends on the speed of
+    // the machine.
+    let keeper = ManualWaiterTimekeeper()
+    let hung = CallLatch()
     let hang = FakeChannel(.file, recorder: recorder) { _ in
-      try await Task.sleep(for: .seconds(300))
+      await keeper.untilSleepers { $0 >= 1 }
+      hung.signal()
+      try await Task.sleep(for: .seconds(3600))
       return .delivered
     }
     let commline = FakeChannel(.commline, recorder: recorder)
-    let started = ContinuousClock.now
-    let report = try await send(
-      makeSet(mode: .dual, channels: [hang, commline], timeout: .milliseconds(200)))
-    // A hang guard: the exact timeout is pinned by the reported outcome below.
-    #expect(started.duration(to: .now) < .seconds(100), "the send did not wait for the 300 s hang")
+    let set = makeSet(
+      mode: .dual, channels: [hang, commline], timeout: .seconds(60), timer: keeper.sleep(for:))
+    let sending = Task { try await send(set) }
+    await hung.untilCalled()
+    keeper.advance(by: .seconds(60))
+    let report = try await sending.value
     #expect(
-      report.results.first?.outcome == .failed("timed out after 0.2s"), "the hang is reported")
+      report.results.first?.outcome == .failed("timed out after 60s"), "the hang is reported")
     #expect(report.results.last?.outcome == .delivered, "the other channel still delivered")
   }
 
@@ -253,13 +280,17 @@ private func send(_ set: ChannelSet) async throws -> SendReport {
       events.kinds.contains("outbox_save_failed"), "the stale record is recorded: \(events.kinds)")
   }
 
-  @Test func cancellingTheCallerIsRethrownAndDoesNotMarkTheChannelFailed() async throws {
+  @Test(.timeLimit(.minutes(10))) func cancellingTheCallerIsRethrownAndDoesNotMarkTheChannelFailed()
+    async throws
+  {
     let recorder = Recorder()
     let outbox = MemoryOutbox()
     let sawCancel = Recorder()
+    let started = Recorder()
     let hanging = FakeChannel(.file, recorder: recorder) { _ in
+      started.add("started")
       do {
-        try await Task.sleep(for: .seconds(30))
+        try await Task.sleep(for: .seconds(3600))
       } catch {
         sawCancel.add("cancelled")
         throw error
@@ -268,10 +299,11 @@ private func send(_ set: ChannelSet) async throws -> SendReport {
     }
     let set = makeSet(mode: .file, channels: [hanging], outbox: outbox)
     let task = Task { try await send(set) }
-    try await Task.sleep(for: .milliseconds(200))
+    while started.all.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
     task.cancel()
     await #expect(throws: CancellationError.self) { _ = try await task.value }
-    try await Task.sleep(for: .milliseconds(300))
+    // The abandoned call ends on its own task, after the caller's error.
+    while sawCancel.all.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
     #expect(sawCancel.all == ["cancelled"], "the abandoned channel call was cancelled too")
     #expect(
       outbox.history.last?.results == ["file": .pending],

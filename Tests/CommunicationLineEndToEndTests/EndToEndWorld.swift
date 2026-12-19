@@ -53,10 +53,10 @@ final class EndToEndWorld: @unchecked Sendable {
     }
     let child = try Child(serviceExecutable, [store.path])
     service = child
-    let deadline = Date().addingTimeInterval(10)
+    let deadline = Date().addingTimeInterval(hangGuard)
     while !socketAccepts(socketPath) {
       if !child.isRunning { throw ProcessError.didNotStart(child.standardError) }
-      guard Date() < deadline else { throw ProcessError.didNotStart("no socket after 10 s") }
+      guard Date() < deadline else { throw ProcessError.didNotStart("no socket") }
       pause(milliseconds: 20)
     }
   }
@@ -71,7 +71,7 @@ final class EndToEndWorld: @unchecked Sendable {
     guard let service else { return nil }
     self.service = nil
     service.terminate()
-    return service.waitForExit(seconds: 10)
+    return service.waitForExit()
   }
 
   func stopService() async -> Int32? { await offPool { self.stopServiceBlocking() } }
@@ -94,9 +94,9 @@ final class EndToEndWorld: @unchecked Sendable {
     -> (status: Int32, out: String, err: String)
   {
     let child = try spawn(arguments, token: token)
-    guard let status = child.waitForExit(seconds: 30) else {
+    guard let status = child.waitForExit() else {
       child.terminate()
-      throw ProcessError.didNotStart("commline \(arguments) did not finish in 30 s")
+      throw ProcessError.didNotStart("commline \(arguments) did not finish")
     }
     return (status, child.standardOutput.trimmingCharacters(in: .newlines), child.standardError)
   }
@@ -196,6 +196,24 @@ final class EndToEndWorld: @unchecked Sendable {
       .map { String($0.split(separator: "\t").first ?? "") }
   }
 
+  /// The `principal list` line of every principal, by id: the fields after the id.
+  func principalLines(family: String? = nil) async throws -> [String: [String]] {
+    var arguments = ["principal", "list"]
+    if let family { arguments += ["--family", family] }
+    return principalFields(in: try require(await asOwner(arguments), "principal list").out)
+  }
+
+  /// Returns once each of `principals` shows as listening: its wait is then parked in the service.
+  /// The service gives no notification across processes, so the list is read again until it says
+  /// so; a waiter that never parks is ended by the time limit of the suite.
+  func waitUntilListening(_ principals: Principal...) async throws {
+    while true {
+      let lines = try await principalLines()
+      if principals.allSatisfy({ isListening(lines[$0.id]) }) { return }
+      try await Task.sleep(for: .milliseconds(50))
+    }
+  }
+
   @discardableResult
   func require(_ result: (status: Int32, out: String, err: String), _ what: String) throws
     -> (status: Int32, out: String, err: String)
@@ -205,6 +223,19 @@ final class EndToEndWorld: @unchecked Sendable {
     }
     return result
   }
+}
+
+func principalFields(in listing: String) -> [String: [String]] {
+  var byID: [String: [String]] = [:]
+  for line in listing.split(separator: "\n") {
+    let fields = line.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
+    byID[fields[0]] = Array(fields.dropFirst())
+  }
+  return byID
+}
+
+func isListening(_ fields: [String]?) -> Bool {
+  fields?.last?.hasPrefix("listening since ") == true
 }
 
 /// A clock the test moves by hand, for a service that runs inside the test process.

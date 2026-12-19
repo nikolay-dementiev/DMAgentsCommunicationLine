@@ -7,7 +7,7 @@ struct VersionEndToEndTests {
     for name in ["commline", "commline-service"] {
       let child = try Child(try builtExecutable(name), ["--version"])
 
-      #expect(await child.waitForExit(seconds: 10) == 0, "\(name) --version exits 0")
+      #expect(await child.waitForExit() == 0, "\(name) --version exits 0")
       printed.append(child.standardOutput)
     }
 
@@ -18,7 +18,7 @@ struct VersionEndToEndTests {
     for arguments in [["--version", "--json"], ["--json", "--version"]] {
       let child = try Child(try builtExecutable("commline"), arguments)
 
-      #expect(await child.waitForExit(seconds: 10) == 0, "\(arguments) exits 0")
+      #expect(await child.waitForExit() == 0, "\(arguments) exits 0")
       #expect(
         child.standardOutput == "{\"program_version\":\"0.2.0\",\"version\":1}\n",
         "\(arguments) prints the one document: \(child.standardOutput)")
