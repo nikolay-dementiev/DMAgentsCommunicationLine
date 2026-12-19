@@ -37,6 +37,8 @@ public enum UninstallError: Error, Equatable {
   /// launchd failed in a way that has its own sentence: it could not be run, or it did not say.
   case launchdUnavailable(String)
   case filesystem(String)
+  /// The login item of `mail-wake` could not be switched off, so its program stays.
+  case mailWake(String)
 }
 
 extension UninstallError: CustomStringConvertible {
@@ -67,6 +69,10 @@ extension UninstallError: CustomStringConvertible {
     case .launchd(let reason): return "launchd refused the request: \(reason)"
     case .launchdUnavailable(let sentence): return sentence
     case .filesystem(let reason): return "a file could not be removed: \(reason)"
+    case .mailWake(let reason):
+      return
+        "the login item of mail-wake could not be switched off (\(reason)); nothing was removed. "
+        + "Run commline mail-wake disable and fix what it says, then run this command again"
     }
   }
 }
@@ -105,6 +111,8 @@ public struct Uninstaller {
     guard userID != 0 else { throw UninstallError.refusedAsRoot }
     // Read before launchd is asked anything: a mail install that cannot be trusted refuses it all.
     let mail = try installedMail()
+    // The program a login item runs is not removed from under it.
+    if mail != nil { try disableMailWake() }
     // A launch agent with no manifest is an install of commline that lost it, not a mail-only one.
     let commlineFiles = [layout.manifestURL, layout.plistURL]
     if let mail, !commlineFiles.contains(where: { FileManager.default.fileExists(atPath: $0.path) })
@@ -160,6 +168,16 @@ public struct Uninstaller {
       throw UninstallError.unsafeMailInstall(reason)
     } catch {
       throw UninstallError.unsafeMailInstall("the mail folder could not be checked: \(error)")
+    }
+  }
+
+  private func disableMailWake() throws {
+    let job = MailWakeJob(home: layout.home, userID: userID, launchd: launchd)
+    guard job.hasPlist else { return }
+    do {
+      _ = try job.disable()
+    } catch {
+      throw UninstallError.mailWake("\(error)")
     }
   }
 

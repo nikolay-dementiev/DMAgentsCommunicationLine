@@ -31,6 +31,14 @@ extension CommandSpecs {
         home, .flag("delete-data", "also delete the store, when no mail is pending"), jsonFlag,
       ]),
     .local(
+      ["mail-wake", "enable"], .host,
+      "start mail-wake now and at every login; it tells the person about mail nobody is reading",
+      options: [home]),
+    .local(
+      ["mail-wake", "disable"], .host,
+      "stop mail-wake and remove its login item",
+      options: [home]),
+    .local(
       ["owner", "recover"], .host,
       "give the owner a new token when the token file is lost; the service is stopped meanwhile",
       options: [home, jsonFlag]),

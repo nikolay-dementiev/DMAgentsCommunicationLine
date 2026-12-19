@@ -29,9 +29,11 @@ extension MailWorld {
 
   func installByHand() throws {
     // A hand-made `bin/` holds exactly the five, also when an install of ours was there before.
-    let hook = bin.appendingPathComponent("mail-hook")
-    if FileManager.default.fileExists(atPath: hook.path) {
-      try FileManager.default.removeItem(at: hook)
+    for ours in ["mail-hook", "mail-wake"] {
+      let program = bin.appendingPathComponent(ours)
+      if FileManager.default.fileExists(atPath: program.path) {
+        try FileManager.default.removeItem(at: program)
+      }
     }
     for name in Self.handMadeNames {
       let program = bin.appendingPathComponent(name)

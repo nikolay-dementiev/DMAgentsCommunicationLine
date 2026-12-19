@@ -106,6 +106,18 @@ final class FakeHost: HostCommands, @unchecked Sendable {
     return try result.get()
   }
 
+  struct MailWakeCall: Equatable {
+    let enable: Bool
+    let home: String?
+  }
+  private var mailWakeRecords: [MailWakeCall] = []
+  var mailWakeCalls: [MailWakeCall] { lock.withLock { mailWakeRecords } }
+
+  func mailWake(enable: Bool, home: String?) throws -> [String] {
+    lock.withLock { mailWakeRecords.append(MailWakeCall(enable: enable, home: home)) }
+    return try result.get()
+  }
+
   func recoverOwner(home: String?, asJSON: Bool) throws -> [String] {
     lock.withLock {
       recoveryRecords.append(home)

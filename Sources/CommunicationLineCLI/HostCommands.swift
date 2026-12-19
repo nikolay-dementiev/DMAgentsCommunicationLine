@@ -24,6 +24,9 @@ public protocol HostCommands {
   /// Removes what the install wrote under `home`, or under the home folder of the caller when nil.
   /// The store stays unless `deleteData` is set and no mail is pending.
   func uninstall(home: String?, deleteData: Bool, asJSON: Bool) throws -> [String]
+  /// Loads (`enable`) or unloads (`disable`) the login item of `mail-wake` under `home`, or under
+  /// the home folder of the caller when nil.
+  func mailWake(enable: Bool, home: String?) throws -> [String]
   /// Gives the owner a new token without the old one, for a lost or never written token file. It
   /// stops the service while the database changes and starts it again.
   func recoverOwner(home: String?, asJSON: Bool) throws -> [String]
@@ -91,6 +94,7 @@ public struct SystemHostCommands: HostCommands {
       let report = try installer.installMailPrograms()
       if asJSON { return [try Self.line(report.jsonValue)] }
       return [report.upgraded ? "upgraded" : "installed"] + Self.lines(report)
+        + [Self.enableLine(home: home)]
     }
     let report = try installer.install()
     if asJSON { return [try Self.line(report.jsonValue)] }
@@ -104,7 +108,13 @@ public struct SystemHostCommands: HostCommands {
     ]
       + (report.mail.map(Self.lines) ?? [
         "mail programs: left as they are; run install of a release to place them"
-      ])
+      ]) + [Self.enableLine(home: home)]
+  }
+
+  /// The last line of an install: mail-wake is placed but never started by it.
+  private static func enableLine(home: String?) -> String {
+    let option = home.map { " --home \($0)" } ?? ""
+    return "to start mail-wake, run: \(MailWakeJob.enableCommand)\(option)"
   }
 
   private static func lines(_ mail: MailInstallReport) -> [String] {
@@ -125,6 +135,11 @@ public struct SystemHostCommands: HostCommands {
       // Uninstall cannot edit a client's configuration.
       + (report.removed.contains { $0.hasSuffix("/bin/mail-hook") }
         ? ["remove the client hook entries that name mail-hook"] : [])
+  }
+
+  public func mailWake(enable: Bool, home: String?) throws -> [String] {
+    let job = MailWakeJob(home: layout(for: home).home, userID: userID, launchd: launchd)
+    return enable ? try job.enable() : try job.disable()
   }
 
   public func recoverOwner(home: String?, asJSON: Bool) throws -> [String] {

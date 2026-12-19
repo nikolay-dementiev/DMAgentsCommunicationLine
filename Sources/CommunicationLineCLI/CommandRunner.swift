@@ -153,6 +153,10 @@ public struct CommandRunner {
           home: invocation.single("home"), deleteData: invocation.flags.contains("delete-data"),
           asJSON: asJSON)
       }
+    case ["mail-wake", "enable"], ["mail-wake", "disable"]:
+      try check(invocation, positionals: [])
+      let enable = invocation.words == ["mail-wake", "enable"]
+      lines = { try host.mailWake(enable: enable, home: invocation.single("home")) }
     case ["owner", "recover"]:
       try check(invocation, positionals: [])
       let asJSON = invocation.flags.contains("json")

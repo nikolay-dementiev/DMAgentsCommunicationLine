@@ -8,7 +8,7 @@ public struct MailLayout: Sendable, Equatable {
   static let handMadeProgramNames = [
     "agent-mail", "mail-settings", "mail-flip", "mail-status", "mail-retire",
   ]
-  public static let programNames = handMadeProgramNames + ["mail-hook"]
+  public static let programNames = handMadeProgramNames + ["mail-hook", "mail-wake"]
   /// The manifest an install made by hand wrote. It is not ours, and ours has another name.
   public static let handMadeManifestName = "manifest.txt"
 

@@ -75,6 +75,8 @@ These act on the machine, not on the service, and need no `--store`, `--socket` 
 |---|---|---|
 | `install` | `--home <folder>` (not empty), `--mail-only`, `--json` | Installs the service and the mail programs for the caller; with `--mail-only` the mail programs only. See [install](install.md) |
 | `uninstall` | `--home <folder>` (not empty), `--delete-data`, `--json` | Removes what the install wrote; keeps the store unless `--delete-data` and no mail is pending |
+| `mail-wake enable` | `--home <folder>` (not empty) | Starts the login item of `mail-wake` for the caller, now and at every login. `install` places the program and never starts it. See [wake](agent-mail/wake.md) |
+| `mail-wake disable` | `--home <folder>` (not empty) | Stops `mail-wake` and removes its login item; `uninstall` does this first and refuses to go on when it fails |
 | `owner recover` | `--home <folder>` (not empty), `--json` | Gives the owner a new token when the token file is lost or was never written. See [install](install.md) |
 
 A `--home` that is empty, holds only whitespace, or is not an absolute path (it must start with `/`; `~` is not
@@ -120,8 +122,8 @@ exit statuses and a pointer to this page. With a command, it prints that command
 it, its positional arguments and its options; a group of options of which exactly one is needed is shown as such.
 Words that start several commands (`commline principal --help`) list those commands.
 
-- The tree groups the commands by who runs them: any principal, the owner, or the machine. `install`, `uninstall`
-  and `owner recover` need no service. `agent add` and `family migrate` are owner commands: they take their own
+- The tree groups the commands by who runs them: any principal, the owner, or the machine. `install`, `uninstall`,
+  `mail-wake enable`, `mail-wake disable` and `owner recover` need no service. `agent add` and `family migrate` are owner commands: they take their own
   options (no `--socket`) but ask the service with the owner token. The help of a command names its token: the
   token of its group, the observer token as well for `health` and `principal list`, and no token for `owner init`.
   `setting get` and `setting list` are for any principal.

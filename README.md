@@ -145,6 +145,11 @@ commline install --json
 commline uninstall
 commline uninstall --json
 
+commline mail-wake enable
+# no JSON form yet
+commline mail-wake disable
+# no JSON form yet
+
 commline owner recover
 commline owner recover --json
 ```

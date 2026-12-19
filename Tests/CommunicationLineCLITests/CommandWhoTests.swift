@@ -13,10 +13,12 @@ struct CommandWhoTests {
     CommandSpecs.all.first { $0.words == words }?.audience
   }
 
-  @Test func test_onlyInstallUninstallAndOwnerRecover_runWithoutTheService() {
+  @Test func test_onlyTheHostCommands_runWithoutTheService() {
     #expect(
       CommandSpecs.all.filter { $0.audience == .host }.map { $0.words.joined(separator: " ") }
-        .sorted() == ["install", "owner recover", "uninstall"],
+        .sorted() == [
+          "install", "mail-wake disable", "mail-wake enable", "owner recover", "uninstall",
+        ],
       "the commands that need no service")
     #expect(audience(of: ["agent", "add"]) == .owner, "agent add asks the service as the owner")
     #expect(
