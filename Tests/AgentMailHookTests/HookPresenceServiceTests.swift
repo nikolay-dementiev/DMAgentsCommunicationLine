@@ -65,6 +65,44 @@ private final class CountingRunner: ProcessRunner, @unchecked Sendable {
   }
 }
 
+/// Everything a test starts is ended on every way out of it, a thrown error too: a child that
+/// outlives a failed test would hold the pipe of `swift test` until it ends by itself.
+private final class Scope: @unchecked Sendable {
+  private let lock = NSLock()
+  private var cleanups: [@Sendable () async -> Void] = []
+
+  func add(_ cleanup: @escaping @Sendable () async -> Void) {
+    lock.withLock { cleanups.append(cleanup) }
+  }
+
+  func close() async {
+    let all = lock.withLock { () -> [@Sendable () async -> Void] in
+      defer { cleanups = [] }
+      return cleanups.reversed()
+    }
+    for cleanup in all { await cleanup() }
+  }
+}
+
+private func scoped<Result>(_ body: (Scope) async throws -> Result) async throws -> Result {
+  let scope = Scope()
+  let result: Result
+  do {
+    result = try await body(scope)
+  } catch {
+    await scope.close()
+    throw error
+  }
+  await scope.close()
+  return result
+}
+
+private func startService(_ scope: Scope) async throws -> CommlineTestService {
+  let service = try await CommlineTestService.start()
+  scope.add { await service.stop() }
+  return service
+}
+
 private struct World {
   let folder = TemporaryFolder()
   let service: CommlineTestService
@@ -75,7 +113,8 @@ private struct World {
   var config: String { folder.file("cfg/wake.json") }
 
   init(
-    service: CommlineTestService, alice: CommlineTestService.Agent, binary: String? = nil
+    _ scope: Scope, service: CommlineTestService, alice: CommlineTestService.Agent,
+    binary: String? = nil
   ) throws {
     self.service = service
     self.alice = alice
@@ -87,7 +126,16 @@ private struct World {
     sleeper = Process()
     sleeper.executableURL = URL(fileURLWithPath: "/bin/sleep")
     sleeper.arguments = ["600"]
+    // It must not hold the output of the test process, whatever happens to the test.
+    sleeper.standardInput = FileHandle.nullDevice
+    sleeper.standardOutput = FileHandle.nullDevice
+    sleeper.standardError = FileHandle.nullDevice
     try sleeper.run()
+    let started = sleeper
+    scope.add {
+      started.terminate()
+      await OffPool.blocking { started.waitUntilExit() }
+    }
     try WakeConfigStore(path: config).update {
       $0.agents = [
         WakeBinding(
@@ -139,120 +187,124 @@ private struct World {
 
 @Suite(.timeLimit(.minutes(10))) struct HookPresenceServiceTests {
   @Test func test_eachEvent_isSeenThroughHealth_andTurnEndOnlyWhileBusy() async throws {
-    let service = try await CommlineTestService.start()
-    let alice = try await service.addAgent(family: "fam", name: "alice")
-    let world = try World(service: service, alice: alice)
-    let runner = PresenceBreaker(.works)
+    try await scoped { scope in
+      let service = try await startService(scope)
+      let alice = try await service.addAgent(family: "fam", name: "alice")
+      let world = try World(scope, service: service, alice: alice)
+      let runner = PresenceBreaker(.works)
 
-    _ = await world.event("session-start", name: "SessionStart", runner: runner)
-    let started = try await world.reach()
-    _ = await world.event("prompt", name: "UserPromptSubmit", runner: runner)
-    let busy = try await world.reach()
-    _ = await world.event("stop", name: "Stop", runner: runner)
-    let stopped = try await world.reach()
-    _ = await world.event("session-end", name: "SessionEnd", runner: runner)
-    let ended = try await world.reach()
+      _ = await world.event("session-start", name: "SessionStart", runner: runner)
+      let started = try await world.reach()
+      _ = await world.event("prompt", name: "UserPromptSubmit", runner: runner)
+      let busy = try await world.reach()
+      _ = await world.event("stop", name: "Stop", runner: runner)
+      let stopped = try await world.reach()
+      _ = await world.event("session-end", name: "SessionEnd", runner: runner)
+      let ended = try await world.reach()
 
-    await world.end()
-    await service.stop()
-    #expect(started.reach == "none" && started.state == "open", "idle at start: \(started)")
-    #expect(busy.reach == "turn_end" && busy.state == "open", "busy after a prompt: \(busy)")
-    #expect(stopped.reach == "none" && stopped.state == "open", "idle after a stop: \(stopped)")
-    #expect(ended.reach == "none" && ended.state == "ended", "ended: \(ended)")
+      await world.end()
+      #expect(started.reach == "none" && started.state == "open", "idle at start: \(started)")
+      #expect(busy.reach == "turn_end" && busy.state == "open", "busy after a prompt: \(busy)")
+      #expect(stopped.reach == "none" && stopped.state == "open", "idle after a stop: \(stopped)")
+      #expect(ended.reach == "none" && ended.state == "ended", "ended: \(ended)")
+    }
   }
 
   @Test func test_aStopThatForcesATurn_isTheSameWhateverHappensToTheReport() async throws {
-    let service = try await CommlineTestService.start()
-    let alice = try await service.addAgent(family: "fam", name: "alice")
-    let bob = try await service.addAgent(family: "fam", name: "bob")
-    var outputs: [String: String] = [:]
-    for mode in [PresenceBreaker.Mode.works, .refuses, .fails, .hangs, .missing] {
-      let world = try World(service: service, alice: alice)
-      try await world.mail(from: bob)
-      let result = await world.event("stop", name: "Stop", runner: PresenceBreaker(mode))
-      await world.end()
-      let text = try #require(result.output, "a turn is forced with presence \(mode)")
-      #expect(result.status == 0, "status with presence \(mode)")
-      outputs["\(mode)"] = String(decoding: text, as: UTF8.self)
-      // The next round starts from an empty inbox, so that the count in the text is the same.
-      let inbox = try await service.run(["inbox"], as: alice)
-      for line in inbox.stdout.split(separator: "\n") {
-        let id = String(line.split(separator: "\t").first ?? "")
-        _ = try await service.run(["acknowledge", id], as: alice)
+    try await scoped { scope in
+      let service = try await startService(scope)
+      let alice = try await service.addAgent(family: "fam", name: "alice")
+      let bob = try await service.addAgent(family: "fam", name: "bob")
+      var outputs: [String: String] = [:]
+      for mode in [PresenceBreaker.Mode.works, .refuses, .fails, .hangs, .missing] {
+        let world = try World(scope, service: service, alice: alice)
+        try await world.mail(from: bob)
+        let result = await world.event("stop", name: "Stop", runner: PresenceBreaker(mode))
+        await world.end()
+        let text = try #require(result.output, "a turn is forced with presence \(mode)")
+        #expect(result.status == 0, "status with presence \(mode)")
+        outputs["\(mode)"] = String(decoding: text, as: UTF8.self)
+        // The next round starts from an empty inbox, so that the count in the text is the same.
+        let inbox = try await service.run(["inbox"], as: alice)
+        for line in inbox.stdout.split(separator: "\n") {
+          let id = String(line.split(separator: "\t").first ?? "")
+          _ = try await service.run(["acknowledge", id], as: alice)
+        }
       }
+
+      // A real `commline` that takes a minute to answer a report and is as quick as ever otherwise.
+      let wrapperFolder = TemporaryFolder()
+      let wrapper = wrapperFolder.write(
+        "commline",
+        "#!/bin/sh\ncase \"$*\" in *presence*) sleep 60 ;; esac\nexec '\(service.commlineBinary)' \"$@\"\n"
+      )
+      try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: wrapper)
+      let slow = try World(scope, service: service, alice: alice, binary: wrapper)
+      try await slow.mail(from: bob)
+      let started = ContinuousClock.now
+      let held = await slow.event("stop", name: "Stop", runner: PresenceBreaker(.works))
+      let seconds = started.duration(to: .now)
+      await slow.end()
+      let slowText = String(decoding: try #require(held.output, "a turn is forced"), as: UTF8.self)
+      outputs["slow"] = slowText.replacingOccurrences(of: wrapper, with: service.commlineBinary)
+
+      #expect(
+        Set(outputs.values).count == 1, "byte for byte the same output: \(outputs)")
+      #expect(seconds < .seconds(3), "the slow report was cut off inside the deadline: \(seconds)")
     }
-
-    // A real `commline` that takes a minute to answer a report and is as quick as ever otherwise.
-    let wrapperFolder = TemporaryFolder()
-    let wrapper = wrapperFolder.write(
-      "commline",
-      "#!/bin/sh\ncase \"$*\" in *presence*) sleep 60 ;; esac\nexec '\(service.commlineBinary)' \"$@\"\n"
-    )
-    try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: wrapper)
-    let slow = try World(service: service, alice: alice, binary: wrapper)
-    try await slow.mail(from: bob)
-    let started = ContinuousClock.now
-    let held = await slow.event("stop", name: "Stop", runner: PresenceBreaker(.works))
-    let seconds = started.duration(to: .now)
-    await slow.end()
-    let slowText = String(decoding: try #require(held.output, "a turn is forced"), as: UTF8.self)
-    outputs["slow"] = slowText.replacingOccurrences(of: wrapper, with: service.commlineBinary)
-
-    await service.stop()
-    #expect(
-      Set(outputs.values).count == 1, "byte for byte the same output: \(outputs)")
-    #expect(seconds < .seconds(3), "the slow report was cut off inside the deadline: \(seconds)")
   }
 
   @Test func test_aForcedTurn_staysBusy_untilTheClientEndsIt() async throws {
-    let service = try await CommlineTestService.start()
-    let alice = try await service.addAgent(family: "fam", name: "alice")
-    let bob = try await service.addAgent(family: "fam", name: "bob")
-    let world = try World(service: service, alice: alice)
-    let runner = PresenceBreaker(.works)
-    _ = await world.event("session-start", name: "SessionStart", runner: runner)
-    try await world.mail(from: bob)
+    try await scoped { scope in
+      let service = try await startService(scope)
+      let alice = try await service.addAgent(family: "fam", name: "alice")
+      let bob = try await service.addAgent(family: "fam", name: "bob")
+      let world = try World(scope, service: service, alice: alice)
+      let runner = PresenceBreaker(.works)
+      _ = await world.event("session-start", name: "SessionStart", runner: runner)
+      try await world.mail(from: bob)
 
-    let forced = await world.event("stop", name: "Stop", runner: runner)
-    let during = try await world.reach()
+      let forced = await world.event("stop", name: "Stop", runner: runner)
+      let during = try await world.reach()
 
-    await world.end()
-    await service.stop()
-    #expect(forced.output != nil, "the turn was forced")
-    #expect(during.reach == "turn_end", "the extra turn is a busy one: \(during)")
+      await world.end()
+      #expect(forced.output != nil, "the turn was forced")
+      #expect(during.reach == "turn_end", "the extra turn is a busy one: \(during)")
+    }
   }
 
   @Test func test_neitherThePromptNorTheMail_isInAnOutputALogAStateFileOrAnArgument() async throws {
-    let service = try await CommlineTestService.start()
-    let alice = try await service.addAgent(family: "fam", name: "alice")
-    let bob = try await service.addAgent(family: "fam", name: "bob")
-    let world = try World(service: service, alice: alice)
-    let prompt = "SENTINEL-PROMPT-7f3a"
-    let mail = "SENTINEL-MAIL-91c2"
-    try await world.mail(from: bob, body: mail)
-    let runner = PresenceBreaker(.works)
+    try await scoped { scope in
+      let service = try await startService(scope)
+      let alice = try await service.addAgent(family: "fam", name: "alice")
+      let bob = try await service.addAgent(family: "fam", name: "bob")
+      let world = try World(scope, service: service, alice: alice)
+      let prompt = "SENTINEL-PROMPT-7f3a"
+      let mail = "SENTINEL-MAIL-91c2"
+      try await world.mail(from: bob, body: mail)
+      let runner = PresenceBreaker(.works)
 
-    var outputs: [String] = []
-    for (command, name, extra) in [
-      ("session-start", "SessionStart", ""), ("prompt", "UserPromptSubmit", prompt),
-      ("stop", "Stop", ""), ("session-end", "SessionEnd", ""),
-    ] {
-      let result = await world.event(command, name: name, runner: runner, extra: extra)
-      outputs.append(result.output.map { String(decoding: $0, as: UTF8.self) } ?? "")
-    }
+      var outputs: [String] = []
+      for (command, name, extra) in [
+        ("session-start", "SessionStart", ""), ("prompt", "UserPromptSubmit", prompt),
+        ("stop", "Stop", ""), ("session-end", "SessionEnd", ""),
+      ] {
+        let result = await world.event(command, name: name, runner: runner, extra: extra)
+        outputs.append(result.output.map { String(decoding: $0, as: UTF8.self) } ?? "")
+      }
 
-    var files = ""
-    let walker = FileManager.default.enumerator(atPath: world.folder.path)
-    while let relative = walker?.nextObject() as? String {
-      let path = world.folder.file(relative)
-      if let text = try? String(contentsOfFile: path, encoding: .utf8) { files += text }
+      var files = ""
+      let walker = FileManager.default.enumerator(atPath: world.folder.path)
+      while let relative = walker?.nextObject() as? String {
+        let path = world.folder.file(relative)
+        if let text = try? String(contentsOfFile: path, encoding: .utf8) { files += text }
+      }
+      await world.end()
+      let everything = outputs.joined() + files + runner.arguments.joined(separator: " ")
+      #expect(!everything.contains(prompt), "the prompt is nowhere")
+      #expect(!everything.contains(mail), "the text of the mail is nowhere")
+      #expect(outputs[2].contains("unhandled message"), "the forced turn did happen: \(outputs)")
     }
-    await world.end()
-    await service.stop()
-    let everything = outputs.joined() + files + runner.arguments.joined(separator: " ")
-    #expect(!everything.contains(prompt), "the prompt is nowhere")
-    #expect(!everything.contains(mail), "the text of the mail is nowhere")
-    #expect(outputs[2].contains("unhandled message"), "the forced turn did happen: \(outputs)")
   }
 
   private func facadeEvent(_ world: MailWorld, _ config: String, runner: any ProcessRunner) async {
@@ -292,75 +344,79 @@ private struct World {
   }
 
   @Test func test_aFacadeAgentWhoseSettingsGiveACommlineChannel_isReported() async throws {
-    let service = try await CommlineTestService.start()
-    let alice = try await service.addAgent(family: "fam", name: "alice")
-    let world = try MailWorld()
-    try world.addCommline(service, as: alice)
-    let runner = PresenceBreaker(.works)
+    try await scoped { scope in
+      let service = try await startService(scope)
+      let alice = try await service.addAgent(family: "fam", name: "alice")
+      let world = try MailWorld()
+      try world.addCommline(service, as: alice)
+      let runner = PresenceBreaker(.works)
 
-    await facadeEvent(world, try bound(world), runner: runner)
+      await facadeEvent(world, try bound(world), runner: runner)
 
-    await service.stop()
-    #expect(
-      runner.arguments.contains("presence") && runner.arguments.contains("--client-pid"),
-      "the session is reported through the channel of the settings: \(runner.arguments)")
+      #expect(
+        runner.arguments.contains("presence") && runner.arguments.contains("--client-pid"),
+        "the session is reported through the channel of the settings: \(runner.arguments)")
+    }
   }
 
   // MARK: - Findings of the second gate
 
   @Test func test_aCompactionInTheMiddleOfATurn_keepsTheSessionBusy() async throws {
-    let service = try await CommlineTestService.start()
-    let alice = try await service.addAgent(family: "fam", name: "alice")
-    let world = try World(service: service, alice: alice)
-    let runner = PresenceBreaker(.works)
-    _ = await world.event("prompt", name: "UserPromptSubmit", runner: runner)
+    try await scoped { scope in
+      let service = try await startService(scope)
+      let alice = try await service.addAgent(family: "fam", name: "alice")
+      let world = try World(scope, service: service, alice: alice)
+      let runner = PresenceBreaker(.works)
+      _ = await world.event("prompt", name: "UserPromptSubmit", runner: runner)
 
-    _ = await world.event(
-      "session-start", name: "SessionStart", runner: runner, raw: #","source":"compact""#)
-    let after = try await world.reach()
+      _ = await world.event(
+        "session-start", name: "SessionStart", runner: runner, raw: #","source":"compact""#)
+      let after = try await world.reach()
 
-    await world.end()
-    await service.stop()
-    #expect(after.reach == "turn_end", "still mid-turn: \(after)")
+      await world.end()
+      #expect(after.reach == "turn_end", "still mid-turn: \(after)")
+    }
   }
 
   @Test(arguments: ["Interrupt", "StopFailure"])
   func test_aTurnThatEndsWithoutAStop_isNoLongerBusy(event: String) async throws {
-    let service = try await CommlineTestService.start()
-    let alice = try await service.addAgent(family: "fam", name: "alice")
-    let world = try World(service: service, alice: alice)
-    let runner = PresenceBreaker(.works)
-    _ = await world.event("prompt", name: "UserPromptSubmit", runner: runner)
-    let busy = try await world.reach()
+    try await scoped { scope in
+      let service = try await startService(scope)
+      let alice = try await service.addAgent(family: "fam", name: "alice")
+      let world = try World(scope, service: service, alice: alice)
+      let runner = PresenceBreaker(.works)
+      _ = await world.event("prompt", name: "UserPromptSubmit", runner: runner)
+      let busy = try await world.reach()
 
-    let result = await world.event("turn-ended", name: event, runner: runner)
-    let after = try await world.reach()
+      let result = await world.event("turn-ended", name: event, runner: runner)
+      let after = try await world.reach()
 
-    await world.end()
-    await service.stop()
-    #expect(busy.reach == "turn_end", "busy first: \(busy)")
-    #expect(result.output == nil && result.status == 0, "prints nothing")
-    #expect(after.reach == "none" && after.state == "open", "idle after \(event): \(after)")
+      await world.end()
+      #expect(busy.reach == "turn_end", "busy first: \(busy)")
+      #expect(result.output == nil && result.status == 0, "prints nothing")
+      #expect(after.reach == "none" && after.state == "open", "idle after \(event): \(after)")
+    }
   }
 
   private func stopsAfter(
     _ prepare: (CommlineTestService, World, CommlineTestService.Agent) async throws -> Void
   ) async throws -> [[String]] {
-    let service = try await CommlineTestService.start()
-    let alice = try await service.addAgent(family: "fam", name: "alice")
-    let bob = try await service.addAgent(family: "fam", name: "bob")
-    let world = try World(service: service, alice: alice)
-    try await world.mail(from: bob)
-    _ = await world.event("stop", name: "Stop", runner: PresenceBreaker(.works))
-    try await prepare(service, world, bob)
-    let counting = CountingRunner()
-    let before = counting.turns.count
-    let second = await world.event("stop", name: "Stop", runner: counting)
-    await world.end()
-    await service.stop()
-    return [
-      counting.turns.dropFirst(before).map { $0 }, [second.output == nil ? "silent" : "forced"],
-    ]
+    return try await scoped { scope in
+      let service = try await startService(scope)
+      let alice = try await service.addAgent(family: "fam", name: "alice")
+      let bob = try await service.addAgent(family: "fam", name: "bob")
+      let world = try World(scope, service: service, alice: alice)
+      try await world.mail(from: bob)
+      _ = await world.event("stop", name: "Stop", runner: PresenceBreaker(.works))
+      try await prepare(service, world, bob)
+      let counting = CountingRunner()
+      let before = counting.turns.count
+      let second = await world.event("stop", name: "Stop", runner: counting)
+      await world.end()
+      return [
+        counting.turns.dropFirst(before).map { $0 }, [second.output == nil ? "silent" : "forced"],
+      ]
+    }
   }
 
   @Test func test_aStopWithMailTheSessionKnows_makesOneReport_idle() async throws {
@@ -376,24 +432,25 @@ private struct World {
   }
 
   @Test func test_aStopAtTheCeiling_makesOneReport_idle() async throws {
-    let service = try await CommlineTestService.start()
-    let alice = try await service.addAgent(family: "fam", name: "alice")
-    let bob = try await service.addAgent(family: "fam", name: "bob")
-    let world = try World(service: service, alice: alice)
-    for _ in 0..<HookLimits.blocksPerHour {
+    try await scoped { scope in
+      let service = try await startService(scope)
+      let alice = try await service.addAgent(family: "fam", name: "alice")
+      let bob = try await service.addAgent(family: "fam", name: "bob")
+      let world = try World(scope, service: service, alice: alice)
+      for _ in 0..<HookLimits.blocksPerHour {
+        try await world.mail(from: bob)
+        let forced = await world.event("stop", name: "Stop", runner: PresenceBreaker(.works))
+        try #require(forced.output != nil, "a turn is forced below the ceiling")
+      }
       try await world.mail(from: bob)
-      let forced = await world.event("stop", name: "Stop", runner: PresenceBreaker(.works))
-      try #require(forced.output != nil, "a turn is forced below the ceiling")
+      let counting = CountingRunner()
+
+      let held = await world.event("stop", name: "Stop", runner: counting)
+
+      await world.end()
+      #expect(held.output == nil, "the ceiling forces nothing")
+      #expect(counting.turns == ["idle"], "one report, idle: \(counting.turns)")
     }
-    try await world.mail(from: bob)
-    let counting = CountingRunner()
-
-    let held = await world.event("stop", name: "Stop", runner: counting)
-
-    await world.end()
-    await service.stop()
-    #expect(held.output == nil, "the ceiling forces nothing")
-    #expect(counting.turns == ["idle"], "one report, idle: \(counting.turns)")
   }
 
   @Test func test_aClientWithoutPresence_doesNotAskForTheSettingsScript() async throws {
