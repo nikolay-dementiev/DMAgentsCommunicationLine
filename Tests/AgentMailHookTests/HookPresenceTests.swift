@@ -108,14 +108,6 @@ struct HookPresenceTests {
       "the exact arguments of each report")
   }
 
-  @Test func test_noReport_everyAsksToBeNotified() async throws {
-    let setup = try Setup()
-    _ = await setup.run("prompt", event: "UserPromptSubmit")
-    #expect(
-      setup.runner.calls.allSatisfy { !$0.arguments.contains("--notify") },
-      "nothing in this release notifies")
-  }
-
   @Test func test_withoutAnIdentifiedClient_nothingIsReportedAndOneLineIsLogged() async throws {
     var setup = try Setup()
     setup.tree = FakeTree(table: [50: (49, "/bin/sh"), 49: (1, "/usr/local/bin/node")])

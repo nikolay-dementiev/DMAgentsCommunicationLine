@@ -1,6 +1,5 @@
 /// What a hook event says to `commline presence report`. Coverage is always `turn_end`, and a
-/// report never asks to be notified: nothing in this release notifies, and `notify` would hide
-/// mail that is still waiting.
+/// report has no way to ask to be notified: the service knows no such request.
 public struct PresenceReport: Sendable, Equatable {
   public enum Moment: Sendable, Equatable {
     case sessionStart, prompt, stopped, stoppedAndForcedATurn, sessionEnd, turnEnded

@@ -14,19 +14,18 @@ public final class SQLitePresenceStore: PresenceStore {
     try store.database.execute(
       """
       INSERT INTO presence
-        (principal, client, coverage, notify, session_id, state, turn, client_pid,
+        (principal, client, coverage, session_id, state, turn, client_pid,
          client_pid_start_ms, reported_at_ms)
-      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
       ON CONFLICT (principal) DO UPDATE SET
-        client = excluded.client, coverage = excluded.coverage, notify = excluded.notify,
+        client = excluded.client, coverage = excluded.coverage,
         session_id = excluded.session_id, state = excluded.state, turn = excluded.turn,
         client_pid = excluded.client_pid, client_pid_start_ms = excluded.client_pid_start_ms,
         reported_at_ms = excluded.reported_at_ms
       """,
       [
         .text(principal.rawValue), .text(presence.client), .text(presence.coverage.rawValue),
-        .integer(presence.notify ? 1 : 0), .text(presence.sessionID),
-        .text(presence.state.rawValue), .text(presence.turn.rawValue),
+        .text(presence.sessionID), .text(presence.state.rawValue), .text(presence.turn.rawValue),
         presence.process.map { .integer(Int64($0.id)) } ?? .null,
         presence.process.map { .integer($0.startMilliseconds) } ?? .null,
         .integer(try StoreTime.milliseconds(of: presence.reportedAt)),
@@ -46,7 +45,7 @@ public final class SQLitePresenceStore: PresenceStore {
   {
     let rows = try store.database.rows(
       """
-      SELECT principal, client, coverage, notify, session_id, state, turn, client_pid,
+      SELECT principal, client, coverage, session_id, state, turn, client_pid,
              client_pid_start_ms, reported_at_ms
       FROM presence WHERE \(condition)
       """,
@@ -60,16 +59,16 @@ public final class SQLitePresenceStore: PresenceStore {
     }
     guard case .text(let client) = row[1],
       case .text(let coverageName) = row[2], let coverage = ClientCoverage(rawValue: coverageName),
-      case .integer(let notify) = row[3], case .text(let session) = row[4],
-      case .text(let stateName) = row[5], let state = SessionState(rawValue: stateName),
-      case .text(let turnName) = row[6], let turn = TurnState(rawValue: turnName),
-      case .integer(let reported) = row[9]
+      case .text(let session) = row[3],
+      case .text(let stateName) = row[4], let state = SessionState(rawValue: stateName),
+      case .text(let turnName) = row[5], let turn = TurnState(rawValue: turnName),
+      case .integer(let reported) = row[8]
     else { throw StoreError.invalidStoredIdentity("presence of \(principal)") }
     return (
       PrincipalID(principal),
       Presence(
-        client: client, coverage: coverage, notify: notify == 1, sessionID: session, state: state,
-        turn: turn, process: try process(id: row[7], start: row[8]),
+        client: client, coverage: coverage, sessionID: session, state: state,
+        turn: turn, process: try process(id: row[6], start: row[7]),
         reportedAt: Date(timeIntervalSince1970: Double(reported) / 1000))
     )
   }

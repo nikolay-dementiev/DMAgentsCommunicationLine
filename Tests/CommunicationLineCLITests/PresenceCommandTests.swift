@@ -19,7 +19,7 @@ struct PresenceCommandTests {
   }
 
   @Test func test_presenceReport_carriesEveryFieldAndNoPrincipal() throws {
-    let (status, harness) = run(report + ["--client-pid", "4321", "--notify"])
+    let (status, harness) = run(report + ["--client-pid", "4321"])
 
     #expect(status == 0, "\(harness.standardError)")
     let request = try #require(harness.connection.requests.first)
@@ -28,7 +28,7 @@ struct PresenceCommandTests {
       request.arguments == [
         "client": .string("some-client"), "coverage": .string("turn_end"),
         "session_id": .string("s1"), "state": .string("open"), "turn": .string("busy"),
-        "client_pid": .integer(4321), "notify": .bool(true),
+        "client_pid": .integer(4321),
       ], "no principal: the token names it")
     #expect(harness.standardOutput == "ok\n", "as acknowledge prints")
   }
@@ -39,7 +39,13 @@ struct PresenceCommandTests {
     #expect(status == 0, "\(harness.standardError)")
     let arguments = try #require(harness.connection.requests.first?.arguments)
     #expect(arguments["client_pid"] == nil, "no process id")
-    #expect(arguments["notify"] == nil, "not asked to be told")
+  }
+
+  @Test func test_presenceReport_hasNoFlagToAskForANotification() {
+    let (status, harness) = run(report + ["--notify"])
+
+    #expect(status != 0, "--notify is not a flag of presence report")
+    #expect(harness.connection.requests.isEmpty, "nothing was sent")
   }
 
   @Test(arguments: [

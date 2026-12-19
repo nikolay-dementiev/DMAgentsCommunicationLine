@@ -28,14 +28,14 @@ struct DispatcherPresenceTests {
   }
 
   private func rows() throws -> String {
-    try raw.text("SELECT ifnull(group_concat(principal || ':' || notify), '') FROM presence")
+    try raw.text("SELECT ifnull(group_concat(principal), '') FROM presence")
   }
 
   @Test func test_report_writesTheRowOfTheCallerAndRecordsItWithoutTargets() throws {
     let response = fixture.call("presence.report", token: alpha.token, arguments())
 
     #expect(response.result == .object([:]), "empty")
-    #expect(try rows() == "\(alpha.id):0", "the caller's row, not told by default")
+    #expect(try rows() == "\(alpha.id)", "the caller's row")
     #expect(
       try raw.text("SELECT outcome || targets FROM activity WHERE operation = 'presence.report'")
         == "ok[]", "recorded, no targets")
@@ -51,7 +51,7 @@ struct DispatcherPresenceTests {
 
   @Test(arguments: [
     ["coverage": WireValue.string("resume")], ["state": .string("gone")],
-    ["turn": .string("waiting")], ["notify": .string("yes")], ["client_pid": .integer(1)],
+    ["turn": .string("waiting")], ["client_pid": .integer(1)],
     ["client_pid": .null], ["client": .null], ["session_id": .integer(4)],
   ])
   func test_report_refusesABadValue(_ change: [String: WireValue]) throws {

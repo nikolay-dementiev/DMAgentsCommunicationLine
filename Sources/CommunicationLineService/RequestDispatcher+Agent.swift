@@ -46,7 +46,6 @@ extension RequestDispatcher {
     }
     return SessionReport(
       client: try arguments.string("client"), coverage: try arguments.oneOf("coverage"),
-      notify: try arguments.optionalBool("notify") ?? false,
       sessionID: try arguments.string("session_id"), state: try arguments.oneOf("state"),
       turn: try arguments.oneOf("turn"), processID: try arguments.optionalInteger("client_pid"))
   }

@@ -96,17 +96,19 @@ struct DispatcherReachDocumentTests {
     #expect(try RawFile(folder: fixture.folder).text("SELECT state FROM presence") == "open")
   }
 
-  @Test func test_health_countsThePendingThatNothingReaches() throws {
+  @Test func test_health_countsThePendingThatNothingReaches_whateverTheSessionReports() throws {
     let before = fixture.call("health", token: owner)
     _ = fixture.call(
       "presence.report", token: bob.token,
       [
         "client": .string("c"), "coverage": .string("none"), "session_id": .string("s"),
-        "state": .string("ended"), "turn": .string("idle"), "notify": .bool(true),
+        "state": .string("ended"), "turn": .string("idle"),
       ])
     let after = fixture.call("health", token: owner)
 
     #expect(try fixture.field(before, "not_reachable_with_pending") == .integer(1), "bob")
-    #expect(try fixture.field(after, "not_reachable_with_pending") == .integer(0), "bob is told")
+    #expect(
+      try fixture.field(after, "not_reachable_with_pending") == .integer(1),
+      "bob: a report cannot make him reachable")
   }
 }

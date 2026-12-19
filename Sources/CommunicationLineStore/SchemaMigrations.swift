@@ -372,7 +372,6 @@ public enum SchemaMigrations {
         client TEXT NOT NULL CHECK (typeof(client) = 'text' AND length(client) BETWEEN 1 AND 40),
         coverage TEXT NOT NULL
           CHECK (typeof(coverage) = 'text' AND coverage IN ('wakes', 'turn_end', 'none')),
-        notify INTEGER NOT NULL CHECK (typeof(notify) = 'integer' AND notify IN (0, 1)),
         session_id TEXT NOT NULL
           CHECK (typeof(session_id) = 'text' AND length(CAST(session_id AS BLOB)) BETWEEN 1 AND 200),
         state TEXT NOT NULL CHECK (typeof(state) = 'text' AND state IN ('open', 'ended')),

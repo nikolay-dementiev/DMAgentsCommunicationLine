@@ -36,7 +36,7 @@ struct PresenceServiceTests {
   ) throws {
     try service.report(
       SessionReport(
-        client: client, coverage: .turnEnd, notify: true, sessionID: session, state: state,
+        client: client, coverage: .turnEnd, sessionID: session, state: state,
         turn: .busy, processID: processID),
       token: token ?? fixture.alphaToken)
   }
@@ -47,7 +47,7 @@ struct PresenceServiceTests {
     #expect(
       try presences.presences() == [
         fixture.alpha.id: Presence(
-          client: "some-client", coverage: .turnEnd, notify: true, sessionID: "s1",
+          client: "some-client", coverage: .turnEnd, sessionID: "s1",
           state: .open, turn: .busy,
           process: ClientProcess(id: 100, startMilliseconds: 5000), reportedAt: fixture.clock.now())
       ])

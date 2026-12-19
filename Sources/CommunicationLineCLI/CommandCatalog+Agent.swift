@@ -106,7 +106,6 @@ extension CommandCatalog {
           .value("turn", "busy|idle", "whether a turn is running", required: true),
           .value(
             "client-pid", "pid", "the process of the session; required for an open session"),
-          .flag("notify", "the person asks to be told about mail that nothing delivers"),
         ]),
       operation: "presence.report", needsToken: true, presentation: .acknowledged,
       arguments: { invocation, _ in
@@ -120,7 +119,6 @@ extension CommandCatalog {
         if let pid = invocation.single("client-pid") {
           arguments["client_pid"] = .integer(try integer(pid, "--client-pid", minimum: 1))
         }
-        if invocation.flags.contains("notify") { arguments["notify"] = .bool(true) }
         return arguments
       }),
   ]

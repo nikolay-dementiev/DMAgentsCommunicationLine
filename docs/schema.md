@@ -185,7 +185,7 @@ What the client session of each principal last said about itself (see [service](
 
 | Object | Rule |
 |---|---|
-| `presence` | `principal` (primary key, references `principals`), `client` (1 to 40), `coverage` (`wakes`, `turn_end` or `none`), `notify` (0 or 1), `session_id` (1 to 200 bytes), `state` (`open` or `ended`), `turn` (`busy` or `idle`), `client_pid` (1 to 99999 or NULL), `client_pid_start_ms` (NULL exactly when `client_pid` is), `reported_at_ms`. An `open` row always has a process. Every column also checks the type of its value |
+| `presence` | `principal` (primary key, references `principals`), `client` (1 to 40), `coverage` (`wakes`, `turn_end` or `none`), `session_id` (1 to 200 bytes), `state` (`open` or `ended`), `turn` (`busy` or `idle`), `client_pid` (1 to 99999 or NULL), `client_pid_start_ms` (NULL exactly when `client_pid` is), `reported_at_ms`. An `open` row always has a process. Every column also checks the type of its value |
 
 One row per principal; a report replaces it, except as [service](service.md) says for a late end. No read writes it: a session whose process is gone is shown as
 `ended` while the row still says `open`. The migration creates the table and changes nothing else.

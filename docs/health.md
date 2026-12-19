@@ -71,11 +71,9 @@ The first line that holds. The set may grow in a later release, so a reader acce
 |---|---|
 | wakes | A `wait` is parked: new mail starts a turn now |
 | turn_end | An open session whose client has a stop hook is mid-turn: mail is shown when the turn ends |
-| notify | Nothing delivers it by itself and the session asked for the person to be told |
 | none | Nothing reaches the agent, or the principal is disabled |
 
-`notify` says what the session asked for, also after the session ended; this release has no program that sends
-the notification. A principal with that reach is not counted in `not_reachable_with_pending`. A `busy` turn is
+Whether a program tells the person is not a value of `reach`: the service cannot know it. A `busy` turn is
 taken as last reported, however old, while the process of the session runs.
 
 `mail-hook` reports `turn_end` for a session of Claude Code or Codex whose agent has a `commline` channel: busy
