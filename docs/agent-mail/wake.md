@@ -6,6 +6,20 @@ reads the text of a message, never acknowledges anything and never starts a sess
 
 It is a seventh mail program, placed by `commline install` beside the others. Install does not start it.
 
+## What it needs first
+
+`mail-wake` watches what the mail programs know, so three things must exist before `enable` is useful:
+
+1. The settings file `~/.config/agent-mail/agents_settings.json` (the mail programs make it; `agent-mail --help` and
+   [configuration](configuration.md) say how). Without it nothing is watched.
+2. A family in it, with its agents.
+3. For a family whose agents use `commline`, its `observer_token_file`: the observer token that
+   `commline observer issue` writes, given to the family in the settings file.
+
+`mail-wake status` says which of these is missing, with the path: "does not exist" and "cannot be read" are two
+different lines, and a family without an observer token is named. `enable` ends with the line
+`check with: mail-wake status`.
+
 ## Start and stop
 
 ```
@@ -15,8 +29,10 @@ commline mail-wake disable
 
 `enable` writes `<home>/Library/LaunchAgents/com.commline.mail-wake.plist` (mode 0644, no environment, no token),
 loads it, and starts the program now and at every login. `disable` unloads it and removes the plist, when both are
-this program's. `commline uninstall` runs `disable` first when the plist exists, and stops when that fails, so a
-program is never removed from under its login item. `--home <folder>` works as for `install`.
+this program's. `enable` writes the new plist before it stops a job that is already loaded, so a failed write leaves
+that job running. `commline uninstall` runs `disable` first when the plist exists, and stops when that fails, so a
+program is never removed from under its login item. It asks launchd only when the plist exists: a job that is
+still loaded after its plist was deleted by hand is stopped with `launchctl bootout gui/<uid>/com.commline.mail-wake`. `--home <folder>` works as for `install`.
 
 macOS lists the agent under Login Items and the person may switch it off there. The heartbeat then goes stale and
 `mail-status` stops saying `notify`.
@@ -39,7 +55,8 @@ mail-wake notify-test
 - `run` is what launchd runs. One copy only: a second one exits at once.
 - `status` says whether it runs, when it last looked at mail, how many agents it watches (by source and by
   family), every reason something is not watched, which sources are failing, what is paused and the `detail`
-  setting. With `--json` the same as one document. A program that runs and watches no agent says so in its first
+  setting, the last notification the system would not show (category and time, kept until one is shown) and every
+  file it cannot read (lock, heartbeat, state), each as a `problem:` line. With `--json` the same as one document. A program that runs and watches no agent says so in its first
   line: it is not "running".
 - `pause --all --forever` is the everyday switch. A pause is written to `wake.json` by principal id (or
   `family/name` for an agent without a commline channel), never by a bare name. `--for` takes minutes, hours or
@@ -70,7 +87,9 @@ the end of the turn (`turn_end`, taken as ended after 4 hours); the agent is pau
 - Several agents ready in one tick become one notification. A dual agent counts the larger of its two counts.
 - At most 10 notifications an hour. Nobody is marked told when the limit holds mail back: it goes with the next
   tick that has room, and the text says how many were held back.
-- A source that fails for a tick leaves its agents as they were; a count that could not be read is not zero.
+- A source that fails for a tick leaves its agents as they were; a count that could not be read is not zero. A dual
+  agent (a file mailbox and `commline`) is frozen as a whole while either of its sources fails: nobody is told
+  about it, or stops being told, on half of an old picture. The failure notice after an hour covers the rest.
 - After a sleep (a gap of 5 minutes or more between two looks) the grace starts again.
 - Before a notice is shown the list is read again when it is older than the tick, so an agent that has just
   handled its mail is not announced.
@@ -127,7 +146,7 @@ All are mode 0600 in a folder of yours. `wake.json` keeps keys it does not know.
 | heartbeat stale after | 3 list intervals |
 | the notifier | 5 s |
 | one child program | 10 s |
-| output of one child | 4 MiB |
+| output of one child | 16 MiB (the shared limit of the mail programs) |
 | agents per source | 2000 |
 | mailboxes read in one tick | 64 |
 | entries of a pause | 1000 |

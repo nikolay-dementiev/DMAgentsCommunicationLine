@@ -28,7 +28,6 @@ public enum WakeLimits {
 
   public static let notifierTimeout = Duration.seconds(5)
   public static let childTimeout = Duration.seconds(10)
-  public static let childOutputBytes = 4 * 1_048_576
   public static let childErrorBytes = 8_192
   public static let rows = 2_000
   public static let peeksPerTick = 64

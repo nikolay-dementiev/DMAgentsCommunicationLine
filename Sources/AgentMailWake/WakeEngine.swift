@@ -56,6 +56,8 @@ public actor WakeEngine {
   private var lastList: Date?
   private var lastRows: [AgentRow] = []
   private var lastLogged: [String: Date] = [:]
+  /// Agents with a count carried over from an earlier tick because one of their sources failed.
+  private var carriedKeys: Set<String> = []
 
   public init(_ dependencies: WakeDependencies) {
     self.dependencies = dependencies
@@ -145,6 +147,9 @@ public actor WakeEngine {
       report.shown = outcome
       if case .failed(let category) = outcome {
         report.problems.append(SourceProblem(source: "notifier", category: category, detail: ""))
+        state.notifier = NotifierFailure(category: category, at: now)
+      } else {
+        state.notifier = nil
       }
     }
     for problem in report.problems { logOnce(problem, at: now) }
@@ -184,6 +189,7 @@ public actor WakeEngine {
     config: WakeConfig?, settings: NotificationSettings, settingsBroken: Bool, now: Date
   ) -> [AgentRow] {
     let sick = sickKinds
+    carriedKeys = []
     var order: [String] = []
     var grouped: [String: [SourceRow]] = [:]
     for row in listRows + fileRows {
@@ -198,6 +204,8 @@ public actor WakeEngine {
       for (kind, count) in state.agents[key]?.pending ?? [:]
       where pending[kind] == nil && sick.contains(kind) {
         pending[kind] = count
+        // Half of what is known is old: the agent is not decided on it either way.
+        carriedKeys.insert(key)
       }
       let session = parts.first { $0.client != nil }
       let folder = config?.agents.first { binding in
@@ -217,7 +225,7 @@ public actor WakeEngine {
   /// Agents of a failing source that gave no row: they are left as they are.
   private func frozenKeys(rows: [AgentRow], sick: Set<String>) -> Set<String> {
     let present = Set(rows.map(\.key))
-    var frozen: Set<String> = []
+    var frozen = carriedKeys
     for (key, agent) in state.agents where !present.contains(key) {
       let kinds = Set(agent.pending.keys)
       if !kinds.isEmpty, kinds.isSubset(of: sick) { frozen.insert(key) }
@@ -232,7 +240,6 @@ public actor WakeEngine {
       if row.observation.pending["commline"] != nil { watch.commline += 1 }
       if row.observation.pending["file"] != nil { watch.file += 1 }
     }
-    for source in listRows + fileRows { watch.families[source.family, default: 0] += 0 }
     var seen: Set<String> = []
     for source in listRows + fileRows where seen.insert("\(source.key)").inserted {
       watch.families[source.family, default: 0] += 1
@@ -241,7 +248,7 @@ public actor WakeEngine {
       watch.reasons.append("family \(family): no agent is watched")
     }
     for problem in listProblems + fileProblems {
-      watch.reasons.append("\(problem.category) \(problem.source)")
+      watch.problems.append("\(problem.category) \(problem.source)")
     }
     return watch
   }

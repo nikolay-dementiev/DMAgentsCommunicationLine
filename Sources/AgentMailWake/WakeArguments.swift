@@ -124,17 +124,17 @@ enum WakeArguments {
 
   static func duration(_ text: String) throws -> TimeInterval {
     guard let unit = text.last, let count = Int(text.dropLast()), count >= 1 else {
-      throw WakeUsage("a length is a whole number and s, m, h or d: 30m, 2h, 1d")
+      throw WakeUsage("a length is a whole number and m, h or d: 30m, 2h, 1d")
     }
-    let seconds: Int
+    let factor: Int
     switch unit {
-    case "s": seconds = count
-    case "m": seconds = count * 60
-    case "h": seconds = count * 3600
-    case "d": seconds = count * 86_400
-    default: throw WakeUsage("a length is a whole number and s, m, h or d: 30m, 2h, 1d")
+    case "m": factor = 60
+    case "h": factor = 3600
+    case "d": factor = 86_400
+    default: throw WakeUsage("a length is a whole number and m, h or d: 30m, 2h, 1d")
     }
-    guard TimeInterval(seconds) <= longestPause else {
+    let (seconds, overflow) = count.multipliedReportingOverflow(by: factor)
+    guard !overflow, TimeInterval(seconds) <= longestPause else {
       throw WakeUsage("a pause of more than a year is --forever")
     }
     return TimeInterval(seconds)

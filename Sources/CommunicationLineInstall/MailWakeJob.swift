@@ -46,21 +46,25 @@ public struct MailWakeJob {
     try requireProgram()
     try requireLaunchAgentsFolder()
     try refuseLink(at: plistURL)
-    if let job = try launchd.loadedJob(label: Self.label, userID: userID) {
-      guard isOurs(job) else {
-        throw InstallError.launchd(
-          "\(Self.label) is loaded from \(job.plistPath) and runs \(job.programPath), not "
-            + "this home's program; nothing was changed")
-      }
-      try launchd.bootout(label: Self.label, userID: userID)
+    let loaded = try launchd.loadedJob(label: Self.label, userID: userID)
+    if let loaded, !isOurs(loaded) {
+      throw InstallError.launchd(
+        "\(Self.label) is loaded from \(loaded.plistPath) and runs \(loaded.programPath), not "
+          + "this home's program; nothing was changed")
     }
+    // The new plist is written before the old job is stopped: a failed write leaves the job as it was.
     do {
       try HostFiles.replace(try plistData(), at: plistURL, mode: 0o644)
     } catch {
-      throw InstallError.filesystem("\(plistURL.path) could not be written: \(error)")
+      throw InstallError.filesystem(
+        "\(plistURL.path) could not be written: \(error); the job was not changed")
     }
+    if loaded != nil { try launchd.bootout(label: Self.label, userID: userID) }
     try launchd.bootstrap(plist: plistURL, userID: userID)
-    return ["mail-wake enabled", "plist: \(plistURL.path)", "program: \(program.path)"]
+    return [
+      "mail-wake enabled", "plist: \(plistURL.path)", "program: \(program.path)",
+      "check with: mail-wake status",
+    ]
   }
 
   // MARK: - Disable

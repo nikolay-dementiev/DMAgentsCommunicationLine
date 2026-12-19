@@ -54,8 +54,21 @@ public struct WakeState: Equatable, Codable, Sendable {
   public var pausedAllSince: Date?
   /// What the last tick watched, for `mail-wake status`.
   public var watch = WatchSummary()
+  /// The last notification the system would not show, until one is shown again.
+  public var notifier: NotifierFailure?
 
   public init() {}
+}
+
+/// A notification that could not be shown: a fixed category and the time of the attempt.
+public struct NotifierFailure: Equatable, Codable, Sendable {
+  public var category: String
+  public var at: Date
+
+  public init(category: String, at: Date) {
+    self.category = category
+    self.at = at
+  }
 }
 
 /// How many agents the last tick watched, and why anything is not watched. Counts and the names
@@ -65,7 +78,10 @@ public struct WatchSummary: Equatable, Codable, Sendable {
   public var commline = 0
   public var file = 0
   public var families: [String: Int] = [:]
+  /// What is not watched, and why.
   public var reasons: [String] = []
+  /// Sources that answered badly this tick: they are problems, not reasons.
+  public var problems: [String] = []
 
   public init() {}
 }

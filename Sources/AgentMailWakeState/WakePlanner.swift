@@ -16,7 +16,13 @@ public enum WakePlanner {
       $0 <= now && now.timeIntervalSince($0) < 3600
     }
     var ripe: [(row: AgentRow, action: WakeAction)] = []
+    next.notifier = state.notifier
     for row in rows {
+      // A dual agent with one failing source is frozen as a whole: half of its picture is old.
+      if frozen.contains(row.key), let kept = state.agents[row.key] {
+        next.agents[row.key] = kept
+        continue
+      }
       let before = state.agents[row.key] ?? AgentState()
       let (action, after) = WakeDecision.decide(
         row.observation, state: before, now: now, slept: slept)
