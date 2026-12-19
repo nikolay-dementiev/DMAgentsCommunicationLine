@@ -173,15 +173,23 @@ public struct HookApp: Sendable {
       let output: Data
       do {
         output = try WakeText.output(reason: reason(for: binding, waiting, complaints: complaints))
-        await tracker.report(.stoppedAndForcedATurn)
-        guard commit() else { return skip("no time left, the session stays busy") }
         let store = HookStateStore(stateDir: waiting.stateDir, client: arguments.client) {
           complaints.add($0)
         }
-        switch try store.claim(
-          session: hook.sessionID, binding: "\(binding.folder)\n\(binding.agent.name)",
-          keys: waiting.keys)
-        {
+        let owner = "\(binding.folder)\n\(binding.agent.name)"
+        // Asked first, so that a turn that will not be forced costs one report, not two: the
+        // claim below stays the only decision that forces one.
+        switch try store.preview(session: hook.sessionID, binding: owner, keys: waiting.keys) {
+        case .block: break
+        case .nothingNew: return Result()
+        case .ceiling:
+          HookLog(path: "\(waiting.stateDir)/events.jsonl") { complaints.add($0) }
+            .record("the ceiling of forced turns is reached")
+          return Result()
+        }
+        await tracker.report(.stoppedAndForcedATurn)
+        guard commit() else { return skip("no time left, the session stays busy") }
+        switch try store.claim(session: hook.sessionID, binding: owner, keys: waiting.keys) {
         case .block: break
         case .nothingNew: return Result()
         case .ceiling:

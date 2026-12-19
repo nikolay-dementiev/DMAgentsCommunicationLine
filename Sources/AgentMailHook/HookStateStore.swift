@@ -53,6 +53,17 @@ public struct HookStateStore: Sendable {
   /// `keys` are the items waiting now; `binding` names the entry of `wake.json` they were counted
   /// for. Only digests are stored.
   public func claim(session: String, binding: String, keys: [String]) throws -> Claim {
+    try decide(session: session, binding: binding, keys: keys, write: true)
+  }
+
+  /// What `claim` would answer now, under the same lock and by the same rules, writing nothing.
+  public func preview(session: String, binding: String, keys: [String]) throws -> Claim {
+    try decide(session: session, binding: binding, keys: keys, write: false)
+  }
+
+  private func decide(session: String, binding: String, keys: [String], write: Bool) throws
+    -> Claim
+  {
     guard !keys.isEmpty else { return .nothingNew }
     try prepare()
     return try FlockLock.withLock(at: "\(folder)/lock", timeout: 0.5) {
@@ -70,6 +81,7 @@ public struct HookStateStore: Sendable {
         agent.blocks.count < HookLimits.blocksPerDay
       else { return .ceiling }
 
+      guard write else { return .block }
       agent.blocks.append(time)
       try save(agent, to: agentPath)
       let kept = told.announced.filter { !current.contains($0) }
