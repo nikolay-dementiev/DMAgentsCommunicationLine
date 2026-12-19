@@ -188,6 +188,8 @@ let package = Package(
       name: "DocumentsTests",
       dependencies: [
         "CommunicationLineCLI", "CommunicationLineService", "AgentMailDomain", "AgentMailKit",
+        "AgentMailCLI", "AgentMailHook", "AgentMailWake", "AgentMailWakeState",
+        "AgentMailTestSupport",
       ]),
     .testTarget(
       name: "AgentMailKitTests",
