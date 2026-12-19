@@ -73,7 +73,7 @@ struct DispatcherReachDocumentTests {
     let bob = try entry("bob", of: response)
     #expect(alice["reach"] == .string("turn_end"), "mid-turn with a stop hook")
     #expect(alice["session"] == session(.string("secret-session"), state: "open"), "all of it")
-    #expect(alice["watched_since_ms"] == .null, "not watched")
+    #expect(alice["watched_since_ms"] == nil, "no watch is reported any more")
     #expect(bob["reach"] == .string("none"), "nothing reported")
     #expect(bob["session"] == .null, "no session")
   }

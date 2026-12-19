@@ -32,7 +32,7 @@ extension RequestDispatcher {
       if let seconds, seconds < 0 { throw RequestError.badRequest("timeout must not be negative") }
       let result = try messages.wait(
         token: token, timeout: seconds.map { TimeInterval($0) },
-        watch: try arguments.optionalBool("watch") ?? false, cancellation: cancellation)
+        cancellation: cancellation)
       return WireMapping.outcome(result == .mail ? "mail" : "timeout")
     default:
       throw RequestError.badRequest("not an agent operation")

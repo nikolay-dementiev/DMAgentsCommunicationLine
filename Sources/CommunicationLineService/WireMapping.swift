@@ -74,7 +74,6 @@ enum WireMapping {
       "role": principal.role.map(WireValue.string) ?? .null, "name": .string(principal.displayName),
       "enabled": .bool(principal.isEnabled), "pending": .integer(Int64(listing.pending)),
       "listening_since_ms": listing.listeningSince.map(milliseconds) ?? .null,
-      "watched_since_ms": listing.watchedSince.map(milliseconds) ?? .null,
       "reach": .string(listing.reach.rawValue),
       "session": listing.session.map(session) ?? .null,
     ])

@@ -15,7 +15,6 @@ private struct FixedListening: ListeningRegistry {
 
   func listeningPrincipals() -> Set<PrincipalID> { principals }
 
-  func watchedSince(_ principal: PrincipalID) -> Date? { nil }
 }
 
 @Suite struct HealthFamilyTests {

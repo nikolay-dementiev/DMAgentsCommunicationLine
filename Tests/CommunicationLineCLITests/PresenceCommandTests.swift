@@ -62,30 +62,11 @@ struct PresenceCommandTests {
     #expect(harness.connection.requests.isEmpty, "nothing sent")
   }
 
-  @Test func test_waitWatchUntilMail_asksForAWatchEveryTime() {
-    let file = TokenFileFixture()
-    defer { file.remove() }
-    let outcomes = Outcomes(["timeout", "mail"])
-    let harness = CLIHarness(answer: { _ in
-      .success(.object(["outcome": .string(outcomes.next()), "version": .integer(1)]))
-    })
+  @Test func test_waitWatch_isNoLongerAnOption() {
+    let (status, harness) = run(["wait", "--watch", "--timeout", "5"])
 
-    let status = harness.run(
-      store + ["--token-file", file.path, "wait", "--watch", "--until-mail"])
-
-    #expect(status == 0, "\(harness.standardError)")
-    #expect(
-      harness.connection.requests.map { $0.arguments["watch"] } == [.bool(true), .bool(true)],
-      "a later cycle must not turn the watch into listening")
-  }
-
-  @Test func test_waitWatch_asksForAWatch() throws {
-    let (_, harness) = run(["wait", "--watch", "--timeout", "5"])
-
-    #expect(
-      harness.connection.requests.first?.arguments == [
-        "watch": .bool(true), "timeout": .integer(5),
-      ])
+    #expect(status == CommandExitStatus.usage.rawValue, "--watch is not an option of wait")
+    #expect(harness.connection.requests.isEmpty, "nothing sent")
   }
 }
 

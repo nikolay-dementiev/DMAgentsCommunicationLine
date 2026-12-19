@@ -97,12 +97,12 @@ observer is refused every operation that is not marked so, with a permission err
 | `inbox` | any | `after` optional cursor | `version`, `entries` (list of `id`, `mail_id`, `sender`, `subject`, `created_at_ms`), `next` (cursor or null): the [inbox document](agent-documents.md) |
 | `read` | any | `id` | `version`, `id`, `mail_id`, `sender`, `family`, `recipients`, `subject`, `body`, `created_at_ms`: the [read document](agent-documents.md) |
 | `acknowledge` | any | `id` | empty |
-| `wait` | any | `timeout` optional, seconds, at least 0; `watch` optional boolean | `version`, `outcome` (`mail` or `timeout`): the [wait document](agent-documents.md) |
+| `wait` | any | `timeout` optional, seconds, at least 0 | `version`, `outcome` (`mail` or `timeout`): the [wait document](agent-documents.md) |
 | `presence.report` | any | `client` (1 to 40 of `a-z`, `0-9`, hyphen), `coverage` (`wakes`, `turn_end`, `none`), `session_id` (1 to 200 bytes, no control, format or line separator characters), `state` (`open`, `ended`), `turn` (`busy`, `idle`), `client_pid` (required when `open`) | empty. Writes the row of the token's principal; an argument `principal` is `bad_request`. `client_pid` must be a running process of the service's user, and the service reads its start time itself. Recorded in the activity log with no targets. An `ended` report of another `session_id` than the stored `open` one is accepted and not stored |
 | `whoami` | any token | none | The [whoami document](agent-documents.md#whoami): the kind of the caller, its identity, pending count, listening state and rights. A principal's token, the owner's and the observer's are all accepted. Recorded in the activity log with no targets. It is the one operation `commline agent check` calls |
 | `owner.credential` | none or owner | none | `token`. Without a token it issues the first owner credential; with the current owner token it replaces it |
 | `principal.create` | owner | `family`, `name`, `role` optional (a free label) | `id`, `family`, `role`, `name`, `enabled` |
-| `principal.list` | owner or observer | `family` optional | `principals` (list of `id`, `family`, `role` (string or `null`), `name`, `enabled`, `pending`, `listening_since_ms`, which is `null` when no `wait` of the principal is parked, `watched_since_ms`, `reach` and `session`: see [health](health.md)). Sorted by family, role, name. `unknown_family` when `family` has no principal |
+| `principal.list` | owner or observer | `family` optional | `principals` (list of `id`, `family`, `role` (string or `null`), `name`, `enabled`, `pending`, `listening_since_ms`, which is `null` when no `wait` of the principal is parked, `reach` and `session`: see [health](health.md)). Sorted by family, role, name. `unknown_family` when `family` has no principal |
 | `principal.disable` | owner | `principal` | empty |
 | `principal.enable` | owner | `principal` | empty. A no-op for an enabled principal; a disabled one needs a new credential |
 | `credential.issue` | owner | `principal` | `token` (shown once) |
@@ -123,12 +123,7 @@ observer is refused every operation that is not marked so, with a permission err
 
 `wait` blocks the connection. It returns `mail` as soon as the caller has pending mail (also mail that
 was pending when it was called) and `timeout` when the time runs out. The time is capped by
-`messaging.wait`; zero returns at once. With
-`watch` true the wait ends the same way but does not count as the agent listening: `listening_since_ms` stays as it
-was and `watched_since_ms` says since when it is watched. A principal has at most one watch, apart from
-`limits.waits.principal`; a second is refused with `too_many_waiters`. A watch counts in `limits.waits.global`.
-A service of an earlier release ignores the argument and counts the wait as listening, so upgrade `commline` and
-the service together. Semantics of the message operations are in
+`messaging.wait`; zero returns at once. Semantics of the message operations are in
 [messaging](messaging.md), the rules behind `owner_required` and the grants in [access](access.md).
 
 ## Error codes

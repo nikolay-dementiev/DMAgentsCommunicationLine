@@ -53,8 +53,6 @@ commline wait --timeout 30 --store <store folder> --token-file <token file> --js
 commline wait --until-mail --store <store folder> --token-file <token file>
 commline wait --until-mail --store <store folder> --token-file <token file> --json
 
-commline wait --watch --timeout 30 --store <store folder> --token-file <token file>
-
 commline presence report --client <client name> --coverage turn_end --session-id <session id> --state open --turn busy --client-pid <process id> --store <store folder> --token-file <token file>
 commline presence report --client <client name> --coverage turn_end --session-id <session id> --state ended --turn idle --store <store folder> --token-file <token file> --json
 

@@ -80,13 +80,10 @@ extension CommandCatalog {
           .value("timeout", "seconds", "give up after this many seconds"),
           .flag(
             "until-mail", "wait without a time limit and keep trying while the service is away"),
-          .flag(
-            "watch", "look for mail on the agent's behalf; it does not count as listening"),
         ], atMostOneOf: [["timeout", "until-mail"]]),
       operation: "wait", needsToken: true, presentation: .outcome,
       arguments: { invocation, _ in
         var arguments: [String: WireValue] = [:]
-        if invocation.flags.contains("watch") { arguments["watch"] = .bool(true) }
         guard let timeout = invocation.single("timeout") else { return arguments }
         if invocation.flags.contains("until-mail") {
           throw UsageError("--until-mail has no time limit, so it takes no --timeout")

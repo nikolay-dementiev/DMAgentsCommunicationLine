@@ -112,10 +112,9 @@ public struct MessageService {
   /// Returns at once when the caller has pending mail; otherwise parks until mail for the caller is
   /// committed or `timeout` runs out. The timeout defaults to `messaging.wait` and never exceeds it;
   /// a catalog value of zero turns parking off. Nothing polls: the wait ends on a signal. A
-  /// cancelled wait returns as timed out and gives its place back. A `watch` ends the same way but
-  /// does not make the principal listening.
+  /// cancelled wait returns as timed out and gives its place back.
   public func wait(
-    token: CredentialToken, timeout: TimeInterval? = nil, watch: Bool = false,
+    token: CredentialToken, timeout: TimeInterval? = nil,
     cancellation: WaitCancellation? = nil
   ) throws -> WaitResult {
     let recipient = try requirePrincipal(token)
@@ -141,14 +140,10 @@ public struct MessageService {
       let remaining = min(deadline.timeIntervalSince(clock.now()), allowed - slept)
       guard allowed > 0, remaining > 0 else { return .timedOut }
       if place == nil {
-        let perPrincipal =
-          watch
-          ? WaitLimits.watchesPerPrincipal
-          : try setting("limits.waits.principal", token: token, allowingZero: true)
         place = try waitLimiter.acquire(
-          principal: recipient.id, kind: watch ? .watch : .listen, at: clock.now(),
+          principal: recipient.id, at: clock.now(),
           global: try setting("limits.waits.global", token: token, allowingZero: true),
-          perPrincipalLimit: perPrincipal
+          perPrincipalLimit: try setting("limits.waits.principal", token: token, allowingZero: true)
         )
       }
       let slice = min(remaining, recheck)

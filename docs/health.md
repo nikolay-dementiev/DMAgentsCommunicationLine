@@ -46,7 +46,6 @@ A field marked `(optional)` is absent in some documents, as the meaning says.
 | `principals[].enabled` | bool | Whether the principal may use its credentials |
 | `principals[].pending` | integer | Deliveries to it that nobody has acknowledged |
 | `principals[].listening_since_ms` | integer or null | When its oldest parked `wait` started, in milliseconds since 1970-01-01 UTC; `null` when none is parked. The state lives in the memory of the service |
-| `principals[].watched_since_ms` | integer or null | Since when a watch (`wait` with `watch`) is parked for it; `null` when none is. A watch is not listening |
 | `principals[].reach` | string | How new mail reaches the agent now, see [Reach](#reach) |
 | `principals[].session` | object or null | The client session it last reported; `null` when it reported none |
 | `principals[].session.client` | string | The name of the client |
@@ -98,7 +97,7 @@ the database.
   "overdue": [{"message": "b3a41c0d", "recipient": "7f0c2d5e", "age_seconds": 1860}],
   "storage": {"used_bytes": 163840, "budget_bytes": 5000000000, "warning_percent": 80, "refusal_percent": 95},
   "principals": [
-    {"id": "7f0c2d5e", "family": "ops", "role": "agent", "name": "worker", "enabled": true, "pending": 1, "listening_since_ms": null, "watched_since_ms": null, "reach": "none", "session": null}
+    {"id": "7f0c2d5e", "family": "ops", "role": "agent", "name": "worker", "enabled": true, "pending": 1, "listening_since_ms": null, "reach": "none", "session": null}
   ],
   "warnings": [],
   "last_cleanup": {"at_ms": 1800000000000, "ok": true, "deliveries": 0, "messages": 0, "activity": 0}
