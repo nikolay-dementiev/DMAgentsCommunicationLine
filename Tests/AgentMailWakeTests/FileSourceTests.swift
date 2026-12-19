@@ -21,6 +21,15 @@ private final class CountingPeeker: FilePeeker, @unchecked Sendable {
   }
 }
 
+private final class FaultingPeeker: FilePeeker, @unchecked Sendable {
+  let healthy: String
+  init(healthy: String) { self.healthy = healthy }
+
+  func unhandled(_ settings: AgentSettings) async -> PeekOutcome {
+    settings.agent == healthy ? .count(1) : .fault("unreadable")
+  }
+}
+
 private struct World {
   let folder = TemporaryFolder()
 
@@ -195,6 +204,23 @@ struct FileSourceTests {
     #expect(peeker.peeked.count == WakeLimits.peeksPerTick, "no more than the limit in a tick")
     _ = await source.read()
     #expect(peeker.peeked.count == names.count, "the rest on the next tick, each once")
+  }
+
+  @Test func test_mailboxesThatKeepFailing_doNotStarveAHealthyOneBehindThem() async throws {
+    let world = World()
+    let names = (0...WakeLimits.peeksPerTick).map { String(format: "b%02d", $0) }
+    for name in names { world.mailbox("one", for: name) }
+    let healthy = try #require(names.last, "the last name sorts last")
+    let peeker = FaultingPeeker(healthy: healthy)
+    let source = FileSource(master: try world.master(agents: names), peeker: peeker)
+
+    var found: [SourceRow] = []
+    for _ in 0..<3 { found = await source.read().rows.filter { $0.name == healthy } }
+
+    #expect(
+      found.map(\.pending) == [1],
+      "the healthy mailbox behind \(WakeLimits.peeksPerTick) failing ones is counted within three ticks"
+    )
   }
 
   @Test func test_aMailboxPastThePeekBudgetWithNoCountYet_isAProblemAndNotZeroMail() async throws {
