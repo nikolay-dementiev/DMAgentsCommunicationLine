@@ -83,9 +83,10 @@ private struct World {
     }
   }
 
-  func end() {
+  func end() async {
     sleeper.terminate()
-    sleeper.waitUntilExit()
+    let sleeper = sleeper
+    await OffPool.blocking { sleeper.waitUntilExit() }
   }
 
   func event(
@@ -136,7 +137,7 @@ private struct World {
     _ = await world.event("session-end", name: "SessionEnd", runner: runner)
     let ended = try await world.reach()
 
-    world.end()
+    await world.end()
     await service.stop()
     #expect(started.reach == "none" && started.state == "open", "idle at start: \(started)")
     #expect(busy.reach == "turn_end" && busy.state == "open", "busy after a prompt: \(busy)")
@@ -153,7 +154,7 @@ private struct World {
       let world = try World(service: service, alice: alice)
       try await world.mail(from: bob)
       let result = await world.event("stop", name: "Stop", runner: PresenceBreaker(mode))
-      world.end()
+      await world.end()
       let text = try #require(result.output, "a turn is forced with presence \(mode)")
       #expect(result.status == 0, "status with presence \(mode)")
       outputs["\(mode)"] = String(decoding: text, as: UTF8.self)
@@ -177,7 +178,7 @@ private struct World {
     let started = ContinuousClock.now
     let held = await slow.event("stop", name: "Stop", runner: PresenceBreaker(.works))
     let seconds = started.duration(to: .now)
-    slow.end()
+    await slow.end()
     let slowText = String(decoding: try #require(held.output, "a turn is forced"), as: UTF8.self)
     outputs["slow"] = slowText.replacingOccurrences(of: wrapper, with: service.commlineBinary)
 
@@ -199,7 +200,7 @@ private struct World {
     let forced = await world.event("stop", name: "Stop", runner: runner)
     let during = try await world.reach()
 
-    world.end()
+    await world.end()
     await service.stop()
     #expect(forced.output != nil, "the turn was forced")
     #expect(during.reach == "turn_end", "the extra turn is a busy one: \(during)")
@@ -230,7 +231,7 @@ private struct World {
       let path = world.folder.file(relative)
       if let text = try? String(contentsOfFile: path, encoding: .utf8) { files += text }
     }
-    world.end()
+    await world.end()
     await service.stop()
     let everything = outputs.joined() + files + runner.arguments.joined(separator: " ")
     #expect(!everything.contains(prompt), "the prompt is nowhere")
