@@ -3,7 +3,7 @@
 /// mail that is still waiting.
 public struct PresenceReport: Sendable, Equatable {
   public enum Moment: Sendable, Equatable {
-    case sessionStart, prompt, stopped, stoppedAndForcedATurn, sessionEnd
+    case sessionStart, prompt, stopped, stoppedAndForcedATurn, sessionEnd, turnEnded
   }
 
   public let moment: Moment
@@ -23,7 +23,7 @@ public struct PresenceReport: Sendable, Equatable {
     let state: String
     let turn: String
     switch moment {
-    case .sessionStart, .stopped: (state, turn) = ("open", "idle")
+    case .sessionStart, .stopped, .turnEnded: (state, turn) = ("open", "idle")
     case .prompt, .stoppedAndForcedATurn: (state, turn) = ("open", "busy")
     case .sessionEnd: (state, turn) = ("ended", "idle")
     }

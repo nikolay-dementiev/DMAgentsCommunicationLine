@@ -29,7 +29,10 @@ final class PresenceTracker: @unchecked Sendable {
 
   func report(_ moment: PresenceReport.Moment) async {
     let reach: MailCounter.Reach
-    if let channel {
+    if ClientSpec.of(arguments.client).executableShapes.isEmpty {
+      // Nothing can be reported, so the settings script is not asked either.
+      reach = .fileOnly
+    } else if let channel {
       reach = channel
     } else {
       reach = await app.counter(complaints).reach(binding)
@@ -53,6 +56,7 @@ extension HookApp {
       switch arguments.command {
       case .sessionStart: event = .sessionStart
       case .prompt: event = .prompt
+      case .turnEnded: event = .turnEnded
       default: event = .sessionEnd
       }
       hook = try HookInput.event(input(), event: event, client: arguments.client)
@@ -69,6 +73,9 @@ extension HookApp {
       general.record("\(label): wake.json is not usable: \(Self.stable(error))")
       return Result()
     }
+    // A session start that follows a compaction of the context says nothing new: the turn that was
+    // reported before it goes on.
+    if hook.compaction { return Result() }
     guard let config else {
       general.record("\(label): \(arguments.config) does not exist")
       return Result()
@@ -87,6 +94,7 @@ extension HookApp {
     switch arguments.command {
     case .sessionStart: moment = .sessionStart
     case .prompt: moment = .prompt
+    case .turnEnded: moment = .turnEnded
     default: moment = .sessionEnd
     }
     await tracker.report(moment)
@@ -101,7 +109,7 @@ extension HookApp {
     // Without a name to look for there is no process to find, and so no session to report.
     guard !ClientSpec.of(arguments.client).executableShapes.isEmpty else {
       switch moment {
-      case .sessionStart, .prompt, .sessionEnd:
+      case .sessionStart, .prompt, .sessionEnd, .turnEnded:
         general.record("\(label) not reported: presence is not supported for this client")
       case .stopped, .stoppedAndForcedATurn: break
       }
@@ -113,7 +121,7 @@ extension HookApp {
       // A stop of a file-only agent is the normal case and says nothing; the three events exist
       // only to report, so an entry for them that reports nothing is worth one line an hour.
       switch moment {
-      case .sessionStart, .prompt, .sessionEnd:
+      case .sessionStart, .prompt, .sessionEnd, .turnEnded:
         general.record("\(label) not reported: the agent has no commline channel")
       case .stopped, .stoppedAndForcedATurn: break
       }

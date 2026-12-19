@@ -62,7 +62,7 @@ public struct HookApp: Sendable {
       // The only variable that is read, and it can only turn blocking off.
       if environment["AGENT_MAIL_HOOK"] == "off" { return Result() }
       result = await stop(parsed, input: input, commit: commit, complaints: complaints)
-    case .sessionStart, .prompt, .sessionEnd:
+    case .sessionStart, .prompt, .sessionEnd, .turnEnded:
       if environment["AGENT_MAIL_HOOK"] == "off" { return Result() }
       result = await presenceEvent(parsed, input: input, complaints: complaints)
     case .check: result = await check(parsed, complaints: complaints)

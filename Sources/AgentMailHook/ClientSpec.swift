@@ -3,6 +3,8 @@ public enum HookEvent: String, Sendable, CaseIterable {
   case sessionStart = "session-start"
   case prompt
   case sessionEnd = "session-end"
+  /// A turn that ended without a stop: an interrupt, or a failure of the service.
+  case turnEnded = "turn-ended"
 }
 
 /// How the program of a client is recognised: by its whole last name, or by the last three parts
@@ -32,7 +34,7 @@ public struct ClientSpec: Sendable, Equatable {
   /// The name of the end-of-turn event in the client's input.
   public let stopEvent: String
   /// The names of the other events in the client's input.
-  public let eventNames: [HookEvent: String]
+  public let eventNames: [HookEvent: [String]]
   /// The shapes of the client's executable; no other process is taken for the client.
   public let executableShapes: [ExecutableShape]
   /// The key that holds the session id in the client's input.
@@ -45,15 +47,18 @@ public struct ClientSpec: Sendable, Equatable {
   /// to arm a waiter. With another client a waiter would hold the turn.
   public let wakesOnBackgroundCommand: Bool
 
-  private static let sharedEventNames: [HookEvent: String] = [
-    .sessionStart: "SessionStart", .prompt: "UserPromptSubmit", .sessionEnd: "SessionEnd",
+  private static let sharedEventNames: [HookEvent: [String]] = [
+    .sessionStart: ["SessionStart"], .prompt: ["UserPromptSubmit"], .sessionEnd: ["SessionEnd"],
   ]
 
   public static func of(_ kind: ClientKind) -> ClientSpec {
     switch kind {
     case .claudeCode:
       return ClientSpec(
-        kind: kind, stopEvent: "Stop", eventNames: Self.sharedEventNames,
+        kind: kind, stopEvent: "Stop",
+        eventNames: Self.sharedEventNames.merging([.turnEnded: ["Interrupt", "StopFailure"]]) {
+          $1
+        },
         executableShapes: [.name("claude"), .name("claude.exe"), .versioned(folder: "claude")],
         sessionField: "session_id", sendsEventName: true,
         requiredFields: [
@@ -62,7 +67,8 @@ public struct ClientSpec: Sendable, Equatable {
         wakesOnBackgroundCommand: true)
     case .codex:
       return ClientSpec(
-        kind: kind, stopEvent: "Stop", eventNames: Self.sharedEventNames,
+        kind: kind, stopEvent: "Stop",
+        eventNames: Self.sharedEventNames.merging([.turnEnded: ["Interrupt"]]) { $1 },
         executableShapes: [.name("codex")], sessionField: "session_id", sendsEventName: true,
         requiredFields: ["hook_event_name", "session_id", "cwd"],
         wakesOnBackgroundCommand: false)
@@ -77,8 +83,8 @@ public struct ClientSpec: Sendable, Equatable {
       return ClientSpec(
         kind: kind, stopEvent: "agentStop",
         eventNames: [
-          .sessionStart: "sessionStart", .prompt: "userPromptSubmitted",
-          .sessionEnd: "sessionEnd",
+          .sessionStart: ["sessionStart"], .prompt: ["userPromptSubmitted"],
+          .sessionEnd: ["sessionEnd"],
         ],
         executableShapes: [], sessionField: "sessionId", sendsEventName: false,
         requiredFields: ["sessionId", "cwd"], wakesOnBackgroundCommand: false)

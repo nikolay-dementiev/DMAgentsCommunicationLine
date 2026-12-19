@@ -13,7 +13,13 @@ public struct HookInput: Sendable, Equatable {
   /// Nil when the client does not say it as a boolean: a turn is forced only on a clear `false`.
   public let stopHookActive: Bool?
 
-  public init(sessionID: String, directory: String, stopHookActive: Bool?) {
+  /// A session start that only follows a compaction of the context: the session was running.
+  public let compaction: Bool
+
+  public init(
+    sessionID: String, directory: String, stopHookActive: Bool?, compaction: Bool = false
+  ) {
+    self.compaction = compaction
     self.sessionID = sessionID
     self.directory = directory
     self.stopHookActive = stopHookActive
@@ -26,7 +32,7 @@ public struct HookInput: Sendable, Equatable {
       throw Fault(description: "the input has no \(required)")
     }
     return try read(
-      fields, spec: spec, eventName: spec.stopEvent, active: boolean(fields["stop_hook_active"]))
+      fields, spec: spec, eventNames: [spec.stopEvent], active: boolean(fields["stop_hook_active"]))
   }
 
   /// The other events carry the person's prompt or the reason a session ended; only the session and
@@ -38,11 +44,14 @@ public struct HookInput: Sendable, Equatable {
     for required in needed where fields[required] == nil {
       throw Fault(description: "the input has no \(required)")
     }
-    guard let name = spec.eventNames[event] else {
+    guard let names = spec.eventNames[event] else {
       throw Fault(description: "this client has no \(event.rawValue) event")
     }
-    let read = try read(fields, spec: spec, eventName: name, active: nil)
-    return read
+    let read = try read(fields, spec: spec, eventNames: names, active: nil)
+    // The only place that looks at `source`, and the value is not kept.
+    guard event == .sessionStart, fields["source"] as? String == "compact" else { return read }
+    return HookInput(
+      sessionID: read.sessionID, directory: read.directory, stopHookActive: nil, compaction: true)
   }
 
   private static func object(_ data: Data) throws -> [String: Any] {
@@ -58,10 +67,13 @@ public struct HookInput: Sendable, Equatable {
   }
 
   private static func read(
-    _ fields: [String: Any], spec: ClientSpec, eventName: String, active: Bool?
+    _ fields: [String: Any], spec: ClientSpec, eventNames: [String], active: Bool?
   ) throws -> HookInput {
-    if spec.sendsEventName, fields["hook_event_name"] as? String != eventName {
-      throw Fault(description: "the input is not for the \(eventName) event")
+    if spec.sendsEventName,
+      !eventNames.contains(where: { fields["hook_event_name"] as? String == $0 })
+    {
+      throw Fault(
+        description: "the input is not for the \(eventNames.joined(separator: " or ")) event")
     }
     if !spec.sendsEventName, fields["hook_event_name"] != nil {
       throw Fault(description: "the input is not in the format of this client")
@@ -72,7 +84,7 @@ public struct HookInput: Sendable, Equatable {
         [.control, .format, .lineSeparator, .paragraphSeparator].contains(
           $0.properties.generalCategory)
       })
-    else { throw Fault(description: "the input has no usable session_id") }
+    else { throw Fault(description: "the input has no usable \(spec.sessionField)") }
     guard let directory = fields["cwd"] as? String, directory.hasPrefix("/") else {
       throw Fault(description: "the input has no absolute cwd")
     }

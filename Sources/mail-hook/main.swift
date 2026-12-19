@@ -23,7 +23,7 @@ func say(_ lines: [String]) {
 }
 
 let arguments = Array(CommandLine.arguments.dropFirst())
-let isStop = ["stop", "session-start", "prompt", "session-end"].contains(arguments.first ?? "")
+let isStop = HookArguments.Command(rawValue: arguments.first ?? "")?.isHookEvent ?? false
 
 let groups = ProcessGroups()
 // The children are in groups of their own: a signal that ends this program does not reach them.

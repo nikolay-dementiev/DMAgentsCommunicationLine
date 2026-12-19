@@ -12,11 +12,12 @@ public struct HookArguments: Sendable, Equatable {
     case sessionStart = "session-start"
     case prompt
     case sessionEnd = "session-end"
+    case turnEnded = "turn-ended"
 
     /// A command the client runs by itself, that must end in time and never fail.
     public var isHookEvent: Bool {
       switch self {
-      case .stop, .sessionStart, .prompt, .sessionEnd: return true
+      case .stop, .sessionStart, .prompt, .sessionEnd, .turnEnded: return true
       case .bind, .unbind, .check: return false
       }
     }
@@ -31,7 +32,7 @@ public struct HookArguments: Sendable, Equatable {
 
   public static let usage = """
     usage: mail-hook stop --client <claude-code|codex|qwen-code|copilot-cli> --config <wake.json>
-           mail-hook session-start|prompt|session-end --client <c> --config <wake.json>
+           mail-hook session-start|prompt|session-end|turn-ended --client <c> --config <wake.json>
            mail-hook bind --config <wake.json> --client <c> --folder <dir>
                      (--as <name> [--settings-dir <d>] [--state-dir <d>]
                       | --name <n> --store <dir> --token-file <f> --commline <bin> [--state-dir <d>])
@@ -43,7 +44,7 @@ public struct HookArguments: Sendable, Equatable {
   private static func allowed(_ command: Command) -> Set<String> {
     let shared: Set<String> = ["--client", "--config"]
     switch command {
-    case .stop, .sessionStart, .prompt, .sessionEnd: return shared
+    case .stop, .sessionStart, .prompt, .sessionEnd, .turnEnded: return shared
     case .unbind, .check: return shared.union(["--folder"])
     case .bind:
       return shared.union([
