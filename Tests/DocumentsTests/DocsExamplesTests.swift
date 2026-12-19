@@ -128,14 +128,15 @@ struct DocsExamplesTests {
       "the check looks at the programs the documents show: \(found)")
   }
 
-  /// A fenced block that no test reads is a block that can drift. The pages of this release hold
-  /// only blocks a test reads: shell lines (the examples) and JSON (parsed here).
-  @Test func test_everyFencedBlockOfTheNewPages_isShellOrJSON_andJSONParses() throws {
+  /// Pages whose JSON blocks hold placeholders or fragments that no parser can take; their other
+  /// blocks are checked as everywhere.
+  private static let pagesWithJSONFragments: Set<String> = ["docs/service.md"]
+
+  /// A fenced block that no test reads is a block that can drift. Every page holds only blocks a
+  /// test reads: shell lines (the examples) and JSON (parsed here). A new page is checked at once.
+  @Test func test_everyFencedBlockOfEveryPage_isShellOrJSON_andJSONParses() throws {
     var unread: [String] = []
-    for path in [
-      "docs/getting-started.md", "docs/trust-model.md", "docs/exit-codes.md",
-      "docs/agent-mail/overview.md",
-    ] {
+    for path in try Repository.documents() {
       let parts = try Repository.text(path).components(separatedBy: "```")
       for (index, part) in stride(from: 1, to: parts.count, by: 2).map({ ($0, parts[$0]) }) {
         let language = String(part.prefix { $0 != "\n" })
@@ -143,7 +144,7 @@ struct DocsExamplesTests {
           unread.append("\(path) block \(index / 2 + 1): \(language)")
           continue
         }
-        if language == "json" {
+        if language == "json", !Self.pagesWithJSONFragments.contains(path) {
           let body = Data(part.dropFirst(language.count + 1).utf8)
           do { _ = try JSONSerialization.jsonObject(with: body) } catch {
             unread.append("\(path) block \(index / 2 + 1): not JSON")

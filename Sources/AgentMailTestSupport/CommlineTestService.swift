@@ -205,12 +205,12 @@ public final class CommlineTestService: @unchecked Sendable {
   }
 
   /// Issues the read-only observer token. Only a test store ever gets one from the kit's tests.
-  public func issueObserverToken() async throws -> String {
-    try await OffPool.run { try self.issueObserverTokenBlocking() }
+  public func issueObserverToken(to path: String? = nil) async throws -> String {
+    try await OffPool.run { try self.issueObserverTokenBlocking(to: path) }
   }
 
-  private func issueObserverTokenBlocking() throws -> String {
-    let path = "\(root)/observer.token"
+  private func issueObserverTokenBlocking(to target: String?) throws -> String {
+    let path = target ?? "\(root)/observer.token"
     let issued = try runBlocking(["observer", "issue", "--token-out", path])
     guard issued.status == 0 else {
       throw HarnessError(description: "observer issue failed: \(issued.stderr)")

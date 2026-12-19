@@ -44,12 +44,61 @@ import Testing
     }
   }
 
+  /// The lines of the first shell block of the page that holds `marker`, minus the lines that start a
+  /// program of this package (those are run as built programs) or a build.
+  private func shellLines(containing marker: String, only prefixes: [String] = []) throws
+    -> [String]
+  {
+    let path = Repository.root.appendingPathComponent("docs/getting-started.md")
+    let text = try String(contentsOf: path, encoding: .utf8)
+    let parts = text.components(separatedBy: "```")
+    let blocks = stride(from: 1, to: parts.count, by: 2).compactMap {
+      parts[$0].hasPrefix("\n") ? parts[$0] : nil
+    }
+    let block = try #require(blocks.first { $0.contains(marker) }, "a shell block has \(marker)")
+    return block.split(separator: "\n").map(String.init).filter { line in
+      !line.isEmpty
+        && (prefixes.isEmpty ? true : prefixes.contains { line.hasPrefix($0) })
+    }
+  }
+
+  /// Runs lines of the page with `/bin/sh` and the given home, as a reader would type them.
+  private func typed(_ lines: [String], home: String) async throws {
+    for line in lines {
+      let ran = try await OffPool.run {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/sh")
+        process.arguments = ["-c", line]
+        process.environment = ["HOME": home, "PATH": "/usr/bin:/bin"]
+        let out = Pipe()
+        let err = Pipe()
+        process.standardOutput = out
+        process.standardError = err
+        try process.run()
+        let (outData, errData) = Blocking.collect(process, out: out, err: err)
+        return Ran(
+          status: process.terminationStatus, stdout: String(decoding: outData, as: UTF8.self),
+          stderr: String(decoding: errData, as: UTF8.self))
+      }
+      print("[page] \(line) -> \(ran.status)")
+      #expect(ran.status == 0, "the line of the page works: \(line): \(ran.stderr)")
+    }
+  }
+
+  /// Writes the settings file at the place the page names; the folder is the one a line of the page made.
   private func write(_ settings: String, home: String) throws {
-    let folder = "\(home)/.config/agent-mail"
-    try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
-    let path = "\(folder)/agents_settings.json"
+    let path = "\(home)/.config/agent-mail/agents_settings.json"
     try settings.write(toFile: path, atomically: true, encoding: .utf8)
-    try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: path)
+  }
+
+  /// Nobody but the owner reaches the mailbox: the file and the folder that holds it.
+  private func expectMailboxPrivate(home: String) throws {
+    for path in ["\(home)/agent-mail-demo", "\(home)/agent-mail-demo/MAILBOX.md"] {
+      let mode = try #require(
+        try FileManager.default.attributesOfItem(atPath: path)[.posixPermissions] as? Int,
+        "\(path) has a mode")
+      #expect(mode & 0o077 == 0, "\(path) is closed to others, mode \(String(mode, radix: 8))")
+    }
   }
 
   /// The four commands of the page that carry one message.
@@ -100,10 +149,15 @@ import Testing
   @Test func theFileWayFromAnEmptyHome() async throws {
     let folder = TemporaryFolder()
     let home = "\(folder.path)/home"
-    try FileManager.default.createDirectory(
-      atPath: "\(home)/agent-mail-demo", withIntermediateDirectories: true)
-    FileManager.default.createFile(atPath: "\(home)/agent-mail-demo/MAILBOX.md", contents: Data())
+    try FileManager.default.createDirectory(atPath: home, withIntermediateDirectories: true)
+    // A home folder that lets others in, as it is on many Macs.
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: home)
+
+    try await typed(try shellLines(containing: "mkdir -m 700"), home: home)
     try write(try page(0).replacingOccurrences(of: "<home>", with: home), home: home)
+    try await typed(
+      try shellLines(containing: "sed -i", only: ["sed ", "chmod "]), home: home)
+    try expectMailboxPrivate(home: home)
 
     let generated = try await run("mail-settings", ["generate"], home: home)
     print(
@@ -120,13 +174,12 @@ import Testing
     let service = try await CommlineTestService.start()
     let alice = try await service.addAgent(family: "demo", name: "alice")
     let bob = try await service.addAgent(family: "demo", name: "bob")
-    let observer = try await service.issueObserverToken()
-    try FileManager.default.createDirectory(
-      atPath: "\(home)/.config/agent-mail", withIntermediateDirectories: true)
-    try FileManager.default.copyItem(
-      atPath: observer, toPath: "\(home)/.config/agent-mail/observer.token")
-    try FileManager.default.setAttributes(
-      [.posixPermissions: 0o600], ofItemAtPath: "\(home)/.config/agent-mail/observer.token")
+    try FileManager.default.createDirectory(atPath: home, withIntermediateDirectories: true)
+    // Only the folder that a line of the page makes: the page's own `mkdir`, then the observer token
+    // at the path the page names.
+    try await typed(
+      try shellLines(containing: "export STORE", only: ["mkdir "]), home: home)
+    _ = try await service.issueObserverToken(to: "\(home)/.config/agent-mail/observer.token")
 
     // The page writes the places of an installed `commline`; this walk has the test copy instead.
     var settings = try page(1).replacingOccurrences(
@@ -141,6 +194,8 @@ import Testing
       settings = settings.replacingOccurrences(of: name, with: value)
     }
     try write(settings, home: home)
+    try await typed(
+      try shellLines(containing: "sed -i", only: ["sed ", "chmod "]), home: home)
 
     let generated = try await run("mail-settings", ["generate"], home: home)
     print(

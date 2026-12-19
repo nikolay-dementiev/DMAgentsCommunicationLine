@@ -23,6 +23,44 @@ struct TrustAndOverviewDocsTests {
     #expect(page.contains("Another account"), "other accounts are the ones kept out")
   }
 
+  @Test func test_theTrustPage_saysWhatTheOwnerTokenCannotReadAndWhatItCanStillGrant() throws {
+    let page = try Repository.text("docs/trust-model.md")
+
+    #expect(
+      page.contains("the message operations refuse the owner token"),
+      "the owner token does not read message text")
+    #expect(
+      page.contains("issue a new token for any principal, or a read grant"),
+      "the owner token can still reach the mail by issuing a token or a grant")
+    #expect(
+      !page.contains("Nothing is hidden from it"),
+      "the old claim that the owner sees everything is gone")
+  }
+
+  @Test func test_theTrustPage_saysTheFileMailboxHasTheRightsThePersonGaveIt() throws {
+    let page = try Repository.text("docs/trust-model.md")
+    let start = try Repository.text("docs/getting-started.md")
+
+    #expect(
+      page.contains("No program checks or sets the rights of a mailbox"),
+      "the trust page says nothing guards the mailbox rights")
+    #expect(start.contains("mkdir -m 700 ~/agent-mail-demo"), "the page makes the folder private")
+    #expect(
+      !page.contains("| Another account of the Mac | Nothing |"),
+      "another account is not said to read nothing")
+  }
+
+  @Test func test_theTrustPage_saysMailWakeReadsAFileMailboxToCountIt() throws {
+    let page = try Repository.text("docs/trust-model.md")
+    let start = try Repository.text("docs/getting-started.md")
+
+    #expect(
+      page.contains("it opens the mailbox and reads it to count what is not handled"),
+      "the trust page says a file mailbox is opened")
+    #expect(
+      !start.contains("It never reads a message."), "getting started does not claim it never reads")
+  }
+
   @Test func test_theDetailSettingsOfThePage_areTheOnesTheProgramTakes() throws {
     let wake = try Repository.text("docs/agent-mail/wake.md")
 
