@@ -160,6 +160,18 @@ let package = Package(
     .executableTarget(name: "mail-flip", dependencies: ["AgentMailKit"]),
     .executableTarget(name: "mail-status", dependencies: ["AgentMailKit"]),
     .executableTarget(name: "mail-retire", dependencies: ["AgentMailKit"]),
+    .target(
+      name: "AgentMailWake",
+      dependencies: [
+        "AgentMailDomain", "AgentMailApplication", "AgentMailAdapters", "AgentMailKit",
+        "AgentMailHook", "AgentMailWakeState",
+      ]),
+    .testTarget(
+      name: "AgentMailWakeTests",
+      dependencies: [
+        "AgentMailWake", "AgentMailWakeState", "AgentMailKit", "AgentMailAdapters",
+        "AgentMailApplication", "AgentMailDomain", "AgentMailTestSupport",
+      ]),
     .testTarget(
       name: "AgentMailKitTests",
       dependencies: [
