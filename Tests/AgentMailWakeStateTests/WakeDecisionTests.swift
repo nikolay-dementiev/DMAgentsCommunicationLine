@@ -69,6 +69,24 @@ struct WakeDecisionTests {
       "a prompt nobody sees does not hide mail for ever")
   }
 
+  @Test func test_aTurnReportedFarInTheFuture_isTakenAsEnded() {
+    var sim = Sim()
+    // The clock was a day ahead when the client reported, and has been set right since.
+    let reported = Sim.turn(86_400)
+
+    #expect(sim.tick(0, delivery: reported) == .none, "the grace starts")
+    #expect(
+      sim.tick(WakeLimits.grace, delivery: reported) == .notify,
+      "a report from the future is not a reason to stay silent for a day")
+  }
+
+  @Test func test_aTurnReportedAFewSecondsAhead_stillCountsAsFresh() {
+    var sim = Sim()
+
+    #expect(sim.tick(0, delivery: Sim.turn(5)) == .none, "a small skew is a fresh turn")
+    #expect(sim.tick(WakeLimits.grace, delivery: Sim.turn(5)) == .none, "and stays one")
+  }
+
   @Test func test_whenTheGraceRestarts_afterAWakeOrATurn() {
     var sim = Sim()
     _ = sim.tick(0)
