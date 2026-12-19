@@ -5,7 +5,7 @@ import Foundation
 public enum WakePlanner {
   public static func plan(
     rows: [AgentRow], state: WakeState, now: Date, detail: NotificationDetail, wording: Wording,
-    failing: Set<String> = [], failuresSilenced: Bool = false
+    failing: Set<String> = [], failuresSilenced: Bool = false, pausedAll: Bool = false
   ) -> (WakeNotice?, WakeState) {
     let slept = state.lastTick.map { now.timeIntervalSince($0) >= WakeLimits.sleepGap } ?? false
     var next = WakeState()
@@ -22,13 +22,17 @@ public enum WakePlanner {
       next.agents[row.key] = after
       if action != .none { ripe.append((row, action)) }
     }
+    next.pausedAllSince = pausedAll ? min(state.pausedAllSince ?? now, now) : nil
     for source in failing {
       var failure = state.failures[source] ?? SourceFailure(since: now)
       if failure.since > now { failure.since = now }
       next.failures[source] = failure
     }
     guard !ripe.isEmpty else {
-      return (failureNotice(into: &next, now: now, silenced: failuresSilenced), next)
+      let notice =
+        failureNotice(into: &next, now: now, silenced: failuresSilenced)
+        ?? pauseNotice(into: &next, now: now)
+      return (notice, next)
     }
     guard next.notificationTimes.count < WakeLimits.notificationsPerHour else {
       // Nobody is marked told: the mail waits for the next tick that has room.
@@ -63,6 +67,21 @@ public enum WakePlanner {
     return WakeNotice(
       title: "Mail notifications are not working",
       body: "A mail source has failed for an hour. In a terminal, run: mail-wake status",
+      keys: [])
+  }
+
+  /// Pausing everything is the everyday switch; a week of it is worth one line, and the same
+  /// line again each week, so that it is not forgotten.
+  private static func pauseNotice(into next: inout WakeState, now: Date) -> WakeNotice? {
+    guard let since = next.pausedAllSince,
+      now.timeIntervalSince(since) >= WakeLimits.pauseNotice,
+      next.notificationTimes.count < WakeLimits.notificationsPerHour
+    else { return nil }
+    next.pausedAllSince = now
+    next.notificationTimes.append(now)
+    return WakeNotice(
+      title: "Mail notifications are paused",
+      body: "They have been paused for a week. In a terminal, run: mail-wake status",
       keys: [])
   }
 

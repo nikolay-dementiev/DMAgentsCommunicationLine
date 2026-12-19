@@ -49,6 +49,9 @@ public struct WakeState: Equatable, Codable, Sendable {
   public var lastTick: Date?
   /// Sources that are failing now, by name, with the start of the episode.
   public var failures: [String: SourceFailure] = [:]
+  /// Since when everything has been paused, as far as this program has seen; a week of it is told
+  /// to the person, then again every week.
+  public var pausedAllSince: Date?
 
   public init() {}
 }

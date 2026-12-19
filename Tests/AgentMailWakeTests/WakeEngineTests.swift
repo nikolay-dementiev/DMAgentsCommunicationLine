@@ -211,6 +211,18 @@ struct WakeEngineTests {
     #expect(world.notifier.shown.isEmpty, "everything is paused")
   }
 
+  @Test func test_aWeekOfPausingEverything_isToldEvenThoughEverythingIsPaused() async throws {
+    let world = try World()
+    let text = #"{"version":1,"agents":[],"notifications":{"paused":{"all":"forever"}}}"#
+    world.config.value = .success(try WakeConfig.parse(Data(text.utf8)))
+
+    let reports = await drive(world.engine(), steps: 9, every: 86_400)
+
+    #expect(reports.prefix(7).allSatisfy { $0.notice == nil }, "the first days are quiet")
+    #expect(
+      reports[7].notice?.title == "Mail notifications are paused", "after a week, one reminder")
+  }
+
   @Test func test_aBrokenSettingsField_silencesAgentNotices_butNotTheFailureNotice() async throws {
     let world = try World()
     world.list.reading = SourceReading(rows: [row("p1")])

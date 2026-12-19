@@ -118,7 +118,8 @@ public actor WakeEngine {
     let (notice, next) = WakePlanner.plan(
       rows: rows, state: state, now: now, detail: settings.detail,
       wording: Wording(timeZone: dependencies.timeZone), failing: failing,
-      failuresSilenced: settings.pausedAll?.covers(now) == true)
+      failuresSilenced: settings.pausedAll?.covers(now) == true,
+      pausedAll: settings.pausedAll?.covers(now) == true)
     state = next
     if let notice {
       report.notice = notice

@@ -83,3 +83,49 @@ struct FailureNoticeTests {
     #expect(next.failures["s"]?.since == start, "a clock that went back does not hide a failure")
   }
 }
+
+struct PauseNoticeTests {
+  private func tick(
+    _ state: WakeState, at seconds: TimeInterval, paused: Bool
+  ) -> (WakeNotice?, WakeState) {
+    WakePlanner.plan(
+      rows: [], state: state, now: start.addingTimeInterval(seconds), detail: .names,
+      wording: wording, failuresSilenced: paused, pausedAll: paused)
+  }
+
+  @Test func test_aWeekOfPausingEverything_isTold_thenAgainEachWeek() {
+    let week = WakeLimits.pauseNotice
+    var state = tick(WakeState(), at: 0, paused: true).1
+    let early = tick(state, at: week - 1, paused: true)
+    let due = tick(early.1, at: week, paused: true)
+    let next = tick(due.1, at: week + 60, paused: true)
+    let again = tick(next.1, at: 2 * week, paused: true)
+    state = again.1
+
+    #expect(early.0 == nil, "not yet a week")
+    #expect(due.0?.title == "Mail notifications are paused", "the fixed text")
+    #expect(due.0?.body.contains("mail-wake status") == true, "it points to the status")
+    #expect(next.0 == nil, "once a week and not more often")
+    #expect(again.0 != nil, "the next week")
+    #expect(
+      state.notificationTimes.count == 1, "the notice of the last hour counts toward the limit")
+  }
+
+  @Test func test_resumingForgetsTheWeek() {
+    var state = tick(WakeState(), at: 0, paused: true).1
+    state = tick(state, at: 1000, paused: false).1
+    let back = tick(state, at: WakeLimits.pauseNotice + 2000, paused: true)
+
+    #expect(state.pausedAllSince == nil, "an unpaused tick clears it")
+    #expect(back.0 == nil, "a new pause starts its own week")
+  }
+
+  @Test func test_aTimeInTheFuture_isBroughtBackToNow() {
+    var state = WakeState()
+    state.pausedAllSince = start.addingTimeInterval(1e9)
+
+    let next = tick(state, at: 0, paused: true).1
+
+    #expect(next.pausedAllSince == start, "a clock that went back does not delay the notice")
+  }
+}
