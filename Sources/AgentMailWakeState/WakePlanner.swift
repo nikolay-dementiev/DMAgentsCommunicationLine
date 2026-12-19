@@ -4,7 +4,8 @@ import Foundation
 /// one notification, and only if the hourly limit has room.
 public enum WakePlanner {
   public static func plan(
-    rows: [AgentRow], state: WakeState, now: Date, detail: NotificationDetail, wording: Wording
+    rows: [AgentRow], state: WakeState, now: Date, detail: NotificationDetail, wording: Wording,
+    failing: Set<String> = [], failuresSilenced: Bool = false
   ) -> (WakeNotice?, WakeState) {
     let slept = state.lastTick.map { now.timeIntervalSince($0) >= WakeLimits.sleepGap } ?? false
     var next = WakeState()
@@ -21,7 +22,14 @@ public enum WakePlanner {
       next.agents[row.key] = after
       if action != .none { ripe.append((row, action)) }
     }
-    guard !ripe.isEmpty else { return (nil, next) }
+    for source in failing {
+      var failure = state.failures[source] ?? SourceFailure(since: now)
+      if failure.since > now { failure.since = now }
+      next.failures[source] = failure
+    }
+    guard !ripe.isEmpty else {
+      return (failureNotice(into: &next, now: now, silenced: failuresSilenced), next)
+    }
     guard next.notificationTimes.count < WakeLimits.notificationsPerHour else {
       // Nobody is marked told: the mail waits for the next tick that has room.
       for entry in ripe {
@@ -36,6 +44,26 @@ public enum WakePlanner {
     }
     next.notificationTimes.append(now)
     return (notification(ripe, detail: detail, wording: wording, held: state.heldBack), next)
+  }
+
+  /// One fixed text for every source that has been failing for an hour and was not told yet. It
+  /// counts toward the hourly limit and names nothing: the person runs `mail-wake status`.
+  private static func failureNotice(
+    into next: inout WakeState, now: Date, silenced: Bool
+  ) -> WakeNotice? {
+    guard !silenced, next.notificationTimes.count < WakeLimits.notificationsPerHour else {
+      return nil
+    }
+    let ripe = next.failures.filter {
+      !$0.value.told && now.timeIntervalSince($0.value.since) >= WakeLimits.failureNotice
+    }
+    guard !ripe.isEmpty else { return nil }
+    for source in ripe.keys { next.failures[source]?.told = true }
+    next.notificationTimes.append(now)
+    return WakeNotice(
+      title: "Mail notifications are not working",
+      body: "A mail source has failed for an hour. In a terminal, run: mail-wake status",
+      keys: [])
   }
 
   private static func notification(

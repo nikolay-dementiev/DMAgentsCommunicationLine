@@ -47,6 +47,17 @@ public struct WakeState: Equatable, Codable, Sendable {
   /// How many agents the last tick held back because the hourly limit was full.
   public var heldBack = 0
   public var lastTick: Date?
+  /// Sources that are failing now, by name, with the start of the episode.
+  public var failures: [String: SourceFailure] = [:]
 
   public init() {}
+}
+
+/// One run of failures of one source. The person is told once per episode; a source that worked
+/// again and fails anew starts another.
+public struct SourceFailure: Equatable, Codable, Sendable {
+  public var since: Date
+  public var told = false
+
+  public init(since: Date) { self.since = since }
 }
