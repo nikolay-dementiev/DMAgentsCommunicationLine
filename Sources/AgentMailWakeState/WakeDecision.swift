@@ -20,11 +20,20 @@ public enum WakeDecision {
     switch observation.delivery {
     case .wakes:
       return (.none, reachable(base, observation))
-    case .turnEnd(let reportedAt) where now.timeIntervalSince(reportedAt) < WakeLimits.staleTurn:
+    case .turnEnd(let reportedAt) where isFresh(reportedAt, now: now):
       return (.none, reachable(base, observation))
     case .turnEnd, .nothing:
       return unreachable(observation, state: base, now: now, slept: slept)
     }
+  }
+
+  /// A report from the future is a clock that was set right since, not a turn in progress: it
+  /// would hide the mail for as long as the clock was ahead. A few seconds of skew are allowed.
+  private static let skew: TimeInterval = 60
+
+  private static func isFresh(_ reportedAt: Date, now: Date) -> Bool {
+    let age = now.timeIntervalSince(reportedAt)
+    return age >= -skew && age < WakeLimits.staleTurn
   }
 
   /// The mail is reachable now: what was told stays told, and the grace starts afresh when the
