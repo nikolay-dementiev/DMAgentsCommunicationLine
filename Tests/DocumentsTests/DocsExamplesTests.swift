@@ -71,7 +71,7 @@ enum Examples {
 
   /// A placeholder in angle brackets becomes a plain word; `<home>` an absolute folder.
   static func fill(_ line: String) -> String {
-    line.replacingOccurrences(of: "<home>", with: "/home")
+    line.replacingOccurrences(of: "<home>", with: "/demo")
       .replacingOccurrences(of: "<[^>]*>", with: "x", options: .regularExpression)
   }
 
@@ -111,9 +111,9 @@ enum Examples {
   }
 
   private static func expand(_ word: String) -> String {
-    var text = word.replacingOccurrences(of: "$HOME", with: "/home")
-      .replacingOccurrences(of: "$STORE", with: "/home/store")
-    if text.hasPrefix("~") { text = "/home" + text.dropFirst() }
+    var text = word.replacingOccurrences(of: "$HOME", with: "/demo")
+      .replacingOccurrences(of: "$STORE", with: "/demo/store")
+    if text.hasPrefix("~") { text = "/demo" + text.dropFirst() }
     return text
   }
 }

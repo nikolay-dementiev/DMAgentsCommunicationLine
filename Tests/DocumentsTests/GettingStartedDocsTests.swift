@@ -8,9 +8,9 @@ struct GettingStartedDocsTests {
     let blocks = try Repository.blocks("json", in: "docs/getting-started.md")
     var text = try #require(blocks.dropFirst(index).first, "the page has block \(index)")
     for (name, value) in [
-      ("<home>", "/home/reader"), ("<alice-id>", "11111111-1111-4111-8111-111111111111"),
+      ("<home>", "/demo"), ("<alice-id>", "11111111-1111-4111-8111-111111111111"),
       ("<bob-id>", "22222222-2222-4222-8222-222222222222"),
-      ("<alice-token>", "/home/reader/alice.token"), ("<bob-token>", "/home/reader/bob.token"),
+      ("<alice-token>", "/demo/alice.token"), ("<bob-token>", "/demo/bob.token"),
     ] {
       text = text.replacingOccurrences(of: name, with: value)
     }
@@ -35,7 +35,7 @@ struct GettingStartedDocsTests {
       "each has a commline channel")
     #expect(
       master.families["demo"]?.observerTokenFile
-        == "/home/reader/.config/agent-mail/observer.token",
+        == "/demo/.config/agent-mail/observer.token",
       "the family names the observer token that mail-wake needs")
   }
 
