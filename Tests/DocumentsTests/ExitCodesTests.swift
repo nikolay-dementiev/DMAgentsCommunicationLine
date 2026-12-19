@@ -1,4 +1,5 @@
 import AgentMailDomain
+import Darwin
 import AgentMailKit
 import CommunicationLineCLI
 import CommunicationLineService
@@ -51,6 +52,15 @@ struct ExitCodesTests {
     let documented = try Repository.statuses(under: "mail-hook")
 
     #expect(documented == [0, 1], "an event exits 0, a wrong command line 1: \(documented)")
+  }
+
+  @Test func test_mailHook_namesTheStatusOfEachEndingSignalOfAPersonRunCommand() throws {
+    let text = try Repository.text("docs/exit-codes.md")
+    let signals = [SIGHUP, SIGINT, SIGTERM].map { String(128 + $0) }
+
+    #expect(
+      text.contains("| \(signals.sorted().joined(separator: ", ")) |"),
+      "the row lists 128 plus each of SIGHUP, SIGINT and SIGTERM: \(signals)")
   }
 
   @Test func test_everyProgramHasASection() throws {

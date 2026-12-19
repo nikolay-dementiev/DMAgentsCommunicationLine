@@ -6,7 +6,9 @@ struct TrustAndOverviewDocsTests {
   @Test func test_theTrustPage_namesWhatTheLockScreenShowsForBothDetailSettings() throws {
     let page = try Repository.text("docs/trust-model.md")
 
-    #expect(page.contains("A locked screen may show agent names."), "names are on the lock screen")
+    #expect(
+      page.contains("A locked screen may\n  show agent names and folders."),
+      "names are on the lock screen")
     #expect(page.contains("`detail minimal`"), "the setting that hides them is named")
     #expect(page.contains("`detail names` (the default)"), "the default is said to show names")
   }
