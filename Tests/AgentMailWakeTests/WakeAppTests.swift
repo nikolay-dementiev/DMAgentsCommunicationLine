@@ -269,4 +269,35 @@ struct WakeAppTests {
     #expect(object["running"] as? Bool == true, "machine readable too")
     #expect(object["version"] as? Int == 1, "a versioned document")
   }
+
+  @Test func test_status_saysInItsFirstLineWhenItWatchesNobody_andWhoItWatchesOtherwise()
+    async throws
+  {
+    let world = World()
+    let app = try world.app()
+    try HeartbeatFile(path: world.paths.heartbeat).write(at: now)
+    var state = WakeState()
+    state.lastTick = now
+    try WakeStateStore(path: world.paths.state).save(state)
+
+    let nobody = await app.run(["status"]).stdout
+    let nobodyJson = await app.run(["status", "--json"]).stdout
+    state.watch.agents = 3
+    state.watch.commline = 2
+    state.watch.file = 1
+    state.watch.families = ["f": 3]
+    state.watch.reasons = ["no_observer_token commline:g"]
+    try WakeStateStore(path: world.paths.state).save(state)
+    let some = await app.run(["status"]).stdout
+
+    #expect(
+      nobody.hasPrefix("mail-wake: running, but it watches no agent"), "not plainly running")
+    let object = try #require(
+      JSONSerialization.jsonObject(with: Data(nobodyJson.utf8)) as? [String: Any], "JSON")
+    #expect(object["running"] as? Bool == false, "the document does not say running either")
+    #expect(some.hasPrefix("mail-wake: running\n"), "with agents it is running")
+    #expect(some.contains("watching 3 agents: commline 2, files 1"), "the counts")
+    #expect(some.contains("  family f: 3"), "per family")
+    #expect(some.contains("not watched: no_observer_token commline:g"), "and the reason")
+  }
 }

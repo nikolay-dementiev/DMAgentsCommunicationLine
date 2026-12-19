@@ -1,6 +1,8 @@
 import AgentMailApplication
 import AgentMailAdapters
+import AgentMailHook
 import AgentMailKit
+import AgentMailWakeState
 import AgentMailTestSupport
 import Foundation
 import Testing
@@ -133,6 +135,79 @@ import Testing
     #expect(
       (try agent(doc, "alice")["waiter"] as? [String: Any])?["running"] as? Bool == false, "alice")
     withExtendedLifetime(lease) {}
+  }
+
+  private func reach(_ doc: [String: Any], _ name: String) throws -> (String?, String?) {
+    let value = try agent(doc, name)["reach"] as? [String: Any]
+    return (value?["state"] as? String, value?["reason"] as? String)
+  }
+
+  private func statusWithHome(
+    _ family: RealFamily, home: String, extra: [String] = ["--json"]
+  ) async throws -> KitResult {
+    let directory = try family.writeSettings()
+    var dependencies = KitDependencies.live
+    dependencies.terminal = ScriptedTerminal()
+    return await KitMain.execute(
+      tool: .status,
+      arguments: ["--settings-dir", directory, "--channel-timeout", String(Int(hangGuard))] + extra,
+      environment: ["HOME": home], dependencies: dependencies)
+  }
+
+  @Test func theReachOfAnAgentWithNoWaiterAndNoNotifierIsNoneAndSaysWhy() async throws {
+    let family = try await RealFamily()
+    let doc = try document(try await status(family))
+
+    let (state, reason) = try reach(doc, "alice")
+
+    #expect(state == "none", "nothing delivers the mail")
+    #expect(reason == "mail-wake is not running", "and the reason is the missing notifier")
+  }
+
+  @Test func theReachIsNotifyWhenMailWakeIsAliveAndSeesTheAgent() async throws {
+    let family = try await RealFamily()
+    let home = TemporaryFolder()
+    try HeartbeatFile(path: WakePaths(home: home.path).heartbeat).write(at: Date())
+
+    let doc = try document(try await statusWithHome(family, home: home.path))
+
+    #expect(try reach(doc, "alice").0 == "notify", "the person is told")
+    #expect(try reach(doc, "bob").0 == "notify", "for a dual agent too")
+  }
+
+  @Test func aParkedWaiterWinsOverTheNotifier() async throws {
+    let family = try await RealFamily()
+    let home = TemporaryFolder()
+    try HeartbeatFile(path: WakePaths(home: home.path).heartbeat).write(at: Date())
+    let lease = try FlockWaiterLock(path: "\(family.folder.path)/state/bob/waiter.lock").acquire()
+    defer { lease?.release() }
+
+    let doc = try document(try await statusWithHome(family, home: home.path))
+
+    #expect(try reach(doc, "bob").0 == "wakes", "a waiter delivers the mail")
+    #expect(try reach(doc, "alice").0 == "notify", "the other agent is still told")
+  }
+
+  @Test func aPausedAgentHasNoReach() async throws {
+    let family = try await RealFamily()
+    let home = TemporaryFolder()
+    try HeartbeatFile(path: WakePaths(home: home.path).heartbeat).write(at: Date())
+    let directory = try family.writeSettings()
+    var config = WakeConfig()
+    config.notifications.pausedFamilies["fam"] = .forever
+    try config.encoded().write(to: URL(fileURLWithPath: "\(directory)/wake.json"))
+
+    let doc = try document(try await statusWithHome(family, home: home.path))
+
+    #expect(try reach(doc, "alice") == ("none", "notifications are paused"), "paused family")
+  }
+
+  @Test func theTextFormShowsTheReach() async throws {
+    let family = try await RealFamily()
+
+    let result = try await status(family, [])
+
+    #expect(result.stdout.contains("reach none (mail-wake is not running)"), "\(result.stdout)")
   }
 
   @Test func theEventSummaryCountsTheLastHourAndShowsTheLastFailures() async throws {

@@ -9,9 +9,11 @@ private struct Sim {
 
   mutating func tick(
     _ seconds: TimeInterval, pending: [String: Int] = ["commline": 1],
-    delivery: Delivery = .nothing, paused: Bool = false, slept: Bool = false
+    delivery: Delivery = .nothing, paused: Bool = false, slept: Bool = false,
+    sessionEnded: Bool = false
   ) -> WakeAction {
-    let observation = AgentObservation(pending: pending, delivery: delivery, paused: paused)
+    let observation = AgentObservation(
+      pending: pending, delivery: delivery, paused: paused, sessionEnded: sessionEnded)
     let now = Self.start.addingTimeInterval(seconds)
     let (action, next) = WakeDecision.decide(observation, state: state, now: now, slept: slept)
     state = next
@@ -82,8 +84,39 @@ struct WakeDecisionTests {
     _ = sim.tick(0, delivery: .wakes)
 
     #expect(sim.tick(60) == .none, "the waiter ended with mail: the agent is reading it")
-    #expect(sim.tick(60 + WakeLimits.wokenGrace - 1) == .none, "still within the long grace")
-    #expect(sim.tick(60 + WakeLimits.wokenGrace) == .notify, "an hour of silence is not reading")
+    #expect(sim.tick(60 + WakeLimits.wokenWait - 1) == .none, "still within the long wait")
+    #expect(
+      sim.tick(60 + WakeLimits.wokenWait) == .notify, "half an hour of silence is not reading")
+  }
+
+  @Test func test_aSessionThatReportedItEnded_isOnlyGivenTheNormalGrace() {
+    var sim = Sim()
+    _ = sim.tick(0, delivery: .wakes)
+
+    #expect(sim.tick(60, sessionEnded: true) == .none, "the waiter ended with the session")
+    #expect(sim.tick(60 + WakeLimits.grace) == .notify, "nobody reads: the normal grace is enough")
+  }
+
+  @Test func test_aWokenAgentThatHandledItsMail_isGivenTheWaitForTheNextMailToo() {
+    var sim = Sim()
+    _ = sim.tick(0, pending: ["commline": 0], delivery: .wakes)
+    _ = sim.tick(60, pending: ["commline": 0])
+
+    #expect(sim.tick(300) == .none, "new mail soon after the wake")
+    #expect(sim.tick(300 + WakeLimits.grace) == .none, "the grace alone is not enough")
+    #expect(sim.tick(60 + WakeLimits.wokenWait) == .notify, "half an hour from the wake")
+  }
+
+  @Test func test_aReminderThatIsDue_waitsForTheGraceAfterATurnToo() {
+    var sim = Sim()
+    _ = sim.tick(0)
+    #expect(sim.tick(120) == .notify, "told")
+    _ = sim.tick(120 + WakeLimits.reminderInterval - 60, delivery: Sim.turn(120 + 1740))
+
+    #expect(sim.tick(120 + WakeLimits.reminderInterval) == .none, "due, but a turn just ended")
+    #expect(
+      sim.tick(120 + WakeLimits.reminderInterval + WakeLimits.grace) == .remind,
+      "after the grace")
   }
 
   @Test func test_aWaiterThatWasNeverSeenParked_getsTheNormalGrace() {

@@ -102,7 +102,7 @@ struct ListSourceTests {
     #expect(reading.problems.map(\.category) == ["no_observer_token"], "a plain statement")
   }
 
-  @Test func test_onlyEnabledPrincipalsOfWatchedFamiliesAreRows() async throws {
+  @Test func test_onlyEnabledPrincipalsOfFamiliesOfTheMasterAreRows() async throws {
     let file = try master(
       #""f":{"observer_token_file":"/obs/f"},"old":{"observer_token_file":"/obs/f","retired":true}"#,
       agent("a", family: "f", store: "/s1", id: "p1"))
@@ -116,7 +116,9 @@ struct ListSourceTests {
 
     let reading = await ListSource(master: file, directory: directory).read()
 
-    #expect(reading.rows.map(\.key) == ["p1"], "disabled, retired and unknown families are skipped")
+    #expect(
+      reading.rows.map(\.key) == ["p1"],
+      "disabled principals, families with no agent here and strangers are skipped")
   }
 
   @Test func test_aFailure_isAProblemOfThatStoreAndNotARowOfNobody() async throws {
@@ -169,19 +171,20 @@ struct ListSourceTests {
     #expect(rows[0].source == "commline", "the source of the count")
   }
 
-  @Test func test_aRetiredFamilyWithAnAgentInTheMaster_isNeitherAskedForNorListed() async throws {
+  @Test func test_aRetiredFamily_livesOnCommlineAndIsWatched() async throws {
     let file = try master(
       #""f":{"observer_token_file":"/obs/f"},"old":{"observer_token_file":"/obs/f","retired":true}"#,
       agent("a", family: "f", store: "/s1", id: "p1") + ","
         + agent("z", family: "old", store: "/s2", id: "p9"))
     let directory = FakeDirectory()
-    directory.answers["/s1"] = .success([
-      info("p1", family: "f", name: "a"), info("p9", family: "old", name: "z"),
-    ])
+    directory.answers["/s1"] = .success([info("p1", family: "f", name: "a")])
+    directory.answers["/s2"] = .success([info("p9", family: "old", name: "z")])
 
     let reading = await ListSource(master: file, directory: directory).read()
 
-    #expect(directory.calls.map(\.store) == ["/s1"], "the store of the retired family is not asked")
-    #expect(reading.rows.map(\.key) == ["p1"], "a retired principal is never a row")
+    #expect(
+      directory.calls.map(\.store).sorted() == ["/s1", "/s2"],
+      "the store of a retired family is asked: it has nothing but commline")
+    #expect(reading.rows.map(\.key).sorted() == ["p1", "p9"], "its principal is a row")
   }
 }

@@ -292,3 +292,96 @@ struct WakeEngineTests {
     #expect(!text.contains("detail"), "no free text")
   }
 }
+
+struct WakeEngineReviewTests {
+  @Test func test_anAgentThatHandledItsMailSinceTheListing_isNotToldAbout() async throws {
+    let world = try World()
+    world.list.reading = SourceReading(rows: [row("p1")])
+    let engine = world.engine()
+    _ = await engine.tick(now: start)
+    _ = await engine.tick(now: start.addingTimeInterval(90))
+    let reads = world.list.count
+
+    world.list.reading = SourceReading(rows: [row("p1", pending: 0)])
+    let report = await engine.tick(now: start.addingTimeInterval(130))
+
+    #expect(report.notice == nil, "the fresh listing says nothing waits")
+    #expect(world.notifier.shown.isEmpty, "the person was not disturbed")
+    #expect(world.list.count == reads + 1, "the list was read again before the notice")
+  }
+
+  @Test func test_aNoticeThatStandsAfterTheSecondListing_isShown() async throws {
+    let world = try World()
+    world.list.reading = SourceReading(rows: [row("p1")])
+    let engine = world.engine()
+    _ = await engine.tick(now: start)
+    _ = await engine.tick(now: start.addingTimeInterval(90))
+    let reads = world.list.count
+
+    let report = await engine.tick(now: start.addingTimeInterval(130))
+
+    #expect(report.notice?.title == "Mail for alice", "still waiting")
+    #expect(world.list.count == reads + 1, "one more reading, not more")
+  }
+
+  @Test func test_aHeartbeatThatCannotBeWritten_isAProblemAndNotSilence() async throws {
+    let world = try World()
+    try FileManager.default.createDirectory(
+      atPath: world.heartbeatPath + "/occupied", withIntermediateDirectories: true)
+    let engine = world.engine()
+
+    let report = await engine.tick(now: start)
+
+    #expect(
+      report.problems.map(\.category).contains("heartbeat_not_written"), "named: \(report.problems)"
+    )
+  }
+
+  @Test func test_theStateSaysWhatWasWatched_andWhatWasNot() async throws {
+    let world = try World()
+    world.list.reading = SourceReading(
+      rows: [row("p1"), row("p2", name: "bob")],
+      problems: [SourceProblem(source: "commline:f", category: "commline_unreachable", detail: "f")]
+    )
+    world.file.reading = SourceReading(rows: [row("f/carl", name: "carl", source: "file")])
+    let engine = world.engine()
+
+    _ = await engine.tick(now: start)
+    let watch = WakeStateStore(path: world.folder.file("w/state.json")).load().state.watch
+
+    #expect(watch.agents == 3, "alice, bob and carl")
+    #expect(watch.commline == 2 && watch.file == 1, "by source")
+    #expect(watch.families == ["f": 3], "by family")
+    #expect(watch.reasons == ["commline_unreachable commline:f"], "and the one problem")
+  }
+
+  @Test func test_aFamilyWithNoAgentWatched_isSaidSo() async throws {
+    let world = try World()
+    let engine = world.engine()
+
+    _ = await engine.tick(now: start)
+    let watch = WakeStateStore(path: world.folder.file("w/state.json")).load().state.watch
+
+    #expect(watch.agents == 0, "nobody")
+    #expect(watch.reasons == ["family f: no agent is watched"], "and the family is named")
+  }
+
+  @Test func test_anAgentThatIsGone_isForgottenAtOnce_whileAnotherSourceFails() async throws {
+    let world = try World()
+    world.list.reading = SourceReading(rows: [row("p1")])
+    world.file.reading = SourceReading(rows: [row("f/carl", name: "carl", source: "file")])
+    let engine = world.engine()
+    _ = await engine.tick(now: start)
+    let path = world.folder.file("w/state.json")
+    #expect(WakeStateStore(path: path).load().state.agents.keys.contains("f/carl"), "known")
+
+    world.file.reading = SourceReading()
+    world.list.reading = SourceReading(
+      problems: [SourceProblem(source: "commline:f", category: "commline_unreachable", detail: "f")]
+    )
+    _ = await engine.tick(now: start.addingTimeInterval(60))
+
+    let agents = WakeStateStore(path: path).load().state.agents.keys.sorted()
+    #expect(agents == ["p1"], "p1 is frozen by its failing source, carl is gone for good")
+  }
+}

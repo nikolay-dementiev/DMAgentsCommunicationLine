@@ -196,4 +196,20 @@ struct FileSourceTests {
     _ = await source.read()
     #expect(peeker.peeked.count == names.count, "the rest on the next tick, each once")
   }
+
+  @Test func test_aWaiterLockThatCannotBeRead_isAProblemOfThatAgentAndNotASilentNobody()
+    async throws
+  {
+    let world = World()
+    world.mailbox("one")
+    world.folder.write("state-alice/waiter.lock", "")
+    let lock = world.folder.file("state-alice/waiter.lock")
+    try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: lock)
+    defer { try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: lock) }
+
+    let reading = await FileSource(master: try world.master(), peeker: CountingPeeker()).read()
+
+    #expect(reading.rows.isEmpty, "no row says that nobody listens")
+    #expect(reading.problems.map(\.category) == ["waiter_lock_unreadable"], "the reason is named")
+  }
 }
