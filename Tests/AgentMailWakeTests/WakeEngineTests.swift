@@ -249,6 +249,28 @@ struct WakeEngineTests {
       reports.last?.notice?.title == "Mail notifications are not working", "but the person learns")
   }
 
+  @Test func test_aTickWithUnreadableSettings_doesNotMakeToldMailNewAgain() async throws {
+    let world = try World()
+    world.list.reading = SourceReading(rows: [row("p1")])
+    let engine = world.engine()
+    _ = await engine.tick(now: start)
+    _ = await engine.tick(now: start.addingTimeInterval(120))
+    #expect(world.notifier.shown.count == 1, "the mail was told about once")
+
+    world.config.value = .failure(World.WakeFault())
+    _ = await engine.tick(now: start.addingTimeInterval(135))
+    world.config.value = .success(nil)
+    var later: [TickReport] = []
+    for seconds in [150.0, 270.0, 300.0] {
+      later.append(await engine.tick(now: start.addingTimeInterval(seconds)))
+    }
+
+    #expect(
+      later.allSatisfy { $0.notice == nil || $0.notice?.title != "Mail for alice" },
+      "mail that was told about stays told after one bad read of the settings")
+    #expect(world.notifier.shown.count == 1, "nothing was shown a second time")
+  }
+
   @Test func test_aNewBatchInAnotherSource_isToldEvenThoughTheLargerCountDidNotChange() async throws
   {
     let world = try World()
