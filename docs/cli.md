@@ -63,6 +63,7 @@ when the service fails or answers without a token. Standard output carries only 
 | `family migrate` | owner | `--store`, `--token-file <path>` (the owner token; without it, standard input), `--plan <file>`, `--dry-run` or `--json`, `--home` (not empty). Creates the agents of a plan and proves their mail, see [Family migrate](#family-migrate) |
 | `observer issue` | owner | `--token-out <path>`. Issues the read-only observer token, which can call `health` and `principal list` only; replaces the one issued before |
 | `observer revoke` | owner | Revokes the observer token. Succeeds when none exists |
+| `events` | any | `--json` (required), `--after <position>`, `--follow`. Prints one JSON line per event of the mail the caller may read, then `caught_up`; with `--follow` it keeps printing. See [events](events.md) |
 | `wait` | any | `--timeout <seconds>`. Prints `mail` or `timeout`. |
 | `presence report` | any | `--client`, `--coverage wakes\|turn_end\|none`, `--session-id`, `--state open\|ended`, `--turn busy\|idle`, `--client-pid <pid>` (required when `open`). Stores what the client session of the token's agent is doing, for `reach` in [health](health.md#reach). Prints `ok`, or with `--json` an empty object |
 | `wait --until-mail` | any | No time limit: repeats the cycles and reconnects after a service restart. Prints `mail` (with `--json`, the `wait` document) and exits 0 only when mail is pending. Not combinable with `--timeout`. It gives up after ten answers in a row that are neither mail nor a timeout, with exit status 8 |

@@ -125,7 +125,8 @@ struct HelpJSONCommandTests {
 
   @Test func test_everyCommandOfTheCatalog_namesItsDocument_orIsOnTheListOfThoseWithout() {
     let withoutDocument = [
-      "acknowledge", "activity", "credential issue", "grant add", "grant list", "grant revoke",
+      "acknowledge", "activity", "credential issue", "events", "grant add", "grant list",
+      "grant revoke",
       "health cleanup", "mail-wake disable", "mail-wake enable", "observer issue",
       "observer revoke", "owner init", "owner rotate",
       "presence report", "principal create",

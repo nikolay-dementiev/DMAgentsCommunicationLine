@@ -45,7 +45,7 @@ A field marked `(optional)` is absent in some documents, as the meaning says.
 | `principals[].name` | string | Its display name |
 | `principals[].enabled` | bool | Whether the principal may use its credentials |
 | `principals[].pending` | integer | Deliveries to it that nobody has acknowledged |
-| `principals[].listening_since_ms` | integer or null | When its oldest parked `wait` started, in milliseconds since 1970-01-01 UTC; `null` when none is parked. The state lives in the memory of the service |
+| `principals[].listening_since_ms` | integer or null | When its oldest parked `wait` started, in milliseconds since 1970-01-01 UTC; `null` when none is parked; a run of `commline events --follow` counts as parked. The state lives in the memory of the service |
 | `principals[].reach` | string | How new mail reaches the agent now, see [Reach](#reach) |
 | `principals[].session` | object or null | The client session it last reported; `null` when it reported none |
 | `principals[].session.client` | string | The name of the client |

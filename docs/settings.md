@@ -107,6 +107,8 @@ Deciding who may change a setting is not part of this layer.
 | `quota.messages.assigned_per_principal` | integer, deliveries | 100000 | 1..1000000 | global |
 | `limits.waits.global` | integer, waits | 128 | 0..4096 | global |
 | `limits.waits.principal` | integer, waits | 2 | 0..64 | global |
+| `limits.followers.global` | integer, runs | 16 | 0..256 | global |
+| `limits.followers.principal` | integer, runs | 2 | 0..16 | global |
 | `limits.connections` | integer, connections | 256 | 1..4096 | global |
 | `service.request_deadline` | duration, seconds | 10 | 1..300 | global |
 | `limits.connections.owner_reserve` | integer, connections | 8 | 0..1024 | global |

@@ -98,6 +98,7 @@ observer is refused every operation that is not marked so, with a permission err
 | `read` | any | `id` | `version`, `id`, `mail_id`, `sender`, `family`, `recipients`, `subject`, `body`, `created_at_ms`: the [read document](agent-documents.md) |
 | `acknowledge` | any | `id` | empty |
 | `wait` | any | `timeout` optional, seconds, at least 0 | `version`, `outcome` (`mail` or `timeout`): the [wait document](agent-documents.md) |
+| `events` | any principal | `after` optional, at least 0; `wait` optional, seconds, at least 0, at most 60; `run` optional, 1 to 64 of `A-Za-z0-9_-`; `end` optional, bool | `version`, `events` (the lines of [events](events.md) without `version`), `through` (every position up to it was looked at) and `head` (the highest position). A request with `wait` needs `run`. It may park like `wait`, so it holds no transaction |
 | `presence.report` | any | `client` (1 to 40 of `a-z`, `0-9`, hyphen), `coverage` (`wakes`, `turn_end`, `none`), `session_id` (1 to 200 bytes, no control, format or line separator characters), `state` (`open`, `ended`), `turn` (`busy`, `idle`), `client_pid` (required when `open`) | empty. Writes the row of the token's principal; an argument `principal` is `bad_request`. `client_pid` must be a running process of the service's user, and the service reads its start time itself. Recorded in the activity log with no targets. An `ended` report of another `session_id` than the stored `open` one is accepted and not stored |
 | `whoami` | any token | none | The [whoami document](agent-documents.md#whoami): the kind of the caller, its identity, pending count, listening state and rights. A principal's token, the owner's and the observer's are all accepted. Recorded in the activity log with no targets. It is the one operation `commline agent check` calls |
 | `owner.credential` | none or owner | none | `token`. Without a token it issues the first owner credential; with the current owner token it replaces it |
@@ -202,6 +203,7 @@ see [health](health.md#when-the-service-is-not-there).
 |---|---|---|
 | Recipients per message | `wire.recipients` | `too_many_recipients` |
 | Pending deliveries per recipient | `quota.messages.assigned_per_principal` | `recipient_inbox_full` |
+| Runs that follow the event stream per principal and in all | `limits.followers.principal`, `limits.followers.global` | `too_many_followers`. A run holds its place until 60 seconds after its last request |
 | Parked waits per principal and in all | `limits.waits.principal`, `limits.waits.global` | `too_many_waiters`. Only a wait that would park needs a place; one that finds mail at once does not |
 | Open connections | `limits.connections` | `too_many_connections`. See [Connections and descriptors](#connections-and-descriptors) |
 | Connections kept for the owner | `limits.connections.owner_reserve` | A connection past the places left to agents is served only for an owner request, and only while a reserve place is free; anything else gets `too_many_connections` |

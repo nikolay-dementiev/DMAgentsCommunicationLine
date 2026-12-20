@@ -192,6 +192,8 @@ These are the places where `--json` does not follow the rules above. They are pa
 - `agent check --json` that finds a file that is not `same` exits 12 and prints the `agent check` document, with
   `"ok":false`, on standard output and nothing on standard error. Like the timeout of `wait`, a difference is an
   outcome, not a failure, so there is no error document. When every file is `same` it exits 0 with `"ok":true`.
+- `events --json` prints one object per line, as it goes, not one document. A failure comes as the error document on
+  standard error after the lines already printed. See [events](events.md).
 - `--version --json` prints `{"program_version":"0.3.0","version":1}` and exits 0. It is recognised only as exactly
   those two arguments, in either order. `--version` alone still prints the bare version string.
 - `--help`, `-h` and `help` print text and exit 0 without `--json`. With `--json` they print the [help document](help-document.md) on one line and exit 0. Up to 0.1 a `--json` beside `--help` was ignored and the text was printed; since 0.2 it asks for the document. Words that name nothing are a usage error, the error document with exit 2.
