@@ -102,6 +102,28 @@ import Testing
     }
   }
 
+  @Test func test_aPlace_endsWhenTheClockIsSetBackByTheLeaseTime() throws {
+    let registry = registry()
+    let request = try begin(registry, alice, "r1", perPrincipal: 1)
+    registry.finish(request)
+
+    clock.instant = clock.instant.addingTimeInterval(-3_600)
+
+    try begin(registry, alice, "r2", perPrincipal: 1)
+  }
+
+  @Test func test_aPlace_isHeldWhenTheClockIsSetBackByLessThanTheLeaseTime() throws {
+    let registry = registry()
+    let request = try begin(registry, alice, "r1", perPrincipal: 1)
+    registry.finish(request)
+
+    clock.instant = clock.instant.addingTimeInterval(-(FollowRegistry.leaseSeconds - 1))
+
+    #expect(throws: EventsError.tooManyFollowers, "a small step back does not free the place") {
+      try begin(registry, alice, "r2", perPrincipal: 1)
+    }
+  }
+
   @Test func test_aPlace_endsTheLeaseTimeAfterTheLastRequestEnded() throws {
     let registry = registry()
     let request = try begin(registry, alice, "r1", perPrincipal: 1)
