@@ -40,7 +40,12 @@ public struct MasterFile: Equatable, Sendable {
     public let file: AgentSettings.FileChannel?
     public let commline: AgentSettings.CommlineChannel?
     public let facade: Facade?
+    /// Agents of other families that this agent may address, by their names in `agents`.
+    public let contacts: [String]
   }
+
+  /// The most contacts one agent may list.
+  public static let maximumContacts = 64
 
   public static let defaultQuietWindowSeconds = 600
 
@@ -56,15 +61,21 @@ public struct MasterFile: Equatable, Sendable {
     lhs.families == rhs.families && lhs.agents == rhs.agents
   }
 
-  /// The other agents of the same family, as the address book a view script prints.
+  /// The other agents of the same family and the contacts of the agent, as the address book a view
+  /// script prints, ordered by family and then by name. A contact shares no mailbox file with the
+  /// agent, so it is reached through commline whatever mode it receives on itself.
   public func peers(of name: String) -> [Peer] {
     guard let own = agents[name] else { return [] }
-    return agents.values.filter { $0.family == own.family && $0.name != name }
-      .sorted { $0.name < $1.name }
-      .map {
-        Peer(
-          name: $0.name, role: $0.file?.role, principalID: $0.commline?.principalID, mode: $0.mode)
-      }
+    let contacts = Set(own.contacts)
+    return agents.values.filter {
+      ($0.family == own.family && $0.name != name) || contacts.contains($0.name)
+    }
+    .sorted { ($0.family, $0.name) < ($1.family, $1.name) }
+    .map {
+      Peer(
+        name: $0.name, role: $0.file?.role, principalID: $0.commline?.principalID,
+        mode: $0.family == own.family ? $0.mode : .commline, family: $0.family)
+    }
   }
 
   public func encoded() throws -> Data {
@@ -94,6 +105,7 @@ extension MasterFile {
       agents[name] = try agent(name, value, families: families)
     }
     try checkUniqueness(agents)
+    try checkContacts(agents)
     return MasterFile(families: families, agents: agents, rawData: data)
   }
 
@@ -142,6 +154,7 @@ extension MasterFile {
     let file = try fileChannel(object["file"], agent: name)
     let commline = try commlineChannel(object["commline"], agent: name)
     let facade = try facadeMarker(object["facade"], agent: name)
+    let contacts = try contactNames(object["contacts"], agent: name)
     if (mode == .commline || mode == .dual) && commline == nil {
       throw MasterError.invalid("agent \(name) is \(mode.rawValue) but has no commline channel")
     }
@@ -153,7 +166,15 @@ extension MasterFile {
     }
     return Agent(
       name: name, family: familyName, mode: mode, stateDir: stateDir, file: file,
-      commline: commline, facade: facade)
+      commline: commline, facade: facade, contacts: contacts)
+  }
+
+  private static func contactNames(_ value: Any?, agent: String) throws -> [String] {
+    guard let value else { return [] }
+    guard let names = value as? [String] else {
+      throw MasterError.invalid("agent \(agent) contacts must be a list of agent names")
+    }
+    return names
   }
 
   private static func fileChannel(_ value: Any?, agent: String) throws
@@ -233,6 +254,39 @@ extension MasterFile {
     return text
   }
 
+  /// A contact is another agent of the file, of another family, listed once, and reachable through
+  /// commline: a peer of another family shares no mailbox file with the agent.
+  private static func checkContacts(_ agents: [String: Agent]) throws {
+    for agent in agents.values {
+      guard agent.contacts.count <= maximumContacts else {
+        throw MasterError.invalid(
+          "agent \(agent.name) lists more than \(maximumContacts) contacts")
+      }
+      var seen = Set<String>()
+      for name in agent.contacts {
+        guard let contact = agents[name] else {
+          throw MasterError.invalid("agent \(agent.name) names the contact \(name), who is not listed")
+        }
+        guard name != agent.name else {
+          throw MasterError.invalid("agent \(agent.name) lists itself as a contact")
+        }
+        guard contact.family != agent.family else {
+          throw MasterError.invalid(
+            "agent \(agent.name) lists \(name) of its own family; the family is already in its address book"
+          )
+        }
+        guard seen.insert(name).inserted else {
+          throw MasterError.invalid("agent \(agent.name) lists the contact \(name) twice")
+        }
+        guard contact.commline != nil else {
+          throw MasterError.invalid(
+            "contact \(name) of \(agent.name) has no commline channel: another family is reached through commline only"
+          )
+        }
+      }
+    }
+  }
+
   private static func checkUniqueness(_ agents: [String: Agent]) throws {
     var roles = Set<String>()
     var principals = Set<String>()
@@ -254,6 +308,26 @@ extension MasterFile {
   /// the result is parsed again so that an edit can never produce an invalid document.
   public func settingMode(_ mode: Mode, for agent: String) throws -> Data {
     try editingAgent(agent) { $0["mode"] = mode.rawValue }
+  }
+
+  /// The document with `target` added to the contacts of `agent`.
+  public func addingContact(_ target: String, to agent: String) throws -> Data {
+    guard let own = agents[agent] else { throw MasterError.invalid("no agent named \(agent)") }
+    guard agents[target] != nil else { throw MasterError.invalid("no agent named \(target)") }
+    guard own.contacts.contains(target) == false else {
+      throw MasterError.invalid("\(target) is already a contact of \(agent)")
+    }
+    return try editingAgent(agent) { $0["contacts"] = own.contacts + [target] }
+  }
+
+  /// The document with `target` taken out of the contacts of `agent`.
+  public func removingContact(_ target: String, from agent: String) throws -> Data {
+    guard let own = agents[agent] else { throw MasterError.invalid("no agent named \(agent)") }
+    guard own.contacts.contains(target) else {
+      throw MasterError.invalid("\(target) is not a contact of \(agent)")
+    }
+    let rest = own.contacts.filter { $0 != target }
+    return try editingAgent(agent) { $0["contacts"] = rest.isEmpty ? nil : rest }
   }
 
   /// The document with one agent's facade marker replaced (`nil` removes it).
@@ -329,6 +403,7 @@ extension MasterFile {
     }
     let peers: [[String: Any]] = self.peers(of: name).map { peer in
       var entry: [String: Any] = ["name": peer.name, "mode": peer.mode?.rawValue ?? ""]
+      if let family = peer.family { entry["family"] = family }
       if let role = peer.role { entry["role"] = role }
       if let principal = peer.principalID { entry["principal_id"] = principal }
       return entry
