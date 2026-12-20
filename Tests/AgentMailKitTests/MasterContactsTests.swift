@@ -150,7 +150,10 @@ enum ContactsFixture {
 
   @Test func addingARefusedContactChangesNothing() throws {
     let master = try MasterFile.parse(ContactsFixture.data(contacts: ["ann"]))
-    #expect(throws: MasterError.self, "a second add of the same contact") {
+    #expect(
+      throws: MasterError.invalid("ann is already a contact of alice"),
+      "a second add of the same contact"
+    ) {
       _ = try master.addingContact("ann", to: "alice")
     }
     #expect(throws: MasterError.self, "a contact of the own family") {
