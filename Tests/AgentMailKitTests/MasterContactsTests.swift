@@ -63,7 +63,9 @@ enum ContactsFixture {
       peers.map(\.name) == ["bob", "ann"], "family peers first, then the contact of family other")
     #expect(peers.map(\.family) == ["fam", "other"], "every peer carries its family")
     #expect(peers.last?.principalID == "pid-ann", "the contact is reached by its principal id")
-    #expect(peers.last?.mode == .file, "and by its own mode")
+    #expect(
+      peers.last?.mode == .commline,
+      "a peer of another family shares no mailbox file, so it is reached through commline only")
   }
 
   @Test func withoutContactsThePeersAreTheFamilyAndCarryTheirFamily() throws {
@@ -106,6 +108,13 @@ enum ContactsFixture {
     (
       "a contact that is not text",
       { MasterFixture.edit(&$0, agent: "alice") { $0["contacts"] = [1] } }
+    ),
+    (
+      "a contact without a commline channel",
+      {
+        MasterFixture.edit(&$0, agent: "ann") { $0["commline"] = nil }
+        MasterFixture.edit(&$0, agent: "alice") { $0["contacts"] = ["ann"] }
+      }
     ),
     ("more than 64 contacts", ContactsFixture.crowd(65)),
     (
