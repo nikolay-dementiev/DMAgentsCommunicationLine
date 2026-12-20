@@ -28,7 +28,8 @@ extension CommandCatalog {
           guard let data = FileManager.default.contents(atPath: path) else {
             throw UsageError("cannot read the body file \(path)")
           }
-          guard let text = String(data: data, encoding: .utf8) else {
+          // Not `String(data:encoding:)`: it drops a leading byte order mark, and a body is kept byte for byte.
+          guard let text = String(validating: data, as: UTF8.self) else {
             throw UsageError("the body file \(path) is not UTF-8 text")
           }
           body = text
