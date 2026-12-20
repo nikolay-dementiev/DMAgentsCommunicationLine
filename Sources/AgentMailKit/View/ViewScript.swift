@@ -86,7 +86,7 @@ public enum ViewScript {
       });
       var peers = [];
       Object.keys(doc.agents).sort(function (a, b) {
-        var fa = String(doc.agents[a].family), fb = String(doc.agents[b].family);
+        var fa = isObject(doc.agents[a]) ? String(doc.agents[a].family) : "", fb = isObject(doc.agents[b]) ? String(doc.agents[b].family) : "";
         if (fa !== fb) { return fa < fb ? -1 : 1; }
         return a < b ? -1 : (a > b ? 1 : 0);
       }).forEach(function (name) {

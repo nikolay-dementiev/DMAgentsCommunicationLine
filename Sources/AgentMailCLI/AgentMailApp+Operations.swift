@@ -16,6 +16,9 @@ extension AgentMailApp {
       do {
         let record = try JSONOutbox(directory: "\(context.stateDir)/outbox").load(mailID: mailID)
         guard let record else { throw SendError.unknownMailID(mailID) }
+        if let refusal = context.staleContactsRefusal, isForeignRecipient(record.to, context) {
+          return staleSettings(refusal, json: json)
+        }
         // Only a copy still to be written to the file mailbox needs fresh settings.
         if let refusal = context.fileSendRefusal, needsOnlyTheMailbox(record) {
           return staleSettings(refusal, json: json)
@@ -74,6 +77,9 @@ extension AgentMailApp {
       return fail("usage", "cannot read the body: \(error)", status: .usage, json: json)
     }
     let foreign = context.settings.isForeign(peer)
+    if foreign, let refusal = context.staleContactsRefusal {
+      return staleSettings(refusal, json: json)
+    }
     if !foreign, let refusal = context.fileSendRefusal {
       return staleSettings(refusal, json: json)
     }

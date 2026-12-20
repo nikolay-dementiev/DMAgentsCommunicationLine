@@ -93,6 +93,8 @@ public struct AgentMailApp: Sendable {
     let complaints: Complaints
     /// Set when the settings come from a cache that may no longer name the file mailbox.
     let fileSendRefusal: String?
+    /// Set when the settings are the cached copy: a contact may have been removed since.
+    let staleContactsRefusal: String?
   }
 
   func execute(_ invocation: Invocation, complaints: Complaints) async throws -> RunResult {
@@ -131,7 +133,9 @@ public struct AgentMailApp: Sendable {
         ? nil
         : CachedRouteCheck(
           master: "\(loaded.settingsDir)/agents_settings.json", cache: loaded.cachePath
-        ).refusal(agent: invocation.agent))
+        ).refusal(agent: invocation.agent),
+      staleContactsRefusal: loaded.resolution.source == .script
+        ? nil : "the contacts come from the cached copy of the settings")
     return try await dispatch(context)
   }
 }
