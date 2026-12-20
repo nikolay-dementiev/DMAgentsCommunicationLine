@@ -378,8 +378,13 @@ private func foreignSet(
     for override in [nil, Mode.file, Mode.dual] {
       let file = FakeChannel(.file, recorder: Recorder())
       let commline = FakeChannel(.commline, recorder: Recorder())
-      _ = try await foreignSet(file: file, commline: commline, override: override).send(
-        to: "carol", tag: "T", subject: "s", body: "b", mailID: mailID)
+      let outbox = MemoryOutbox()
+      _ = try await foreignSet(file: file, commline: commline, override: override, outbox: outbox)
+        .send(to: "carol", tag: "T", subject: "s", body: "b", mailID: mailID)
+      #expect(
+        outbox.history.map(\.route) == Array(repeating: .commline, count: outbox.history.count),
+        "the stored route says commline with override \(String(describing: override))")
+      #expect(!outbox.history.isEmpty, "the record was stored")
       #expect(file.deliverCount == 0, "no file copy with override \(String(describing: override))")
       #expect(
         commline.deliverCount == 1,
