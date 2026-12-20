@@ -6,8 +6,9 @@ import Testing
 
 /// The `events` request on real stores: the park, the wake, the places and the rights of the moment.
 @Suite(.timeLimit(.minutes(10))) struct EventFollowServiceTests {
-  /// The real signal. It reports each time a follower is about to park and can cut every park to a
-  /// short real time.
+  /// The real signal. It reports each time a follower is about to park. A park ends when the test
+  /// signals, when the request is cancelled, or when the test orders a time-out: never because real
+  /// time ran past the slice the follower asked for. The slice is still recorded.
   private final class SpyChanges: ChangeSignal, @unchecked Sendable {
     let base = InProcessChangeSignal()
     let entered = DispatchSemaphore(value: 0)
@@ -15,11 +16,17 @@ import Testing
     private var requested: [TimeInterval] = []
     private var ended: [ArrivalResult] = []
     var results: [ArrivalResult] { lock.withLock { ended } }
-    private var longest: TimeInterval = 600
-    /// The longest real park of one call. A test that counts parks without waiting for them lowers it.
-    var longestPark: TimeInterval {
-      get { lock.withLock { longest } }
-      set { lock.withLock { longest = newValue } }
+    private var ordered = 0
+    private var everyParkTimesOut = false
+    /// A park that nobody ends is a failure of the test, found by its time limit; the real wait is
+    /// only a ceiling far above anything a slow machine can add.
+    private static let ceiling: TimeInterval = 300
+    /// The next `count` parks end as timed out at once.
+    func orderTimeouts(_ count: Int) { lock.withLock { ordered += count } }
+    /// Every park ends as timed out at once, as long as it is set.
+    var timesOutEveryPark: Bool {
+      get { lock.withLock { everyParkTimesOut } }
+      set { lock.withLock { everyParkTimesOut = newValue } }
     }
     var timeouts: [TimeInterval] { lock.withLock { requested } }
 
@@ -28,10 +35,20 @@ import Testing
     func wait(since ticket: ArrivalTicket, timeout: TimeInterval, cancellation: WaitCancellation?)
       -> ArrivalResult
     {
-      lock.withLock { requested.append(timeout) }
+      let timeOut: Bool = lock.withLock {
+        requested.append(timeout)
+        if everyParkTimesOut { return true }
+        if ordered > 0 {
+          ordered -= 1
+          return true
+        }
+        return false
+      }
       entered.signal()
-      let result = base.wait(
-        since: ticket, timeout: min(timeout, longestPark), cancellation: cancellation)
+      let result: ArrivalResult =
+        timeOut
+        ? .timedOut
+        : base.wait(since: ticket, timeout: Self.ceiling, cancellation: cancellation)
       lock.withLock { ended.append(result) }
       return result
     }
@@ -192,6 +209,9 @@ import Testing
     let outcome = try await task.value.get()
 
     #expect(parkedAgain, "the follower looked, found nothing for it and parked again")
+    #expect(
+      rig.changes.timeouts.count == 2,
+      "two parks in all: the first, and the one after the change; no slice ran out in between")
     #expect(positions(outcome) == [2], "the next readable event ends the park")
     #expect(outcome.page.through == 2, "its page covers the hidden position too")
   }
@@ -199,6 +219,7 @@ import Testing
   @Test func test_aFollowThatTimesOut_answersWithAnEmptyPageAtTheHead() async throws {
     let rig = try Rig()
     try rig.mail(from: rig.fixture.alphaPeerToken, to: rig.fixture.alphaHead, "hidden from alpha")
+    rig.changes.timesOutEveryPark = true
 
     let outcome = try await rig.parked(rig.fixture.alphaToken, wait: 0.05).value.get()
 
@@ -250,7 +271,7 @@ import Testing
 
   @Test func test_aPark_endsAtTheMaximum_whateverTheCallerAsks() async throws {
     let rig = try Rig()
-    rig.changes.longestPark = 0.01
+    rig.changes.timesOutEveryPark = true
 
     let outcome = try await rig.parked(rig.fixture.alphaToken, wait: 3_600).value.get()
 
@@ -262,6 +283,7 @@ import Testing
 
   @Test func test_aRunThatEnded_leavesItsPlaceAfterTheLeaseTime() async throws {
     let rig = try Rig()
+    rig.changes.timesOutEveryPark = true
     _ = try await rig.parked(rig.fixture.alphaToken, wait: 0.05).value.get()
 
     rig.fixture.clock.instant = rig.fixture.clock.instant.addingTimeInterval(
@@ -272,6 +294,7 @@ import Testing
 
   @Test func test_aRunNameOfLettersDigitsHyphenAndUnderscore_isAccepted() throws {
     let rig = try Rig()
+    rig.changes.timesOutEveryPark = true
 
     _ = try rig.events(rig.fixture.alphaToken, run: "Run_1-a", wait: 0.01)
     _ = try rig.events(rig.fixture.alphaToken, run: String(repeating: "z", count: 64), wait: 0.01)
@@ -308,6 +331,7 @@ import Testing
 
   @Test func test_aRunPastThePrincipalLimit_isRefused() throws {
     let rig = try Rig()
+    rig.changes.timesOutEveryPark = true
     _ = try rig.events(rig.fixture.alphaToken, run: "r1", wait: 0.01)
     _ = try rig.events(rig.fixture.alphaToken, run: "r2", wait: 0.01)
 
@@ -359,6 +383,8 @@ import Testing
     let task = await rig.parked(rig.fixture.betaToken, wait: 0.5)
 
     try rig.fixture.rights.revokeReadGrant(id: grant, ownerToken: rig.fixture.owner)
+    // The park after the change runs out by order, not by the half second it asked for.
+    rig.changes.orderTimeouts(1)
     try rig.mail(from: rig.fixture.alphaToken, to: rig.fixture.alphaPeer)
     let outcome = try await task.value.get()
 
