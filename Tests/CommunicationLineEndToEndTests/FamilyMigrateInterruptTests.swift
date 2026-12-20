@@ -12,6 +12,7 @@ import Testing
   func test_aSignalWhileCreating_undoesTheRun_andLeavesEveryoneElse(signal: Int32) async {
     await #expect(processExitsWith: .success) { [signal = signal as Int32] in
       let world = try await InterruptedWorld()
+      defer { world.dispose() }
       let others = try world.unrelatedGrants()
 
       let run = try await world.migrate(signal, at: [.answer("credential.issue", 2)])
@@ -44,6 +45,7 @@ import Testing
   @Test func test_aSignalAtTheLastCredential_stillUndoesTheRun() async {
     await #expect(processExitsWith: .success) {
       let world = try await InterruptedWorld()
+      defer { world.dispose() }
 
       let run = try await world.migrate(SIGINT, at: [.answer("credential.issue", 3)])
 
@@ -57,6 +59,7 @@ import Testing
   @Test func test_aSecondSignalDuringTheRollback_doesNotStopIt() async {
     await #expect(processExitsWith: .success) {
       let world = try await InterruptedWorld()
+      defer { world.dispose() }
 
       let run = try await world.migrate(
         SIGTERM, at: [.answer("credential.issue", 2), .answer("grant.revoke", 1)])
@@ -74,6 +77,7 @@ import Testing
   @Test func test_aSignalDuringThePreflight_createsNothing() async {
     await #expect(processExitsWith: .success) {
       let world = try await InterruptedWorld()
+      defer { world.dispose() }
 
       let run = try await world.migrate(SIGHUP, at: [.answer("whoami", 1)])
 
@@ -87,6 +91,7 @@ import Testing
   @Test func test_aSignalDuringTheProof_keepsThePrincipals_andNamesTheStepAndTheGrant() async {
     await #expect(processExitsWith: .success) {
       let world = try await InterruptedWorld()
+      defer { world.dispose() }
 
       let run = try await world.migrate(SIGINT, at: [.answer("send", 1)], json: true)
 
@@ -111,6 +116,7 @@ import Testing
   @Test func test_theJSONErrorOfAnInterruptedRun_namesEveryGrantAndWhatBecameOfIt() async {
     await #expect(processExitsWith: .success) {
       let world = try await InterruptedWorld()
+      defer { world.dispose() }
 
       let run = try await world.migrate(SIGINT, at: [.answer("credential.issue", 2)], json: true)
 
@@ -127,6 +133,7 @@ import Testing
     await #expect(processExitsWith: .success) {
       _ = Darwin.signal(SIGHUP, SIG_IGN)
       let world = try await InterruptedWorld()
+      defer { world.dispose() }
 
       let run = try await world.migrate(SIGHUP, at: [.answer("credential.issue", 2)])
 
@@ -141,6 +148,7 @@ import Testing
   @Test func test_aSignalDuringADryRun_endsTheProcess() async {
     await #expect(processExitsWith: .signal(SIGINT)) {
       let world = try await InterruptedWorld()
+      defer { world.dispose() }
 
       _ = try await world.migrate(SIGINT, at: [.answer("whoami", 1)], dryRun: true)
     }
@@ -163,6 +171,14 @@ private final class InterruptedWorld: @unchecked Sendable {
   let base: FamilyMigrateWorld
 
   init() async throws { base = try await FamilyMigrateWorld() }
+
+  /// A test of this suite runs in a process of its own that ends without releasing anything, so the
+  /// service and the home are ended here and not left to a `deinit`.
+  func dispose() {
+    do { try base.installed.dispose() } catch {
+      Issue.record(error, "the test home was not removed")
+    }
+  }
 
   static func name(_ signal: Int32) -> String {
     [SIGINT: "SIGINT", SIGTERM: "SIGTERM", SIGHUP: "SIGHUP"][signal] ?? "?"
@@ -198,6 +214,7 @@ private final class InterruptedWorld: @unchecked Sendable {
       """.utf8
     ).write(to: plan)
     let launchd = base.installed.launchd
+    let installed = base.installed
     let counters = Dictionary(uniqueKeysWithValues: points.map { ($0.operation, Counter()) })
     let raise: @Sendable (WireRequest, WireResponse) -> Void = { request, _ in
       guard let count = counters[request.operation]?.next() else { return }
@@ -207,6 +224,10 @@ private final class InterruptedWorld: @unchecked Sendable {
         if dryRun {
           do { try launchd.bootout(label: HostLayout.launchAgentLabel, userID: 501) } catch {
             Issue.record(error, "the service was not stopped")
+          }
+          // The signal ends this process, so nothing after it could remove the home.
+          do { try installed.dispose() } catch {
+            Issue.record(error, "the test home was not removed")
           }
         }
         _ = kill(getpid(), number)

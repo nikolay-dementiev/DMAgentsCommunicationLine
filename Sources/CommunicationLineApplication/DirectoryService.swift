@@ -18,20 +18,17 @@ public struct PrincipalListing: Equatable, Sendable {
   public let pending: Int
   /// When the oldest parked `wait` of the principal started, or nil when none is parked.
   public let listeningSince: Date?
-  /// When the parked watch of the principal started, or nil when none is parked.
-  public let watchedSince: Date?
   public let reach: Reach
   /// The client session the principal last reported, or nil when it reported none.
   public let session: SessionSummary?
 
   public init(
-    principal: Principal, pending: Int, listeningSince: Date?, watchedSince: Date?, reach: Reach,
+    principal: Principal, pending: Int, listeningSince: Date?, reach: Reach,
     session: SessionSummary?
   ) {
     self.principal = principal
     self.pending = pending
     self.listeningSince = listeningSince
-    self.watchedSince = watchedSince
     self.reach = reach
     self.session = session
   }
@@ -101,7 +98,6 @@ public struct DirectoryService {
       let presence = presences[id]
       return PrincipalListing(
         principal: summary.principal, pending: summary.pending, listeningSince: listeningSince,
-        watchedSince: listening.watchedSince(id),
         reach: Reach.of(
           isEnabled: summary.principal.isEnabled, isListening: listeningSince != nil,
           presence: presence),

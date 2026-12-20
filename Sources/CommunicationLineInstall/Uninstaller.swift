@@ -37,6 +37,8 @@ public enum UninstallError: Error, Equatable {
   /// launchd failed in a way that has its own sentence: it could not be run, or it did not say.
   case launchdUnavailable(String)
   case filesystem(String)
+  /// The login item of `mail-wake` could not be switched off, so its program stays.
+  case mailWake(String)
 }
 
 extension UninstallError: CustomStringConvertible {
@@ -67,6 +69,10 @@ extension UninstallError: CustomStringConvertible {
     case .launchd(let reason): return "launchd refused the request: \(reason)"
     case .launchdUnavailable(let sentence): return sentence
     case .filesystem(let reason): return "a file could not be removed: \(reason)"
+    case .mailWake(let reason):
+      return
+        "the login item of mail-wake could not be switched off (\(reason)); nothing was removed. "
+        + "Run commline mail-wake disable and fix what it says, then run this command again"
     }
   }
 }
@@ -116,6 +122,9 @@ public struct Uninstaller {
     // Asked before the count: counting opens the database, which is a write when a migration is due.
     if !manifest.registrations.isEmpty { try throughLaunchd { _ = try service.isLoaded() } }
     if deleteData { try requireNoPendingMail(manifest) }
+    // The program a login item runs is not removed from under it; this comes after every refusal
+    // that needs no change on the host.
+    if mail != nil { try disableMailWake() }
     let stopped = try unregister(manifest)
     do {
       return try removeEverything(manifest, mail: mail, deleteData: deleteData)
@@ -163,8 +172,19 @@ public struct Uninstaller {
     }
   }
 
+  private func disableMailWake() throws {
+    let job = MailWakeJob(home: layout.home, userID: userID, launchd: launchd)
+    guard job.hasPlist else { return }
+    do {
+      _ = try job.disable()
+    } catch {
+      throw UninstallError.mailWake("\(error)")
+    }
+  }
+
   private func removeMailOnly(_ mail: MailManifest, deleteData: Bool) throws -> UninstallReport {
     guard !deleteData else { throw UninstallError.noStore }
+    try disableMailWake()
     return UninstallReport(
       removed: try removeMail(mail), storeFolder: nil, storeDeleted: false,
       mailRollbacks: rollbackFolders(mail), home: layout.home.path)

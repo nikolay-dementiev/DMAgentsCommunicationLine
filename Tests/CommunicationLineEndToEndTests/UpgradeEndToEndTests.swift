@@ -8,7 +8,7 @@ import Testing
 @Suite struct UpgradeEndToEndTests {
   /// The schema version of the current code.
   private static let currentSchema = 11
-  private static let fixtures = ["schema-6", "schema-9"]
+  private static let fixtures = ["schema-6", "schema-9", "schema-10"]
 
   private struct Manifest: Decodable {
     let schema_version: Int
@@ -185,9 +185,13 @@ import Testing
     }
 
     // What the lead of the old store could read is now a grant of its own.
+    // A store of schema 10 was made after that migration: its lead holds a grant only when one was given.
     let lead = try #require(manifest.principals["lead"], "the fixture has a lead")
-    let readByLead = try await run(copy, ["read", waitingID], as: "lead")
-    #expect(readByLead.status == 0, "the lead still reads its family's mail: \(readByLead.err)")
+    let leadGetsAGrant = manifest.schema_version < 10
+    if leadGetsAGrant {
+      let readByLead = try await run(copy, ["read", waitingID], as: "lead")
+      #expect(readByLead.status == 0, "the lead still reads its family's mail: \(readByLead.err)")
+    }
 
     service.terminate()
     _ = await service.waitForExit()
@@ -195,7 +199,9 @@ import Testing
       SELECT count(*) FROM read_grants WHERE reader = '\(lead)' AND target_kind = 'family' \
       AND target = 'fam' AND revoked_at_ms IS NULL AND expires_at_ms IS NULL
       """
-    #expect(try await sql(copy.database, grant) == "1", "the grant of the lead")
+    if leadGetsAGrant {
+      #expect(try await sql(copy.database, grant) == "1", "the grant of the lead")
+    }
     let after = try await counts(of: copy.database)
     for table in ["principals", "credentials", "messages", "deliveries", "send_rules"] {
       let expected = before[table] ?? -1

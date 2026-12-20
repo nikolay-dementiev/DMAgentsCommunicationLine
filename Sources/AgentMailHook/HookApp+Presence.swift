@@ -141,7 +141,7 @@ extension HookApp {
       return
     }
     do {
-      let result = try await runner.run(
+      let result = try await CommlineBinaryGuard(inner: runner).run(
         ProcessSpec(
           executable: channel.binary,
           arguments: ["--store", channel.store, "--token-file", channel.tokenFile]

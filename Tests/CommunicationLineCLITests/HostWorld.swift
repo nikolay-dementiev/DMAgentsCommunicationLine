@@ -96,6 +96,11 @@ final class RecordingHost: HostCommands {
     return try host.uninstall(home: home, deleteData: deleteData, asJSON: asJSON)
   }
 
+  func mailWake(enable: Bool, home: String?) throws -> [String] {
+    calls.append(enable ? "mail-wake enable" : "mail-wake disable")
+    return try host.mailWake(enable: enable, home: home)
+  }
+
   func recoverOwner(home: String?, asJSON: Bool) throws -> [String] {
     calls.append("owner recover")
     return try host.recoverOwner(home: home, asJSON: asJSON)

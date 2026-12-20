@@ -43,11 +43,13 @@ In this order:
 
 ## The mail programs
 
-`agent-mail`, `mail-settings`, `mail-flip`, `mail-status`, `mail-retire` and `mail-hook` are placed into
-`Library/Application Support/agent-mail/bin/`. Each prints the release it belongs to with `--version`.
+`agent-mail`, `mail-settings`, `mail-flip`, `mail-status`, `mail-retire`, `mail-hook` and `mail-wake` are placed
+into `Library/Application Support/agent-mail/bin/`. Each prints the release it belongs to with `--version`.
 [`mail-hook`](agent-mail/hooks.md) does nothing until you add an entry for it to a client.
+[`mail-wake`](agent-mail/wake.md) does nothing until you run `commline mail-wake enable`; both `install` and
+`install --mail-only` end by printing that command.
 
-`install --mail-only` places only them. It asks launchd nothing and writes no store, token, LaunchAgent or
+`install --mail-only` places only them. It asks launchd nothing, loads no login item and writes no store, token, LaunchAgent or
 command file.
 
 The installed `commline` has no mail programs beside it, so `install` run by it leaves them as they are.
@@ -87,9 +89,9 @@ that stops half way is finished by running the same command again. To go back, c
 folder into `bin/`; `mail-hook`, which the install by hand did not have, can then be removed together with
 the hook entries that name it.
 
-`mail-hook` is not part of an install made by hand. A file at `bin/mail-hook` that the mail manifest does
-not list is never overwritten: the install is refused until it is moved aside. An installer of a release
-without `mail-hook` refuses a mail manifest that names it.
+`mail-hook` and `mail-wake` are not part of an install made by hand. A file at `bin/mail-hook` or
+`bin/mail-wake` that the mail manifest does not list is never overwritten: the install is refused until it is moved
+aside. An installer of a release without them refuses a mail manifest that names them.
 
 ## What it writes
 
@@ -128,6 +130,48 @@ Running `install` again is an upgrade. It replaces the programs, the bundles, th
 and starts the service again, which runs any pending migration. It keeps the database and `owner.token`,
 so pending mail survives and no second owner credential is issued. If the service has an owner credential
 but `owner.token` is missing, the install stops with an error and does not replace the credential.
+
+### Copy the store first
+
+A release that changes the schema cannot be undone on the same store: 0.3.0 moves it from schema 10 to 11, and
+the service of 0.2.0 refuses schema 11. The copy made before the install is the only way back. The store runs
+with a write-ahead log, so `cp` of `commline.sqlite` alone loses the mail that is still only in the log. Use the
+SQLite backup command, which is part of macOS, while the service runs. The folder is private because the copy
+holds the mail:
+
+```
+mkdir -m 700 "$HOME/commline-backup" && \
+/usr/bin/sqlite3 "$HOME/Library/Application Support/commline/store/commline.sqlite" ".backup '$HOME/commline-backup/commline.sqlite'" && \
+/usr/bin/sqlite3 "$HOME/commline-backup/commline.sqlite" "PRAGMA integrity_check; PRAGMA user_version;"
+```
+
+The block stops at the first command that fails. A folder `commline-backup` that is already there stops it on
+purpose, so that a second run never writes over a copy you made earlier: use another folder name.
+
+The last command prints `ok` and then the schema version of the store you copied (10 for 0.2.0).
+
+### Going back to the previous release
+
+1. Run `commline uninstall` of the release you want to leave. It stops the service, removes the programs and the
+   mail programs, and keeps the store.
+2. Move `commline.sqlite` **together with its `-wal` and `-shm` files** out of the store folder, and put the
+   copy in its place:
+
+   ```
+   mkdir -m 700 "$HOME/commline-store-new" && \
+   mv "$HOME/Library/Application Support/commline/store"/commline.sqlite* "$HOME/commline-store-new/" && \
+   cp "$HOME/commline-backup/commline.sqlite" "$HOME/Library/Application Support/commline/store/commline.sqlite" && \
+   chmod 600 "$HOME/Library/Application Support/commline/store/commline.sqlite"
+   ```
+
+   This block stops at the first failure too: a `commline-store-new` that is already there stops it before
+   anything is moved, so use another name for it.
+
+3. Run `install` of the previous release from the folder it was built or unpacked into.
+
+The two other files go too because the log belongs to the main file it was written for: an old main file with a
+newer log is a damaged store. Everything after the copy is lost: messages, and every agent added after it (its
+token file stays in `store/agents/` and names a principal that no longer exists; remove it).
 
 ## Which service is stopped
 
@@ -192,7 +236,9 @@ programs go before the files of commline. A file uninstall did not place keeps `
 goes through.
 Uninstall cannot edit the configuration of a client: remove the hook entries that name `mail-hook` yourself.
 
-After `install --mail-only`, uninstall removes only the mail programs and asks launchd nothing.
+After `install --mail-only`, uninstall removes only the mail programs. It asks launchd about one thing: when the
+login item of `mail-wake` has a plist here, it runs `commline mail-wake disable` first, and stops without removing
+anything when that fails.
 `--delete-data` is then refused: it deletes the store of commline, which this install does not have. A store
 kept by an earlier uninstall is deleted by `install` and then `uninstall --delete-data`.
 
@@ -224,15 +270,13 @@ activity log.
 
 ## Trust in this release
 
-The basic mode has no separation between agents of one account. Every agent runs as you, so an
-agent can read the token file of any other agent, and the owner token, and act in their name. Use it for
-mutually trusted local agents only. The tokens are files at mode 0600 in folders at mode 0700: that keeps
-other accounts out, not other agents of the same account.
+The basic mode has no separation between agents of one account. [The trust model](trust-model.md) says
+what it protects, what it does not and who can read what.
 
 ## Exit statuses
 
-`install` and `uninstall` exit 0 on success and 1 on any failure, with the reason on standard error. Usage
-errors exit 2.
+The statuses are on [the exit codes page](exit-codes.md#commline): 0 on success, 1 on any failure with the reason on
+standard error, 2 for a usage error.
 
 With `--json`, `install`, `uninstall` and `owner recover` print one document on success, and one error document
 on standard error on failure, see [the JSON convention](json.md#host-commands).

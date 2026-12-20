@@ -6,19 +6,17 @@ import Foundation
 public struct SessionReport: Equatable, Sendable {
   public let client: String
   public let coverage: ClientCoverage
-  public let notify: Bool
   public let sessionID: String
   public let state: SessionState
   public let turn: TurnState
   public let processID: Int64?
 
   public init(
-    client: String, coverage: ClientCoverage, notify: Bool, sessionID: String,
+    client: String, coverage: ClientCoverage, sessionID: String,
     state: SessionState, turn: TurnState, processID: Int64?
   ) {
     self.client = client
     self.coverage = coverage
-    self.notify = notify
     self.sessionID = sessionID
     self.state = state
     self.turn = turn
@@ -68,7 +66,7 @@ public struct PresenceService: SessionReading {
     }
     try Self.check(report)
     let presence = Presence(
-      client: report.client, coverage: report.coverage, notify: report.notify,
+      client: report.client, coverage: report.coverage,
       sessionID: report.sessionID, state: report.state, turn: report.turn,
       process: try process(of: report), reportedAt: clock.now())
     // The hook of an earlier session may run late; it says nothing about the one that replaced it.
@@ -94,7 +92,7 @@ public struct PresenceService: SessionReading {
       return presence
     }
     return Presence(
-      client: presence.client, coverage: presence.coverage, notify: presence.notify,
+      client: presence.client, coverage: presence.coverage,
       sessionID: presence.sessionID, state: .ended, turn: presence.turn,
       process: presence.process, reportedAt: presence.reportedAt)
   }

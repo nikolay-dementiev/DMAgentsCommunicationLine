@@ -69,8 +69,25 @@ public final class SQLiteStore {
           try database.execute("PRAGMA user_version = \(migration.version)")
         }
       }
+      try verifyColumns(of: migrations, in: database)
       try StoreFilesystem.verifySidecars(of: path)
       return SQLiteStore(database: database, busyTimeoutMilliseconds: busyTimeoutMilliseconds)
+    }
+  }
+
+  /// Refuses a file whose tables differ from what the migrations promise.
+  private static func verifyColumns(of migrations: [Migration], in database: SQLiteDatabase) throws
+  {
+    for migration in migrations {
+      for (table, expected) in migration.expectedColumns {
+        let found = try database.rows(
+          "SELECT name FROM pragma_table_info('\(table)') ORDER BY cid"
+        ).compactMap { row -> String? in
+          if case .text(let name)? = row.first { return name }
+          return nil
+        }
+        guard found == expected else { throw StoreError.unexpectedTable(table) }
+      }
     }
   }
 

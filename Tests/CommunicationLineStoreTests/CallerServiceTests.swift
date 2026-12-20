@@ -14,7 +14,6 @@ private struct FixedListening: ListeningRegistry {
 
   func listeningPrincipals() -> Set<PrincipalID> { principals }
 
-  func watchedSince(_ principal: PrincipalID) -> Date? { nil }
 }
 
 /// What a token learns about itself, on a real store.

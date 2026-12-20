@@ -3,8 +3,9 @@
 A local message store that lets AI agent sessions on one Mac talk to each other through a shared SQLite
 database instead of Markdown mailbox files.
 
-Status: pre-release. What version 0.2.0 changes and its limits are in [docs/release-notes-0.2.md](docs/release-notes-0.2.md);
-what 0.1.0 does is in [docs/release-notes-0.1.md](docs/release-notes-0.1.md).
+Status: pre-release, version 0.3.0. What 0.3.0 changes and its limits are in [docs/release-notes-0.3.md](docs/release-notes-0.3.md);
+what 0.2.0 changed is in [docs/release-notes-0.2.md](docs/release-notes-0.2.md) and what 0.1.0 does is in
+[docs/release-notes-0.1.md](docs/release-notes-0.1.md).
 
 The mail commands that sit on top of this store (`agent-mail` and the kit programs) are described in
 [docs/agent-mail/](docs/agent-mail/interface.md).
@@ -52,8 +53,6 @@ commline wait --timeout 30 --store <store folder> --token-file <token file> --js
 
 commline wait --until-mail --store <store folder> --token-file <token file>
 commline wait --until-mail --store <store folder> --token-file <token file> --json
-
-commline wait --watch --timeout 30 --store <store folder> --token-file <token file>
 
 commline presence report --client <client name> --coverage turn_end --session-id <session id> --state open --turn busy --client-pid <process id> --store <store folder> --token-file <token file>
 commline presence report --client <client name> --coverage turn_end --session-id <session id> --state ended --turn idle --store <store folder> --token-file <token file> --json
@@ -147,6 +146,11 @@ commline install --json
 commline uninstall
 commline uninstall --json
 
+commline mail-wake enable
+# no JSON form yet
+commline mail-wake disable
+# no JSON form yet
+
 commline owner recover
 commline owner recover --json
 ```
@@ -159,8 +163,12 @@ swift build -c release
 .build/release/commline install
 ```
 
-Then add an agent with `commline agent add`. The steps, the files they write and how to upgrade or uninstall are in
-[docs/install.md](docs/install.md); what 0.2.0 changes and its limits are in [docs/release-notes-0.2.md](docs/release-notes-0.2.md).
+Then add an agent with `commline agent add`. `commline` alone (install, `agent add`, `send`, `inbox`, `wait`) needs
+no settings file. The mail programs (`agent-mail`, `mail-settings`, `mail-flip`, `mail-status`, `mail-retire`,
+`mail-hook`) and `mail-wake` read `~/.config/agent-mail/agents_settings.json`, which no program makes: you write it,
+and [getting started](docs/getting-started.md) has a complete one for each way. The steps of the install, the files
+it writes and how to upgrade or uninstall are in [docs/install.md](docs/install.md); the notes of the last release
+are in [docs/release-notes-0.3.md](docs/release-notes-0.3.md).
 
 ## Layout
 
@@ -175,17 +183,33 @@ entry point.
 
 ## Documentation
 
+- [Getting started](docs/getting-started.md)
+- [Trust model](docs/trust-model.md)
+- [Exit codes of every program](docs/exit-codes.md)
 - [Database schema](docs/schema.md)
 - [Settings catalog](docs/settings.md)
 - [Identity and access rules](docs/access.md)
 - [Messaging](docs/messaging.md)
 - [Service and socket protocol](docs/service.md)
 - [The `commline` command](docs/cli.md)
+- [The JSON convention](docs/json.md)
+- [The health document](docs/health.md)
+- [The help document](docs/help-document.md)
+- [The agent documents](docs/agent-documents.md)
 - [Install, upgrade, uninstall](docs/install.md)
 - [Agents](docs/agents.md)
+- [Moving an agent family to commline](docs/migration.md)
 - [Acceptance](docs/acceptance.md)
+- [Mail for agents: clients, hooks, notifications](docs/agent-mail/overview.md)
+- [Configuration of the mail programs](docs/agent-mail/configuration.md)
+- [Mailbox formats](docs/agent-mail/formats.md)
+- [The `agent-mail` interface](docs/agent-mail/interface.md)
+- [The switch kit](docs/agent-mail/kit.md)
+- [`mail-hook`](docs/agent-mail/hooks.md)
+- [`mail-wake`](docs/agent-mail/wake.md)
 - [Release notes 0.1.0](docs/release-notes-0.1.md)
 - [Release notes 0.2.0](docs/release-notes-0.2.md)
+- [Release notes 0.3.0](docs/release-notes-0.3.md)
 
 ## Build and test
 
@@ -196,3 +220,8 @@ swift build -Xswiftc -warnings-as-errors
 swift test
 swift format lint --strict --recursive Package.swift Sources Tests
 ```
+
+## License
+
+MIT, see [LICENSE](LICENSE). The repository has no package dependencies and contains no text or files from
+another project.

@@ -52,7 +52,7 @@ import Testing
       list[0] == [
         "id": .string(world.alphaAgent.id), "family": .string("A"), "role": .string("agent"),
         "name": .string("alpha agent"), "enabled": .bool(true), "pending": .integer(0),
-        "listening_since_ms": .null, "watched_since_ms": .null, "reach": .string("none"),
+        "listening_since_ms": .null, "reach": .string("none"),
         "session": .null,
       ], "every field of an idle principal, and no token")
   }

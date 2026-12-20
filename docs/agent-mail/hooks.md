@@ -478,6 +478,9 @@ every entry again.
 `wake.json` has mode 0600 and is read only when it and its folder belong to you and nobody else can write them.
 State is kept in `hook/` below the agent's state folder.
 
+`wake.json` also holds the `notifications` field of [mail-wake](wake.md) (pauses and the `detail` setting). `mail-hook`
+keeps it as it is when it writes a binding, and a `notifications` field that cannot be read never stops `mail-hook`.
+
 Why a turn was not forced is written to `hook-events.jsonl` beside `wake.json`, with the name of the agent once
 it is known: one line for one cause in an hour. Look there first. The ceiling is written to the agent's
 `events.jsonl`, which also has what the mail channels and the settings script report.

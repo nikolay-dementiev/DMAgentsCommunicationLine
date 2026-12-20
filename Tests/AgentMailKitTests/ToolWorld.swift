@@ -34,7 +34,7 @@ final class StubDirectory: CommlineDirectory, @unchecked Sendable {
   var calls: Int { lock.withLock { count } }
 
   func principals(
-    family: String, channel: AgentSettings.CommlineChannel, observerTokenFile: String
+    family: String?, channel: AgentSettings.CommlineChannel, observerTokenFile: String
   ) async throws -> [PrincipalInfo] {
     lock.withLock { count += 1 }
     if let failure { throw failure }

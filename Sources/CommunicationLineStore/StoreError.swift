@@ -34,6 +34,8 @@ public enum StoreError: Error, Equatable, CustomStringConvertible {
   case randomUnavailable(status: Int32)
   /// An activity row is not in a form the store reads.
   case invalidStoredActivity
+  /// A table does not have the columns that the schema version of the file promises.
+  case unexpectedTable(String)
 
   public var description: String {
     switch self {
@@ -72,6 +74,9 @@ public enum StoreError: Error, Equatable, CustomStringConvertible {
       return "the system could not supply random bytes (status \(status))"
     case .invalidStoredActivity:
       return "a stored activity record cannot be read; the database may be damaged"
+    case .unexpectedTable(let table):
+      return
+        "the table \(table) of this database does not have the columns that its schema version promises; it was probably made by a development build and is not supported, the database was not changed; move it away to start a new store"
     }
   }
 }

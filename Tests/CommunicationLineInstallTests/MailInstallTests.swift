@@ -9,7 +9,7 @@ struct MailWorld {
   static let handMadeNames = [
     "agent-mail", "mail-settings", "mail-flip", "mail-status", "mail-retire",
   ]
-  static let names = handMadeNames + ["mail-hook"]
+  static let names = handMadeNames + ["mail-hook", "mail-wake"]
 
   let home: TemporaryHome
   let executables: TemporaryHome
@@ -177,7 +177,7 @@ struct MailOnlyInstallTests {
 }
 
 struct FullInstallMailTests {
-  @Test func test_install_placesSevenProgramsAndBothManifests() throws {
+  @Test func test_install_placesEightProgramsAndBothManifests() throws {
     let world = try MailWorld()
 
     let report = try world.installer.install()

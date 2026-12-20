@@ -15,6 +15,7 @@ struct PackageBoundaryTests {
   private static let commlinePrograms: Set<String> = ["commline", "commline-service"]
   private static let mailPrograms: Set<String> = [
     "agent-mail", "mail-settings", "mail-flip", "mail-status", "mail-retire", "mail-hook",
+    "mail-wake",
   ]
 
   /// The programs each test target may depend on, and nothing else outside its own family.
@@ -300,5 +301,27 @@ struct PackageBoundaryTests {
       }
       return ManifestTarget(name: name, dependencies: dependencies)
     }
+  }
+
+  // MARK: - launchd stays in one place
+
+  @Test func test_onlyTheLaunchdWrapperAndTheEntryPointTouchLaunchd() throws {
+    let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+      .deletingLastPathComponent().deletingLastPathComponent()
+    let sources = root.appendingPathComponent("Sources")
+    let allowed: Set<String> = [
+      "Sources/CommunicationLineInstall/SystemLaunchd.swift", "Sources/commline/main.swift",
+    ]
+    var offenders: [String] = []
+    let walker = try #require(
+      FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil), "sources")
+    for case let file as URL in walker where file.pathExtension == "swift" {
+      let relative = String(file.path.dropFirst(root.path.count + 1))
+      let text = try String(contentsOf: file, encoding: .utf8)
+      let touches = text.contains("SystemLaunchd(") || text.contains("\"/bin/launchctl\"")
+      if touches, !allowed.contains(relative) { offenders.append(relative) }
+    }
+
+    #expect(offenders.isEmpty, "a program that starts launchd by itself: \(offenders)")
   }
 }

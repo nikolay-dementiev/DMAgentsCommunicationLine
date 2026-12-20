@@ -26,12 +26,11 @@ struct PresenceReportTests {
     #expect(arguments(.sessionEnd) == shape(state: "ended", turn: "idle", pid: false), "end")
   }
 
-  @Test func test_noReport_everyAsksToBeNotified() {
+  @Test func test_everyReport_saysTheCoverageIsTurnEnd() {
     let all: [PresenceReport.Moment] = [
       .sessionStart, .prompt, .stopped, .stoppedAndForcedATurn, .sessionEnd,
     ]
     for moment in all {
-      #expect(arguments(moment)?.contains("--notify") == false, "\(moment) never passes --notify")
       #expect(
         arguments(moment)?.contains("turn_end") == true, "\(moment) says the coverage is turn_end")
     }

@@ -46,7 +46,6 @@ A field marked `(optional)` is absent in some documents, as the meaning says.
 | `principals[].enabled` | bool | Whether the principal may use its credentials |
 | `principals[].pending` | integer | Deliveries to it that nobody has acknowledged |
 | `principals[].listening_since_ms` | integer or null | When its oldest parked `wait` started, in milliseconds since 1970-01-01 UTC; `null` when none is parked. The state lives in the memory of the service |
-| `principals[].watched_since_ms` | integer or null | Since when a watch (`wait` with `watch`) is parked for it; `null` when none is. A watch is not listening |
 | `principals[].reach` | string | How new mail reaches the agent now, see [Reach](#reach) |
 | `principals[].session` | object or null | The client session it last reported; `null` when it reported none |
 | `principals[].session.client` | string | The name of the client |
@@ -71,11 +70,9 @@ The first line that holds. The set may grow in a later release, so a reader acce
 |---|---|
 | wakes | A `wait` is parked: new mail starts a turn now |
 | turn_end | An open session whose client has a stop hook is mid-turn: mail is shown when the turn ends |
-| notify | Nothing delivers it by itself and the session asked for the person to be told |
 | none | Nothing reaches the agent, or the principal is disabled |
 
-`notify` says what the session asked for, also after the session ended; this release has no program that sends
-the notification. A principal with that reach is not counted in `not_reachable_with_pending`. A `busy` turn is
+Whether a program tells the person is not a value of `reach`: the service cannot know it. `mail-status` adds the value `notify` for its own rows, see [mail-wake](agent-mail/wake.md). A `busy` turn is
 taken as last reported, however old, while the process of the session runs.
 
 `mail-hook` reports `turn_end` for a session of Claude Code or Codex whose agent has a `commline` channel: busy
@@ -100,7 +97,7 @@ the database.
   "overdue": [{"message": "b3a41c0d", "recipient": "7f0c2d5e", "age_seconds": 1860}],
   "storage": {"used_bytes": 163840, "budget_bytes": 5000000000, "warning_percent": 80, "refusal_percent": 95},
   "principals": [
-    {"id": "7f0c2d5e", "family": "ops", "role": "agent", "name": "worker", "enabled": true, "pending": 1, "listening_since_ms": null, "watched_since_ms": null, "reach": "none", "session": null}
+    {"id": "7f0c2d5e", "family": "ops", "role": "agent", "name": "worker", "enabled": true, "pending": 1, "listening_since_ms": null, "reach": "none", "session": null}
   ],
   "warnings": [],
   "last_cleanup": {"at_ms": 1800000000000, "ok": true, "deliveries": 0, "messages": 0, "activity": 0}

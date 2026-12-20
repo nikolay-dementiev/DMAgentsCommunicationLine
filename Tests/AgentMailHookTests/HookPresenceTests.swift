@@ -41,25 +41,32 @@ private struct Setup {
   let runner = RecordingRunner()
   var tree: FakeTree
   var project: String { folder.file("project") }
+  /// A real program the caller owns: a report runs only a `commline` that passes the trust checks.
+  var binary: String { folder.file("bin/commline") }
   var config: String { folder.file("cfg/wake.json") }
   var generalLog: String { folder.read("cfg/hook-events.jsonl") ?? "" }
 
-  init(fileOnly: Bool = false, client: ClientKind = .claudeCode) throws {
+  init(fileOnly: Bool = false, client: ClientKind = .claudeCode, binaryMode: Int = 0o700) throws {
     let program = client == .codex ? "/a/codex" : "/Apps/claude.app/Contents/MacOS/claude"
     tree = FakeTree(table: [
       50: (49, "/bin/sh"), 49: (48, program), 48: (1, "/sbin/launchd"),
     ])
-    for name in ["project", "cfg", "state", "home"] {
+    for name in ["project", "cfg", "state", "home", "bin"] {
       try FileManager.default.createDirectory(
         atPath: folder.file(name), withIntermediateDirectories: true,
         attributes: [.posixPermissions: 0o700])
     }
+    FileManager.default.createFile(
+      atPath: binary, contents: Data("#!/bin/sh\n".utf8),
+      attributes: [.posixPermissions: binaryMode])
+    // `createFile` applies the umask; the mode of the test is the mode asked for.
+    try FileManager.default.setAttributes([.posixPermissions: binaryMode], ofItemAtPath: binary)
     try WakeConfigStore(path: config).update {
       $0.agents = [
         WakeBinding(
           client: client, folder: project,
           agent: .commline(
-            name: "alice", binary: "/abs/commline", store: "/abs/store", tokenFile: "/abs/token",
+            name: "alice", binary: binary, store: "/abs/store", tokenFile: "/abs/token",
             stateDir: folder.file("state")))
       ]
     }
@@ -108,12 +115,16 @@ struct HookPresenceTests {
       "the exact arguments of each report")
   }
 
-  @Test func test_noReport_everyAsksToBeNotified() async throws {
-    let setup = try Setup()
-    _ = await setup.run("prompt", event: "UserPromptSubmit")
+  @Test func test_aCommlineThatOthersCanWrite_isNotRunByAReport() async throws {
+    let setup = try Setup(binaryMode: 0o775)
+
+    let result = await setup.run("session-start", event: "SessionStart")
+
+    #expect(result.status == 0 && result.output == nil, "the hook still ends quietly")
+    #expect(setup.runner.calls.isEmpty, "a program that others can write is not run")
     #expect(
-      setup.runner.calls.allSatisfy { !$0.arguments.contains("--notify") },
-      "nothing in this release notifies")
+      setup.generalLog.contains("not reported") && setup.generalLog.contains("commline.binary"),
+      "the refusal is logged: \(setup.generalLog)")
   }
 
   @Test func test_withoutAnIdentifiedClient_nothingIsReportedAndOneLineIsLogged() async throws {
@@ -186,7 +197,7 @@ struct HookPresenceTests {
         WakeBinding(
           client: ClientKind(rawValue: client) ?? .claudeCode, folder: setup.project,
           agent: .commline(
-            name: "alice", binary: "/abs/commline", store: "/abs/store", tokenFile: "/abs/token",
+            name: "alice", binary: setup.binary, store: "/abs/store", tokenFile: "/abs/token",
             stateDir: setup.folder.file("state")))
       ]
     }
@@ -218,7 +229,7 @@ struct HookPresenceTests {
         WakeBinding(
           client: .codex, folder: setup.project,
           agent: .commline(
-            name: "alice", binary: "/abs/commline", store: "/abs/store", tokenFile: "/abs/token",
+            name: "alice", binary: setup.binary, store: "/abs/store", tokenFile: "/abs/token",
             stateDir: setup.folder.file("state")))
       ]
     }
@@ -270,7 +281,7 @@ struct HookPresenceTests {
         WakeBinding(
           client: ClientKind(rawValue: client) ?? .claudeCode, folder: setup.project,
           agent: .commline(
-            name: "alice", binary: "/abs/commline", store: "/abs/store", tokenFile: "/abs/token",
+            name: "alice", binary: setup.binary, store: "/abs/store", tokenFile: "/abs/token",
             stateDir: setup.folder.file("state")))
       ]
     }

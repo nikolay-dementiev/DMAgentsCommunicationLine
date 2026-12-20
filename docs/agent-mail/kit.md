@@ -16,17 +16,10 @@ tools print.
 
 ## Exit statuses
 
-Every tool uses the same statuses. They are not the facade's: the facade's `3` means "delivered,
+Every tool uses the same statuses, on [the exit codes page](../exit-codes.md#mail-settings-mail-flip-mail-status-mail-retire). They are not the facade's: the facade's `3` means "delivered,
 but not on every channel of the route" and its `6` is a different fault; the kit's `3` means
-"refused, nothing changed".
-
-| Status | Meaning |
-|---|---|
-| `0` | Done (or already so: a flip to the mode the agent has is a no-op) |
-| `1` | Failed: an error (including a JSON document that cannot be encoded: `encode_failed`), or a change that was written and then undone |
-| `2` | Usage error |
-| `3` | Refused, nothing changed (no terminal, a failed check, a declined question, or a question that could not be shown: standard error says so) |
-| `4` | `mail-status` only: something is degraded or a finding was made |
+"refused, nothing changed". The `3` also covers no terminal, a declined question and a question that could not be
+shown; the `1` also covers a JSON document that cannot be encoded (`encode_failed`).
 
 With `--json` a failure is `{"error":{"code":...,"message":...}}` on standard error and nothing
 on standard output. A refusal that is an outcome prints its document on standard output.
@@ -218,6 +211,7 @@ A row of `agents`:
 | `waiter` | object | `running` |
 | `commline` | object or null | `pending`, `enabled`, `listening_since_ms` from the directory |
 | `events` | object | `last_hour` (counts by kind), `last_wake_channel_failure_ms`, `last_settings_fallback_ms` |
+| `reach` | object | `state` (`wakes`, `turn_end`, `notify` or `none`) and `reason` (a sentence when `state` is `none`, else null): how mail reaches the agent. `notify` means only that `mail-wake` is alive, sees the agent, has not paused it, and nothing else delivers the mail |
 
 ## mail-retire
 

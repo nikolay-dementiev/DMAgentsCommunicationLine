@@ -32,9 +32,9 @@ enum HostFiles {
   /// Replaces the file at `url` in one step: the new contents are written next to it and renamed
   /// over it, so a reader never sees half a file.
   static func replace(_ data: Data, at url: URL, mode: mode_t) throws {
+    // A name made for this run: a file that is already there is not ours to remove.
     let staged = url.deletingLastPathComponent()
-      .appendingPathComponent(".\(url.lastPathComponent).new")
-    unlink(staged.path)
+      .appendingPathComponent(".\(url.lastPathComponent).\(UUID().uuidString).new")
     try createExclusively(data, at: staged, mode: mode)
     guard rename(staged.path, url.path) == 0 else {
       let code = errno

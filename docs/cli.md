@@ -63,9 +63,9 @@ when the service fails or answers without a token. Standard output carries only 
 | `family migrate` | owner | `--store`, `--token-file <path>` (the owner token; without it, standard input), `--plan <file>`, `--dry-run` or `--json`, `--home` (not empty). Creates the agents of a plan and proves their mail, see [Family migrate](#family-migrate) |
 | `observer issue` | owner | `--token-out <path>`. Issues the read-only observer token, which can call `health` and `principal list` only; replaces the one issued before |
 | `observer revoke` | owner | Revokes the observer token. Succeeds when none exists |
-| `wait` | any | `--timeout <seconds>`, `--watch`. Prints `mail` or `timeout`. With `--watch` the wait does not count as the agent listening (see [service](service.md#operations)); one per agent |
-| `presence report` | any | `--client`, `--coverage wakes\|turn_end\|none`, `--session-id`, `--state open\|ended`, `--turn busy\|idle`, `--client-pid <pid>` (required when `open`), `--notify`. Stores what the client session of the token's agent is doing, for `reach` in [health](health.md#reach). Prints `ok`, or with `--json` an empty object |
-| `wait --until-mail` | any | `--watch` too. No time limit: repeats the cycles and reconnects after a service restart. Prints `mail` (with `--json`, the `wait` document) and exits 0 only when mail is pending. Not combinable with `--timeout`. It gives up after ten answers in a row that are neither mail nor a timeout, with exit status 8 |
+| `wait` | any | `--timeout <seconds>`. Prints `mail` or `timeout`. |
+| `presence report` | any | `--client`, `--coverage wakes\|turn_end\|none`, `--session-id`, `--state open\|ended`, `--turn busy\|idle`, `--client-pid <pid>` (required when `open`). Stores what the client session of the token's agent is doing, for `reach` in [health](health.md#reach). Prints `ok`, or with `--json` an empty object |
+| `wait --until-mail` | any | No time limit: repeats the cycles and reconnects after a service restart. Prints `mail` (with `--json`, the `wait` document) and exits 0 only when mail is pending. Not combinable with `--timeout`. It gives up after ten answers in a row that are neither mail nor a timeout, with exit status 8 |
 
 ## Host commands
 
@@ -75,6 +75,8 @@ These act on the machine, not on the service, and need no `--store`, `--socket` 
 |---|---|---|
 | `install` | `--home <folder>` (not empty), `--mail-only`, `--json` | Installs the service and the mail programs for the caller; with `--mail-only` the mail programs only. See [install](install.md) |
 | `uninstall` | `--home <folder>` (not empty), `--delete-data`, `--json` | Removes what the install wrote; keeps the store unless `--delete-data` and no mail is pending |
+| `mail-wake enable` | `--home <folder>` (not empty) | Starts the login item of `mail-wake` for the caller, now and at every login. `install` places the program and never starts it. See [wake](agent-mail/wake.md) |
+| `mail-wake disable` | `--home <folder>` (not empty) | Stops `mail-wake` and removes its login item; `uninstall` does this first and refuses to go on when it fails |
 | `owner recover` | `--home <folder>` (not empty), `--json` | Gives the owner a new token when the token file is lost or was never written. See [install](install.md) |
 
 A `--home` that is empty, holds only whitespace, or is not an absolute path (it must start with `/`; `~` is not
@@ -120,8 +122,8 @@ exit statuses and a pointer to this page. With a command, it prints that command
 it, its positional arguments and its options; a group of options of which exactly one is needed is shown as such.
 Words that start several commands (`commline principal --help`) list those commands.
 
-- The tree groups the commands by who runs them: any principal, the owner, or the machine. `install`, `uninstall`
-  and `owner recover` need no service. `agent add` and `family migrate` are owner commands: they take their own
+- The tree groups the commands by who runs them: any principal, the owner, or the machine. `install`, `uninstall`,
+  `mail-wake enable`, `mail-wake disable` and `owner recover` need no service. `agent add` and `family migrate` are owner commands: they take their own
   options (no `--socket`) but ask the service with the owner token. The help of a command names its token: the
   token of its group, the observer token as well for `health` and `principal list`, and no token for `owner init`.
   `setting get` and `setting list` are for any principal.
@@ -201,8 +203,7 @@ With `--json` the output is an array of objects with these fields:
 | `enabled` | boolean | `false` for a disabled principal |
 | `pending` | integer | Deliveries to it that nobody has acknowledged |
 | `listening_since_ms` | integer or null | Since when it waits for mail; `null` when it is not listening |
-| `watched_since_ms` | integer or null | Since when a `wait --watch` of it is parked; `null` when none is |
-| `reach` | string | How new mail reaches it now: `wakes`, `turn_end`, `notify` or `none`, see [health](health.md#reach) |
+| `reach` | string | How new mail reaches it now: `wakes`, `turn_end` or `none`, see [health](health.md#reach) |
 | `session` | object or null | The client session it last reported, with the fields of `principals[].session` in [health](health.md); `session_id` is `null` for the observer |
 
 The listening state is kept in the memory of the service only. It is not written to the database and does not
@@ -231,14 +232,20 @@ It needs the owner token, like `agent add`. The plan file names one family and i
   <id>` line (only the name without a role) followed by its `token file:`, `instructions:` and, when it has one, `command:` lines, and a closing
   `counts:` line.
 
-Exit statuses of this command, all from the table below:
+Exit statuses of this command. A status from 3 to 8 means the service caused the failed check, creation or proof
+step; the name and the meaning are those of [the table](#exit-statuses). No other status is used, 9, 11 and 12 included:
 
 | Status | When |
 |---|---|
 | 0 | The checks passed, the agents were created and the proof held. A dry run that found no fault |
 | 1 | A check failed (nothing was created), an agent could not be created (the ones already created in this run are disabled), a proof step failed (the principals are left enabled), or a signal stopped the run (see [interrupted runs](migration.md#when-a-run-is-interrupted)). The reason is on standard error |
 | 2 | The command line is wrong, or the plan file is refused: standard error names the file and the field |
-| 3 to 8 | The service caused the failed check, creation or proof step: the status of [the table](#exit-statuses) for what it did |
+| 3 | Nothing is listening on the socket: the service is not running |
+| 4 | The service refused a token: the owner token is unknown or revoked |
+| 5 | The service refused the operation for this token (permission) |
+| 6 | The service did not find something the plan names (for example a family or a principal) |
+| 7 | The service refused a value of the plan: a name, a rule or a limit |
+| 8 | The answer on the socket was not a valid answer, or the service reported a protocol fault, a full inbox or a full store |
 | 10 | The owner token cannot be read |
 
 A run that failed or was stopped after it had given read grants names every grant id in its message and says
@@ -294,20 +301,4 @@ When the run fails under `--json`, the failure is one error document on standard
 
 ## Exit statuses
 
-The table is stable. A failure is never 0.
-
-| Status | Name | Meaning |
-|---|---|---|
-| 0 | success | The operation succeeded; for `wait`, mail is pending |
-| 1 | failure | The service failed in a way it did not name (`internal`), or `commline` failed |
-| 2 | usage | The command line is wrong. Nothing was sent |
-| 3 | unreachable | Nothing is listening on the socket |
-| 4 | authentication | `token_required`, `unknown_token`, `token_revoked`, `principal_disabled` |
-| 5 | permission | `owner_required`, `agent_required`, `recipient_refused` |
-| 6 | not found | `unknown_principal`, `unknown_family`, `unknown_recipient`, `message_unavailable`, `unknown_grant`, `unknown_key` |
-| 7 | invalid input | A value the service refused (names, rules, limits such as `too_many_recipients`, settings, expiry, `invalid_mail_id`, `duplicate_mail_id`) |
-| 8 | protocol | `bad_request`, `frame_too_large`, `recipient_inbox_full`, `too_many_waiters`, `too_many_connections`, `storage_full`, an answer that is not a response, or a `send --mail-id` that an older service answered without the Mail-Id |
-| 9 | timed out | `wait` ended without mail |
-| 10 | token input | The token file is missing, unreadable, not private, or empty, or no token was supplied |
-| 11 | not installed | `wait --until-mail` found no store folder: commline is not installed here, or was removed |
-| 12 | files differ | `agent check` found a file that differs, is missing or cannot be read. An outcome: the report is on standard output and standard error is empty |
+The table is on [the exit codes page](exit-codes.md#commline), one page for every program. A failure is never 0.

@@ -34,8 +34,6 @@ public struct ClientProcess: Equatable, Sendable {
 public struct Presence: Equatable, Sendable {
   public let client: String
   public let coverage: ClientCoverage
-  /// The person asked to be told about mail that nothing delivers by itself.
-  public let notify: Bool
   public let sessionID: String
   public let state: SessionState
   public let turn: TurnState
@@ -43,12 +41,11 @@ public struct Presence: Equatable, Sendable {
   public let reportedAt: Date
 
   public init(
-    client: String, coverage: ClientCoverage, notify: Bool, sessionID: String,
+    client: String, coverage: ClientCoverage, sessionID: String,
     state: SessionState, turn: TurnState, process: ClientProcess?, reportedAt: Date
   ) {
     self.client = client
     self.coverage = coverage
-    self.notify = notify
     self.sessionID = sessionID
     self.state = state
     self.turn = turn
@@ -57,14 +54,13 @@ public struct Presence: Equatable, Sendable {
   }
 }
 
-/// Whether new mail reaches an agent now, and how. The set may grow in a later release.
+/// Whether new mail reaches an agent now, and how. The set may grow in a later release; a notification
+/// of the person is not a value of it, because only `mail-wake` knows whether one will come.
 public enum Reach: String, CaseIterable, Sendable {
   /// A waiter is parked: new mail starts a turn now.
   case wakes
   /// The session is mid-turn and its client shows mail when the turn ends.
   case turnEnd = "turn_end"
-  /// Nothing delivers it by itself; the person is told.
-  case notify
   case unreachable = "none"
 
   /// The first that holds, in the order of the cases. `presence` must already say `ended` for a
@@ -76,11 +72,6 @@ public enum Reach: String, CaseIterable, Sendable {
     if presence.coverage == .turnEnd, presence.state == .open, presence.turn == .busy {
       return .turnEnd
     }
-    return presence.notify ? .notify : .unreachable
+    return .unreachable
   }
-}
-
-public enum WaitLimits {
-  /// The watches of one principal, apart from its own waits.
-  public static let watchesPerPrincipal = 1
 }

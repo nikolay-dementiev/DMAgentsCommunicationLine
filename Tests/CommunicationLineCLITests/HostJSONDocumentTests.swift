@@ -169,7 +169,11 @@ struct HostJSONDocumentTests {
 
     let mail = MailLayout(home: URL(fileURLWithPath: world.home))
     #expect(status == 0, "placed: \(world.errors)")
-    #expect(world.output == "installed\nmail programs: \(mail.binFolder.path)\n", "two lines")
+    #expect(
+      world.output
+        == "installed\nmail programs: \(mail.binFolder.path)\n"
+        + "to start mail-wake, run: commline mail-wake enable --home \(world.home)\n",
+      "the programs and the line that says how to start mail-wake")
   }
 
   @Test func test_install_byTheInstalledCommline_saysTheMailProgramsWereLeft() throws {
@@ -197,8 +201,9 @@ struct HostJSONDocumentTests {
         store: \(world.layout.storeFolder.path)
         owner token file: \(world.layout.ownerTokenURL.path)
         mail programs: \(MailLayout(home: URL(fileURLWithPath: world.home)).binFolder.path)
+        to start mail-wake, run: commline mail-wake enable --home \(world.home)
 
-        """, "the text lines as before")
+        """, "the text lines as before, and how to start mail-wake")
   }
 
   @Test func test_uninstall_json_listsWhatWasRemoved() throws {

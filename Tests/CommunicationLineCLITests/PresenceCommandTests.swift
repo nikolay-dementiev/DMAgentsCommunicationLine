@@ -19,7 +19,7 @@ struct PresenceCommandTests {
   }
 
   @Test func test_presenceReport_carriesEveryFieldAndNoPrincipal() throws {
-    let (status, harness) = run(report + ["--client-pid", "4321", "--notify"])
+    let (status, harness) = run(report + ["--client-pid", "4321"])
 
     #expect(status == 0, "\(harness.standardError)")
     let request = try #require(harness.connection.requests.first)
@@ -28,7 +28,7 @@ struct PresenceCommandTests {
       request.arguments == [
         "client": .string("some-client"), "coverage": .string("turn_end"),
         "session_id": .string("s1"), "state": .string("open"), "turn": .string("busy"),
-        "client_pid": .integer(4321), "notify": .bool(true),
+        "client_pid": .integer(4321),
       ], "no principal: the token names it")
     #expect(harness.standardOutput == "ok\n", "as acknowledge prints")
   }
@@ -39,7 +39,13 @@ struct PresenceCommandTests {
     #expect(status == 0, "\(harness.standardError)")
     let arguments = try #require(harness.connection.requests.first?.arguments)
     #expect(arguments["client_pid"] == nil, "no process id")
-    #expect(arguments["notify"] == nil, "not asked to be told")
+  }
+
+  @Test func test_presenceReport_hasNoFlagToAskForANotification() {
+    let (status, harness) = run(report + ["--notify"])
+
+    #expect(status != 0, "--notify is not a flag of presence report")
+    #expect(harness.connection.requests.isEmpty, "nothing was sent")
   }
 
   @Test(arguments: [
@@ -56,30 +62,11 @@ struct PresenceCommandTests {
     #expect(harness.connection.requests.isEmpty, "nothing sent")
   }
 
-  @Test func test_waitWatchUntilMail_asksForAWatchEveryTime() {
-    let file = TokenFileFixture()
-    defer { file.remove() }
-    let outcomes = Outcomes(["timeout", "mail"])
-    let harness = CLIHarness(answer: { _ in
-      .success(.object(["outcome": .string(outcomes.next()), "version": .integer(1)]))
-    })
+  @Test func test_waitWatch_isNoLongerAnOption() {
+    let (status, harness) = run(["wait", "--watch", "--timeout", "5"])
 
-    let status = harness.run(
-      store + ["--token-file", file.path, "wait", "--watch", "--until-mail"])
-
-    #expect(status == 0, "\(harness.standardError)")
-    #expect(
-      harness.connection.requests.map { $0.arguments["watch"] } == [.bool(true), .bool(true)],
-      "a later cycle must not turn the watch into listening")
-  }
-
-  @Test func test_waitWatch_asksForAWatch() throws {
-    let (_, harness) = run(["wait", "--watch", "--timeout", "5"])
-
-    #expect(
-      harness.connection.requests.first?.arguments == [
-        "watch": .bool(true), "timeout": .integer(5),
-      ])
+    #expect(status == CommandExitStatus.usage.rawValue, "--watch is not an option of wait")
+    #expect(harness.connection.requests.isEmpty, "nothing sent")
   }
 }
 

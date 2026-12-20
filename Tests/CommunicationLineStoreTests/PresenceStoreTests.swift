@@ -24,10 +24,10 @@ import Testing
 
   private func presence(
     session: String = "s1", state: SessionState = .open, process: ClientProcess? = .sample,
-    coverage: ClientCoverage = .turnEnd, notify: Bool = false
+    coverage: ClientCoverage = .turnEnd
   ) -> Presence {
     Presence(
-      client: "some-client", coverage: coverage, notify: notify, sessionID: session, state: state,
+      client: "some-client", coverage: coverage, sessionID: session, state: state,
       turn: .busy, process: process,
       reportedAt: Date(timeIntervalSince1970: 1_800_000_000.5))
   }
@@ -35,18 +35,18 @@ import Testing
   @Test func test_save_readsBackEveryFieldOfThatPrincipalOnly() throws {
     let presences = SQLitePresenceStore(store: store)
 
-    try presences.save(presence(notify: true), of: PrincipalID("a"))
+    try presences.save(presence(), of: PrincipalID("a"))
 
-    #expect(try presences.presence(of: PrincipalID("a")) == presence(notify: true), "every field")
+    #expect(try presences.presence(of: PrincipalID("a")) == presence(), "every field")
     #expect(try presences.presence(of: PrincipalID("b")) == nil, "nobody else")
   }
 
   @Test func test_save_replacesTheRowOfThePrincipal() throws {
     let presences = SQLitePresenceStore(store: store)
-    try presences.save(presence(notify: true), of: PrincipalID("a"))
+    try presences.save(presence(), of: PrincipalID("a"))
     // Every column differs, so a column the replacement forgets is seen.
     let next = Presence(
-      client: "other-client", coverage: .nothing, notify: false, sessionID: "s2", state: .ended,
+      client: "other-client", coverage: .nothing, sessionID: "s2", state: .ended,
       turn: .idle, process: nil, reportedAt: Date(timeIntervalSince1970: 1_800_000_100))
 
     try presences.save(next, of: PrincipalID("a"))
@@ -62,7 +62,7 @@ import Testing
 
   /// The column values of a row the checks accept.
   private static let accepted = [
-    "principal": "'a'", "client": "'c'", "coverage": "'wakes'", "notify": "0",
+    "principal": "'a'", "client": "'c'", "coverage": "'wakes'",
     "session_id": "'s'", "state": "'open'", "turn": "'idle'", "client_pid": "5",
     "client_pid_start_ms": "1", "reported_at_ms": "1",
   ]
@@ -78,7 +78,7 @@ import Testing
   }
 
   @Test(arguments: [
-    ["coverage": "'resume'"], ["notify": "2"], ["state": "'gone'"], ["turn": "'waiting'"],
+    ["coverage": "'resume'"], ["state": "'gone'"], ["turn": "'waiting'"],
     ["client": "''"], ["client": "'\(String(repeating: "x", count: 41))'"],
     ["session_id": "''"], ["session_id": "'\(String(repeating: "é", count: 101))'"],
     ["client_pid": "0"], ["client_pid": "100000"], ["client_pid_start_ms": "NULL"],
@@ -90,7 +90,7 @@ import Testing
 
   @Test(arguments: [
     ["reported_at_ms": "'soon'"], ["client_pid": "'abc'"], ["client_pid": "5.5"],
-    ["client_pid_start_ms": "'abc'"], ["client_pid_start_ms": "1.5"], ["notify": "x'00'"],
+    ["client_pid_start_ms": "'abc'"], ["client_pid_start_ms": "1.5"],
     ["client": "x'61'"], ["session_id": "x'61'"], ["coverage": "x'77616b6573'"],
     ["state": "x'6f70656e'"], ["turn": "x'69646c65'"],
   ])
