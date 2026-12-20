@@ -167,7 +167,7 @@ Each code belongs to one class; the CLI maps the class to its exit status.
 
 ## Activity log
 
-Every request the service handles leaves one record: the time from the service clock, the actor (`owner`,
+Every request the service handles leaves one record, with one exception: a request of `events` that reads a page of the history leaves none, and a run that follows leaves one record when it starts (a later request of the same run adds none). A refused `events` request is recorded like any other. Every other request leaves one record: the time from the service clock, the actor (`owner`,
 `observer`, `unauthenticated` or `principal:<id>`), the operation, the outcome (`ok` or the error code) and the ids it touched.
 Refused and failed requests are recorded, and so are the owner credential bootstrap and its replacement. The record
 of a request that succeeds is written in the transaction of its effect; a request that fails leaves no effect and is

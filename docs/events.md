@@ -50,12 +50,14 @@ A line can be long: a body is up to 256 KiB before JSON escapes, so a reader wit
 ## Which events a caller sees
 
 - A `message` line is printed when the caller may read that message at that moment: it is the sender, a
-  recipient, or holds a read grant that covers it. A grant that comes in later makes the earlier messages appear
-  with the next run; a grant that ends stops later ones.
+  recipient, or holds a read grant that covers it. A grant that comes in later does not show the earlier messages to a run that is already past
+  them; a run that starts before them, from the beginning, shows them. A grant that ends stops later ones.
 - An `acknowledged` line is printed only when the caller may read its message, and never for a deleted message.
   Whoever may read a message sees the acknowledgements of all its recipients.
 - A message the caller sends to itself is one `message` line and, once acknowledged, one `acknowledged` line.
   A recipient named twice is stored once.
+- A page is cut to the frame by the size of its encoded answer, however long the names and the texts are; the
+  caller continues after `through`, which names the last position the page covers.
 - A single event that does not fit one frame (`service.frame_max`) is refused with `frame_too_large` at every
   attempt, at the same position; the message names the position and the setting to raise.
 
@@ -63,8 +65,9 @@ A line can be long: a body is up to 256 KiB before JSON escapes, so a reader wit
 
 A run that follows holds a place in the service until 60 seconds after its last request.
 `limits.followers.principal` (default 2) and `limits.followers.global` (default 16) cap the places; a request past
-a cap is refused with `too_many_followers` (exit 8). A run whose reader is gone ends at its next write, after 10
-seconds at the latest, and its place frees itself 60 seconds after its last request. While it runs, the agent
+a cap is refused with `too_many_followers` (exit 8). A run whose reader is gone notices it within 10 seconds, asks the service to end the run so
+that its place is free at once, and exits with status 0. When that last request fails the command says so on standard
+error and the place frees itself 60 seconds after its last request. While it runs, the agent
 counts as listening in `whoami`, `health` and the principal list.
 
 A `--follow` run ends with exit 3 as soon as the service cannot be reached; a program that wants the stream back
