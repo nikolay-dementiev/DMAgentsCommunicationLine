@@ -18,6 +18,8 @@ enum Presentation: Sendable {
   case activity
   case health
   case cleanup
+  /// `events`: lines written as they come, so there is no document to render.
+  case eventStream
   case caller
   case settingList
   case settingAudit

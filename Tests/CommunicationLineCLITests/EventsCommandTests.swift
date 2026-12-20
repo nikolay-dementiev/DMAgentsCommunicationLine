@@ -188,4 +188,37 @@ struct EventsCommandTests {
       outcome.harness.connection.requests.first?.arguments["after"] == .integer(4), "from 4")
     #expect(outcome.status == 3, "and it follows until the service goes")
   }
+
+  @Test func test_aPageThatStandsStillBeforeTheHead_isAnInvalidResponse_notALoop() {
+    let stuck = Self.page([], through: 0, head: 5)
+
+    let outcome = events([stuck, stuck, stuck])
+
+    #expect(outcome.status == 8, "protocol")
+    #expect(outcome.harness.connection.requests.count == 1, "it did not ask again")
+  }
+
+  @Test func test_follow_doesNotRepeatCaughtUp_afterAPageThatPrintedEvents() {
+    let outcome = events(
+      [
+        Self.page([], through: 1, head: 1), Self.page([2], through: 2, head: 2), Self.down,
+      ], extra: ["--json", "--follow"], secondsPerReading: 31)
+
+    #expect(
+      types(outcome.lines) == ["caught_up", "message"],
+      "a line of any kind shows the stream is alive")
+  }
+
+  @Test func test_follow_countsTheQuietFromTheLastLine_notFromTheStart() {
+    let empty = Self.page([], through: 1, head: 1)
+    let still = Self.page([], through: 2, head: 2)
+    let outcome = events(
+      [empty, Self.page([2], through: 2, head: 2), still, still, Self.down],
+      extra: ["--json", "--follow"], secondsPerReading: 10)
+
+    #expect(
+      types(outcome.lines) == ["caught_up", "message"],
+      "twenty quiet seconds after the last line are not yet half a minute")
+    #expect(outcome.status == 3, "the script ended at the service going away")
+  }
 }

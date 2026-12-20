@@ -37,6 +37,7 @@ enum Renderer {
     case .grants: return array(fields["grants"]).map(grant)
     case .activity: return activity(fields)
     case .health: return health(fields)
+    case .eventStream: return []
     case .cleanup:
       return ["deliveries", "messages", "activity"].map { "\($0): \(scalar(fields[$0]))" }
     }

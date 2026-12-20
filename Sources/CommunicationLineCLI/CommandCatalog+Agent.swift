@@ -94,6 +94,22 @@ extension CommandCatalog {
       }),
     Command(
       spec: .service(
+        ["events"], .agent,
+        "print what changed in the mail the caller may read, one JSON line per event",
+        options: [
+          .value("after", "position", "print only the events after this position; 0 is the start"),
+          .flag("follow", "keep running and print each event as it happens"),
+        ]),
+      operation: "events", needsToken: true, presentation: .eventStream,
+      arguments: { invocation, _ in
+        guard invocation.flags.contains("json") else {
+          throw UsageError("events prints JSON lines only: add --json")
+        }
+        let after = try invocation.single("after").map { try integer($0, "--after", minimum: 0) }
+        return ["after": .integer(after ?? 0)]
+      }),
+    Command(
+      spec: .service(
         ["presence", "report"], .agent, "say what the client session of the agent is doing",
         options: [
           .value("client", "name", "the client, of a-z, 0-9 and hyphen", required: true),
