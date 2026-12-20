@@ -32,17 +32,41 @@ import Testing
     init(_ value: Value) { self.value = value }
   }
 
+  /// Runs `afterScan` once, right after the first scan of events: a change that lands after the
+  /// read of a page and before the park.
+  private final class AfterScan: EventStore, @unchecked Sendable {
+    let base: any EventStore
+    var afterScan: (() throws -> Void)?
+    init(base: any EventStore) { self.base = base }
+    func scan(after position: Int64, limit: Int) throws -> EventScan {
+      let scan = try base.scan(after: position, limit: limit)
+      if let hook = afterScan {
+        afterScan = nil
+        try hook()
+      }
+      return scan
+    }
+    func bodies(ofMessages sequences: [Int64]) throws -> [Int64: String] {
+      try base.bodies(ofMessages: sequences)
+    }
+    func names(of principals: Set<PrincipalID>) throws -> [PrincipalID: PrincipalName] {
+      try base.names(of: principals)
+    }
+  }
+
   private struct Rig {
     let fixture: MessagingFixture
     let changes = SpyChanges()
+    let scans: AfterScan
     let leases: FollowRegistry
     let follow: EventFollowService
 
     init() throws {
       fixture = try MessagingFixture()
       leases = FollowRegistry(clock: fixture.clock)
+      scans = AfterScan(base: SQLiteEventStore(store: fixture.identity.store))
       let events = EventService(
-        store: SQLiteEventStore(store: fixture.identity.store),
+        store: scans,
         rights: SQLiteRightsStore(store: fixture.identity.store),
         authenticator: fixture.identity.service, clock: fixture.clock, frameBytes: 2_097_152)
       follow = EventFollowService(
@@ -70,7 +94,6 @@ import Testing
       _ token: CredentialToken, run: String = "r1", after: Int64 = 0, wait: TimeInterval = 600,
       cancellation: WaitCancellation = WaitCancellation()
     ) async -> Task<Result<FollowOutcome, any Error>, Never> {
-      // The services behind it are not Sendable; each test uses them from one request at a time.
       let box = Unchecked(follow)
       let task = Task {
         await offPool {
@@ -171,9 +194,49 @@ import Testing
 
     cancellation.cancel()
     let outcome = try await task.value.get()
+    #expect(rig.changes.timeouts.count == 1, "a cancelled request does not park again")
 
     #expect(outcome.page.events.isEmpty, "a cancelled request shows nothing")
     #expect(outcome.page.through == 0, "and moves nowhere")
+  }
+
+  @Test func test_aChangeAfterTheReadAndBeforeThePark_isNotMissed() async throws {
+    let rig = try Rig()
+    rig.scans.afterScan = {
+      try rig.mail(from: rig.fixture.alphaPeerToken, to: rig.fixture.alpha, "late")
+    }
+
+    let outcome = try await rig.parked(rig.fixture.alphaToken, wait: 30).value.get()
+
+    #expect(positions(outcome) == [1], "the follower took its ticket before it read")
+  }
+
+  @Test func test_aPark_endsAtTheMaximum_whateverTheCallerAsks() async throws {
+    let rig = try Rig()
+
+    let outcome = try await rig.parked(rig.fixture.alphaToken, wait: 3_600).value.get()
+
+    #expect(outcome.page.events.isEmpty, "nothing happened")
+    #expect(
+      rig.changes.timeouts.count == Int(EventFollowService.maximumPark / 5),
+      "sixty seconds in slices of five")
+  }
+
+  @Test func test_aRunThatEnded_leavesItsPlaceAfterTheLeaseTime() async throws {
+    let rig = try Rig()
+    _ = try await rig.parked(rig.fixture.alphaToken, wait: 0.05).value.get()
+
+    rig.fixture.clock.instant = rig.fixture.clock.instant.addingTimeInterval(
+      FollowRegistry.leaseSeconds + 1)
+
+    #expect(rig.leases.listeningPrincipals().isEmpty, "the request was given back when it ended")
+  }
+
+  @Test func test_aRunNameOfLettersDigitsHyphenAndUnderscore_isAccepted() throws {
+    let rig = try Rig()
+
+    _ = try rig.events(rig.fixture.alphaToken, run: "Run_1-a", wait: 30)
+    _ = try rig.events(rig.fixture.alphaToken, run: String(repeating: "z", count: 64), wait: 30)
   }
 
   @Test func test_aNewerRequestOfTheRun_endsTheOlderOne() async throws {
