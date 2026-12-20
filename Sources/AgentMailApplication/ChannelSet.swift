@@ -27,26 +27,31 @@ public struct ChannelSet: Sendable {
   let clock: any WallClock
   let timeout: Duration
   let routeOverride: Mode?
+  /// The family of the sending agent; a peer of another family is reached through commline only.
+  let family: String?
   /// Times the limit of one call; a test replaces it to end a limit when it has seen the call hang.
   let timer: @Sendable (Duration) async throws -> Void
 
   public init(
     channels: [any Channel], peers: [Peer], outbox: any Outbox, ledger: any Ledger,
-    events: any EventLog, clock: any WallClock, timeout: Duration, routeOverride: Mode? = nil
+    events: any EventLog, clock: any WallClock, timeout: Duration, routeOverride: Mode? = nil,
+    family: String? = nil
   ) {
     self.init(
       channels: channels, peers: peers, outbox: outbox, ledger: ledger, events: events,
-      clock: clock, timeout: timeout, routeOverride: routeOverride,
+      clock: clock, timeout: timeout, routeOverride: routeOverride, family: family,
       timer: { try await Task.sleep(for: $0) })
   }
 
   package init(
     channels: [any Channel], peers: [Peer], outbox: any Outbox, ledger: any Ledger,
     events: any EventLog, clock: any WallClock, timeout: Duration, routeOverride: Mode? = nil,
+    family: String? = nil,
     timer: @escaping @Sendable (Duration) async throws -> Void
   ) {
     self.timer = timer
     self.routeOverride = routeOverride
+    self.family = family
     self.channels = channels
     self.peers = peers
     self.outbox = outbox
@@ -60,7 +65,7 @@ public struct ChannelSet: Sendable {
     to name: String, tag: String, subject: String, body: String, mailID: String
   ) async throws -> SendReport {
     let peer = try peer(named: name)
-    let mode = routeOverride ?? peer.mode ?? .file
+    let mode = isForeign(peer) ? .commline : routeOverride ?? peer.mode ?? .file
     let route = RouteTable.route(for: mode)
     let record = OutboxRecord(
       mailID: mailID, to: name, tag: tag, subject: subject, body: body, route: mode,
@@ -94,6 +99,10 @@ public struct ChannelSet: Sendable {
     }
   }
 
+  private func isForeign(_ peer: Peer) -> Bool {
+    family != nil && peer.family != nil && peer.family != family
+  }
+
   // MARK: - Delivery
 
   private func deliver(
@@ -101,14 +110,15 @@ public struct ChannelSet: Sendable {
   ) async throws -> SendReport {
     var record = start
     let configured = Set(channels.map(\.id))
-    let route = RouteTable.route(for: record.route)
+    let foreign = isForeign(peer)
+    let route = foreign ? [ChannelID.commline] : RouteTable.route(for: record.route)
     var results: [ChannelResult] = []
 
     for id in route {
       results.append(
         try await attempt(id, role: .route, record: &record, peer: peer, refused: refused))
     }
-    if !results.contains(where: { $0.outcome.isDelivered }) {
+    if !foreign, !results.contains(where: { $0.outcome.isDelivered }) {
       for id in RouteTable.failover(for: peer, route: route, configured: configured) {
         let result = try await attempt(
           id, role: .failover, record: &record, peer: peer, refused: refused)

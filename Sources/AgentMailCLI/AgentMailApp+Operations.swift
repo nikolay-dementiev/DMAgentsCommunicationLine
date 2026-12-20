@@ -73,8 +73,12 @@ extension AgentMailApp {
     } catch {
       return fail("usage", "cannot read the body: \(error)", status: .usage, json: json)
     }
-    if let refusal = context.fileSendRefusal { return staleSettings(refusal, json: json) }
-    let mode = context.resolution.source == .script ? peer.mode ?? .file : .file
+    let foreign = context.settings.isForeign(peer)
+    if !foreign, let refusal = context.fileSendRefusal {
+      return staleSettings(refusal, json: json)
+    }
+    let mode: Mode =
+      foreign ? .commline : (context.resolution.source == .script ? peer.mode ?? .file : .file)
     let route = RouteTable.route(for: mode)
     if route.contains(.file), MailboxParser.containsHeaderLine(body) {
       return fail(

@@ -73,7 +73,8 @@ public struct MasterFile: Equatable, Sendable {
     .sorted { ($0.family, $0.name) < ($1.family, $1.name) }
     .map {
       Peer(
-        name: $0.name, role: $0.file?.role, principalID: $0.commline?.principalID,
+        name: $0.name, role: $0.family == own.family ? $0.file?.role : nil,
+        principalID: $0.commline?.principalID,
         mode: $0.family == own.family ? $0.mode : .commline, family: $0.family)
     }
   }
@@ -261,6 +262,11 @@ extension MasterFile {
       guard agent.contacts.count <= maximumContacts else {
         throw MasterError.invalid(
           "agent \(agent.name) lists more than \(maximumContacts) contacts")
+      }
+      guard agent.contacts.isEmpty || agent.commline != nil else {
+        throw MasterError.invalid(
+          "agent \(agent.name) lists contacts but has no commline channel: another family is reached through commline only"
+        )
       }
       var seen = Set<String>()
       for name in agent.contacts {

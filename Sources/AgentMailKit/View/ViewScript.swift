@@ -96,7 +96,7 @@ public enum ViewScript {
         if (!sameFamily && listed[name] !== true) { return; }
         if (["file", "dual", "commline"].indexOf(other.mode) < 0) { fail("peer " + name + " has no valid mode"); }
         var entry = { name: name, family: other.family, mode: sameFamily ? other.mode : "commline" };
-        if (isObject(other.file) && typeof other.file.role === "string" && other.file.role !== "") { entry.role = other.file.role; }
+        if (sameFamily && isObject(other.file) && typeof other.file.role === "string" && other.file.role !== "") { entry.role = other.file.role; }
         if (isObject(other.commline) && typeof other.commline.principal_id === "string" && other.commline.principal_id !== "") { entry.principal_id = other.commline.principal_id; }
         peers.push(entry);
       });

@@ -38,7 +38,8 @@ public struct ChannelSetBuilder: Sendable {
       let seconds = Double(max(1, timeout.components.seconds))
       channels.append(
         FileMailboxChannel(
-          config: file, peers: settings.peers, senderID: settings.commline?.principalID,
+          config: file, peers: settings.peers.filter { !settings.isForeign($0) },
+          senderID: settings.commline?.principalID,
           timeZone: .current, now: { Date() },
           lockTimeout: seconds, strictCursor: strictCursor, complain: complain))
     }
@@ -55,7 +56,7 @@ public struct ChannelSetBuilder: Sendable {
       channels: channels, peers: settings.peers,
       outbox: JSONOutbox(directory: "\(settings.stateDir)/outbox"),
       ledger: ledger, events: events, clock: SystemWallClock(), timeout: timeout,
-      routeOverride: routeOverride)
+      routeOverride: routeOverride, family: settings.family)
     return ChannelStack(set: set, ledger: ledger, commline: commline)
   }
 }
