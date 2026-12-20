@@ -13,6 +13,14 @@ import Testing
     let entered = DispatchSemaphore(value: 0)
     private let lock = NSLock()
     private var requested: [TimeInterval] = []
+    private var ended: [ArrivalResult] = []
+    var results: [ArrivalResult] { lock.withLock { ended } }
+    private var longest: TimeInterval = 0.05
+    /// The longest real park of one call. A test that needs a park to be as long as asked raises it.
+    var longestPark: TimeInterval {
+      get { lock.withLock { longest } }
+      set { lock.withLock { longest = newValue } }
+    }
     var timeouts: [TimeInterval] { lock.withLock { requested } }
 
     func ticket() -> ArrivalTicket { base.ticket() }
@@ -22,7 +30,10 @@ import Testing
     {
       lock.withLock { requested.append(timeout) }
       entered.signal()
-      return base.wait(since: ticket, timeout: min(timeout, 0.05), cancellation: cancellation)
+      let result = base.wait(
+        since: ticket, timeout: min(timeout, longestPark), cancellation: cancellation)
+      lock.withLock { ended.append(result) }
+      return result
     }
   }
 
@@ -202,13 +213,17 @@ import Testing
 
   @Test func test_aChangeAfterTheReadAndBeforeThePark_isNotMissed() async throws {
     let rig = try Rig()
+    rig.changes.longestPark = 5
     rig.scans.afterScan = {
       try rig.mail(from: rig.fixture.alphaPeerToken, to: rig.fixture.alpha, "late")
     }
 
-    let outcome = try await rig.parked(rig.fixture.alphaToken, wait: 30).value.get()
+    let outcome = try await rig.parked(rig.fixture.alphaToken, wait: 0.3).value.get()
 
-    #expect(positions(outcome) == [1], "the follower took its ticket before it read")
+    #expect(positions(outcome) == [1], "the late mail reached the caller")
+    #expect(
+      rig.changes.results == [.signalled],
+      "the follower took its ticket before it read, so its park ended at once")
   }
 
   @Test func test_aPark_endsAtTheMaximum_whateverTheCallerAsks() async throws {
