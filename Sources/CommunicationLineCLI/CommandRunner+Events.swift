@@ -23,7 +23,9 @@ extension CommandRunner {
       if environment.outputClosed() { return CommandExitStatus.success.rawValue }
       var arguments = request.arguments
       arguments["after"] = .integer(after)
-      if let run {
+      // The history is read with plain requests, so that caught_up comes at once even in an empty
+      // store; only the requests after it park.
+      if let run, caughtUp {
         arguments["run"] = .string(run)
         arguments["wait"] = .integer(Int64(Self.eventSlice))
       }

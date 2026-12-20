@@ -111,9 +111,14 @@ struct EventsCommandTests {
 
     let requests = outcome.harness.connection.requests
     #expect(
-      requests.allSatisfy { $0.arguments["run"] == .string("run-under-test") },
-      "every request names the one run")
-    #expect(requests.allSatisfy { $0.arguments["wait"] == .integer(10) }, "each asks to wait")
+      requests.first?.arguments["run"] == nil && requests.first?.arguments["wait"] == nil,
+      "the history is read with a plain request, so caught up comes at once")
+    #expect(
+      requests.dropFirst().allSatisfy { $0.arguments["run"] == .string("run-under-test") },
+      "every request after it names the one run")
+    #expect(
+      requests.dropFirst().allSatisfy { $0.arguments["wait"] == .integer(10) },
+      "and asks to wait")
     #expect(
       requests.map { $0.arguments["after"] } == [
         .integer(0), .integer(1), .integer(2), .integer(2),
