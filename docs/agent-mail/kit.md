@@ -110,14 +110,16 @@ name. Every peer is printed with its family.
 `contacts` is an optional list of agent names, at most 64, on an agent of the master file. Each name must be an
 agent of the file, of another family than the agent, listed once, and it must have a `commline` channel: a contact
 shares no mailbox file with the agent, so it is reached through commline whatever mode it receives on, and its peer
-entry says `commline`. The document is refused as a whole when one of these rules fails.
+entry says `commline` and carries no `role`: a role names a peer in the mailbox of one family, and a contact is in none
+of the agent's. An agent that lists contacts must have a `commline` channel itself. The document is refused as a whole
+when one of these rules fails.
 
 A contact is one way. `alice` listing `ann` lets alice write to ann; ann answers only when ann lists alice too.
 
 The facade writes to the peers of its own family and to the contacts of the agent; any other name is refused. The
 rule of the service below it does not change: it stays family-wide, so a contact of another family receives mail
 only when an owner rule lets the family of the sender write to that family (`commline rule add`). Without it the
-service refuses the mail and the facade reports the refusal.
+service refuses the mail and the facade reports the refusal. The refused mail is never written to the mailbox of the sender's own family, also when the settings script fails.
 
 `agent-mail send --to` takes a bare name when exactly one peer has it, and `family/name` always. A bare name that two
 peers have is a usage error (exit 2) that lists the `family/name` forms. An agent name never holds a `/`. Delivery

@@ -9,7 +9,7 @@ its standard output. The last good document is cached in the bootstrap state fol
 ## Fail-safe behaviour
 
 When the script fails or prints a document the facade rejects, the facade routes as mode `file`
-and uses the cached channels if there are any. Each fallback is logged as `settings_fallback` and
+(a peer of another family still goes through commline only) and uses the cached channels if there are any. Each fallback is logged as `settings_fallback` and
 shown by `status`. With no cache, `status` exits 4 and the other operations exit 1.
 
 ## The settings document
@@ -41,6 +41,8 @@ every peer; a peer without one is of the agent's own family and answers to its b
 name when their families differ; the same family and name twice rejects the document. `send --to` takes the bare name
 of a peer that is alone with it, and `family/name` always. A peer's mode picks the
 route of a send (a mode that is not one of the three rejects the whole document): `file` writes the file mailbox, `commline` calls commline, `dual` does both.
+
+A peer of another family (a contact) shares no mailbox file with the agent, so it is reached through commline only. The document is rejected when such a peer has a mode other than `commline`, and a `role` it carries is ignored: a role names a peer inside one family's mailbox, and a contact has none there. The view script prints a contact without a role. The facade routes a send to a contact through commline whatever the peer mode or the route override says, and when commline refuses (for example there is no send rule yet) it never falls back to the file mailbox: the send fails with the refusal and nothing is written to the mailbox. The same holds for `resend`, and for the fallback above when the settings script fails.
 
 ## The file channel and missing files
 
