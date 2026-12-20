@@ -130,4 +130,31 @@ private func rejects(_ edit: (inout [String: Any]) -> Void) -> Bool {
     #expect((try? AgentSettings.parse(Data("[1]".utf8))) == nil, "not an object")
     #expect((try? AgentSettings.parse(Data())) == nil, "empty")
   }
+
+  @Test func aPeerFamilyIsReadAndAMissingOneStaysEmpty() throws {
+    let settings = try AgentSettings.parse(
+      document {
+        $0["peers"] = [["name": "b", "family": "other"], ["name": "c"]]
+      })
+    #expect(settings.peers.map(\.family) == ["other", nil], "the family of a peer, or none")
+  }
+
+  @Test func theSameNameInTwoFamiliesIsTwoPeers() throws {
+    let settings = try AgentSettings.parse(
+      document {
+        $0["peers"] = [["name": "b", "family": "fam"], ["name": "b", "family": "other"]]
+      })
+    #expect(settings.peers.count == 2, "two peers that share a name and not a family")
+  }
+
+  @Test func aRepeatedFamilyAndNameIsRefused() {
+    #expect(
+      rejects {
+        $0["peers"] = [["name": "b", "family": "other"], ["name": "b", "family": "other"]]
+      },
+      "one peer written twice")
+    #expect(
+      rejects { $0["peers"] = [["name": "b", "family": 5]] }, "a family that is not text")
+    #expect(rejects { $0["peers"] = [["name": "b", "family": ""]] }, "an empty family")
+  }
 }
