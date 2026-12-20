@@ -26,6 +26,12 @@ import Testing
     }
   }
 
+  /// The services behind the follower are not Sendable; a test uses them from one request at a time.
+  private final class Unchecked<Value>: @unchecked Sendable {
+    let value: Value
+    init(_ value: Value) { self.value = value }
+  }
+
   private struct Rig {
     let fixture: MessagingFixture
     let changes = SpyChanges()
@@ -65,11 +71,11 @@ import Testing
       cancellation: WaitCancellation = WaitCancellation()
     ) async -> Task<Result<FollowOutcome, any Error>, Never> {
       // The services behind it are not Sendable; each test uses them from one request at a time.
-      nonisolated(unsafe) let follow = follow
+      let box = Unchecked(follow)
       let task = Task {
         await offPool {
           Result {
-            try follow.events(
+            try box.value.events(
               token: token, run: run, after: after, wait: wait, end: false,
               cancellation: cancellation)
           }
