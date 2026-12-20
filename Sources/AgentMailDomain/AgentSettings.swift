@@ -144,8 +144,9 @@ public struct AgentSettings: Sendable, Equatable {
     var seen = Set<String>()
     return try list.map { entry in
       let name = try text(entry, "name")
-      guard seen.insert(name).inserted else {
-        throw SettingsError.invalid("peer \(name) is listed twice")
+      let family = try entry["family"].map { _ in try text(entry, "family") }
+      guard seen.insert("\(family ?? "")/\(name)").inserted else {
+        throw SettingsError.invalid("peer \(family.map { "\($0)/" } ?? "")\(name) is listed twice")
       }
       func optional(_ key: String) -> String? {
         guard let value = entry[key] as? String, !value.isEmpty else { return nil }
@@ -163,7 +164,7 @@ public struct AgentSettings: Sendable, Equatable {
         throw SettingsError.invalid("peer \(name) role: \(HeaderGrammar.roleRule)")
       }
       return Peer(
-        name: name, role: role, principalID: optional("principal_id"), mode: mode)
+        name: name, role: role, principalID: optional("principal_id"), mode: mode, family: family)
     }
   }
 }
