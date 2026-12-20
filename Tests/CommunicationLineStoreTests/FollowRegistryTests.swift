@@ -116,6 +116,19 @@ import Testing
     try begin(registry, alice, "r2", perPrincipal: 1)
   }
 
+  @Test func test_aPlace_countsTheLeaseTimeFromTheEndOfTheRequest_notFromItsStart() throws {
+    let registry = registry()
+    let request = try begin(registry, alice, "r1", perPrincipal: 1)
+    clock.instant = clock.instant.addingTimeInterval(500)
+    registry.finish(request)
+
+    clock.instant = clock.instant.addingTimeInterval(FollowRegistry.leaseSeconds - 1)
+
+    #expect(throws: EventsError.tooManyFollowers, "a long request does not shorten the lease") {
+      try begin(registry, alice, "r2", perPrincipal: 1)
+    }
+  }
+
   @Test func test_end_givesThePlaceBackAndCancelsTheRequestInFlight() throws {
     let registry = registry()
     let token = WaitCancellation()
