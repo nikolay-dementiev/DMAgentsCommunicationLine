@@ -134,7 +134,7 @@ Each code belongs to one class; the CLI maps the class to its exit status.
 | Code | Class | Raised when |
 |---|---|---|
 | `bad_request` | request | Unknown operation, missing or mistyped argument, not a request |
-| `frame_too_large` | request | The frame is larger than `service.frame_max` |
+| `frame_too_large` | request | The frame is larger than `service.frame_max`, or one event of `events` is larger than a frame alone |
 | `token_required` | authentication | The request carries no token |
 | `unknown_token` | authentication | The token is not known or is malformed |
 | `token_revoked` | authentication | The credential was revoked |

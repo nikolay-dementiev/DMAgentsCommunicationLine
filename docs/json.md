@@ -83,7 +83,7 @@ line, the second the codes of the service, with the status of their class.
 | `host_command_failed` | 1 | A command that works on the machine failed, in a way that has no code of its own |
 | `commline_failed` | 1 | `commline` failed in a way that has no code of its own, such as an answer it could not encode |
 | `bad_request` | 8 | Unknown operation, missing or mistyped argument, not a request |
-| `frame_too_large` | 8 | The frame is larger than `service.frame_max` |
+| `frame_too_large` | 8 | The frame is larger than `service.frame_max`, or one event of `events` is larger than a frame alone |
 | `token_required` | 4 | The request carries no token |
 | `unknown_token` | 4 | The token is not known or is malformed |
 | `token_revoked` | 4 | The credential was revoked |

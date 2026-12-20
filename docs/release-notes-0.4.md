@@ -21,7 +21,7 @@ last release.
 
 ## Changed
 
-- `send --body-file` keeps a leading byte order mark of the file in the body, byte for byte.
+- `send --body-file` and the body of `agent-mail send` keep a leading byte order mark in the body, byte for byte.
 
 ## Measured
 
