@@ -22,3 +22,15 @@ last release.
 ## Changed
 
 - `send --body-file` keeps a leading byte order mark of the file in the body, byte for byte.
+
+## Measured
+
+On a store made of messages of 1 KB with two recipients each, half of them acknowledged by one of the two, read by
+`commline events --json` from the start to `caught_up`, with a debug build of both programs:
+
+| Messages | Event lines | Time to the first line | Time to `caught_up` | Memory of the service before, at the peak |
+|---|---|---|---|---|
+| 10 000 | 15 001 | 0.06 s | 2.8 s | 9 MB, 25 MB |
+| 100 000 | 150 001 | 0.06 s | 28.3 s | 9 MB, 26 MB |
+
+The history comes page by page, so the first line is there at once and the service does not grow with the history.
