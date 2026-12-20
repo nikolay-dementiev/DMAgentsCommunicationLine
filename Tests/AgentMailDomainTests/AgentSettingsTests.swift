@@ -134,7 +134,7 @@ private func rejects(_ edit: (inout [String: Any]) -> Void) -> Bool {
   @Test func aPeerFamilyIsReadAndAMissingOneStaysEmpty() throws {
     let settings = try AgentSettings.parse(
       document {
-        $0["peers"] = [["name": "b", "family": "other"], ["name": "c"]]
+        $0["peers"] = [["name": "b", "family": "other", "mode": "commline"], ["name": "c"]]
       })
     #expect(settings.peers.map(\.family) == ["other", nil], "the family of a peer, or none")
   }
@@ -142,7 +142,9 @@ private func rejects(_ edit: (inout [String: Any]) -> Void) -> Bool {
   @Test func theSameNameInTwoFamiliesIsTwoPeers() throws {
     let settings = try AgentSettings.parse(
       document {
-        $0["peers"] = [["name": "b", "family": "fam"], ["name": "b", "family": "other"]]
+        $0["peers"] = [
+          ["name": "b", "family": "fam"], ["name": "b", "family": "other", "mode": "commline"],
+        ]
       })
     #expect(settings.peers.count == 2, "two peers that share a name and not a family")
   }
@@ -150,7 +152,10 @@ private func rejects(_ edit: (inout [String: Any]) -> Void) -> Bool {
   @Test func aRepeatedFamilyAndNameIsRefused() {
     #expect(
       rejects {
-        $0["peers"] = [["name": "b", "family": "other"], ["name": "b", "family": "other"]]
+        $0["peers"] = [
+          ["name": "b", "family": "other", "mode": "commline"],
+          ["name": "b", "family": "other", "mode": "commline"],
+        ]
       },
       "one peer written twice")
     #expect(
