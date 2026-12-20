@@ -50,13 +50,121 @@ public struct EventPage: Equatable, Sendable {
 public struct EventService {
   /// How many events one page looks at, readable or not.
   public static let examinedPerPage = 1_000
+  /// What a frame keeps free for the fields around the events.
+  static let frameReserve = 65_536
+  /// One byte of a body or subject becomes at most six in JSON (`\u0000`).
+  private static let escapedBytes = 6
 
+  private let store: any EventStore
+  private let rights: any RightsStore
+  private let authenticator: any Authenticating
+  private let clock: any WallClock
+  private let room: Int
+
+  /// `frameBytes` is the largest frame the service writes (`service.frame_max`).
   public init(
     store: any EventStore, rights: any RightsStore, authenticator: any Authenticating,
     clock: any WallClock, frameBytes: Int
-  ) {}
+  ) {
+    self.store = store
+    self.rights = rights
+    self.authenticator = authenticator
+    self.clock = clock
+    room = frameBytes - Self.frameReserve
+  }
 
+  /// The events above `position` the caller may read. Rights are those of the moment of the read:
+  /// one set of grants and one clock reading decide the whole page.
+  ///
+  /// - Throws: ``EventsError/positionUnknown(requested:head:)`` when `position` is above the head.
   public func page(token: CredentialToken, after position: Int64) throws -> EventPage {
-    EventPage(events: [], names: [:], through: 0, head: 0)
+    guard case .principal(let reader) = try authenticator.authenticate(token) else {
+      throw IdentityError.principalCredentialRequired
+    }
+    let scan = try store.scan(after: position, limit: Self.examinedPerPage)
+    guard position <= scan.head else {
+      throw EventsError.positionUnknown(requested: position, head: scan.head)
+    }
+    let grants = try rights.readGrants().map(\.grant)
+    let now = clock.now()
+
+    var chosen: [StoredEvent] = []
+    var used = 0
+    var through = scan.through
+    for event in scan.events {
+      let message = event.message
+      // A message whose deliveries retention has already removed is on its way out of the store.
+      guard !message.recipients.isEmpty else { continue }
+      let meta = MessageMeta(
+        sender: message.sender, recipients: Set(message.recipients), family: message.family)
+      guard AccessPolicy.canRead(principal: reader, meta: meta, grants: grants, now: now) else {
+        continue
+      }
+      let cost = Self.cost(of: event)
+      if !chosen.isEmpty, used + cost > room {
+        // Everything below this event was looked at; the next page starts with it.
+        through = event.position - 1
+        break
+      }
+      used += cost
+      chosen.append(event)
+    }
+
+    let readable = try readableEvents(chosen)
+    return EventPage(
+      events: readable, names: try names(of: readable), through: through, head: scan.head)
+  }
+
+  // MARK: - Helpers
+
+  /// What an event may take of a frame, at its worst: the escaped text and the fixed fields.
+  private static func cost(of event: StoredEvent) -> Int {
+    let message = event.message
+    let text: Int
+    switch event.kind {
+    case .message: text = message.bodyBytes + message.subject.utf8.count
+    case .acknowledged: text = 0
+    }
+    return text * escapedBytes + message.recipients.count * 128 + 2_048
+  }
+
+  private func readableEvents(_ events: [StoredEvent]) throws -> [ReadableEvent] {
+    let bodies = try store.bodies(
+      ofMessages: events.compactMap { event in
+        if case .message = event.kind { return event.message.sequence }
+        return nil
+      })
+    return events.compactMap { event -> ReadableEvent? in
+      let summary = event.message
+      switch event.kind {
+      case .message:
+        // A body that is gone means the message was deleted after the page was read: no event.
+        guard let body = bodies[summary.sequence] else { return nil }
+        let stored = StoredMessage(
+          id: summary.id, mailID: summary.mailID, sender: summary.sender, family: summary.family,
+          recipients: summary.recipients, subject: summary.subject, body: body,
+          createdAt: summary.createdAt)
+        return ReadableEvent(position: event.position, content: .message(stored))
+      case .acknowledged(let recipient, let time):
+        return ReadableEvent(
+          position: event.position,
+          content: .acknowledged(recipient: recipient, at: time, message: summary))
+      }
+    }
+  }
+
+  private func names(of events: [ReadableEvent]) throws -> [PrincipalID: PrincipalName] {
+    var ids = Set<PrincipalID>()
+    for event in events {
+      switch event.content {
+      case .message(let message):
+        ids.insert(message.sender)
+        ids.formUnion(message.recipients)
+      case .acknowledged(let recipient, _, let message):
+        ids.insert(message.sender)
+        ids.insert(recipient)
+      }
+    }
+    return try store.names(of: ids)
   }
 }
