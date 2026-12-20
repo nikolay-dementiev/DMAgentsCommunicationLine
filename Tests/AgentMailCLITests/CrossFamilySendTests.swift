@@ -17,6 +17,12 @@ import Testing
       return copy
     }
     peers.append(contentsOf: extra)
+    // The order the view script prints: by family, then by name.
+    peers.sort {
+      ("\($0["family"] ?? "")", "\($0["name"] ?? "")") < (
+        "\($1["family"] ?? "")", "\($1["name"] ?? "")"
+      )
+    }
     document["peers"] = peers
     try JSONSerialization.data(withJSONObject: document, options: [.sortedKeys])
       .write(to: URL(fileURLWithPath: path))
@@ -24,10 +30,11 @@ import Testing
 
   /// `role` plants what a hand-written document could say: the role of the contact's own family file.
   private func contact(
-    _ agent: CommlineTestService.Agent, name: String? = nil, role: String? = nil
+    _ agent: CommlineTestService.Agent, name: String? = nil, role: String? = nil,
+    family: String = "other"
   ) -> [String: Any] {
     var peer: [String: Any] = [
-      "name": name ?? agent.name, "family": "other", "principal_id": agent.principalID,
+      "name": name ?? agent.name, "family": family, "principal_id": agent.principalID,
       "mode": "commline",
     ]
     if let role { peer["role"] = role }
@@ -158,7 +165,7 @@ import Testing
   func aContactWithTheRoleOfAFamilyMateDoesNotRenameTheMate(mode: String) async throws {
     let world = try await World(aliceMode: mode)
     let aaron = try await world.service.addAgent(family: "aaa", name: "aaron")
-    try plantPeers(world, [contact(aaron, role: "BETA")])
+    try plantPeers(world, [contact(aaron, role: "BETA", family: "aaa")])
     _ = try await world.run(
       [
         "--as", "bob", "--json", "send", "--to", "alice", "--tag", "T", "--subject", "frombob",
