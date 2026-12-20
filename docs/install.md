@@ -140,10 +140,13 @@ SQLite backup command, which is part of macOS, while the service runs. The folde
 holds the mail:
 
 ```
-mkdir -m 700 "$HOME/commline-backup"
-/usr/bin/sqlite3 "$HOME/Library/Application Support/commline/store/commline.sqlite" ".backup '$HOME/commline-backup/commline.sqlite'"
+mkdir -m 700 "$HOME/commline-backup" && \
+/usr/bin/sqlite3 "$HOME/Library/Application Support/commline/store/commline.sqlite" ".backup '$HOME/commline-backup/commline.sqlite'" && \
 /usr/bin/sqlite3 "$HOME/commline-backup/commline.sqlite" "PRAGMA integrity_check; PRAGMA user_version;"
 ```
+
+The block stops at the first command that fails. A folder `commline-backup` that is already there stops it on
+purpose, so that a second run never writes over a copy you made earlier: use another folder name.
 
 The last command prints `ok` and then the schema version of the store you copied (10 for 0.2.0).
 
@@ -155,11 +158,14 @@ The last command prints `ok` and then the schema version of the store you copied
    copy in its place:
 
    ```
-   mkdir -m 700 "$HOME/commline-store-new"
-   mv "$HOME/Library/Application Support/commline/store"/commline.sqlite* "$HOME/commline-store-new/"
-   cp "$HOME/commline-backup/commline.sqlite" "$HOME/Library/Application Support/commline/store/commline.sqlite"
+   mkdir -m 700 "$HOME/commline-store-new" && \
+   mv "$HOME/Library/Application Support/commline/store"/commline.sqlite* "$HOME/commline-store-new/" && \
+   cp "$HOME/commline-backup/commline.sqlite" "$HOME/Library/Application Support/commline/store/commline.sqlite" && \
    chmod 600 "$HOME/Library/Application Support/commline/store/commline.sqlite"
    ```
+
+   This block stops at the first failure too: a `commline-store-new` that is already there stops it before
+   anything is moved, so use another name for it.
 
 3. Run `install` of the previous release from the folder it was built or unpacked into.
 
