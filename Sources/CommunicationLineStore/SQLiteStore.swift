@@ -57,6 +57,8 @@ public final class SQLiteStore {
       }
       try enableWriteAheadLogging(database, waitingUpTo: busyTimeoutMilliseconds)
       try StoreFilesystem.verifySidecars(of: path)
+      // A file of an early form is refused before any later step touches it.
+      try verifyColumns(of: migrations.filter { $0.version <= found }, in: database)
       for migration in migrations where migration.version > found {
         try database.transaction {
           // Another process may have migrated while this one waited for the write lock.
