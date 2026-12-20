@@ -197,4 +197,22 @@ import Testing
     let inbox = try await world.service.run(["inbox"], as: carol)
     #expect(!inbox.stdout.contains("oncache"), "nothing reached carol: \(inbox.stdout)")
   }
+
+  @Test func aResendToAContactOnCachedSettingsIsRefusedToo() async throws {
+    let world = try await World()
+    let carol = try await world.service.addAgent(family: "other", name: "carol")
+    try plantPeers(world, [contact(carol)])
+    let first = try await send(world, to: "carol", subject: "resendcache")
+    let mailID = try #require(try first.json()["mail_id"] as? String, "the Mail-Id")
+    _ = try await world.service.run(["rule", "add", "fam", "other"])
+    let script = "\(world.home)/.config/agent-mail/agents_settings_alice.sh"
+    try "#!/bin/bash\nexit 1\n".write(toFile: script, atomically: true, encoding: .utf8)
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script)
+
+    let again = try await world.run(["--as", "alice", "--json", "resend", mailID])
+
+    #expect(again.status != 0, "the cached contact list is not trusted for a resend")
+    let inbox = try await world.service.run(["inbox"], as: carol)
+    #expect(!inbox.stdout.contains("resendcache"), "nothing reached carol: \(inbox.stdout)")
+  }
 }
