@@ -58,7 +58,7 @@ import Testing
     let made = try await shell(copy, home: home)
     #expect(made.status == 0, "the copy block -> \(made.out)")
     #expect(
-      made.out.hasSuffix("ok\n10") || made.out.hasSuffix("ok\n11"), "the check line: \(made.out)")
+      made.out.hasSuffix("ok\n11") || made.out.hasSuffix("ok\n12"), "the check line: \(made.out)")
     let backup = "\(home)/commline-backup/commline.sqlite"
     let copied = try Data(contentsOf: URL(fileURLWithPath: backup))
     #expect(try await messageCount(in: backup, home: home) == "1", "the copy holds the message")

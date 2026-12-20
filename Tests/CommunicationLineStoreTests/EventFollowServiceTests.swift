@@ -6,8 +6,8 @@ import Testing
 
 /// The `events` request on real stores: the park, the wake, the places and the rights of the moment.
 @Suite(.timeLimit(.minutes(10))) struct EventFollowServiceTests {
-  /// The real signal. It reports each time a follower is about to park and cuts every park to a
-  /// short real time, so that a test never waits for `messaging.wait_recheck`.
+  /// The real signal. It reports each time a follower is about to park and can cut every park to a
+  /// short real time.
   private final class SpyChanges: ChangeSignal, @unchecked Sendable {
     let base = InProcessChangeSignal()
     let entered = DispatchSemaphore(value: 0)
@@ -15,8 +15,8 @@ import Testing
     private var requested: [TimeInterval] = []
     private var ended: [ArrivalResult] = []
     var results: [ArrivalResult] { lock.withLock { ended } }
-    private var longest: TimeInterval = 0.05
-    /// The longest real park of one call. A test that needs a park to be as long as asked raises it.
+    private var longest: TimeInterval = 600
+    /// The longest real park of one call. A test that counts parks without waiting for them lowers it.
     var longestPark: TimeInterval {
       get { lock.withLock { longest } }
       set { lock.withLock { longest = newValue } }
@@ -213,7 +213,6 @@ import Testing
 
   @Test func test_aChangeAfterTheReadAndBeforeThePark_isNotMissed() async throws {
     let rig = try Rig()
-    rig.changes.longestPark = 5
     rig.scans.afterScan = {
       try rig.mail(from: rig.fixture.alphaPeerToken, to: rig.fixture.alpha, "late")
     }
@@ -228,6 +227,7 @@ import Testing
 
   @Test func test_aPark_endsAtTheMaximum_whateverTheCallerAsks() async throws {
     let rig = try Rig()
+    rig.changes.longestPark = 0.01
 
     let outcome = try await rig.parked(rig.fixture.alphaToken, wait: 3_600).value.get()
 
