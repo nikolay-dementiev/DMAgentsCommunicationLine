@@ -22,11 +22,20 @@ import Testing
       .write(to: URL(fileURLWithPath: path))
   }
 
-  private func contact(_ agent: CommlineTestService.Agent, name: String? = nil) -> [String: Any] {
-    [
+  /// `role` plants what a hand-written document could say: the role of the contact's own family file.
+  private func contact(
+    _ agent: CommlineTestService.Agent, name: String? = nil, role: String? = nil
+  ) -> [String: Any] {
+    var peer: [String: Any] = [
       "name": name ?? agent.name, "family": "other", "principal_id": agent.principalID,
       "mode": "commline",
     ]
+    if let role { peer["role"] = role }
+    return peer
+  }
+
+  private func mailbox(_ world: World) throws -> String {
+    try String(contentsOfFile: world.folder.file("box/MAILBOX.md"), encoding: .utf8)
   }
 
   private func send(_ world: World, to name: String, subject: String) async throws -> Outcome {
@@ -101,5 +110,66 @@ import Testing
     let sent = try await send(world, to: "carol", subject: "nobody")
 
     #expect(sent.status == 2, "unknown recipient is a usage error: \(sent.stderr)")
+  }
+
+  @Test func aMailTheServiceRefusesStaysOutOfTheOwnMailboxEvenWhenARoleMatches() async throws {
+    let world = try await World()
+    let carol = try await world.service.addAgent(family: "other", name: "carol")
+    try plantPeers(world, [contact(carol, role: "BETA")])
+
+    let sent = try await send(world, to: "carol", subject: "crossrefused")
+
+    #expect(sent.status != 0, "a refused mail is not a success")
+    #expect(!(try mailbox(world)).contains("crossrefused"), "nothing in the mailbox of the family")
+    let bob = try await world.run(["--as", "bob", "--json", "inbox"])
+    #expect(!bob.stdout.contains("crossrefused"), "bob, who has the same role, sees nothing")
+  }
+
+  @Test func aResendAfterARefusalStaysOutOfTheOwnMailbox() async throws {
+    let world = try await World()
+    let carol = try await world.service.addAgent(family: "other", name: "carol")
+    try plantPeers(world, [contact(carol, role: "BETA")])
+    let sent = try await send(world, to: "carol", subject: "crossresend")
+    let mailID = try #require(try sent.json()["mail_id"] as? String, "the Mail-Id")
+
+    let again = try await world.run(["--as", "alice", "--json", "resend", mailID])
+
+    #expect(again.status != 0, "still refused")
+    #expect(!(try mailbox(world)).contains("crossresend"), "nothing in the mailbox of the family")
+  }
+
+  @Test func aBrokenSettingsScriptDoesNotSendACrossFamilyMailToTheFile() async throws {
+    let world = try await World()
+    let carol = try await world.service.addAgent(family: "other", name: "carol")
+    try plantPeers(world, [contact(carol, role: "BETA")])
+    _ = try await world.service.run(["rule", "add", "fam", "other"])
+    _ = try await world.run(["--as", "alice", "--json", "inbox"])
+    let script = "\(world.home)/.config/agent-mail/agents_settings_alice.sh"
+    try "#!/bin/bash\nexit 1\n".write(toFile: script, atomically: true, encoding: .utf8)
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script)
+
+    _ = try await send(world, to: "carol", subject: "crossoverride")
+
+    #expect(
+      !(try mailbox(world)).contains("crossoverride"), "the cached settings keep it off the file")
+  }
+
+  @Test(arguments: ["file", "dual"])
+  func aContactWithTheRoleOfAFamilyMateDoesNotRenameTheMate(mode: String) async throws {
+    let world = try await World(aliceMode: mode)
+    let aaron = try await world.service.addAgent(family: "aaa", name: "aaron")
+    try plantPeers(world, [contact(aaron, role: "BETA")])
+    _ = try await world.run(
+      [
+        "--as", "bob", "--json", "send", "--to", "alice", "--tag", "T", "--subject", "frombob",
+        "--body-file", "-",
+      ], stdin: "b\n")
+
+    let inbox = try await world.run(["--as", "alice", "--json", "inbox"])
+
+    #expect(!inbox.stdout.contains("aaron"), "the mail is from bob: \(inbox.stdout)")
+    #expect(
+      inbox.stdout.components(separatedBy: "\"frombob\"").count == 2,
+      "one mail, its copies merged: \(inbox.stdout)")
   }
 }

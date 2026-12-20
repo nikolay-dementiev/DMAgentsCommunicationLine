@@ -157,4 +157,35 @@ private func rejects(_ edit: (inout [String: Any]) -> Void) -> Bool {
       rejects { $0["peers"] = [["name": "b", "family": 5]] }, "a family that is not text")
     #expect(rejects { $0["peers"] = [["name": "b", "family": ""]] }, "an empty family")
   }
+
+  @Test func aPeerOfAnotherFamilyMustBeReachedThroughCommline() {
+    #expect(
+      rejects { $0["peers"] = [["name": "c", "family": "other", "mode": "file"]] },
+      "another family shares no mailbox file")
+    #expect(
+      rejects { $0["peers"] = [["name": "c", "family": "other", "mode": "dual"]] },
+      "dual would write a file copy")
+    #expect(
+      rejects { $0["peers"] = [["name": "c", "family": "other"]] },
+      "a missing mode defaults to the file")
+    #expect(
+      !rejects { $0["peers"] = [["name": "c", "family": "other", "mode": "commline"]] },
+      "commline is the one way")
+    #expect(
+      !rejects { $0["peers"] = [["name": "c", "family": "fam", "mode": "file"]] },
+      "a peer of the own family may still use the file")
+  }
+
+  @Test func aPeerOfAnotherFamilyKeepsNoRoleAndIsForeign() throws {
+    let settings = try AgentSettings.parse(
+      document {
+        $0["peers"] = [
+          ["name": "c", "family": "other", "mode": "commline", "role": "BETA"],
+          ["name": "d", "family": "fam", "role": "GAMMA"], ["name": "e", "role": "DELTA"],
+        ]
+      })
+    #expect(
+      settings.peers.map(\.role) == [nil, "GAMMA", "DELTA"], "only the own family has a role")
+    #expect(settings.peers.map(settings.isForeign) == [true, false, false], "foreign or not")
+  }
 }

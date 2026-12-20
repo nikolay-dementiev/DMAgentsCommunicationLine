@@ -112,6 +112,7 @@ import Testing
     let settings = try AgentSettings.parse(Data(try await run("alice").stdout.utf8))
     #expect(settings.peers.map(\.name) == ["bob", "ann"], "the family, then the contact")
     #expect(settings.peers.map(\.family) == ["fam", "other"], "each with its family")
+    #expect(settings.peers.last?.role == nil, "a contact is printed without a role")
   }
 
   @Test func anAgentSeesNoPathOfAPeerThatItDoesNotNeed() async throws {

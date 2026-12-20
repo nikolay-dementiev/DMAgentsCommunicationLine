@@ -62,6 +62,7 @@ enum ContactsFixture {
     #expect(
       peers.map(\.name) == ["bob", "ann"], "family peers first, then the contact of family other")
     #expect(peers.map(\.family) == ["fam", "other"], "every peer carries its family")
+    #expect(peers.last?.role == nil, "the role of another family's mailbox is never printed")
     #expect(peers.last?.principalID == "pid-ann", "the contact is reached by its principal id")
     #expect(
       peers.last?.mode == .commline,
@@ -114,6 +115,15 @@ enum ContactsFixture {
       {
         MasterFixture.edit(&$0, agent: "ann") { $0["commline"] = nil }
         MasterFixture.edit(&$0, agent: "alice") { $0["contacts"] = ["ann"] }
+      }
+    ),
+    (
+      "an agent without a commline channel that lists contacts",
+      {
+        MasterFixture.edit(&$0, agent: "alice") {
+          $0["commline"] = nil
+          $0["contacts"] = ["ann"]
+        }
       }
     ),
     ("more than 64 contacts", ContactsFixture.crowd(65)),

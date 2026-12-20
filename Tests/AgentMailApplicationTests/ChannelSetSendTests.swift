@@ -359,3 +359,54 @@ private func twoBobs(channel: FakeChannel, outbox: MemoryOutbox = MemoryOutbox()
       "the second attempt goes to the same peer of another family")
   }
 }
+
+private func foreignSet(
+  file: FakeChannel, commline: FakeChannel, override: Mode? = nil,
+  outbox: MemoryOutbox = MemoryOutbox()
+) -> ChannelSet {
+  ChannelSet(
+    channels: [file, commline],
+    peers: [
+      Peer(name: "carol", role: "BETA", principalID: "pid-carol", mode: .dual, family: "other")
+    ], outbox: outbox, ledger: EmptyLedger(), events: MemoryEvents(), clock: FixedClock(),
+    timeout: .seconds(600), routeOverride: override, family: "fam")
+}
+
+@Suite(.timeLimit(.minutes(10))) struct ChannelSetForeignPeerTests {
+  @Test func aPeerOfAnotherFamilyIsNeverWrittenToTheFileWhateverItsModeOrTheOverride() async throws
+  {
+    for override in [nil, Mode.file, Mode.dual] {
+      let file = FakeChannel(.file, recorder: Recorder())
+      let commline = FakeChannel(.commline, recorder: Recorder())
+      _ = try await foreignSet(file: file, commline: commline, override: override).send(
+        to: "carol", tag: "T", subject: "s", body: "b", mailID: mailID)
+      #expect(file.deliverCount == 0, "no file copy with override \(String(describing: override))")
+      #expect(
+        commline.deliverCount == 1,
+        "one commline copy with override \(String(describing: override))")
+    }
+  }
+
+  @Test func whenCommlineRefusesThereIsNoFailoverToTheFile() async throws {
+    let file = FakeChannel(.file, recorder: Recorder())
+    let commline = FakeChannel(.commline, recorder: Recorder()) { _ in
+      throw ChannelError.refused("no rule")
+    }
+    let report = try await foreignSet(file: file, commline: commline).send(
+      to: "carol", tag: "T", subject: "s", body: "b", mailID: mailID)
+    #expect(file.deliverCount == 0, "nothing is written to the own mailbox")
+    #expect(report.exitStatus != .ok, "the refusal is the result")
+  }
+
+  @Test func aResendAfterARefusalStaysOffTheFileToo() async throws {
+    let file = FakeChannel(.file, recorder: Recorder())
+    let commline = FakeChannel(.commline, recorder: Recorder()) { _ in
+      throw ChannelError.refused("no rule")
+    }
+    let set = foreignSet(file: file, commline: commline)
+    _ = try await set.send(to: "carol", tag: "T", subject: "s", body: "b", mailID: mailID)
+    _ = try await set.resend(mailID: mailID)
+    #expect(file.deliverCount == 0, "still nothing in the own mailbox")
+    #expect(commline.deliverCount == 2, "commline was tried again")
+  }
+}
