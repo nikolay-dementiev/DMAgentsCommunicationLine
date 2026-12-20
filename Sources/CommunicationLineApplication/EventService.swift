@@ -6,6 +6,12 @@ public enum EventsError: Error, Equatable {
   /// The caller asked to continue after a position higher than any the store ever gave: the store
   /// was replaced or restored from a copy.
   case positionUnknown(requested: Int64, head: Int64)
+  /// The caller or the service already follows with the most runs `limits.followers.principal` and
+  /// `limits.followers.global` allow.
+  case tooManyFollowers
+  /// The run name is empty, longer than 64 characters or holds a character outside letters, digits,
+  /// hyphen and underscore.
+  case invalidRun
 }
 
 /// An event the caller may read, with everything its line needs.
