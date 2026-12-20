@@ -179,4 +179,22 @@ import Testing
       inbox.stdout.components(separatedBy: "\"frombob\"").count == 2,
       "one mail, its copies merged: \(inbox.stdout)")
   }
+
+  @Test func aContactIsNotWrittenToOnSettingsThatTheScriptDidNotJustPrint() async throws {
+    let world = try await World()
+    let carol = try await world.service.addAgent(family: "other", name: "carol")
+    try plantPeers(world, [contact(carol)])
+    _ = try await world.service.run(["rule", "add", "fam", "other"])
+    _ = try await world.run(["--as", "alice", "--json", "inbox"])
+    let script = "\(world.home)/.config/agent-mail/agents_settings_alice.sh"
+    try "#!/bin/bash\nexit 1\n".write(toFile: script, atomically: true, encoding: .utf8)
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script)
+
+    let sent = try await send(world, to: "carol", subject: "oncache")
+
+    #expect(sent.status != 0, "a contact the cache still lists may have been removed since")
+    #expect(sent.stderr.contains("stale_settings"), "the refusal names itself: \(sent.stderr)")
+    let inbox = try await world.service.run(["inbox"], as: carol)
+    #expect(!inbox.stdout.contains("oncache"), "nothing reached carol: \(inbox.stdout)")
+  }
 }
