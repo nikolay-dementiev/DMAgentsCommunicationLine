@@ -39,6 +39,21 @@ extension RequestDispatcher {
     }
   }
 
+  /// A page of events, or a follow when the request waits. The arguments are `after` (a position,
+  /// 0 by default), `wait` (seconds), `run` and `end`.
+  func performEvents(
+    token: CredentialToken, arguments: Arguments, cancellation: WaitCancellation
+  ) throws -> FollowOutcome {
+    let after = try arguments.optionalInteger("after") ?? 0
+    if after < 0 { throw RequestError.badRequest("after must not be negative") }
+    let seconds = try arguments.optionalInteger("wait") ?? 0
+    if seconds < 0 { throw RequestError.badRequest("wait must not be negative") }
+    return try follow.events(
+      token: token, run: try arguments.optionalString("run"), after: after,
+      wait: TimeInterval(seconds), end: try arguments.optionalBool("end") ?? false,
+      cancellation: cancellation)
+  }
+
   /// The report as the request words it. It names no principal: the token does.
   private static func sessionReport(_ arguments: Arguments) throws -> SessionReport {
     guard arguments.values["principal"] == nil else {
