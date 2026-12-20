@@ -10,7 +10,7 @@ public struct CommandRunner {
   let connect: (String) -> any ServiceConnection
   private let tokenReader: TokenReader
   let standardOutput: (String) -> Void
-  private let standardError: (String) -> Void
+  let standardError: (String) -> Void
   let encode: (WireValue) throws -> Data
   private let host: any HostCommands
   let environment: RunnerEnvironment

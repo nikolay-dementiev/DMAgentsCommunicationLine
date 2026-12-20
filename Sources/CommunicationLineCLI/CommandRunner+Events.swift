@@ -18,9 +18,14 @@ extension CommandRunner {
       throw CommandFailure(.commlineFailed, "events was asked without a position")
     }
     var caughtUp = false
+    var runNamed = false
     var lastLine = environment.now()
     while true {
-      if environment.outputClosed() { return CommandExitStatus.success.rawValue }
+      if environment.outputClosed() {
+        // Nobody reads the lines any more: the place is given back now, not after the lease.
+        if let run, runNamed { giveBack(run: run, request: request, socket: socket, after: after) }
+        return CommandExitStatus.success.rawValue
+      }
       var arguments = request.arguments
       arguments["after"] = .integer(after)
       // The history is read with plain requests, so that caught_up comes at once even in an empty
@@ -28,6 +33,7 @@ extension CommandRunner {
       if let run, caughtUp {
         arguments["run"] = .string(run)
         arguments["wait"] = .integer(Int64(Self.eventSlice))
+        runNamed = true
       }
       let page = try eventPage(
         try exchange(
@@ -55,6 +61,22 @@ extension CommandRunner {
       if printed { lastLine = environment.now() }
       if !follow && atHead { return CommandExitStatus.success.rawValue }
       after = page.through
+    }
+  }
+
+  /// Tells the service that the run asks for no more events. It is best effort: when it fails the
+  /// place frees itself a lease time after the last request, and the command says so.
+  private func giveBack(run: String, request: WireRequest, socket: String, after: Int64) {
+    var arguments = request.arguments
+    arguments["after"] = .integer(after)
+    arguments["run"] = .string(run)
+    arguments["end"] = .bool(true)
+    do {
+      _ = try exchange(
+        WireRequest(token: request.token, operation: request.operation, arguments: arguments),
+        socket: socket)
+    } catch {
+      standardError("the place of this run could not be given back and ends by itself: \(error)\n")
     }
   }
 

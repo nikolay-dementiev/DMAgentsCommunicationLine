@@ -183,6 +183,7 @@ struct EventsCommandTests {
     #expect(outcome.status == 0, "a closed pipe is not a failure of the command")
     #expect(requests.count == 3, "two reads and then the one request that ends the run")
     #expect(requests.last?.arguments["end"] == .bool(true), "the last request ends the run")
+    #expect(requests.last?.arguments["after"] == .integer(2), "from the position it had reached")
     #expect(
       requests.last?.arguments["run"] == requests[1].arguments["run"],
       "the run it ends is the run that was following")
