@@ -71,9 +71,12 @@ import Testing
     let sent = try await send(world, to: "bob", subject: "which")
 
     #expect(sent.status == 2, "a usage error: \(sent.stdout) \(sent.stderr)")
+    let error = try #require(
+      try sent.errorDocument()["error"] as? [String: Any], "an error document")
+    let message = error["message"] as? String ?? ""
     #expect(
-      sent.stderr.contains("fam/bob") && sent.stderr.contains("other/bob"),
-      "both qualified names are listed: \(sent.stderr)")
+      message.contains("fam/bob") && message.contains("other/bob"),
+      "both qualified names are listed: \(message)")
   }
 
   @Test func aQualifiedNameReachesThePeerOfThatFamily() async throws {
