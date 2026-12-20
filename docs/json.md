@@ -105,6 +105,7 @@ line, the second the codes of the service, with the status of their class.
 | `too_many_recipients` | 7 | A message with more distinct recipients than `wire.recipients` |
 | `recipient_inbox_full` | 8 | A recipient already has the most pending deliveries it may have |
 | `too_many_waiters` | 8 | The caller or the service already has the most parked waits allowed |
+| `too_many_followers` | 8 | The caller or the service already has the most runs that follow the event stream allowed |
 | `too_many_connections` | 8 | The service has no free place for the request; try again shortly |
 | `storage_full` | 8 | The storage budget is reached, so `send` is refused |
 | `subject_too_large` | 7 | The subject is longer than `messaging.subject_max` bytes |
@@ -116,6 +117,7 @@ line, the second the codes of the service, with the status of their class.
 | `invalid_value` | 7 | The value is not valid for that setting |
 | `duplicate_mail_id` | 7 | The sender already used this Mail-Id for a message that is still stored |
 | `invalid_mail_id` | 7 | The Mail-Id is not a UUID in the `8-4-4-4-12` form |
+| `position_unknown` | 7 | `events --after` names a position higher than any the store ever gave: the store was replaced or restored from a copy. Start again from the beginning |
 | `internal` | 1 | Anything unexpected |
 
 No code of the command line is spelled like a code of the service, so a script can tell them apart by the name.

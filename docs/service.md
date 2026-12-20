@@ -154,10 +154,12 @@ Each code belongs to one class; the CLI maps the class to its exit status.
 | `too_many_recipients` | invalid input | A message with more distinct recipients than `wire.recipients` |
 | `recipient_inbox_full` | request | A recipient already has `quota.messages.assigned_per_principal` pending deliveries. Nothing is stored and nothing is deleted |
 | `too_many_waiters` | request | The caller or the service already has the most parked waits `limits.waits.principal` / `limits.waits.global` allow |
+| `too_many_followers` | request | The caller or the service already has the most runs that follow the event stream `limits.followers.principal` / `limits.followers.global` allow |
 | `too_many_connections` | request | The service has no free place for the request: the connection came after the places left to agents were taken and the request is not one an owner may make on a reserve place, or no reserve place is free (see [Connections](#connections-and-descriptors)). Nothing was done; try again shortly |
 | `storage_full` | request | The database has reached `storage.refusal_percent` of `storage.budget`, so `send` is refused. Reading, acknowledging, waiting, cleanup and every owner operation keep working; cleanup frees space and the refusal ends by itself |
 | `duplicate_mail_id` | invalid input | The sender already used this `mail_id` for a message that is still stored. Nothing is stored |
 | `invalid_mail_id` | invalid input | `mail_id` is a string that is not a UUID in the `8-4-4-4-12` form. Nothing is stored |
+| `position_unknown` | invalid input | `after` of `events` is higher than any position the store ever gave |
 | `expiry_in_the_past` | invalid input | A grant that has already expired |
 | `scope_not_allowed`, `subject_required`, `subject_not_allowed`, `invalid_value` | invalid input | A setting change the catalog refuses |
 | `internal` | internal | Anything unexpected. The detail goes to the service's standard error, never to the caller |
