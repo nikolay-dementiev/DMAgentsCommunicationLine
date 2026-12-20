@@ -100,24 +100,46 @@ import Testing
         token: token, run: run, after: after, wait: wait, end: end, cancellation: cancellation)
     }
 
-    /// Starts a request on a thread of its own and waits until it is about to park.
+    /// Starts a request on a thread of its own and waits until it is about to park. The thread is
+    /// started at once, not through the task pool, which a loaded test run can keep busy.
     func parked(
       _ token: CredentialToken, run: String = "r1", after: Int64 = 0, wait: TimeInterval = 600,
       cancellation: WaitCancellation = WaitCancellation()
-    ) async -> Task<Result<FollowOutcome, any Error>, Never> {
+    ) async -> ParkedRequest {
       let box = Unchecked(follow)
-      let task = Task {
-        await offPool {
-          Result {
-            try box.value.events(
-              token: token, run: run, after: after, wait: wait, end: false,
-              cancellation: cancellation)
-          }
+      let request = ParkedRequest {
+        Result {
+          try box.value.events(
+            token: token, run: run, after: after, wait: wait, end: false,
+            cancellation: cancellation)
         }
       }
       let entered = await signalled(changes.entered, within: 60)
       #expect(entered, "the request parked")
-      return task
+      return request
+    }
+  }
+
+  /// A request running on a thread of its own.
+  private final class ParkedRequest: @unchecked Sendable {
+    private let done = DispatchSemaphore(value: 0)
+    private var outcome: Result<FollowOutcome, any Error>?
+
+    init(_ work: @escaping @Sendable () -> Result<FollowOutcome, any Error>) {
+      Thread.detachNewThread { [self] in
+        outcome = work()
+        done.signal()
+      }
+    }
+
+    var value: Result<FollowOutcome, any Error> {
+      get async {
+        await offPool {
+          self.done.wait()
+          self.done.signal()
+          return self.outcome ?? .failure(CancellationError())
+        }
+      }
     }
   }
 
@@ -251,8 +273,8 @@ import Testing
   @Test func test_aRunNameOfLettersDigitsHyphenAndUnderscore_isAccepted() throws {
     let rig = try Rig()
 
-    _ = try rig.events(rig.fixture.alphaToken, run: "Run_1-a", wait: 30)
-    _ = try rig.events(rig.fixture.alphaToken, run: String(repeating: "z", count: 64), wait: 30)
+    _ = try rig.events(rig.fixture.alphaToken, run: "Run_1-a", wait: 0.01)
+    _ = try rig.events(rig.fixture.alphaToken, run: String(repeating: "z", count: 64), wait: 0.01)
   }
 
   @Test func test_aNewerRequestOfTheRun_endsTheOlderOne() async throws {
@@ -286,13 +308,13 @@ import Testing
 
   @Test func test_aRunPastThePrincipalLimit_isRefused() throws {
     let rig = try Rig()
-    _ = try rig.events(rig.fixture.alphaToken, run: "r1", wait: 30)
-    _ = try rig.events(rig.fixture.alphaToken, run: "r2", wait: 30)
+    _ = try rig.events(rig.fixture.alphaToken, run: "r1", wait: 0.01)
+    _ = try rig.events(rig.fixture.alphaToken, run: "r2", wait: 0.01)
 
     #expect(throws: EventsError.tooManyFollowers, "the limit is two by default") {
-      _ = try rig.events(rig.fixture.alphaToken, run: "r3", wait: 30)
+      _ = try rig.events(rig.fixture.alphaToken, run: "r3", wait: 0.01)
     }
-    _ = try rig.events(rig.fixture.alphaPeerToken, run: "r1", wait: 30)
+    _ = try rig.events(rig.fixture.alphaPeerToken, run: "r1", wait: 0.01)
     _ = try rig.events(rig.fixture.alphaToken, run: "r3", wait: 0)
   }
 
