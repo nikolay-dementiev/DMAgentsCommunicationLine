@@ -48,9 +48,14 @@ import Testing
     let world = try world()
     _ = await world.run(
       .settings, ["contact", "add", "ann", "alice"], terminal: ScriptedTerminal())
+    let text = await world.run(
+      .settings, ["contact", "add", "alice", "ann"], terminal: ScriptedTerminal())
+    #expect(text.status == 0, "done: \(text.stderr)")
+    #expect(!text.stdout.contains("note:"), "no reminder: \(text.stdout)")
+    _ = await world.run(
+      .settings, ["contact", "remove", "alice", "ann"], terminal: ScriptedTerminal())
     let result = await world.run(
       .settings, ["contact", "add", "alice", "ann", "--json"], terminal: ScriptedTerminal())
-    #expect(result.status == 0, "done: \(result.stderr)")
     let document = try json(result)
     #expect(document["result"] as? String == "added", "the result")
     #expect(document["reciprocal"] as? Bool == true, "ann already lists alice")
@@ -108,6 +113,25 @@ import Testing
     let result = await world.run(
       .settings, ["contact", "add", "alice", "ann"], terminal: ScriptedTerminal())
     #expect(result.status == 1, "the read back failed: \(result.stderr)")
+    #expect(world.masterBytes == before, "the master is as it was")
+  }
+
+  @Test func aViewScriptThatPrintsADocumentWithoutTheContactRollsTheChangeBack() async throws {
+    let world = try world()
+    let document = """
+      {"version":1,"agent":"alice","family":"fam","mode":"commline","state_dir":"/x","file":null,
+      "commline":{"binary":"/x/c","store":"/x/s","principal_id":"pid-alice","token_file":"/x/t"},
+      "peers":[]}
+      """
+    let script = "\(world.settingsDir)/agents_settings_alice.sh"
+    try "#!/bin/bash\ncat <<'EOF'\n\(document)\nEOF\n".write(
+      toFile: script, atomically: true, encoding: .utf8)
+    try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: script)
+    let before = world.masterBytes
+    let result = await world.run(
+      .settings, ["contact", "add", "alice", "ann"], terminal: ScriptedTerminal())
+    #expect(result.status == 1, "the script does not show ann: \(result.stderr)")
+    #expect(result.stderr.contains("readback_mismatch"), "named by its code: \(result.stderr)")
     #expect(world.masterBytes == before, "the master is as it was")
   }
 }
