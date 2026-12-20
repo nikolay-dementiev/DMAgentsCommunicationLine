@@ -7,7 +7,7 @@ import Testing
 @Suite struct ContactToolTests {
   /// The kit fixture plus a second family `other` with the agent `ann`.
   private func world() throws -> ToolWorld {
-    try ToolWorld { value in
+    let world = try ToolWorld { value in
       var families = value["families"] as? [String: Any] ?? [:]
       families["other"] = ["quiet_window_s": 600]
       value["families"] = families
@@ -15,6 +15,10 @@ import Testing
       agents["ann"] = ContactsFixture.foreign("ann", from: agents)
       value["agents"] = agents
     }
+    let path = "\(world.settingsDir)/agents_settings_ann.sh"
+    try ViewScript.text(agent: "ann").write(toFile: path, atomically: true, encoding: .utf8)
+    try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: path)
+    return world
   }
 
   private func contacts(_ world: ToolWorld, _ agent: String = "alice") throws -> [String] {
