@@ -113,6 +113,18 @@ import Testing
     #expect(page.names.count == 2, "only the principals of the page")
   }
 
+  @Test func test_page_namesTheRecipientOfAnAcknowledgementOnAPageOfItsOwn() throws {
+    let fixture = try MessagingFixture()
+    let id = try fixture.mail(from: fixture.alphaToken, to: fixture.alphaPeer, "one")
+    try fixture.messages.acknowledge(token: fixture.alphaPeerToken, messageID: id)
+
+    let page = try service(fixture).page(token: fixture.alphaToken, after: 1)
+
+    #expect(positions(page) == [2], "the acknowledgement only")
+    #expect(page.names[fixture.alphaPeer.id]?.name == "alpha peer", "its recipient is named")
+    #expect(page.names[fixture.alpha.id]?.name == "alpha", "and the sender of the message")
+  }
+
   @Test func test_page_afterTheHighestPositionIsTheCaughtUpPosition_andHigherIsUnknown() throws {
     let fixture = try MessagingFixture()
     let empty = try service(fixture).page(token: fixture.alphaToken, after: 0)
@@ -168,5 +180,84 @@ import Testing
 
     #expect(page.events.isEmpty, "a message without deliveries is on its way out of the store")
     #expect(page.through == 2, "and its positions were looked at")
+  }
+
+  /// The real event store, with a closure that runs between the scan of a page and the load of its
+  /// bodies: the moment retention can remove a message.
+  private final class RetentionBetween: EventStore {
+    let base: SQLiteEventStore
+    var afterScan: (() throws -> Void)?
+
+    init(base: SQLiteEventStore) { self.base = base }
+
+    func scan(after position: Int64, limit: Int) throws -> EventScan {
+      let scan = try base.scan(after: position, limit: limit)
+      try afterScan?()
+      return scan
+    }
+
+    func bodies(ofMessages sequences: [Int64]) throws -> [Int64: String] {
+      try base.bodies(ofMessages: sequences)
+    }
+
+    func names(of principals: Set<PrincipalID>) throws -> [PrincipalID: PrincipalName] {
+      try base.names(of: principals)
+    }
+  }
+
+  @Test func test_page_dropsAMessageThatWasDeletedAfterTheScan() throws {
+    let fixture = try MessagingFixture()
+    try fixture.mail(from: fixture.alphaToken, to: fixture.alphaPeer, "one")
+    try fixture.mail(from: fixture.alphaToken, to: fixture.alphaPeer, "two")
+    let store = RetentionBetween(base: SQLiteEventStore(store: fixture.identity.store))
+    let raw = try fixture.identity.raw()
+    store.afterScan = {
+      try raw.execute(
+        "UPDATE deliveries SET state = 'acknowledged', acknowledged_at_ms = 1 "
+          + "WHERE message_seq = 1; DELETE FROM deliveries WHERE message_seq = 1; "
+          + "DELETE FROM messages WHERE seq = 1")
+    }
+    let sut = EventService(
+      store: store, rights: SQLiteRightsStore(store: fixture.identity.store),
+      authenticator: fixture.identity.service, clock: fixture.clock, frameBytes: 2_097_152)
+
+    let page = try sut.page(token: fixture.alphaToken, after: 0)
+
+    #expect(positions(page) == [2], "the message that is gone is no event, no empty body")
+  }
+
+  @Test(arguments: [(body: 100, subject: 1), (body: 1, subject: 100)])
+  func test_page_countsTheWorstCaseEscapingOfTextAgainstTheFrame(size: (body: Int, subject: Int))
+    throws
+  {
+    let fixture = try MessagingFixture()
+    for _ in 1...2 {
+      _ = try fixture.messages.send(
+        token: fixture.alphaToken, to: [fixture.alphaPeer.id],
+        subject: String(repeating: "s", count: size.subject),
+        body: String(repeating: "x", count: size.body))
+    }
+    // 100 bytes of body would be 600 in the frame at worst: two messages do not fit this room,
+    // but would if the text were counted as it is.
+    let small = service(fixture, frameBytes: 65_536 + 5_000)
+
+    let page = try small.page(token: fixture.alphaToken, after: 0)
+
+    #expect(positions(page) == [1], "one message of 100 bytes fills the room at its worst")
+  }
+
+  @Test func test_page_cutByTheFrame_continuesAfterTheEventsItSkippedOnTheWay() throws {
+    let fixture = try MessagingFixture()
+    try fixture.mail(from: fixture.alphaToken, to: fixture.alphaPeer, "one")
+    try fixture.mail(from: fixture.alphaPeerToken, to: fixture.alphaHead, "hidden from alpha")
+    try fixture.mail(from: fixture.alphaToken, to: fixture.alphaPeer, "three")
+    let small = service(fixture, frameBytes: 65_536 + 3_000)
+
+    let first = try small.page(token: fixture.alphaToken, after: 0)
+
+    #expect(positions(first) == [1], "only the first message fits")
+    #expect(
+      first.through == 2,
+      "the position of the hidden message was looked at too, so the next page need not")
   }
 }
