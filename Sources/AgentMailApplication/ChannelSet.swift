@@ -2,12 +2,15 @@ import AgentMailDomain
 
 public enum SendError: Error, Equatable, CustomStringConvertible {
   case unknownPeer(String)
+  case ambiguousPeer(String, [String])
   case unknownMailID(String)
   case outboxUnavailable(String)
 
   public var description: String {
     switch self {
     case .unknownPeer(let name): return "unknown recipient: \(name)"
+    case .ambiguousPeer(let name, let options):
+      return "recipient \(name) is ambiguous: write one of \(options.joined(separator: ", "))"
     case .unknownMailID(let id): return "no outbox record for \(id)"
     case .outboxUnavailable(let reason): return "outbox unavailable: \(reason)"
     }
@@ -56,9 +59,7 @@ public struct ChannelSet: Sendable {
   public func send(
     to name: String, tag: String, subject: String, body: String, mailID: String
   ) async throws -> SendReport {
-    guard let peer = peers.first(where: { $0.name == name }) else {
-      throw SendError.unknownPeer(name)
-    }
+    let peer = try peer(named: name)
     let mode = routeOverride ?? peer.mode ?? .file
     let route = RouteTable.route(for: mode)
     let record = OutboxRecord(
@@ -80,10 +81,17 @@ public struct ChannelSet: Sendable {
       throw SendError.outboxUnavailable("\(error)")
     }
     guard let record = stored else { throw SendError.unknownMailID(mailID) }
-    guard let peer = peers.first(where: { $0.name == record.to }) else {
-      throw SendError.unknownPeer(record.to)
+    return try await deliver(record, to: try peer(named: record.to), refused: refused)
+  }
+
+  /// The name is what the sender wrote after `--to`, kept in the outbox record so a resend finds
+  /// the same peer again.
+  private func peer(named name: String) throws -> Peer {
+    switch Peer.resolve(name, among: peers) {
+    case .found(let peer): return peer
+    case .unknown: throw SendError.unknownPeer(name)
+    case .ambiguous(let options): throw SendError.ambiguousPeer(name, options)
     }
-    return try await deliver(record, to: peer, refused: refused)
   }
 
   // MARK: - Delivery

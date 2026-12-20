@@ -25,7 +25,8 @@ extension AgentMailApp {
 
   func sendFailure(_ error: SendError, json: Bool) -> RunResult {
     switch error {
-    case .unknownPeer: return fail("usage", "\(error)", status: .usage, json: json)
+    case .unknownPeer, .ambiguousPeer:
+      return fail("usage", "\(error)", status: .usage, json: json)
     case .unknownMailID: return fail("unknown_mail_id", "\(error)", status: .failed, json: json)
     case .outboxUnavailable:
       return fail("outbox_unavailable", "\(error)", status: .failed, json: json)

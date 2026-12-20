@@ -61,8 +61,11 @@ extension AgentMailApp {
     _ context: Context, to: String, tag: String, subject: String, bodyFile: String
   ) async throws -> RunResult {
     let json = context.invocation.json
-    guard let peer = context.settings.peers.first(where: { $0.name == to }) else {
-      return fail("usage", "unknown recipient: \(to)", status: .usage, json: json)
+    let peer: Peer
+    switch Peer.resolve(to, among: context.settings.peers) {
+    case .found(let found): peer = found
+    case .unknown: return sendFailure(.unknownPeer(to), json: json)
+    case .ambiguous(let options): return sendFailure(.ambiguousPeer(to, options), json: json)
     }
     let body: String
     do {
