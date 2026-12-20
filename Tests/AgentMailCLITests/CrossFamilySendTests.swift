@@ -1,0 +1,102 @@
+import AgentMailTestSupport
+import Foundation
+import Testing
+
+/// The facade reaches the agents of its settings document: the family and, since the address book
+/// can hold contacts, agents of another family. The service rule below it stays family-wide.
+@Suite(.serialized, .timeLimit(.minutes(10))) struct CrossFamilySendTests {
+  private func plantPeers(_ world: World, _ extra: [[String: Any]]) throws {
+    let path = world.folder.file("docs/alice.json")
+    let data = try Data(contentsOf: URL(fileURLWithPath: path))
+    var document = try #require(
+      try JSONSerialization.jsonObject(with: data) as? [String: Any], "the settings document")
+    let family = document["family"] as? String ?? ""
+    var peers = (document["peers"] as? [[String: Any]] ?? []).map { peer -> [String: Any] in
+      var copy = peer
+      copy["family"] = family
+      return copy
+    }
+    peers.append(contentsOf: extra)
+    document["peers"] = peers
+    try JSONSerialization.data(withJSONObject: document, options: [.sortedKeys])
+      .write(to: URL(fileURLWithPath: path))
+  }
+
+  private func contact(_ agent: CommlineTestService.Agent, name: String? = nil) -> [String: Any] {
+    [
+      "name": name ?? agent.name, "family": "other", "principal_id": agent.principalID,
+      "mode": "commline",
+    ]
+  }
+
+  private func send(_ world: World, to name: String, subject: String) async throws -> Outcome {
+    try await world.run(
+      [
+        "--as", "alice", "--json", "send", "--to", name, "--tag", "T", "--subject", subject,
+        "--body-file", "-",
+      ], stdin: "body\n")
+  }
+
+  @Test func aContactOfAnotherFamilyGetsTheMailWhenAnOwnerRuleAllowsIt() async throws {
+    let world = try await World()
+    let carol = try await world.service.addAgent(family: "other", name: "carol")
+    try plantPeers(world, [contact(carol)])
+    let rule = try await world.service.run(["rule", "add", "fam", "other"])
+    #expect(rule.status == 0, "the owner lets family fam write to family other: \(rule.stderr)")
+
+    let sent = try await send(world, to: "carol", subject: "crossing")
+
+    #expect(sent.status == 0, "delivered through commline: \(sent.stdout) \(sent.stderr)")
+    let inbox = try await world.service.run(["inbox"], as: carol)
+    #expect(inbox.stdout.contains("crossing"), "carol holds the mail: \(inbox.stdout)")
+  }
+
+  @Test func withoutAnOwnerRuleTheServiceStillRefusesAnotherFamily() async throws {
+    let world = try await World()
+    let carol = try await world.service.addAgent(family: "other", name: "carol")
+    try plantPeers(world, [contact(carol)])
+
+    let sent = try await send(world, to: "carol", subject: "refused")
+
+    #expect(sent.status != 0, "the family-wide rule below the address book still holds")
+    let inbox = try await world.service.run(["inbox"], as: carol)
+    #expect(!inbox.stdout.contains("refused"), "nothing reached carol: \(inbox.stdout)")
+  }
+
+  @Test func aNameThatTwoFamiliesShareIsAUsageErrorThatListsBothWaysToWriteIt() async throws {
+    let world = try await World()
+    let other = try await world.service.addAgent(family: "other", name: "bob2")
+    try plantPeers(world, [contact(other, name: "bob")])
+
+    let sent = try await send(world, to: "bob", subject: "which")
+
+    #expect(sent.status == 2, "a usage error: \(sent.stdout) \(sent.stderr)")
+    #expect(
+      sent.stderr.contains("fam/bob") && sent.stderr.contains("other/bob"),
+      "both qualified names are listed: \(sent.stderr)")
+  }
+
+  @Test func aQualifiedNameReachesThePeerOfThatFamily() async throws {
+    let world = try await World()
+    let other = try await world.service.addAgent(family: "other", name: "bob2")
+    try plantPeers(world, [contact(other, name: "bob")])
+    _ = try await world.service.run(["rule", "add", "fam", "other"])
+
+    let sent = try await send(world, to: "other/bob", subject: "qualified")
+
+    #expect(sent.status == 0, "delivered: \(sent.stdout) \(sent.stderr)")
+    let inbox = try await world.service.run(["inbox"], as: other)
+    #expect(inbox.stdout.contains("qualified"), "the peer of family other holds it")
+    let family = try await world.service.run(["inbox"], as: world.bob)
+    #expect(!family.stdout.contains("qualified"), "and the bob of family fam does not")
+  }
+
+  @Test func anAgentThatIsNotInTheAddressBookIsStillRefused() async throws {
+    let world = try await World()
+    _ = try await world.service.addAgent(family: "other", name: "carol")
+
+    let sent = try await send(world, to: "carol", subject: "nobody")
+
+    #expect(sent.status == 2, "unknown recipient is a usage error: \(sent.stderr)")
+  }
+}
