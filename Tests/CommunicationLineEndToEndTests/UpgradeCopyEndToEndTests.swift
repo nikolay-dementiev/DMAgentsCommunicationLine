@@ -6,7 +6,8 @@ import Testing
 /// temporary home with a real service. The page's lines that start a program of this package
 /// (`commline uninstall`, `install`) are done through the installer of the world instead.
 @Suite(.timeLimit(.minutes(10))) struct UpgradeCopyEndToEndTests {
-  private func shellBlocks() throws -> [[String]] {
+  /// Each fenced block of the section as the one command a person pastes: its lines, joined.
+  private func shellBlocks() throws -> [String] {
     let page = URL(fileURLWithPath: #filePath)
       .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
       .appendingPathComponent("docs/install.md")
@@ -18,7 +19,7 @@ import Testing
     return stride(from: 1, to: parts.count, by: 2).map { index in
       parts[index].split(separator: "\n").map {
         String($0).trimmingCharacters(in: .whitespaces)
-      }.filter { !$0.isEmpty }
+      }.filter { !$0.isEmpty }.joined(separator: "\n")
     }
   }
 
@@ -54,15 +55,23 @@ import Testing
     let home = world.home.path
 
     // The copy, while the service runs and holds the message in its log.
-    for line in copy {
-      let ran = try await shell(line, home: home)
-      #expect(ran.status == 0, "\(line) -> \(ran.out)")
-    }
+    let made = try await shell(copy, home: home)
+    #expect(made.status == 0, "the copy block -> \(made.out)")
+    #expect(
+      made.out.hasSuffix("ok\n10") || made.out.hasSuffix("ok\n11"), "the check line: \(made.out)")
     let backup = "\(home)/commline-backup/commline.sqlite"
+    let copied = try Data(contentsOf: URL(fileURLWithPath: backup))
     #expect(try await messageCount(in: backup, home: home) == "1", "the copy holds the message")
     let mode = try FileManager.default.attributesOfItem(
       atPath: "\(home)/commline-backup")[.posixPermissions]
     #expect(mode as? Int == 0o700, "the folder of the copy is private")
+
+    // Run again, as a person does after a doubtful upgrade: it stops and the copy is as it was.
+    let again = try await shell(copy, home: home)
+    #expect(again.status != 0, "a second run of the copy block fails")
+    #expect(
+      try Data(contentsOf: URL(fileURLWithPath: backup)) == copied,
+      "the copy is byte for byte the same")
 
     // Mail after the copy, then the way back.
     let second = try await world.run(
@@ -70,10 +79,11 @@ import Testing
       tokenFile: alice.tokenFile)
     #expect(second.status == 0, "the second message is sent: \(second.err)")
     _ = try await world.uninstall(deleteData: false)
-    for line in back {
-      let ran = try await shell(line, home: home)
-      #expect(ran.status == 0, "\(line) -> \(ran.out)")
-    }
+    let restoredRun = try await shell(back, home: home)
+    #expect(restoredRun.status == 0, "the way-back block -> \(restoredRun.out)")
+    let backAgain = try await shell(back, home: home)
+    #expect(
+      backAgain.status != 0, "a second run of the way-back block fails before it moves anything")
 
     let store = world.layout.storeFolder.path
     let names = try FileManager.default.contentsOfDirectory(atPath: store)
