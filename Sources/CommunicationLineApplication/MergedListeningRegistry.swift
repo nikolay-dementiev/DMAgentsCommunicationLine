@@ -11,7 +11,11 @@ public struct MergedListeningRegistry: ListeningRegistry {
     self.registries = registries
   }
 
-  public func listeningSince(_ principal: PrincipalID) -> Date? { nil }
+  public func listeningSince(_ principal: PrincipalID) -> Date? {
+    registries.compactMap { $0.listeningSince(principal) }.min()
+  }
 
-  public func listeningPrincipals() -> Set<PrincipalID> { [] }
+  public func listeningPrincipals() -> Set<PrincipalID> {
+    registries.reduce(into: Set<PrincipalID>()) { $0.formUnion($1.listeningPrincipals()) }
+  }
 }
