@@ -15,6 +15,7 @@ public struct SignallingMessageStore: MessageStore {
 
   public func send(_ message: OutgoingMessage, authorize: (SendContext) throws -> Void) throws {
     try base.send(message, authorize: authorize)
+    changes.signal()
   }
 
   public func message(id: MessageID) throws -> StoredMessage? { try base.message(id: id) }
@@ -29,5 +30,9 @@ public struct SignallingMessageStore: MessageStore {
 
   public func acknowledge(messageID: MessageID, recipient: PrincipalID, at instant: Date) throws
     -> AcknowledgeOutcome
-  { try base.acknowledge(messageID: messageID, recipient: recipient, at: instant) }
+  {
+    let outcome = try base.acknowledge(messageID: messageID, recipient: recipient, at: instant)
+    if outcome == .acknowledged { changes.signal() }
+    return outcome
+  }
 }

@@ -13,7 +13,13 @@ public final class InProcessChangeSignal: ChangeSignal, @unchecked Sendable {
   /// Blocks until `satisfied`, given the number of waits parked now, is true; false when `limit`
   /// passes first. `satisfied` runs under this type's lock and must not call back into it.
   package func waitForPark(upTo limit: TimeInterval, until satisfied: (Int) -> Bool) -> Bool {
-    false
+    let deadline = Date().addingTimeInterval(limit)
+    return condition.withLock {
+      while !satisfied(parked) {
+        guard condition.wait(until: deadline) else { return false }
+      }
+      return true
+    }
   }
 
   /// Ends every parked wait as timed out and makes later waits return at once. Called when the
@@ -26,14 +32,37 @@ public final class InProcessChangeSignal: ChangeSignal, @unchecked Sendable {
   }
 
   public func ticket() -> ArrivalTicket {
-    ArrivalTicket(value: 0)
+    condition.withLock { ArrivalTicket(value: generation) }
   }
 
-  public func signal() {}
+  public func signal() {
+    condition.withLock {
+      generation += 1
+      condition.broadcast()
+    }
+  }
 
   public func wait(
     since ticket: ArrivalTicket, timeout: TimeInterval, cancellation: WaitCancellation?
   ) -> ArrivalResult {
-    .timedOut
+    // A cancellation wakes the condition, not a wait of its own: every parked wait looks at its own
+    // token and goes back to sleep unless it is the one that was cancelled.
+    cancellation?.onCancel { [condition] in
+      condition.withLock { condition.broadcast() }
+    }
+    let deadline = Date().addingTimeInterval(timeout)
+    return condition.withLock {
+      parked += 1
+      condition.broadcast()
+      defer { parked -= 1 }
+      while generation == ticket.value {
+        if isClosed || cancellation?.isCancelled == true { return .timedOut }
+        // `wait(until:)` returns false once the deadline has passed.
+        guard condition.wait(until: deadline) else {
+          return generation == ticket.value ? .timedOut : .signalled
+        }
+      }
+      return .signalled
+    }
   }
 }
