@@ -70,6 +70,8 @@ public struct RequestDispatcher: @unchecked Sendable {
   let caller: CallerService
   let presence: PresenceService
   let follow: EventFollowService
+  /// The largest frame the service writes; an `events` answer is cut to fit it.
+  let frameMaximum: Int
   private let transactions: any TransactionRunner
   let reporter: any FailureReporter
 
@@ -77,9 +79,10 @@ public struct RequestDispatcher: @unchecked Sendable {
     identity: IdentityService, rights: RightsService, settings: SettingsService,
     messages: MessageService, activity: ActivityService, cleanup: CleanupRunner,
     health: HealthService, directory: DirectoryService, caller: CallerService,
-    presence: PresenceService, follow: EventFollowService, transactions: any TransactionRunner,
-    reporter: any FailureReporter
+    presence: PresenceService, follow: EventFollowService, frameMaximum: Int,
+    transactions: any TransactionRunner, reporter: any FailureReporter
   ) {
+    self.frameMaximum = frameMaximum
     self.follow = follow
     self.directory = directory
     self.caller = caller
@@ -126,7 +129,7 @@ public struct RequestDispatcher: @unchecked Sendable {
           token: try token(of: request), arguments: arguments,
           cancellation: cancellation ?? WaitCancellation())
         if outcome.startedRun { recordOutcomeOfFinishedWork(actor: actor, operation: operation) }
-        result = WireMapping.eventPage(outcome.page)
+        result = WireMapping.eventPage(try fitted(outcome.page))
       } else if operation == .healthCleanup {
         // Not inside a transaction of the request: cleanup commits on its own and records itself.
         result = try perform(operation, request: request, arguments: arguments)

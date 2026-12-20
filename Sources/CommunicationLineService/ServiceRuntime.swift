@@ -120,7 +120,7 @@ public final class ServiceRuntime {
           authenticator: identity, clock: clock, frameBytes: frameMaximum),
         changes: changes, leases: followers, settings: settings, authenticator: identity,
         clock: clock),
-      transactions: transactions, reporter: reporter)
+      frameMaximum: frameMaximum, transactions: transactions, reporter: reporter)
     return ServiceRuntime(
       dispatcher: dispatcher, frameMaximum: frameMaximum,
       cleanupInterval: try positiveSeconds("cleanup.interval", settings), cleanup: cleanup,

@@ -40,6 +40,11 @@ public enum ErrorMapping {
     case .tooManyFollowers: return (.tooManyFollowers, "too many runs follow the event stream")
     case .invalidRun:
       return (.badRequest, "run must be 1 to 64 letters, digits, hyphens or underscores")
+    case .frameTooLarge(let position, let limit):
+      return (
+        .frameTooLarge,
+        "the event at position \(position) does not fit one frame of \(limit) bytes: raise service.frame_max above \(limit) to read it"
+      )
     }
   }
 

@@ -170,6 +170,22 @@ import Testing
     #expect(page.through == 1, "and the page ends with it")
   }
 
+  @Test func test_prefix_keepsTheFirstEventsTheirNamesAndEndsBeforeTheNext() throws {
+    let fixture = try MessagingFixture()
+    try fixture.mail(from: fixture.alphaToken, to: fixture.alphaPeer, "one")
+    try fixture.mail(from: fixture.alphaToken, to: fixture.alphaHead, "two")
+    let page = try service(fixture).page(token: fixture.alphaToken, after: 0)
+
+    let cut = page.prefix(1)
+
+    #expect(positions(cut) == [1], "the first event only")
+    #expect(cut.through == 1, "the page ends before the event that was cut off")
+    #expect(
+      Set(cut.names.keys) == [fixture.alpha.id, fixture.alphaPeer.id],
+      "only the principals of the kept event are named")
+    #expect(page.prefix(2) == page, "a prefix of every event is the page itself")
+  }
+
   @Test func test_page_skipsAMessageThatRetentionIsRemoving() throws {
     let fixture = try MessagingFixture()
     let id = try fixture.mail(from: fixture.alphaToken, to: fixture.alphaPeer, "old")

@@ -12,6 +12,9 @@ public enum EventsError: Error, Equatable {
   /// The run name is empty, longer than 64 characters or holds a character outside letters, digits,
   /// hyphen and underscore.
   case invalidRun
+  /// One event alone is larger than a frame of `limit` bytes (`service.frame_max`), so no run can
+  /// pass `position`.
+  case frameTooLarge(position: Int64, limit: Int)
 }
 
 /// An event the caller may read, with everything its line needs.
@@ -27,6 +30,14 @@ public struct ReadableEvent: Equatable, Sendable {
   public init(position: Int64, content: Content) {
     self.position = position
     self.content = content
+  }
+
+  /// The principals whose names the line of this event shows.
+  public var involved: [PrincipalID] {
+    switch content {
+    case .message(let message): return [message.sender] + message.recipients
+    case .acknowledged(let recipient, _, let message): return [message.sender, recipient]
+    }
   }
 }
 
@@ -48,6 +59,17 @@ public struct EventPage: Equatable, Sendable {
     self.names = names
     self.through = through
     self.head = head
+  }
+
+  /// The first `count` events and the names they need. The page ends before the next event, so
+  /// the caller's next page starts with it.
+  public func prefix(_ count: Int) -> EventPage {
+    guard count < events.count else { return self }
+    let kept = Array(events.prefix(count))
+    let ids = Set(kept.flatMap(\.involved))
+    return EventPage(
+      events: kept, names: names.filter { ids.contains($0.key) },
+      through: events[count].position - 1, head: head)
   }
 }
 
@@ -160,17 +182,6 @@ public struct EventService {
   }
 
   private func names(of events: [ReadableEvent]) throws -> [PrincipalID: PrincipalName] {
-    var ids = Set<PrincipalID>()
-    for event in events {
-      switch event.content {
-      case .message(let message):
-        ids.insert(message.sender)
-        ids.formUnion(message.recipients)
-      case .acknowledged(let recipient, _, let message):
-        ids.insert(message.sender)
-        ids.insert(recipient)
-      }
-    }
-    return try store.names(of: ids)
+    try store.names(of: Set(events.flatMap(\.involved)))
   }
 }
