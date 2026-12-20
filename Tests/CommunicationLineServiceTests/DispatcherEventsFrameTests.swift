@@ -9,6 +9,7 @@ import Testing
 struct DispatcherEventsFrameTests {
   private struct World {
     let fixture: ServiceFixture
+    let owner: String
     /// A second runtime on the same store, opened after the frame setting was lowered.
     let narrow: ServiceRuntime
     let frame: Int
@@ -34,7 +35,7 @@ struct DispatcherEventsFrameTests {
     #expect(setting.failure == nil, "the frame setting is accepted")
     let narrow = try ServiceRuntime.open(storeFolder: fixture.folder, clock: fixture.clock)
     return World(
-      fixture: fixture, narrow: narrow, frame: frame, sender: enrolled[0],
+      fixture: fixture, owner: owner, narrow: narrow, frame: frame, sender: enrolled[0],
       recipients: enrolled.dropFirst().map(\.id))
   }
 
@@ -111,6 +112,52 @@ struct DispatcherEventsFrameTests {
     #expect(
       second.failure?.message.contains("service.frame_max") == true,
       "and the setting to raise: \(second.failure?.message ?? "")")
+  }
+
+  @Test func test_events_theRefusalNamesTheEvent_notTheEndOfThePage() throws {
+    let world = try makeWorld(frame: 4_096, agents: 2)
+    #expect(send(world, body: String(repeating: "x", count: 8_000)).failure == nil, "a big one")
+    let outsiderA = try world.fixture.enrol(owner: world.owner, family: "G", name: "ga")
+    let outsiderB = try world.fixture.enrol(owner: world.owner, family: "G", name: "gb")
+    let hidden = world.fixture.call(
+      "send", token: outsiderA.token,
+      [
+        "to": .array([.string(outsiderB.id)]), "subject": .string("s"),
+        "body": .string("not for the reader"),
+      ])
+    #expect(hidden.failure == nil, "a mail that the reader may not read follows the big one")
+
+    let refused = events(world, after: 0)
+
+    #expect(
+      refused.failure?.message.contains("position 1") == true,
+      "the event that does not fit, not the position where the page would end: \(refused.failure?.message ?? "")"
+    )
+  }
+
+  @Test func test_events_aFirstEventThatDoesNotFit_leavesOnlytheRefusalInTheActivityLog() throws {
+    let world = try makeWorld(frame: 4_096, agents: 2)
+    #expect(send(world, body: String(repeating: "x", count: 8_000)).failure == nil, "a big one")
+
+    let refused = world.narrow.dispatcher.handle(
+      WireRequest(
+        token: world.sender.token, operation: "events",
+        arguments: ["after": .integer(0), "run": .string("r1"), "wait": .integer(1)]))
+    let log = world.fixture.call("activity.list", token: world.owner, ["limit": .integer(50)])
+
+    #expect(refused.failure?.code == .frameTooLarge, "the refusal")
+    guard case .object(let fields)? = log.result, case .array(let records)? = fields["records"]
+    else {
+      Issue.record("the log is not a list: \(log)")
+      return
+    }
+    let outcomes = records.compactMap { record -> String? in
+      guard case .object(let row) = record, case .string("events")? = row["operation"],
+        case .string(let outcome)? = row["outcome"]
+      else { return nil }
+      return outcome
+    }
+    #expect(outcomes == ["frame_too_large"], "one record, the refusal, and no ok before it")
   }
 
   @Test func test_events_aBodyOfManyZeroBytes_isAnsweredWithTheDefaultFrame() throws {
