@@ -72,7 +72,8 @@ private struct World {
       channels: [file, commline], peers: [],
       outbox: JSONOutbox(directory: folder.file("o")),
       ledger: JSONLLedger(path: folder.file("l.jsonl"), lockPath: folder.file("l.lock")),
-      events: events, clock: Clock1(), timeout: .seconds(hangGuard))
+      events: events, clock: Clock1(), timeout: .seconds(hangGuard), family: nil
+    )
     return Waiter(
       set: set, source: commline, lock: FlockWaiterLock(path: folder.file("waiter.lock")),
       state: JSONChannelStateStore(path: folder.file("channel-state.json")), events: events,

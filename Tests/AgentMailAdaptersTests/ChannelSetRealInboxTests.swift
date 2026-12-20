@@ -59,7 +59,8 @@ private struct World {
       outbox: JSONOutbox(directory: folder.file("alice/outbox")),
       ledger: JSONLLedger(
         path: folder.file("alice/ledger.jsonl"), lockPath: folder.file("alice/l.lock")),
-      events: Events(), clock: Clock1(), timeout: .seconds(hangGuard))
+      events: Events(), clock: Clock1(), timeout: .seconds(hangGuard), family: nil
+    )
     _ = try await set.send(to: "bob", tag: "INFO", subject: "Hi", body: "hello bob", mailID: mailID)
   }
 
@@ -68,7 +69,9 @@ private struct World {
     return ChannelSet(
       channels: [file(role: "BETA", peers: peers), commline(bob, peers: peers)], peers: peers,
       outbox: JSONOutbox(directory: folder.file("bob/outbox")),
-      ledger: bobLedger, events: events ?? bobEvents, clock: Clock1(), timeout: .seconds(hangGuard))
+      ledger: bobLedger, events: events ?? bobEvents, clock: Clock1(), timeout: .seconds(hangGuard),
+      family: nil
+    )
   }
 
   var bobLedger: JSONLLedger {

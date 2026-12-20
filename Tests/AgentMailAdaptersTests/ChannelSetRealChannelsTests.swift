@@ -51,7 +51,8 @@ private struct World {
       ledger: JSONLLedger(
         path: folder.file("state/ledger.jsonl"), lockPath: folder.file("state/ledger.lock")),
       events: events,
-      clock: Clock1(), timeout: .seconds(hangGuard))
+      clock: Clock1(), timeout: .seconds(hangGuard), family: nil
+    )
   }
 
   func send(_ set: ChannelSet) async throws -> SendReport {

@@ -19,7 +19,8 @@ import Testing
       channels: [makeChannel(folder, role: "GAMMA")], peers: [alice, bob],
       outbox: JSONOutbox(directory: folder.file("o")),
       ledger: JSONLLedger(path: folder.file("l.jsonl"), lockPath: folder.file("l.lock")),
-      events: Events(), clock: Clock(), timeout: .seconds(hangGuard))
+      events: Events(), clock: Clock(), timeout: .seconds(hangGuard), family: nil
+    )
   }
 
   private func send(from role: String, _ id: String = idA) async throws -> DeliveryResult {

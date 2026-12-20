@@ -94,7 +94,7 @@ private func makeSet(
   ChannelSet(
     channels: channels, peers: [peer(mode)], outbox: outbox, ledger: EmptyLedger(), events: events,
     clock: FixedClock(),
-    timeout: timeout, routeOverride: routeOverride, timer: timer)
+    timeout: timeout, routeOverride: routeOverride, family: nil, timer: timer)
 }
 
 private func send(_ set: ChannelSet) async throws -> SendReport {
@@ -323,7 +323,7 @@ private func twoBobs(channel: FakeChannel, outbox: MemoryOutbox = MemoryOutbox()
       Peer(name: "bob", role: nil, principalID: "pid-bob-fam", mode: .commline, family: "fam"),
       Peer(name: "bob", role: nil, principalID: "pid-bob-other", mode: .commline, family: "other"),
     ], outbox: outbox, ledger: EmptyLedger(), events: MemoryEvents(), clock: FixedClock(),
-    timeout: .seconds(600))
+    timeout: .seconds(600), routeOverride: nil, family: "fam")
 }
 
 @Suite(.timeLimit(.minutes(10))) struct ChannelSetPeerChoiceTests {

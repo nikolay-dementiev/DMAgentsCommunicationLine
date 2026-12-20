@@ -35,7 +35,7 @@ public struct ChannelSet: Sendable {
   public init(
     channels: [any Channel], peers: [Peer], outbox: any Outbox, ledger: any Ledger,
     events: any EventLog, clock: any WallClock, timeout: Duration, routeOverride: Mode? = nil,
-    family: String? = nil
+    family: String?
   ) {
     self.init(
       channels: channels, peers: peers, outbox: outbox, ledger: ledger, events: events,
@@ -46,7 +46,7 @@ public struct ChannelSet: Sendable {
   package init(
     channels: [any Channel], peers: [Peer], outbox: any Outbox, ledger: any Ledger,
     events: any EventLog, clock: any WallClock, timeout: Duration, routeOverride: Mode? = nil,
-    family: String? = nil,
+    family: String?,
     timer: @escaping @Sendable (Duration) async throws -> Void
   ) {
     self.timer = timer

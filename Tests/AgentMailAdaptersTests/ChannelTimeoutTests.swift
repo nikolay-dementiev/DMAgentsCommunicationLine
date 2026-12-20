@@ -112,7 +112,8 @@ private final class AnsweringChannel: Channel, @unchecked Sendable {
       channels: [file, commline], peers: peers,
       outbox: JSONOutbox(directory: folder.file("o")),
       ledger: JSONLLedger(path: folder.file("l.jsonl"), lockPath: folder.file("l.lock")),
-      events: Events(), clock: Clock1(), timeout: .seconds(60), timer: limits.sleep(for:))
+      events: Events(), clock: Clock1(), timeout: .seconds(60), family: nil,
+      timer: limits.sleep(for:))
 
     let listing = Task { try await set.inbox() }
     // The limit ends once the program is hanging and the file channel has answered, so the one
