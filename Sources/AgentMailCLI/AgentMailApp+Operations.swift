@@ -200,7 +200,8 @@ extension AgentMailApp {
 
   func readBody(_ path: String) throws -> String {
     let data = path == "-" ? readStdin() : try Data(contentsOf: URL(fileURLWithPath: path))
-    guard let text = String(data: data, encoding: .utf8) else {
+    // Not `String(data:encoding:)`: it drops a leading byte order mark, and a body is kept byte for byte.
+    guard let text = String(validating: data, as: UTF8.self) else {
       throw UsageError("the body is not valid UTF-8")
     }
     return text
