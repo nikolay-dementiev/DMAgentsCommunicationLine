@@ -33,7 +33,7 @@ The message is for a person.
 | Code | Status | Meaning |
 |---|---|---|
 | `ambiguous_key` | 2 | Several senders have unhandled mail with this Mail-Id; type one of the `<mail-id>@<sender>` names the message lists |
-| `stale_settings` | 1 | `send` of an agent with a file mailbox, or `resend` of a message whose only route is the file mailbox and whose copy is missing there, while the settings script fails and the cached settings are older than the master file or name a retired family; nothing was sent |
+| `stale_settings` | 1 | `send` of an agent with a file mailbox, `send` or `resend` to a contact of another family (the cached contact list is not trusted), or `resend` of a message whose only route is the file mailbox and whose copy is missing there, while the settings script fails and the cached settings are older than the master file or name a retired family; nothing was sent |
 | `state_dir_untrusted` | 1 | `state_dir` is a link, is not a folder, is not the caller's, is writable by group or others, or lies under such a folder (see [configuration](configuration.md#trusted-files-and-folders)) |
 
 While the settings are stale in that way, `resend` still sends the copies that do not need the file

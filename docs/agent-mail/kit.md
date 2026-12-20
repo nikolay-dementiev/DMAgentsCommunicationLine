@@ -119,7 +119,7 @@ A contact is one way. `alice` listing `ann` lets alice write to ann; ann answers
 The facade writes to the peers of its own family and to the contacts of the agent; any other name is refused. The
 rule of the service below it does not change: it stays family-wide, so a contact of another family receives mail
 only when an owner rule lets the family of the sender write to that family (`commline rule add`). Without it the
-service refuses the mail and the facade reports the refusal. The refused mail is never written to the mailbox of the sender's own family, also when the settings script fails.
+service refuses the mail and the facade reports the refusal. The refused mail is never written to the mailbox of the sender's own family. When the settings script fails, a send to a contact is refused with `stale_settings`, because the cached contact list may name a contact the owner has since removed.
 
 `agent-mail send --to` takes a bare name when exactly one peer has it, and `family/name` always. A bare name that two
 peers have is a usage error (exit 2) that lists the `family/name` forms. An agent name never holds a `/`. Delivery
