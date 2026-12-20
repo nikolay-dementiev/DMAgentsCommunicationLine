@@ -211,7 +211,7 @@ struct WaiterTests {
 }
 
 /// Hands out scripted steps and counts them.
-private final class ScriptQueue: @unchecked Sendable {
+final class ScriptQueue: @unchecked Sendable {
   private let lock = NSLock()
   private var steps: [Result<WireResponse, any Error>]
   private(set) var taken = 0

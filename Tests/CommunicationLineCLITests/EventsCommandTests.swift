@@ -1,0 +1,191 @@
+import CommunicationLineCLI
+import CommunicationLineWire
+import Foundation
+import Testing
+
+/// `commline events`: the lines it prints, how it pages and follows, and how it ends.
+struct EventsCommandTests {
+  private typealias Step = Result<WireResponse, any Error>
+
+  private static func event(_ position: Int64) -> WireValue {
+    .object([
+      "type": .string("message"), "position": .integer(position),
+      "message": .object(["id": .string("m\(position)"), "subject": .string("s")]),
+      "names": .object([:]),
+    ])
+  }
+
+  private static func page(_ positions: [Int64], through: Int64, head: Int64) -> Step {
+    .success(
+      .success(
+        .object([
+          "version": .integer(1), "events": .array(positions.map(event)),
+          "through": .integer(through), "head": .integer(head),
+        ])))
+  }
+
+  private static let down = Step.failure(ServiceConnectionError.unreachable("no socket"))
+
+  private func events(
+    _ script: [Step], extra: [String] = ["--json"], secondsPerReading: TimeInterval = 0,
+    closedAfter: Int? = nil
+  ) -> (status: Int32, harness: CLIHarness, lines: [[String: Any]]) {
+    let file = TokenFileFixture()
+    defer { file.remove() }
+    let queue = ScriptQueue(script)
+    let harness = CLIHarness(answer: { _ in try queue.next().get() })
+    harness.secondsPerReading = secondsPerReading
+    harness.outputClosedAfterRequests = closedAfter
+    let status = harness.run(
+      ["--store", "/tmp/cl-store", "--token-file", file.path, "events"] + extra)
+    let lines = harness.standardOutput.split(separator: "\n").compactMap { line in
+      (try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? [String: Any]
+    }
+    return (status, harness, lines)
+  }
+
+  private func types(_ lines: [[String: Any]]) -> [String] {
+    lines.compactMap { $0["type"] as? String }
+  }
+
+  @Test func test_withoutJSON_isAUsageError_andAsksNothing() {
+    let outcome = events([], extra: [])
+
+    #expect(outcome.status == 2, "events prints JSON lines only")
+    #expect(outcome.harness.connection.requests.isEmpty, "nothing was asked of the service")
+    #expect(outcome.harness.standardError.contains("--json"), "the message names the option")
+  }
+
+  @Test func test_aHistory_printsEachEventAsOneLineWithItsVersion_thenCaughtUp() {
+    let outcome = events([Self.page([1, 3], through: 3, head: 3)])
+
+    #expect(outcome.status == 0, "the history is printed and the command ends")
+    #expect(types(outcome.lines) == ["message", "message", "caught_up"], "events, then caught up")
+    #expect(outcome.lines.map { $0["version"] as? Int } == [1, 1, 1], "every line has version 1")
+    #expect(outcome.lines.map { $0["position"] as? Int } == [1, 3, 3], "with its position")
+    #expect(
+      (outcome.lines.first?["message"] as? [String: Any])?["id"] as? String == "m1",
+      "the message of the event is kept")
+    #expect(outcome.harness.standardError.isEmpty, "nothing is said on standard error")
+  }
+
+  @Test func test_anEmptyStore_printsOnlyCaughtUpAtZero() {
+    let outcome = events([Self.page([], through: 0, head: 0)])
+
+    #expect(types(outcome.lines) == ["caught_up"], "the history ends even when it is empty")
+    #expect(outcome.lines.first?["position"] as? Int == 0, "at position zero")
+  }
+
+  @Test func test_after_isSentAsTheStartingPosition() {
+    let outcome = events([Self.page([], through: 7, head: 7)], extra: ["--json", "--after", "7"])
+
+    #expect(outcome.harness.connection.requests.first?.arguments["after"] == .integer(7), "sent")
+    #expect(outcome.lines.first?["position"] as? Int == 7, "caught up at the position given")
+    #expect(
+      outcome.harness.connection.requests.first?.arguments["run"] == nil,
+      "a history that does not follow asks for no run")
+    #expect(
+      outcome.harness.connection.requests.first?.arguments["wait"] == nil,
+      "and does not ask to wait")
+  }
+
+  @Test func test_aPageThatDoesNotReachTheHead_isFollowedByTheNextAtOnce() {
+    let outcome = events([
+      Self.page([1], through: 1000, head: 1500), Self.page([1200], through: 1500, head: 1500),
+    ])
+
+    #expect(
+      outcome.harness.connection.requests.map { $0.arguments["after"] }
+        == [.integer(0), .integer(1000)], "the second request starts where the first looked to")
+    #expect(
+      types(outcome.lines) == ["message", "message", "caught_up"],
+      "caught up is printed once, at the end of the history")
+  }
+
+  @Test func test_follow_asksWithOneRunAndAWait_andPrintsWhatComes() {
+    let outcome = events(
+      [
+        Self.page([1], through: 1, head: 1), Self.page([2], through: 2, head: 2),
+        Self.page([], through: 2, head: 2), Self.down,
+      ], extra: ["--json", "--follow"])
+
+    let requests = outcome.harness.connection.requests
+    #expect(
+      requests.allSatisfy { $0.arguments["run"] == .string("run-under-test") },
+      "every request names the one run")
+    #expect(requests.allSatisfy { $0.arguments["wait"] == .integer(10) }, "each asks to wait")
+    #expect(
+      requests.map { $0.arguments["after"] } == [
+        .integer(0), .integer(1), .integer(2), .integer(2),
+      ],
+      "each continues where the page before ended")
+    #expect(
+      types(outcome.lines) == ["message", "caught_up", "message"],
+      "caught up once the history is done, then each new event")
+  }
+
+  @Test func test_follow_endsWith3AsSoonAsTheServiceIsGone_afterPrintingWhatItHas() {
+    let outcome = events(
+      [Self.page([1], through: 1, head: 1), Self.down], extra: ["--json", "--follow"])
+
+    #expect(outcome.status == 3, "the service is not reachable")
+    #expect(types(outcome.lines) == ["message", "caught_up"], "the lines before it stay")
+    #expect(
+      outcome.harness.standardError.contains("\"code\":\"service_unreachable\""),
+      "the error document goes to standard error")
+    #expect(outcome.harness.connection.requests.count == 2, "it did not try again")
+  }
+
+  @Test func test_follow_printsCaughtUpAgain_afterAQuietHalfMinute() {
+    let quiet = events(
+      [Self.page([], through: 0, head: 0), Self.page([], through: 0, head: 0), Self.down],
+      extra: ["--json", "--follow"], secondsPerReading: 31)
+    let busy = events(
+      [Self.page([], through: 0, head: 0), Self.page([], through: 0, head: 0), Self.down],
+      extra: ["--json", "--follow"], secondsPerReading: 0)
+
+    #expect(types(quiet.lines) == ["caught_up", "caught_up"], "a silent stream says it is alive")
+    #expect(types(busy.lines) == ["caught_up"], "a stream that was just heard from does not")
+  }
+
+  @Test func test_aFailureMidStream_isOneErrorDocumentAfterTheLines_withItsStatus() {
+    let refused = Step.success(
+      .failure(code: .positionUnknown, message: "position 9 is above the head"))
+    let outcome = events([Self.page([1], through: 1000, head: 2000), refused])
+
+    #expect(outcome.status == 7, "invalid input")
+    #expect(types(outcome.lines) == ["message"], "the line of the first page was printed")
+    #expect(
+      outcome.harness.standardError.contains("\"code\":\"position_unknown\""),
+      "the code is on standard error")
+  }
+
+  @Test func test_aPageThatMovesBackwards_isAnInvalidResponse() {
+    let outcome = events([Self.page([], through: 3, head: 3)], extra: ["--json", "--after", "5"])
+
+    #expect(outcome.status == 8, "protocol")
+    #expect(outcome.lines.isEmpty, "nothing is printed from an answer that cannot be right")
+  }
+
+  @Test func test_whenTheReaderOfStandardOutputIsGone_itStopsAndAsksNoMore() {
+    let outcome = events(
+      [
+        Self.page([1], through: 1, head: 1), Self.page([2], through: 2, head: 2),
+        Self.page([3], through: 3, head: 3),
+      ], extra: ["--json", "--follow"], closedAfter: 2)
+
+    #expect(outcome.status == 0, "a closed pipe is not a failure of the command")
+    #expect(outcome.harness.connection.requests.count == 2, "no request after the pipe closed")
+    #expect(outcome.harness.standardError.isEmpty, "and nothing is said about it")
+  }
+
+  @Test func test_follow_andAfter_canBeGivenTogether() {
+    let outcome = events(
+      [Self.page([], through: 4, head: 4), Self.down],
+      extra: ["--json", "--follow", "--after", "4"])
+
+    #expect(
+      outcome.harness.connection.requests.first?.arguments["after"] == .integer(4), "from 4")
+    #expect(outcome.status == 3, "and it follows until the service goes")
+  }
+}
