@@ -45,7 +45,23 @@ public final class FollowRegistry: FollowLeasing, ListeningRegistry, @unchecked 
   /// How long a place outlives the last request of its run.
   public static let leaseSeconds: TimeInterval = 60
 
+  private struct Run: Hashable {
+    let principal: PrincipalID
+    let name: String
+  }
+
+  private struct Lease {
+    let startedAt: Date
+    /// The request in flight: its serial and the token that ends it. Nil between two requests.
+    var inFlight: (serial: UInt64, cancellation: WaitCancellation)?
+    /// When the last request ended. Meaningful only while nothing is in flight.
+    var idleSince: Date
+  }
+
   private let clock: any WallClock
+  private let lock = NSLock()
+  private var leases: [Run: Lease] = [:]
+  private var nextSerial: UInt64 = 0
 
   public init(clock: any WallClock) {
     self.clock = clock
@@ -55,14 +71,66 @@ public final class FollowRegistry: FollowLeasing, ListeningRegistry, @unchecked 
     principal: PrincipalID, run: String, cancellation: WaitCancellation, perPrincipalLimit: Int,
     globalLimit: Int
   ) throws -> FollowRequest {
-    FollowRequest(principal: principal, run: run, isNewRun: true, serial: 0)
+    let key = Run(principal: principal, name: run)
+    // The older request is told to end after the lock is left: cancelling runs code of its own.
+    var replaced: WaitCancellation?
+    let request: FollowRequest = try lock.withLock {
+      let now = clock.now()
+      dropExpired(at: now)
+      nextSerial += 1
+      if var lease = leases[key] {
+        replaced = lease.inFlight?.cancellation
+        lease.inFlight = (nextSerial, cancellation)
+        leases[key] = lease
+        return FollowRequest(principal: principal, run: run, isNewRun: false, serial: nextSerial)
+      }
+      let own = leases.keys.filter { $0.principal == principal }.count
+      guard leases.count < globalLimit, own < perPrincipalLimit else {
+        throw EventsError.tooManyFollowers
+      }
+      leases[key] = Lease(
+        startedAt: now, inFlight: (nextSerial, cancellation), idleSince: now)
+      return FollowRequest(principal: principal, run: run, isNewRun: true, serial: nextSerial)
+    }
+    replaced?.cancel()
+    return request
   }
 
-  public func finish(_ request: FollowRequest) {}
+  public func finish(_ request: FollowRequest) {
+    lock.withLock {
+      let key = Run(principal: request.principal, name: request.run)
+      guard var lease = leases[key], lease.inFlight?.serial == request.serial else { return }
+      lease.inFlight = nil
+      lease.idleSince = clock.now()
+      leases[key] = lease
+    }
+  }
 
-  public func end(principal: PrincipalID, run: String) {}
+  public func end(principal: PrincipalID, run: String) {
+    let cancelled: WaitCancellation? = lock.withLock {
+      leases.removeValue(forKey: Run(principal: principal, name: run))?.inFlight?.cancellation
+    }
+    cancelled?.cancel()
+  }
 
-  public func listeningSince(_ principal: PrincipalID) -> Date? { nil }
+  public func listeningSince(_ principal: PrincipalID) -> Date? {
+    lock.withLock {
+      dropExpired(at: clock.now())
+      return leases.filter { $0.key.principal == principal }.values.map(\.startedAt).min()
+    }
+  }
 
-  public func listeningPrincipals() -> Set<PrincipalID> { [] }
+  public func listeningPrincipals() -> Set<PrincipalID> {
+    lock.withLock {
+      dropExpired(at: clock.now())
+      return Set(leases.keys.map(\.principal))
+    }
+  }
+
+  /// A lease whose last request ended a lease time ago. Called with the lock held.
+  private func dropExpired(at now: Date) {
+    leases = leases.filter { _, lease in
+      lease.inFlight != nil || now.timeIntervalSince(lease.idleSince) < Self.leaseSeconds
+    }
+  }
 }
