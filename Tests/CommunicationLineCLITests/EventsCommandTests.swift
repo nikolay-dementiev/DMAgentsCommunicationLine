@@ -172,16 +172,44 @@ struct EventsCommandTests {
     #expect(outcome.lines.isEmpty, "nothing is printed from an answer that cannot be right")
   }
 
-  @Test func test_whenTheReaderOfStandardOutputIsGone_itStopsAndAsksNoMore() {
+  @Test func test_whenTheReaderOfStandardOutputIsGone_itGivesTheRunBackOnceAndAsksNoMore() {
     let outcome = events(
       [
         Self.page([1], through: 1, head: 1), Self.page([2], through: 2, head: 2),
-        Self.page([3], through: 3, head: 3),
+        Self.page([], through: 2, head: 2),
       ], extra: ["--json", "--follow"], closedAfter: 2)
 
+    let requests = outcome.harness.connection.requests
     #expect(outcome.status == 0, "a closed pipe is not a failure of the command")
-    #expect(outcome.harness.connection.requests.count == 2, "no request after the pipe closed")
+    #expect(requests.count == 3, "two reads and then the one request that ends the run")
+    #expect(requests.last?.arguments["end"] == .bool(true), "the last request ends the run")
+    #expect(
+      requests.last?.arguments["run"] == requests[1].arguments["run"],
+      "the run it ends is the run that was following")
     #expect(outcome.harness.standardError.isEmpty, "and nothing is said about it")
+  }
+
+  @Test func test_whenTheRunCannotBeGivenBack_theCommandStillEndsWell_andSaysSo() {
+    let outcome = events(
+      [Self.page([1], through: 1, head: 1), Self.page([2], through: 2, head: 2), Self.down],
+      extra: ["--json", "--follow"], closedAfter: 2)
+
+    #expect(outcome.status == 0, "the place frees itself after a minute, so it is not a failure")
+    #expect(
+      outcome.harness.standardError.contains("place"),
+      "the failure is visible: \(outcome.harness.standardError)")
+  }
+
+  @Test func test_whenTheReaderIsGoneBeforeAnyRunWasNamed_noRunIsEnded() {
+    let outcome = events(
+      [Self.page([1], through: 1, head: 1), Self.page([2], through: 2, head: 2)],
+      extra: ["--json", "--follow"], closedAfter: 1)
+
+    #expect(outcome.status == 0, "a closed pipe ends the command")
+    #expect(
+      outcome.harness.connection.requests.allSatisfy { $0.arguments["run"] == nil },
+      "no request named a run, so there is none to end")
+    #expect(outcome.harness.connection.requests.count == 1, "and nothing more was asked")
   }
 
   @Test func test_follow_andAfter_canBeGivenTogether() {
