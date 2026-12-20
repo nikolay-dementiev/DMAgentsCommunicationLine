@@ -44,12 +44,14 @@ public enum WireErrorCode: String, Sendable, Codable, CaseIterable {
   case invalidValue = "invalid_value"
   case duplicateMailID = "duplicate_mail_id"
   case invalidMailID = "invalid_mail_id"
+  case positionUnknown = "position_unknown"
+  case tooManyFollowers = "too_many_followers"
   case `internal` = "internal"
 
   public var errorClass: WireErrorClass {
     switch self {
     case .badRequest, .frameTooLarge, .recipientInboxFull, .tooManyWaiters, .tooManyConnections,
-      .storageFull:
+      .storageFull, .tooManyFollowers:
       return .request
     case .tokenRequired, .unknownToken, .tokenRevoked, .principalDisabled: return .authentication
     case .ownerRequired, .agentRequired, .recipientRefused: return .permission
@@ -59,7 +61,7 @@ public enum WireErrorCode: String, Sendable, Codable, CaseIterable {
     case .invalidName, .invalidRule, .invalidPageLimit, .invalidSetting, .noRecipients,
       .tooManyRecipients, .subjectTooLarge, .bodyTooLarge, .expiryInThePast, .scopeNotAllowed,
       .subjectRequired,
-      .subjectNotAllowed, .invalidValue, .duplicateMailID, .invalidMailID:
+      .subjectNotAllowed, .invalidValue, .duplicateMailID, .invalidMailID, .positionUnknown:
       return .invalidInput
     case .internal: return .internal
     }

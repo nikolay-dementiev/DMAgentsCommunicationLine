@@ -24,8 +24,22 @@ public enum ErrorMapping {
     case let error as MessageError: return message(error)
     case let error as SettingsServiceError: return settings(error)
     case let error as CleanupError: return cleanup(error)
+    case let error as EventsError: return events(error)
     case PresenceError.invalid(let reason): return (.badRequest, reason)
     default: return nil
+    }
+  }
+
+  private static func events(_ error: EventsError) -> (WireErrorCode, String) {
+    switch error {
+    case .positionUnknown(let requested, let head):
+      return (
+        .positionUnknown,
+        "position \(requested) is above the highest position the store gave, \(head): the store was replaced or restored"
+      )
+    case .tooManyFollowers: return (.tooManyFollowers, "too many runs follow the event stream")
+    case .invalidRun:
+      return (.badRequest, "run must be 1 to 64 letters, digits, hyphens or underscores")
     }
   }
 
