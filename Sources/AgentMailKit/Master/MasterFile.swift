@@ -265,7 +265,8 @@ extension MasterFile {
       var seen = Set<String>()
       for name in agent.contacts {
         guard let contact = agents[name] else {
-          throw MasterError.invalid("agent \(agent.name) names the contact \(name), who is not listed")
+          throw MasterError.invalid(
+            "agent \(agent.name) names the contact \(name), who is not listed")
         }
         guard name != agent.name else {
           throw MasterError.invalid("agent \(agent.name) lists itself as a contact")
