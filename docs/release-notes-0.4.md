@@ -17,6 +17,11 @@ last release.
 - **Two settings** cap the runs that follow: `limits.followers.principal` (2) and `limits.followers.global` (16).
   A request past a cap is refused with `too_many_followers`.
 - **A new error**, `position_unknown`, answers an `--after` position above any the store ever gave.
+- **An address book across families.** An agent of the master file may list `contacts`: agents of other families that
+  it may write to. `mail-settings contact add|remove <agent> <target>` edits the list, `agent-mail send --to` takes
+  `family/name` (a bare name still works when only one peer has it), and a peer is printed with its family. A
+  contact is one way and is reached through commline; the owner rule of the service stays family-wide. See
+  [the switch kit](agent-mail/kit.md#the-address-book-across-families).
 - **`health`, `whoami` and the principal list count a following run as listening**, like a parked `wait`.
 
 ## Changed

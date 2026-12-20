@@ -23,7 +23,7 @@ shown by `status`. With no cache, `status` exits 4 and the other operations exit
 | `state_dir` | string | Absolute path of the facade's state folder. An existing one must be a real folder (no link), owned by the caller and not writable by group or others, else `state_dir_untrusted` |
 | `file` | object or null | The file mailbox channel |
 | `commline` | object or null | The commline channel |
-| `peers` | array | The agents this agent writes to |
+| `peers` | array | The agents this agent writes to: its family and its contacts |
 
 `file` object: `format` (`markdown-headers`), `arrow` (`->` or the arrow character, default `->`),
 `mailbox`, `role`, `seen`, `lock` (absolute paths except `role`).
@@ -36,7 +36,10 @@ allowed.
 `commline` object: `binary`, `store`, `principal_id`, `token_file` (absolute paths except
 `principal_id`). The facade passes the token file path to commline and never reads it.
 
-`peers` objects: `name`, and optionally `role`, `principal_id`, `mode`. A peer's mode picks the
+`peers` objects: `name`, and optionally `family`, `role`, `principal_id`, `mode`. The view script prints `family` for
+every peer; a peer without one is of the agent's own family and answers to its bare name only. Two peers may share a
+name when their families differ; the same family and name twice rejects the document. `send --to` takes the bare name
+of a peer that is alone with it, and `family/name` always. A peer's mode picks the
 route of a send (a mode that is not one of the three rejects the whole document): `file` writes the file mailbox, `commline` calls commline, `dual` does both.
 
 ## The file channel and missing files

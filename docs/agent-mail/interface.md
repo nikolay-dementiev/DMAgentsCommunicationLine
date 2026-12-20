@@ -66,7 +66,7 @@ in `_ms`.
 | Field | Type | Meaning |
 |---|---|---|
 | `mail_id` | string | The Mail-Id of the message |
-| `to` | string | The peer |
+| `to` | string | The recipient as written after `--to`: a peer's name, or `family/name` |
 | `route` | string | The mode used to pick channels (`file`, `dual` or `commline`) |
 | `outcome` | string | `delivered`, `partial` or `failed` |
 | `results` | array | One object per channel tried |

@@ -97,12 +97,39 @@ refused.
 
 Family fields: `observer_token_file` (absolute path, optional), `quiet_window_s` (whole seconds, at most one year, default
 600), `retired` (boolean, default false). Agent fields: `family` (listed), `mode` (`file`, `dual`
-or `commline`), `state_dir` (absolute), `file`, `commline`, `facade`. A mode that uses a channel
+or `commline`), `state_dir` (absolute), `file`, `commline`, `facade`, `contacts`. A mode that uses a channel
 needs that channel; an agent of a retired family has no `file`. Two agents of a family never share
 a `file.role`, and no two agents share a `commline.principal_id`. An agent's name is made of
 letters, digits, `.`, `_` and `-`, and does not start with a dot, because it names a script.
 
-An agent's address book is derived: the other agents of its family, in name order.
+An agent's address book is derived: the other agents of its family and its contacts, ordered by family and then by
+name. Every peer is printed with its family.
+
+## The address book across families
+
+`contacts` is an optional list of agent names, at most 64, on an agent of the master file. Each name must be an
+agent of the file, of another family than the agent, listed once, and it must have a `commline` channel: a contact
+shares no mailbox file with the agent, so it is reached through commline whatever mode it receives on, and its peer
+entry says `commline`. The document is refused as a whole when one of these rules fails.
+
+A contact is one way. `alice` listing `ann` lets alice write to ann; ann answers only when ann lists alice too.
+
+The facade writes to the peers of its own family and to the contacts of the agent; any other name is refused. The
+rule of the service below it does not change: it stays family-wide, so a contact of another family receives mail
+only when an owner rule lets the family of the sender write to that family (`commline rule add`). Without it the
+service refuses the mail and the facade reports the refusal.
+
+`agent-mail send --to` takes a bare name when exactly one peer has it, and `family/name` always. A bare name that two
+peers have is a usage error (exit 2) that lists the `family/name` forms. An agent name never holds a `/`. Delivery
+goes by principal id, never by the name.
+
+A mail from an agent that is not in the reader's address book shows that agent by its principal id.
+
+`mail-settings contact add <agent> <target>` and `mail-settings contact remove <agent> <target>` write the list; they
+need a terminal, like the other tools that change the master file. The result is parsed again before it is written,
+the view script of the agent is read back, and the change is undone when the script does not show it. `add` says
+when the target does not list the agent yet, because an answer needs the other direction too; there is no option
+that writes both.
 
 ## The view scripts
 
@@ -172,6 +199,17 @@ restores the previous master (the rejected bytes stay as `.rejected.json`) and e
 | `refusal` | object or null | `code` and `message` when refused |
 | `reference_ms` | integer or null | The recorded reference instant |
 | `verified_ms` | integer or null | The instant the proof was accepted |
+
+## mail-settings contact
+
+| Field | Type | Meaning |
+|---|---|---|
+| `version` | integer | `1` |
+| `agent` | string | The agent whose contacts changed |
+| `target` | string | The contact |
+| `result` | string | `added`, `removed` or `refused` |
+| `refusal` | object or null | `code` and `message` when refused: `no_terminal`, `contact_refused` |
+| `reciprocal` | boolean or null | Whether the target lists the agent too |
 
 ## mail-status
 
