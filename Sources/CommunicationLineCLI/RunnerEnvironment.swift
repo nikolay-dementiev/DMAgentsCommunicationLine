@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 /// What the runner needs from the machine around it besides the service: time passing and the file
@@ -8,6 +9,10 @@ public struct RunnerEnvironment: Sendable {
   public let now: @Sendable () -> Date
   /// Creates the file a new token goes into, before the token is asked for.
   public let reserveTokenFile: @Sendable (String) throws -> any ReservedTokenFile
+  /// Whether the reader of standard output is gone, as a closed pipe shows.
+  public let outputClosed: @Sendable () -> Bool
+  /// A name for one run of `events --follow`, made of letters, digits, hyphens and underscores.
+  public let runIdentifier: @Sendable () -> String
 
   public init(
     pause: @escaping @Sendable (TimeInterval) -> Void,
@@ -15,12 +20,24 @@ public struct RunnerEnvironment: Sendable {
     now: @escaping @Sendable () -> Date = { Date() },
     reserveTokenFile: @escaping @Sendable (String) throws -> any ReservedTokenFile = {
       try RunnerEnvironment.privateTokenFile($0)
-    }
+    },
+    outputClosed: @escaping @Sendable () -> Bool = { RunnerEnvironment.standardOutputClosed() },
+    runIdentifier: @escaping @Sendable () -> String = { UUID().uuidString.lowercased() }
   ) {
     self.pause = pause
     self.directoryExists = directoryExists
     self.now = now
     self.reserveTokenFile = reserveTokenFile
+    self.outputClosed = outputClosed
+    self.runIdentifier = runIdentifier
+  }
+
+  /// A pipe whose reader has gone reports a hang-up or an error on its write end; a terminal or a
+  /// file reports neither.
+  public static func standardOutputClosed() -> Bool {
+    var watched = pollfd(fd: STDOUT_FILENO, events: Int16(POLLOUT), revents: 0)
+    guard poll(&watched, 1, 0) > 0 else { return false }
+    return watched.revents & Int16(POLLHUP | POLLERR) != 0
   }
 
   /// A new file at `path` that only the caller can read.
