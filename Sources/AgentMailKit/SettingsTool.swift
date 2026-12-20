@@ -22,7 +22,7 @@ enum SettingsTool {
       index += 1
     }
     guard let subcommandIndex else {
-      throw KitUsage("a subcommand is needed: generate or mark-facade")
+      throw KitUsage("a subcommand is needed: generate, mark-facade or contact")
     }
     let subcommand = arguments[subcommandIndex]
     var rest = arguments
@@ -36,6 +36,12 @@ enum SettingsTool {
       let options = try KitArguments.parse(rest, environment: environment, boolean: ["--begin"])
       guard options.positional.count == 1 else { throw KitUsage("mark-facade needs one agent") }
       return try await MarkFacade.run(options, dependencies: dependencies)
+    case "contact":
+      let options = try KitArguments.parse(rest, environment: environment)
+      guard options.positional.count == 3, ["add", "remove"].contains(options.positional[0]) else {
+        throw KitUsage("contact needs add or remove, an agent and a target")
+      }
+      return try await ContactTool.run(options, dependencies: dependencies)
     default:
       throw KitUsage("unknown subcommand \(subcommand)")
     }
