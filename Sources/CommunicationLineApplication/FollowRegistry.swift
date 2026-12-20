@@ -127,10 +127,11 @@ public final class FollowRegistry: FollowLeasing, ListeningRegistry, @unchecked 
     }
   }
 
-  /// A lease whose last request ended a lease time ago. Called with the lock held.
+  /// A lease whose last request ended a lease time ago. The distance counts in either direction, so
+  /// a clock set back does not hold a place for the time it was set back. Called with the lock held.
   private func dropExpired(at now: Date) {
     leases = leases.filter { _, lease in
-      lease.inFlight != nil || now.timeIntervalSince(lease.idleSince) < Self.leaseSeconds
+      lease.inFlight != nil || abs(now.timeIntervalSince(lease.idleSince)) < Self.leaseSeconds
     }
   }
 }
