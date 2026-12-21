@@ -49,6 +49,13 @@ into `Library/Application Support/agent-mail/bin/`. Each prints the release it b
 [`mail-wake`](agent-mail/wake.md) does nothing until you run `commline mail-wake enable`; both `install` and
 `install --mail-only` end by printing that command.
 
+Both forms also assemble `commline.app`, the program [`mail-wake`](agent-mail/wake.md#the-notification-program)
+shows notifications with, from `commline-notifier` beside the other programs, sign it for this Mac and list its
+files in the mail manifest. `uninstall` removes the listed files and the files the two programs write there, and
+names what else it left. A file of the bundle that was changed, or a `commline.app` no install placed, is left and
+the install says so. A release without the bundle neither upgrades nor removes it: uninstall with this release
+first when you go back.
+
 `install --mail-only` places only them. It asks launchd nothing, loads no login item and writes no store, token, LaunchAgent or
 command file.
 
@@ -109,6 +116,8 @@ aside. An installer of a release without them refuses a mail manifest that names
 | `Library/LaunchAgents/com.commline.service.plist` | 0644 | the LaunchAgent |
 | `Library/Application Support/agent-mail/` | 0700 when the install makes it | the mail folder |
 | `Library/Application Support/agent-mail/bin/<mail program>` | 0755 | the mail programs |
+| `Library/Application Support/agent-mail/notifier/commline.app` | 0700 folder around it | the notification program, signed on this Mac |
+| `Library/Application Support/agent-mail/notifier/exchange/` | 0700, files 0600 | what `mail-wake` and the notification program hand each other |
 | `Library/Application Support/agent-mail/commline-mail-manifest.json` | 0600 | the mail programs, their hashes and the rollback folders |
 | `Library/Application Support/agent-mail/rollback-*/` | 0700 | only after a take-over: the programs and `manifest.txt` as they were |
 | `.claude/commands/commline-<name>.md` | 0600 | a mail command, only when `agent add --client claude-code` wrote one |

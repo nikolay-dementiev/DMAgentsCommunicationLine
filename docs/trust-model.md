@@ -53,16 +53,19 @@ separation between agents of one account. This is the only mode of this release.
 
 ## What stands on the lock screen
 
-`mail-wake` shows a macOS notification when mail waits for an agent that is not reachable. The notification is shown
-by `/usr/bin/osascript`, so macOS attributes it to Script Editor, and the permission, the style and the Focus
-rules are those of Script Editor.
+`mail-wake` shows a macOS notification when mail waits for an agent that is not reachable. It comes from
+`commline.app`, which the install signs on your Mac only, so macOS knows it by name and keeps its permission,
+style and Focus rules. The program and `mail-wake` pass each other files that only your account can read; like
+every file of your account, another program that runs as you can change them.
 
 - With `detail names` (the default) the notification holds the name of the agent and the number of waiting
   messages, and, when they are known, the name of the client and the folder it is bound to. **A locked screen may
   show agent names and folders.**
 - With `detail minimal` it says only that mail waits and for how many agents. It builds no text from your folders
   or names. Choose it with `mail-wake detail minimal` when the names are private.
-- It never holds the text, the sender or the subject of a message.
+- When macOS hides previews, the title holds counts only.
+- It never holds the text, the sender or the subject of a message. The window of a click holds names, families,
+  counts and times only.
 
 Each name and each count passes one filter: control characters and line breaks are dropped and the text is cut.
 See [what the notification says](agent-mail/wake.md#what-the-notification-says) and

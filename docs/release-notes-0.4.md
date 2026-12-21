@@ -28,6 +28,13 @@ last release.
 
 - `send --body-file` and the body of `agent-mail send` keep a leading byte order mark in the body, byte for byte.
 
+- **Notifications come from `commline.app`**, assembled and signed on your Mac by `commline install`, not from
+  Script Editor. Run `commline mail-wake enable` in a terminal once and allow them; until then `mail-wake` shows
+  nothing and `mail-wake status` says so. A click opens a window with who has mail. A notice that macOS does not
+  show no longer counts as told. See [wake](agent-mail/wake.md#the-notification-program).
+- The titles of notifications carry the news ("ann has 3 unhandled mails"); with hidden previews they carry counts
+  only. `mail-wake status` says what macOS allows.
+
 ## Measured
 
 On a store made of messages of 1 KB with two recipients each, half of them acknowledged by one of the two, read by
