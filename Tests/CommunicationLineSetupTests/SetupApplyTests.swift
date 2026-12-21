@@ -75,9 +75,15 @@ private struct World {
   let runner: Runner
   let planData: Data
 
-  init(channel: String = "file") throws {
+  init(channel: String = "file", installed: Bool = false) throws {
     fixture = try SetupFixture()
     runner = Runner(fixture)
+    if installed {
+      let layout = MailLayout(home: fixture.home)
+      try fixture.write("installed", to: layout.manifestURL)
+      try fixture.write(
+        "", to: layout.binFolder.appendingPathComponent("mail-settings"), mode: 0o700)
+    }
     let folder = fixture.root.appendingPathComponent("boxes").path
     let extra = channel == "file" ? #","mailbox_folder":""# + folder + #"""# : ""
     let data = Data(
@@ -260,6 +266,15 @@ struct SetupApplyTests {
     #expect(stopped?.reason.contains("commline install --mail-only") == true, "what to do")
     world.runner.mailStatus = 0
     #expect(try world.apply(Prompt("y")) == .applied, "and then it goes on")
+  }
+
+  @Test func test_aNoToTheOnlyMailSteps_isARefusalAndLaterRunsStillWork() throws {
+    let world = try World(installed: true)
+    world.runner.mailStatus = 3
+
+    #expect(world.code(Prompt("y")) == "mail_refused", "nothing was changed")
+    world.runner.mailStatus = 0
+    #expect(try world.apply(Prompt("y")) == .applied, "and the plan can still be applied")
   }
 
   @Test func test_afterARunThatFinished_aRemovedFileIsSaidAndNothingRuns() throws {
