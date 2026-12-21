@@ -41,8 +41,6 @@ private struct Programs: ApplyRunner {
 
   func installMail() throws { try installer() }
 
-  func mailToolIsThisRelease() -> Bool { true }
-
   func mailSettings(planFile: String, sha256: String, settingsFolder: String) throws -> Int32 {
     try run(
       tool,

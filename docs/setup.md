@@ -139,12 +139,13 @@ of the approved bytes and asks once more with what it reads from the master itse
 Every step is recorded before it runs, in `~/Library/Application Support/commline/setup/<plan_sha256>.jsonl`, a file
 only you can read, with no token in it. A run that stops is continued by the same command: it shows what is left and
 asks again. It goes on only while the files of the finished steps are as that run left them. Nothing is rolled back and
-no file is removed. A plan that is done is not run twice.
+no file is removed. A plan that is done is not run twice while the files it wrote are there.
+To start over after a run that cannot go on, move its record aside; the message names it.
 
 In this version plans for the file channel run. A plan with agents on commline is refused (`not_supported_yet`).
 
 Exit status 0 when done. 13 when the file is not a plan. 15, code `apply_refused`, when nothing was run; `reason` is
-`plan_changed`, `not_supported_yet`, `not_installed`, `no_terminal` or `declined`. 16, code `apply_incomplete`, when
+`plan_changed`, `not_supported_yet`, `not_installed`, `record_unusable`, `no_terminal` or `declined`. 16, code `apply_incomplete`, when
 it stopped after it had begun.
 
 ## The apply document, version 1

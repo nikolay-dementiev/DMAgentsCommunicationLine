@@ -16,6 +16,9 @@ public final class ApplyJournal {
     /// The hash of each file as the last done step that lists it left it.
     public var after: [String: String] = [:]
     public var finished = false
+    /// Steps begun and not yet ended, and steps that a run of them may have changed something.
+    var unfinished: Set<String> = []
+    var changed: Set<String> = []
 
     public init() {}
   }
@@ -61,7 +64,7 @@ public final class ApplyJournal {
     return try open(planSHA256: planSHA256, home: home).state
   }
 
-  private static func url(_ planSHA256: String, home: URL) -> URL {
+  static func url(_ planSHA256: String, home: URL) -> URL {
     HostLayout(home: home).supportFolder.appendingPathComponent("setup/\(planSHA256).jsonl")
   }
 
@@ -79,6 +82,11 @@ public final class ApplyJournal {
 
   public func finish() throws {
     try append(["event": "end"])
+  }
+
+  /// Begins a plan that was finished before and whose files are gone.
+  public func restart() throws {
+    try append(["event": "again"])
   }
 
   // MARK: - File
@@ -125,13 +133,23 @@ public final class ApplyJournal {
     switch (entry["event"] as? String, step) {
     case ("begin", _): return
     case ("failed", .some(let step)):
-      // A program that refused changed nothing, so its step has not been run.
-      if entry["code"] as? String == "refused" { state.started.remove(step) }
-    case ("start", .some(let step)): state.started.insert(step)
+      state.unfinished.remove(step)
+      // A program that refused changed nothing now. What an earlier run of the step did stays.
+      if entry["code"] as? String != "refused" {
+        state.changed.insert(step)
+      } else if !state.changed.contains(step) {
+        state.started.remove(step)
+      }
+    case ("start", .some(let step)):
+      if state.unfinished.contains(step) { state.changed.insert(step) }
+      state.unfinished.insert(step)
+      state.started.insert(step)
+    case ("again", _): state = State()
     case ("end", _): state.finished = true
     case ("done", .some(let step)):
       guard let writes = entry["writes"] as? [[String: String]] else { throw Failure.damaged }
       state.done.insert(step)
+      state.unfinished.remove(step)
       for write in writes {
         guard let path = write["path"], let hash = write["hash"] else { throw Failure.damaged }
         state.after[path] = hash == "absent" ? nil : hash

@@ -27,7 +27,6 @@ private final class Prompt: ConsentPrompt {
 private final class Runner: ApplyRunner {
   let fixture: SetupFixture
   var mailStatus: Int32 = 0
-  var thisRelease = true
   /// The journal as it stood when each program was run.
   private(set) var journalAtCall: [String] = []
   private(set) var calls: [String] = []
@@ -42,8 +41,6 @@ private final class Runner: ApplyRunner {
     let name = try #require(names.first { $0.hasSuffix(".jsonl") }, "the journal")
     return try String(contentsOf: folder.appendingPathComponent(name), encoding: .utf8)
   }
-
-  func mailToolIsThisRelease() -> Bool { thisRelease }
 
   func installMail() throws {
     calls.append("install")
@@ -252,15 +249,17 @@ struct SetupApplyTests {
       "says which file: \(String(describing: refusal))")
   }
 
-  @Test func test_mailProgramsOfAnotherRelease_areRefusedBeforeTheQuestion() throws {
+  @Test func test_aMailToolThatDoesNotKnowApply_isSaidAndNothingIsLeftHalfRecorded() throws {
     let world = try World()
     world.runner.mailStatus = 3
     _ = world.code(Prompt("y"))
-    world.runner.thisRelease = false
-    let prompt = Prompt("y")
+    world.runner.mailStatus = 2
 
-    #expect(world.code(prompt) == "not_installed", "an older tool cannot apply")
-    #expect(prompt.asked.isEmpty, "not asked")
+    let stopped = #expect(throws: ApplyIncomplete.self) { try world.apply(Prompt("y")) }
+
+    #expect(stopped?.reason.contains("commline install --mail-only") == true, "what to do")
+    world.runner.mailStatus = 0
+    #expect(try world.apply(Prompt("y")) == .applied, "and then it goes on")
   }
 
   @Test func test_afterARunThatFinished_aRemovedFileIsSaidAndNothingRuns() throws {

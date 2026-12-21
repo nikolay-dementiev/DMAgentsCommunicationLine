@@ -9,8 +9,6 @@ public protocol ConsentPrompt {
 
 /// The programs that do the steps.
 public protocol ApplyRunner {
-  /// Whether the installed mail programs are those of this release.
-  func mailToolIsThisRelease() -> Bool
   func installMail() throws
   /// Runs `mail-settings apply` on the terminal of the person and returns its exit status.
   func mailSettings(planFile: String, sha256: String, settingsFolder: String) throws -> Int32
@@ -39,7 +37,8 @@ public struct SetupApply {
     case applied, alreadyApplied
   }
 
-  /// The status of the kit that says nothing was changed.
+  /// The statuses of the kit that say nothing was changed: it does not know the command, or refused.
+  private static let kitUnknownCommand: Int32 = 2
   private static let kitRefused: Int32 = 3
 
   private let home: URL
@@ -71,15 +70,15 @@ public struct SetupApply {
   public func run(_ data: Data, path: String) throws -> Outcome {
     let saved = try SavedPlan(data)
     // Only a file that hashes to its name may claim the journal of that name.
-    let earlier =
+    let recorded =
       saved.isIntact
-      ? try ApplyJournal.read(planSHA256: saved.sha256, home: home) : ApplyJournal.State()
-    if earlier.finished {
-      try requireStillThere(saved)
-      return .alreadyApplied
-    }
+      ? try usingRecord(saved) { try ApplyJournal.read(planSHA256: saved.sha256, home: home) }
+      : ApplyJournal.State()
+    if recorded.finished, isStillThere(saved) { return .alreadyApplied }
+    // A finished plan whose files are gone is run from the start, checked and asked like any other.
+    let earlier = recorded.finished ? ApplyJournal.State() : recorded
     let plan = try rebuild(saved, after: earlier)
-    try requireRunnable(plan)
+    try requireRunnable(plan, done: earlier.done)
     guard prompt.isInteractive else {
       throw ApplyRefused(code: "no_terminal", reason: "run it yourself in a terminal")
     }
@@ -90,13 +89,36 @@ public struct SetupApply {
     guard answer == "y" || answer == "yes" else {
       throw ApplyRefused(code: "declined", reason: "not confirmed")
     }
-    let journal = try ApplyJournal.open(planSHA256: saved.sha256, home: home)
+    let journal = try usingRecord(saved) {
+      try ApplyJournal.open(planSHA256: saved.sha256, home: home)
+    }
     // Another run may have gone in while the question stood.
-    guard journal.state == earlier else {
+    guard journal.state == recorded else {
       throw ApplyRefused(code: "plan_changed", reason: "another run of this plan came in between")
     }
-    try execute(saved, data: data, journal: journal)
+    do {
+      if recorded.finished { try journal.restart() }
+      try execute(saved, data: data, journal: journal)
+    } catch let stopped as ApplyIncomplete {
+      throw stopped
+    } catch let refused as ApplyRefused {
+      throw refused
+    } catch {
+      throw ApplyIncomplete(reason: "\(error); the record of the run is \(journal.url.path)")
+    }
     return .applied
+  }
+
+  private func usingRecord<Value>(_ saved: SavedPlan, _ work: () throws -> Value) throws -> Value {
+    do {
+      return try work()
+    } catch ApplyJournal.Failure.busy {
+      throw ApplyRefused(code: "record_unusable", reason: "another run holds this plan")
+    } catch {
+      let path = ApplyJournal.url(saved.sha256, home: home).path
+      throw ApplyRefused(
+        code: "record_unusable", reason: "\(path): \(error); move it aside to start over")
+    }
   }
 
   // MARK: - Before the question
@@ -120,7 +142,9 @@ public struct SetupApply {
       guard changed.isEmpty else {
         throw ApplyRefused(
           code: "plan_changed",
-          reason: "changed since the run that stopped: \(changed.joined(separator: ", "))")
+          reason: "changed since the run that stopped: \(changed.joined(separator: ", ")); "
+            + "to start over, move the record \(ApplyJournal.url(saved.sha256, home: home).path) aside"
+        )
       }
       report = resumed.asBefore(report)
       probe = resumed.files(files)
@@ -144,17 +168,12 @@ public struct SetupApply {
     return plan
   }
 
-  private func requireStillThere(_ saved: SavedPlan) throws {
-    let gone = saved.steps.flatMap(\.writes).map(\.path).filter { files.kind(of: $0) == .absent }
-    guard gone.isEmpty else {
-      throw ApplyRefused(
-        code: "plan_changed",
-        reason: "it was applied, and these are gone since: \(Set(gone).sorted()); make a new plan")
-    }
+  private func isStillThere(_ saved: SavedPlan) -> Bool {
+    saved.steps.flatMap(\.writes).allSatisfy { files.kind(of: $0.path) != .absent }
   }
 
   /// This version runs the mail programs only.
-  private func requireRunnable(_ plan: SetupPlan) throws {
+  private func requireRunnable(_ plan: SetupPlan, done: Set<String>) throws {
     let runs = plan.steps.allSatisfy { step in
       step.program == "mail-settings"
         ? !step.arguments.contains("--principal")
@@ -165,7 +184,9 @@ public struct SetupApply {
         code: "not_supported_yet",
         reason: "this version applies plans for the file channel only")
     }
-    let installs = plan.steps.contains { $0.program == "commline" }
+    let installs = plan.steps.enumerated().contains {
+      $0.element.program == "commline" && !done.contains("step-\($0.offset + 1)")
+    }
     let tool = MailLayout(home: home).binFolder.appendingPathComponent("mail-settings").path
     let needed = plan.steps.contains { $0.program == "mail-settings" }
     guard !needed || installs || files.kind(of: tool) != .absent else {
@@ -198,8 +219,18 @@ public struct SetupApply {
         planFile: copy.path, sha256: PlanSteps.hex(data),
         settingsFolder: first.arguments[option + 1])
       guard status == 0 else {
-        let code = status == Self.kitRefused ? "refused" : "failed"
+        let unchanged = status == Self.kitRefused || status == Self.kitUnknownCommand
+        let code = unchanged ? "refused" : "failed"
         for step in mail { try journal.failed(step.id, code: code) }
+        if status == Self.kitUnknownCommand {
+          let older =
+            "the installed mail programs are older and cannot apply a plan; run "
+            + "commline install --mail-only, then run this again"
+          if journal.state.done.isEmpty {
+            throw ApplyRefused(code: "not_installed", reason: older)
+          }
+          throw ApplyIncomplete(reason: older)
+        }
         throw ApplyIncomplete(
           reason: "mail-settings ended with status \(status); run the command again to go on")
       }
@@ -215,7 +246,11 @@ public struct SetupApply {
     do {
       try work()
     } catch {
-      for step in steps { try journal.failed(step.id, code: "failed") }
+      do {
+        for step in steps { try journal.failed(step.id, code: "failed") }
+      } catch let unrecorded {
+        throw ApplyIncomplete(reason: "\(error); and it could not be recorded: \(unrecorded)")
+      }
       throw ApplyIncomplete(reason: "\(error); run the command again to go on")
     }
     for step in steps { try journal.done(step.id, writes: try after(step)) }
