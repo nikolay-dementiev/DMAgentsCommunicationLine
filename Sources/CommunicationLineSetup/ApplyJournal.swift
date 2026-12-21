@@ -20,22 +20,125 @@ public final class ApplyJournal {
     public init() {}
   }
 
+  private static let limit = 4 << 20
+
   public private(set) var state = State()
   public let url: URL
+  private let descriptor: Int32
 
-  private init(url: URL) {
+  private init(url: URL, descriptor: Int32) {
     self.url = url
+    self.descriptor = descriptor
   }
 
+  deinit { close(descriptor) }
+
+  /// Opens the journal of the plan and holds it until the object goes, so that one run at a time
+  /// applies a plan.
   public static func open(planSHA256: String, home: URL) throws -> ApplyJournal {
-    ApplyJournal(url: home)
+    let folder = HostLayout(home: home).supportFolder.appendingPathComponent("setup")
+    do {
+      try FileManager.default.createDirectory(
+        at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+    } catch {
+      throw Failure.unwritable(error.localizedDescription)
+    }
+    let url = folder.appendingPathComponent("\(planSHA256).jsonl")
+    let descriptor = Darwin.open(url.path, O_RDWR | O_APPEND | O_CREAT | O_NOFOLLOW, 0o600)
+    guard descriptor >= 0 else { throw Failure.unwritable(Self.reason()) }
+    let journal = ApplyJournal(url: url, descriptor: descriptor)
+    guard flock(descriptor, LOCK_EX | LOCK_NB) == 0 else { throw Failure.busy }
+    guard fchmod(descriptor, 0o600) == 0 else { throw Failure.unwritable(Self.reason()) }
+    try journal.load(planSHA256: planSHA256)
+    return journal
   }
 
-  public func start(_ step: String, writes: [SetupPlan.Write]) throws {}
+  public func start(_ step: String, writes: [SetupPlan.Write]) throws {
+    try append(["event": "start", "step": step, "writes": Self.list(writes)])
+  }
 
-  public func done(_ step: String, writes: [SetupPlan.Write]) throws {}
+  public func done(_ step: String, writes: [SetupPlan.Write]) throws {
+    try append(["event": "done", "step": step, "writes": Self.list(writes)])
+  }
 
-  public func failed(_ step: String, code: String) throws {}
+  public func failed(_ step: String, code: String) throws {
+    try append(["event": "failed", "step": step, "code": code])
+  }
 
-  public func finish() throws {}
+  public func finish() throws {
+    try append(["event": "end"])
+  }
+
+  // MARK: - File
+
+  private static func reason() -> String { String(cString: strerror(errno)) }
+
+  private static func list(_ writes: [SetupPlan.Write]) -> [[String: String]] {
+    writes.map { ["path": $0.path, "hash": $0.before ?? "absent"] }
+  }
+
+  private func load(planSHA256: String) throws {
+    var data = Data()
+    var buffer = [UInt8](repeating: 0, count: 65_536)
+    while true {
+      let count = pread(descriptor, &buffer, buffer.count, off_t(data.count))
+      guard count >= 0 else { throw Failure.unwritable(Self.reason()) }
+      if count == 0 { break }
+      data.append(contentsOf: buffer[0..<count])
+      guard data.count <= Self.limit else { throw Failure.damaged }
+    }
+    // A line without its end was cut by a crash: the step it spoke of has not run.
+    let whole = data.lastIndex(of: UInt8(ascii: "\n")).map { data[...$0] } ?? Data()
+    if whole.count < data.count {
+      guard ftruncate(descriptor, off_t(whole.count)) == 0 else {
+        throw Failure.unwritable(Self.reason())
+      }
+    }
+    let lines = whole.split(separator: UInt8(ascii: "\n"))
+    guard !lines.isEmpty else {
+      try append(["event": "begin", "plan_sha256": planSHA256])
+      return
+    }
+    for (index, line) in lines.enumerated() {
+      guard let entry = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any],
+        entry["v"] as? Int == 1, (index == 0) == (entry["event"] as? String == "begin"),
+        index > 0 || entry["plan_sha256"] as? String == planSHA256
+      else { throw Failure.damaged }
+      try apply(entry)
+    }
+  }
+
+  private func apply(_ entry: [String: Any]) throws {
+    let step = entry["step"] as? String
+    switch (entry["event"] as? String, step) {
+    case ("begin", _), ("failed", .some): return
+    case ("start", .some(let step)): state.started.insert(step)
+    case ("end", _): state.finished = true
+    case ("done", .some(let step)):
+      guard let writes = entry["writes"] as? [[String: String]] else { throw Failure.damaged }
+      state.done.insert(step)
+      for write in writes {
+        guard let path = write["path"], let hash = write["hash"] else { throw Failure.damaged }
+        state.after[path] = hash == "absent" ? nil : hash
+      }
+    default: throw Failure.damaged
+    }
+  }
+
+  private func append(_ fields: [String: Any]) throws {
+    var entry = fields
+    entry["v"] = 1
+    var line: Data
+    do {
+      line = try JSONSerialization.data(withJSONObject: entry, options: [.sortedKeys])
+    } catch {
+      throw Failure.unwritable(error.localizedDescription)
+    }
+    line.append(UInt8(ascii: "\n"))
+    let written = line.withUnsafeBytes { write(descriptor, $0.baseAddress, $0.count) }
+    guard written == line.count, fsync(descriptor) == 0 else {
+      throw Failure.unwritable(Self.reason())
+    }
+    try apply(entry)
+  }
 }
