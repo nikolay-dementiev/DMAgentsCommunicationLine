@@ -1,4 +1,3 @@
-import AgentMailAdapters
 import AgentMailApplication
 import AgentMailHook
 import AgentMailTestSupport

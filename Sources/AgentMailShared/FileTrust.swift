@@ -7,6 +7,8 @@ import Foundation
 public enum FileTrust {
   public struct Refusal: Error, CustomStringConvertible {
     public let description: String
+
+    package init(description: String) { self.description = description }
   }
 
   public enum Kind { case regularFile, directory }
@@ -54,7 +56,7 @@ public enum FileTrust {
   /// one step at a time, so the folder of a link in the middle of a chain counts as well. The walk
   /// starts at `/` (what is above the home folder belongs to root and passes by itself), ends
   /// before the item and stops at the first part that does not exist.
-  static func checkFolders(
+  package static func checkFolders(
     above path: String, of item: String, callerID: UInt32, follow: Bool = false
   ) throws {
     let absolute =

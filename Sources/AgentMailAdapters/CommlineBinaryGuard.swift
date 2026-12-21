@@ -1,3 +1,4 @@
+import AgentMailShared
 import AgentMailApplication
 import Foundation
 

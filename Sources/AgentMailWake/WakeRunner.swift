@@ -1,4 +1,4 @@
-import AgentMailAdapters
+import AgentMailShared
 import AgentMailApplication
 import AgentMailWakeState
 import Foundation

@@ -1,3 +1,4 @@
+import AgentMailShared
 import Foundation
 
 /// Says whether cached settings may still name the file mailbox as the place to send to. They may

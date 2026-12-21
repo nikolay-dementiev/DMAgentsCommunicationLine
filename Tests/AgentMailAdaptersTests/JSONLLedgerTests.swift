@@ -1,4 +1,4 @@
-import AgentMailAdapters
+import AgentMailShared
 import AgentMailDomain
 import AgentMailTestSupport
 import Foundation

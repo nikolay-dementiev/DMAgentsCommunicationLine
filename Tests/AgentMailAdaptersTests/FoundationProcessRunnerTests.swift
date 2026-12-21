@@ -1,5 +1,5 @@
+import AgentMailShared
 import AgentMailTestSupport
-import AgentMailAdapters
 import AgentMailApplication
 import Foundation
 import Testing

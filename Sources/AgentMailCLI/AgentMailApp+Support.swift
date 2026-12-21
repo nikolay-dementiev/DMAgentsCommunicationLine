@@ -1,4 +1,3 @@
-import AgentMailAdapters
 import AgentMailApplication
 import AgentMailDomain
 import Foundation
