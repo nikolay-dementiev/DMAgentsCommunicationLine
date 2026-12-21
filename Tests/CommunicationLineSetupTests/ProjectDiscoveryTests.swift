@@ -48,11 +48,13 @@ struct ProjectDiscoveryTests {
   @Test func test_aFileInARepository_isSaidToBe() throws {
     let fixture = try SetupFixture()
     try Self.add("CLAUDE.md", "x", to: fixture)
-    #expect(Self.run(fixture).clients[0].files[0].inGitRepository == false, "no repository yet")
+    #expect(
+      Self.run(fixture).clients.first?.files.first?.inGitRepository == false, "no repository yet")
 
     try Self.add(".git/HEAD", "ref", to: fixture)
 
-    #expect(Self.run(fixture).clients[0].files[0].inGitRepository, "a .git above it")
+    let after = Self.run(fixture).clients.first?.files.first?.inGitRepository
+    #expect(after == true, "a .git above it")
   }
 
   @Test func test_theWalk_staysWithinItsBounds() throws {
@@ -70,7 +72,7 @@ struct ProjectDiscoveryTests {
 
     let report = Self.run(fixture)
 
-    #expect(report.clients[0].files.isEmpty, "skipped folders, too deep, and behind a link")
+    #expect(report.clients.flatMap(\.files).isEmpty, "skipped folders, too deep, and behind a link")
     #expect(report.truncated == false, "these bounds are the scope, not a cut")
     #expect(Self.run(fixture, walkLimit: 2).truncated, "a cut walk says so")
   }
