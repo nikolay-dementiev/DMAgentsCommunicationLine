@@ -33,6 +33,13 @@ public protocol HostCommands {
   func discover(
     home: String?, projects: [String], mailboxes: [String], asJSON: Bool
   ) throws -> [String]
+  /// Turns the answers file into a plan of what `setup apply` will do and writes it to `planFile`,
+  /// which must not be there. `ownerToken` is asked only when the service runs, to list the rights
+  /// it holds. Returns the plan as short lines, or as one JSON line when `asJSON`.
+  func plan(
+    home: String?, answersFile: String, planFile: String, ownerToken: () throws -> String,
+    asJSON: Bool
+  ) throws -> [String]
   /// Gives the owner a new token without the old one, for a lost or never written token file. It
   /// stops the service while the database changes and starts it again.
   func recoverOwner(home: String?, asJSON: Bool) throws -> [String]
@@ -158,6 +165,13 @@ public struct SystemHostCommands: HostCommands {
       // Uninstall cannot edit a client's configuration.
       + (report.removed.contains { $0.hasSuffix("/bin/mail-hook") }
         ? ["remove the client hook entries that name mail-hook"] : [])
+  }
+
+  public func plan(
+    home: String?, answersFile: String, planFile: String, ownerToken: () throws -> String,
+    asJSON: Bool
+  ) throws -> [String] {
+    []
   }
 
   public func discover(
