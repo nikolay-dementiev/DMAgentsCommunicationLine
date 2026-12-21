@@ -96,7 +96,11 @@ public struct SetupApply {
     let screen = ApplyScreen(
       home: home, otherHome: otherHome, exists: { files.kind(of: $0) != .absent }, clean: clean)
     let done = finished(saved, earlier)
-    let answer = prompt.ask(screen.text(plan, path: path, done: done))?.lowercased()
+    let leftovers = try leftovers(saved, earlier)
+    let question = screen.text(
+      plan, path: path, done: done, continues: !earlier.started.isEmpty,
+      leftovers: leftovers.map { ($0.agent, $0.principal) })
+    let answer = prompt.ask(question)?.lowercased()
     guard answer == "y" || answer == "yes" else {
       throw ApplyRefused(code: "declined", reason: "not confirmed")
     }
@@ -109,7 +113,8 @@ public struct SetupApply {
     }
     do {
       if recorded.finished { try journal.restart() }
-      try execute(saved, data: data, journal: journal)
+      try execute(
+        saved, data: data, journal: journal, shown: Set(leftovers.map(\.principal)))
     } catch let stopped as ApplyIncomplete {
       throw stopped
     } catch let refused as ApplyRefused {
@@ -144,7 +149,14 @@ public struct SetupApply {
   private func rebuild(_ saved: SavedPlan, after journal: ApplyJournal.State) throws -> SetupPlan {
     let answers = try SetupAnswers.parse(saved.answers)
     var report = discover(answers.mailboxes.map(\.path))
-    var held = try existing(report)
+    // While the run's own install is half done there is no service to ask: the step repairs it.
+    let halfInstalled =
+      saved.commline != "running"
+      && saved.steps.contains {
+        $0.arguments.first == "install" && journal.started.contains($0.id)
+          && !journal.done.contains($0.id)
+      }
+    var held = halfInstalled ? ExistingAccess() : try existing(report)
     var probe = files
     let resumes = !journal.started.isEmpty
     if resumes {
@@ -159,7 +171,7 @@ public struct SetupApply {
       }
       report = resumed.asBefore(report)
       held = resumed.asBefore(held)
-      probe = resumed.files(files)
+      probe = resumed.files(files, home: home)
     }
     let plan: SetupPlan
     do {
@@ -203,13 +215,42 @@ public struct SetupApply {
     }
   }
 
+  /// What the cut `agent add` steps left in the store, which the run will disable.
+  private func leftovers(_ saved: SavedPlan, _ journal: ApplyJournal.State) throws
+    -> [(agent: String, principal: String)]
+  {
+    let cut = saved.steps.filter {
+      $0.arguments.starts(with: ["agent", "add"]) && journal.started.contains($0.id)
+        && !journal.done.contains($0.id)
+    }
+    guard !cut.isEmpty, discover([]).commline.state == .running else { return [] }
+    do {
+      let store = try store()
+      return try cut.flatMap { step in
+        try store.leftovers(step.arguments).map {
+          (ApplyStoreSteps.value("--name", step.arguments), $0)
+        }
+      }
+    } catch let refused as ApplyRefused {
+      throw refused
+    } catch {
+      throw ApplyRefused(code: "store_unreadable", reason: "\(error)")
+    }
+  }
+
+  private func store() throws -> ApplyStoreSteps {
+    ApplyStoreSteps(layout: HostLayout(home: home), connect: connect, token: try ownerToken())
+  }
+
   // MARK: - The run
 
-  private func execute(_ saved: SavedPlan, data: Data, journal: ApplyJournal) throws {
+  private func execute(
+    _ saved: SavedPlan, data: Data, journal: ApplyJournal, shown: Set<String>
+  ) throws {
     let done = finished(saved, journal.state)
     let left = saved.steps.filter { !done.contains($0.id) }
     for step in left where step.program == "commline" {
-      try run(step, of: saved, journal: journal)
+      try run(step, of: saved, journal: journal, shown: shown)
     }
     let mail = left.filter { $0.program == "mail-settings" }
     if let first = mail.first,
@@ -223,7 +264,8 @@ public struct SetupApply {
         FileManager.default.createFile(
           atPath: copy.path, contents: data, attributes: [.posixPermissions: 0o600])
       else { throw ApplyIncomplete(reason: "\(copy.path) cannot be written") }
-      let principals = principals(saved, journal.state)
+      let bound = mail.contains { $0.arguments.contains("--principal") }
+      let principals = bound ? try recorded(saved, journal.state) : [:]
       let bindings = try mail.filter { $0.arguments.contains("--principal") }.map { step in
         let name = step.arguments.dropFirst().first ?? ""
         guard let id = principals[name] else {
@@ -262,7 +304,9 @@ public struct SetupApply {
   }
 
   /// One step of `commline`, written down before it runs.
-  private func run(_ step: SavedPlan.Step, of saved: SavedPlan, journal: ApplyJournal) throws {
+  private func run(
+    _ step: SavedPlan.Step, of saved: SavedPlan, journal: ApplyJournal, shown: Set<String>
+  ) throws {
     let words = step.arguments
     if words.starts(with: ["agent", "add"]) { try refuseUnseenRights(saved, journal.state) }
     let again = journal.state.started.contains(step.id)
@@ -272,12 +316,11 @@ public struct SetupApply {
       if words.first == "install" {
         try words.contains("--mail-only") ? runner.installMail() : runner.installService()
       } else {
-        let store = ApplyStoreSteps(
-          layout: HostLayout(home: home), connect: connect, token: try ownerToken())
+        let store = try store()
         if words.starts(with: ["agent", "add"]) {
-          made = try store.addAgent(words, again: again)
+          made = try store.addAgent(words, again: again, shown: shown)
         } else if words.starts(with: ["grant", "add"]) {
-          try store.grant(words, principals: principals(saved, journal.state))
+          try store.grant(words, principals: try recorded(saved, journal.state))
         } else {
           try store.allow(words)
         }
@@ -311,14 +354,13 @@ public struct SetupApply {
     }
   }
 
-  private func principals(_ saved: SavedPlan, _ journal: ApplyJournal.State) -> [String: String] {
-    var principals: [String: String] = [:]
-    for step in saved.steps {
-      if let id = journal.made[step.id] {
-        principals[ApplyStoreSteps.value("--name", step.arguments)] = id
-      }
+  private func recorded(_ saved: SavedPlan, _ journal: ApplyJournal.State) throws
+    -> [String: String]
+  {
+    let made = saved.steps.compactMap { step in
+      journal.made[step.id].map { (words: step.arguments, id: $0) }
     }
-    return principals
+    return try store().recorded(made)
   }
 
   private func after(_ step: SavedPlan.Step) throws -> [SetupPlan.Write] {

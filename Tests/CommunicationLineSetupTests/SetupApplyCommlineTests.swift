@@ -16,6 +16,8 @@ private final class Store: ServiceConnection, @unchecked Sendable {
   var principals: [Principal] = []
   var grants: [[String: WireValue]] = []
   var rules: [(String, String)] = []
+  /// A service that was loaded and does not answer yet.
+  var down = false
   /// The operation that is done and whose answer is then lost, once.
   var loses: String?
   private(set) var tokens: Set<String?> = []
@@ -106,6 +108,8 @@ private final class Runner: ApplyRunner {
   let fixture: SetupFixture
   private(set) var calls: [String] = []
   private(set) var bindings: [String] = []
+  /// Run once, after the install has loaded the service.
+  var breaksInstall: (() -> Void)?
 
   init(_ fixture: SetupFixture) { self.fixture = fixture }
 
@@ -120,6 +124,11 @@ private final class Runner: ApplyRunner {
     try fixture.write("installed", to: layout.manifestURL)
     try fixture.write("", to: layout.binFolder.appendingPathComponent("mail-settings"), mode: 0o700)
     fixture.loadOwnService()
+    if let breaks = breaksInstall {
+      breaksInstall = nil
+      breaks()
+      throw CocoaError(.fileWriteUnknown)
+    }
   }
 
   func mailSettings(
@@ -179,7 +188,11 @@ private struct World {
         return token
       },
       clean: { $0 }, discover: { _ in Self.discover(fixture) },
-      existing: { $0.commline.state == .running ? store.existing : ExistingAccess() }
+      existing: {
+        guard $0.commline.state == .running else { return ExistingAccess() }
+        guard !store.down else { throw ServiceConnectionError.unreachable("not ready") }
+        return store.existing
+      }
     ).run(planData, path: "/tmp/plan.json")
   }
 
@@ -316,5 +329,16 @@ struct SetupApplyCommlineTests {
 
     #expect(world.store.grants.isEmpty, "no right for a principal that is not the agent")
     #expect(!world.runner.calls.contains("mail"), "nor mail settings")
+  }
+
+  @Test func test_anInstallThatStoppedHalfWay_isRunAgain() throws {
+    let world = try World()
+    let store = world.store
+    world.runner.breaksInstall = { store.down = true }
+    #expect(throws: ApplyIncomplete.self) { try world.apply() }
+    let prompt = Prompt()
+    prompt.whileAsked = { store.down = false }
+
+    #expect(try world.apply(prompt) == .applied, "the install repairs itself")
   }
 }

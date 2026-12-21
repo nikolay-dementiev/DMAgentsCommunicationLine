@@ -56,14 +56,19 @@ private final class ApplyWorld {
     for name in [HostLayout.clientName, HostLayout.serviceName] + MailLayout.programNames {
       try Data(name.utf8).write(to: programs.appendingPathComponent(name))
     }
-    let made = Box(0)
+    let made = Box<[WireValue]>([])
     let service = FakeConnection { request in
       switch request.operation {
       case "principal.create":
-        made.value += 1
-        return .success(.object(["id": .string("p\(made.value)")]))
+        let id = WireValue.string("p\(made.value.count + 1)")
+        made.value.append(
+          .object([
+            "id": id, "family": request.arguments["family"] ?? .null,
+            "name": request.arguments["name"] ?? .null, "enabled": .bool(true),
+          ]))
+        return .success(.object(["id": id]))
       case "credential.issue": return .success(.object(["token": .string("agent-credential")]))
-      case "principal.list": return .success(.object(["principals": .array([])]))
+      case "principal.list": return .success(.object(["principals": .array(made.value)]))
       case "grant.list": return .success(.object(["grants": .array([])]))
       case "rule.list": return .success(.object(["rules": .array([])]))
       default: return .success()

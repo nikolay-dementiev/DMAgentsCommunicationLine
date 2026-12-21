@@ -39,7 +39,7 @@ private struct World {
     let disk = DiskFileProbe()
     return try SetupPlanner(
       home: fixture.home, discovery: before?.asBefore(report) ?? report,
-      files: before?.files(disk) ?? disk
+      files: before?.files(disk, home: URL(fileURLWithPath: "/fixture-home")) ?? disk
     ).plan(
       SetupAnswers.parse(data), data: data, existing: ExistingAccess(), planPath: "/tmp/plan.json")
   }

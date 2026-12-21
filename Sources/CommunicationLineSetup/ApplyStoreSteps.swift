@@ -10,13 +10,11 @@ struct ApplyStoreSteps {
   let token: String
 
   /// Makes the agent of an `agent add` step and returns its principal. `again` says that an
-  /// earlier run began this step, so what it left of the agent is switched off first.
-  func addAgent(_ words: [String], again: Bool) throws -> String {
-    let request = AgentRequest(
-      family: Self.value("--family", words), role: Self.option("--role", words),
-      name: Self.value("--name", words),
-      client: Self.option("--client", words).flatMap(AgentClient.init))
-    if again { try clear(request) }
+  /// earlier run began this step, so what it left of the agent is switched off first: only the
+  /// principals in `shown`, which the person saw.
+  func addAgent(_ words: [String], again: Bool, shown: Set<String>) throws -> String {
+    let request = Self.request(words)
+    if again { try clear(request, shown: shown) }
     return try AgentSetup(
       layout: layout, storeFolder: layout.storeFolder,
       manifest: FileManifestListing(manifestURL: layout.manifestURL), connect: connect
@@ -62,24 +60,71 @@ struct ApplyStoreSteps {
 
   // MARK: - What an earlier run left
 
-  /// Disables the principals of this family and name and removes the command file that names one
-  /// of them. Nothing is deleted from the store.
-  private func clear(_ request: AgentRequest) throws {
-    var ids: [String] = []
-    for principal in try list("principal.list", "principals")
-    where principal["family"] == .string(request.family)
-      && principal["name"] == .string(request.name)
-    {
-      guard case .string(let id)? = principal["id"] else { continue }
-      ids.append(id)
-      if principal["enabled"] != .bool(false) {
-        try call("principal.disable", ["principal": .string(id)])
+  /// The principals a stopped run may have left of the agent of this step: those of its family
+  /// and name that are enabled, or that its command file names.
+  func leftovers(_ words: [String]) throws -> [String] {
+    let request = Self.request(words)
+    let text = try commandFile(of: request).map { try String(contentsOf: $0, encoding: .utf8) }
+    return try principals(of: request).filter { principal in
+      principal.enabled || text?.contains(principal.id) == true
+    }.map(\.id)
+  }
+
+  /// The principals the record names, each still enabled and still that agent.
+  func recorded(_ made: [(words: [String], id: String)]) throws -> [String: String] {
+    var principals: [String: String] = [:]
+    for (words, id) in made {
+      let request = Self.request(words)
+      guard try self.principals(of: request).contains(where: { $0.id == id && $0.enabled })
+      else {
+        throw ApplyIncomplete(
+          reason: "principal \(id), recorded for \(request.name), is not that enabled agent")
       }
+      principals[request.name] = id
     }
-    let file = AgentSetup.commandFile(named: request.name, in: layout)
-    guard request.client != nil, FileManager.default.fileExists(atPath: file.path) else { return }
+    return principals
+  }
+
+  /// Disables what a stopped run left and removes the command file that names it. Nothing is
+  /// deleted from the store.
+  private func clear(_ request: AgentRequest, shown: Set<String>) throws {
+    let found = try principals(of: request)
+    if let unseen = found.first(where: { $0.enabled && !shown.contains($0.id) }) {
+      throw ApplyIncomplete(
+        reason: "principal \(unseen.id) of \(request.name) was not on the screen")
+    }
+    for principal in found where principal.enabled {
+      try call("principal.disable", ["principal": .string(principal.id)])
+    }
+    guard let file = commandFile(of: request) else { return }
     let text = try String(contentsOf: file, encoding: .utf8)
-    if ids.contains(where: text.contains) { try FileManager.default.removeItem(at: file) }
+    if found.contains(where: { shown.contains($0.id) && text.contains($0.id) }) {
+      try FileManager.default.removeItem(at: file)
+    }
+  }
+
+  private func commandFile(of request: AgentRequest) -> URL? {
+    let file = AgentSetup.commandFile(named: request.name, in: layout)
+    guard request.client != nil, FileManager.default.fileExists(atPath: file.path) else {
+      return nil
+    }
+    return file
+  }
+
+  private func principals(of request: AgentRequest) throws -> [(id: String, enabled: Bool)] {
+    try list("principal.list", "principals").compactMap { principal in
+      guard principal["family"] == .string(request.family),
+        principal["name"] == .string(request.name), case .string(let id)? = principal["id"]
+      else { return nil }
+      return (id, principal["enabled"] != .bool(false))
+    }
+  }
+
+  private static func request(_ words: [String]) -> AgentRequest {
+    AgentRequest(
+      family: value("--family", words), role: option("--role", words),
+      name: value("--name", words),
+      client: option("--client", words).flatMap(AgentClient.init))
   }
 
   // MARK: - The service

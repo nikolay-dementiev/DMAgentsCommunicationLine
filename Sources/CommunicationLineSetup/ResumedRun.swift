@@ -1,3 +1,4 @@
+import CommunicationLineInstall
 import Foundation
 
 /// A plan that was run in part. It is made again from the machine as it was before the run, so
@@ -29,13 +30,25 @@ public struct ResumedRun: Sendable {
         ExistingAccess.Member(
           family: ApplyStoreSteps.value("--family", $0), name: ApplyStoreSteps.value("--name", $0))
       })
-    let names = Set(made.map { $0.family + "/" + $0.name })
+    let families = Dictionary(
+      made.map { ($0.name, $0.family) }, uniquingKeysWith: { first, _ in first })
+    // Only the grants of this run's steps; a right someone else gave stays in sight.
+    func name(_ option: String, _ words: [String]) -> String? {
+      guard let value = ApplyStoreSteps.option(option, words) else { return nil }
+      let agent = String(value.dropFirst("<principal:".count).dropLast())
+      return families[agent].map { $0 + "/" + agent }
+    }
+    let grants = Set(
+      commlineSteps(["grant", "add"]).map {
+        [
+          name("--reader-principal", $0) ?? "",
+          name("--target-principal", $0) ?? ApplyStoreSteps.value("--target-family", $0),
+        ]
+      })
     let rules = Set(
       commlineSteps(["rule", "add"]).filter { $0.count > 3 }.map { $0[2] + ">" + $0[3] })
     return ExistingAccess(
-      grants: held.grants.filter {
-        !names.contains($0.reader) && !names.contains($0.target ?? "")
-      },
+      grants: held.grants.filter { !grants.contains([$0.reader, $0.target ?? ""]) },
       rules: held.rules.filter {
         let rule = $0.from + ">" + $0.to
         return !rules.contains(rule) || saved.heldRules.contains(rule)
@@ -73,17 +86,21 @@ public struct ResumedRun: Sendable {
   }
 
   /// The file system without the files this run created.
-  public func files(_ files: any FileProbe) -> any FileProbe {
+  public func files(_ files: any FileProbe, home: URL) -> any FileProbe {
     // Files that were not there and that the steps of commline write.
     let written = started.filter { $0.program == "commline" }.flatMap(\.writes)
       .filter { $0.before == nil }.map(\.path)
+    // The install also makes the store, whose rights the plan could not have seen.
+    let store =
+      installedService && saved.commline != "running"
+      ? [HostLayout(home: home).databaseURL.path] : []
     let created = mailSteps("add-agent").compactMap { arguments -> String? in
       guard arguments.contains("--create-mailbox"),
         let option = arguments.firstIndex(of: "--mailbox")
       else { return nil }
       return arguments.dropFirst(option + 1).first
     }
-    return Hidden(paths: Set(created + written), inner: files)
+    return Hidden(paths: Set(created + written + store), inner: files)
   }
 
   /// The files that are not as the plan or a done step left them, sorted. A step that was cut off
