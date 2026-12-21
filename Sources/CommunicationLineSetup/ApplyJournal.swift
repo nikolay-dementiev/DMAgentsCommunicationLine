@@ -16,6 +16,8 @@ public final class ApplyJournal {
     /// The hash of each file as the last done step that lists it left it.
     public var after: [String: String] = [:]
     public var finished = false
+    /// The principal each done `agent add` step made.
+    public var made: [String: String] = [:]
     /// Steps begun and not yet ended, and steps that a run of them may have changed something.
     var unfinished: Set<String> = []
     var changed: Set<String> = []
@@ -72,8 +74,10 @@ public final class ApplyJournal {
     try append(["event": "start", "step": step, "writes": Self.list(writes)])
   }
 
-  public func done(_ step: String, writes: [SetupPlan.Write]) throws {
-    try append(["event": "done", "step": step, "writes": Self.list(writes)])
+  public func done(_ step: String, writes: [SetupPlan.Write], made: String? = nil) throws {
+    var fields: [String: Any] = ["event": "done", "step": step, "writes": Self.list(writes)]
+    fields["made"] = made
+    try append(fields)
   }
 
   public func failed(_ step: String, code: String) throws {
@@ -149,6 +153,7 @@ public final class ApplyJournal {
     case ("done", .some(let step)):
       guard let writes = entry["writes"] as? [[String: String]] else { throw Failure.damaged }
       state.done.insert(step)
+      if let made = entry["made"] as? String { state.made[step] = made }
       state.unfinished.remove(step)
       for write in writes {
         guard let path = write["path"], let hash = write["hash"] else { throw Failure.damaged }
