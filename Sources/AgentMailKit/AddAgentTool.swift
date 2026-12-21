@@ -30,11 +30,13 @@ enum AddAgentTool {
       directory: options.settingsDir, writer: dependencies.writer, clock: dependencies.clock)
     let (master, bytes) = try store.load()
     let mode = try mode(of: options)
-    let change = AgentChange(
+    var change = AgentChange(
       name: name, family: family, options: options, dependencies: dependencies,
       entry: FlipEntry(
         tool: KitTool.settings.rawValue, agent: name, family: family, from: "absent",
         to: mode.rawValue), basedOn: bytes)
+
+    change.blank = ["mode": mode.rawValue, "written": [String]()]
 
     var request: Request
     do {
@@ -116,7 +118,7 @@ enum AddAgentTool {
     guard same, existing["family"] as? String == change.family else {
       return change.refuse("agent_exists", "\(change.name) is there with other values")
     }
-    if change.options.json { return change.document("unchanged", more: ["written": [String]()]) }
+    if change.options.json { return change.document("unchanged") }
     return KitRender.done("\(change.name) is already there: nothing changed\n")
   }
 
@@ -177,7 +179,7 @@ enum AddAgentTool {
     _ change: AgentChange, _ request: Request, result: String, paths: [String]
   ) -> KitResult {
     if change.options.json {
-      return change.document(result, more: ["mode": request.mode.rawValue, "written": paths])
+      return change.document(result, more: ["written": paths])
     }
     let verb = result == "added" ? "wrote" : "would write"
     var lines = paths.map { "\(verb) \($0)" } + request.notes.map { "note: \($0)" }

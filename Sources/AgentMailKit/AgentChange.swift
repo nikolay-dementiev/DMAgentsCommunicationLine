@@ -11,6 +11,9 @@ struct AgentChange {
   /// The master this change was worked out from.
   let basedOn: Data
 
+  /// The fields of this subcommand that every one of its documents has.
+  var blank: [String: Any] = [:]
+
   var store: MasterStore {
     MasterStore(
       directory: options.settingsDir, writer: dependencies.writer, clock: dependencies.clock)
@@ -45,6 +48,7 @@ struct AgentChange {
       "agent": name, "family": family, "result": result,
       "refusal": refusal.map { $0 as Any } ?? NSNull(),
     ]
+    fields.merge(blank) { old, _ in old }
     fields.merge(more) { _, new in new }
     return KitRender.document(fields, status: status)
   }

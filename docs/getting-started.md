@@ -17,7 +17,8 @@ use one, or move from the first to the second without losing what is in the firs
 
 **What needs the settings file.** The mail programs (`agent-mail`, `mail-settings`, `mail-flip`, `mail-status`,
 `mail-retire`, `mail-hook`) and `mail-wake` read `~/.config/agent-mail/agents_settings.json`. `commline` alone does
-not: `install`, `agent add`, `send`, `inbox` and `wait` work without it. No program makes the file; you write it.
+not: `install`, `agent add`, `send`, `inbox` and `wait` work without it. `mail-settings init` makes it,
+`mail-settings add-agent` puts an agent into it and `mail-settings remove-agent` takes one out.
 
 ## Start from an empty home folder
 
@@ -33,9 +34,9 @@ programs are in `~/Library/Application Support/agent-mail/bin/`: `agent-mail`, `
 `mail-status`, `mail-retire`, `mail-hook` and `mail-wake`. Put that folder on your `PATH`, or write the full path
 before each command below.
 
-The rest of this page gives a complete settings file for each way. The fields are described in
-[the master file](agent-mail/kit.md#the-master-file). Paths in it must be absolute: replace `<home>` by your home
-folder, for example by running the `sed` line below.
+The commands of this page make the settings file; its fields are described in
+[the master file](agent-mail/kit.md#the-master-file). `add-agent` and `remove-agent` show the change and ask
+`[y/N]`, so type them in a terminal. With `--dry-run` they only show it.
 
 ## Way 1: the file mailbox alone
 
@@ -43,61 +44,15 @@ Two agents, `alice` and `bob`, of the family `demo`. Each has a role that goes i
 mailbox.
 
 ```
-mkdir -p ~/.config/agent-mail
-mkdir -m 700 ~/agent-mail-demo
-touch ~/agent-mail-demo/MAILBOX.md
-chmod 600 ~/agent-mail-demo/MAILBOX.md
+mail-settings init
+mail-settings add-agent alice --family demo --mailbox ~/agent-mail-demo/MAILBOX.md --role ALPHA --create-mailbox
+mail-settings add-agent bob --family demo --mailbox ~/agent-mail-demo/MAILBOX.md --role BETA
 ```
 
-The mailbox must exist: no program creates it. Nothing checks its rights either: they are what you give it, so the
-folder is made with mode 0700 (the `-m` of `mkdir -p` would apply to the last folder only, which is why the two
-folders are made by two commands). Write this to `~/.config/agent-mail/agents_settings.json`:
-
-```json
-{
-  "version": 1,
-  "families": {
-    "demo": {}
-  },
-  "agents": {
-    "alice": {
-      "family": "demo",
-      "mode": "file",
-      "state_dir": "<home>/.local/state/agent-mail/alice",
-      "file": {
-        "format": "markdown-headers",
-        "arrow": "->",
-        "mailbox": "<home>/agent-mail-demo/MAILBOX.md",
-        "role": "ALPHA",
-        "seen": "<home>/agent-mail-demo/ALPHA.seen",
-        "lock": "<home>/agent-mail-demo/append.lock"
-      }
-    },
-    "bob": {
-      "family": "demo",
-      "mode": "file",
-      "state_dir": "<home>/.local/state/agent-mail/bob",
-      "file": {
-        "format": "markdown-headers",
-        "arrow": "->",
-        "mailbox": "<home>/agent-mail-demo/MAILBOX.md",
-        "role": "BETA",
-        "seen": "<home>/agent-mail-demo/BETA.seen",
-        "lock": "<home>/agent-mail-demo/append.lock"
-      }
-    }
-  }
-}
-```
-
-```
-sed -i '' "s|<home>|$HOME|g" ~/.config/agent-mail/agents_settings.json
-chmod 600 ~/.config/agent-mail/agents_settings.json
-mail-settings generate
-```
-
-`mail-settings generate` writes one view script per agent next to the settings file; the agents read their own
-settings through it. Run it again after every change of the settings file.
+`--create-mailbox` makes the mailbox with mode 0600, and its folder with mode 0700 when the folder is not there.
+A mailbox that is already there is left as it is, and no program checks or sets its rights: they are what you give
+it. `add-agent` also writes one view script per agent next to the settings file; the agents read their own
+settings through it. After you change the settings file by hand, run `mail-settings generate`.
 
 Now the two agents exchange one message. Alice sends:
 
@@ -124,60 +79,27 @@ store, starts the service as a login item and writes the owner token; `commline 
 and its token file and prints their paths, never the token.
 
 ```
-mkdir -p ~/.config/agent-mail
 .build/release/commline install
 export PATH="$HOME/Library/Application Support/commline/bin:$HOME/Library/Application Support/agent-mail/bin:$PATH"
 export STORE="$HOME/Library/Application Support/commline/store"
+mail-settings init
 commline agent add --store "$STORE" --token-file "$STORE/owner.token" --family demo --name alice
 commline agent add --store "$STORE" --token-file "$STORE/owner.token" --family demo --name bob
 commline observer issue --store "$STORE" --token-file "$STORE/owner.token" --token-out "$HOME/.config/agent-mail/observer.token"
 ```
 
 The answer of each `agent add` gives the `principal` id and the `token file` of the agent. The observer token is
-what lets `mail-wake` and `mail-status` read the list of principals and the health document, nothing else. Write the ids and paths into
-the settings file; this is the complete file of a `commline` pair (`<alice-id>` and `<bob-id>` are the ids that
-`agent add` printed, `<alice-token>` and `<bob-token>` its token files):
-
-```json
-{
-  "version": 1,
-  "families": {
-    "demo": {
-      "observer_token_file": "<home>/.config/agent-mail/observer.token"
-    }
-  },
-  "agents": {
-    "alice": {
-      "family": "demo",
-      "mode": "commline",
-      "state_dir": "<home>/.local/state/agent-mail/alice",
-      "commline": {
-        "binary": "<home>/Library/Application Support/commline/bin/commline",
-        "store": "<home>/Library/Application Support/commline/store",
-        "principal_id": "<alice-id>",
-        "token_file": "<alice-token>"
-      }
-    },
-    "bob": {
-      "family": "demo",
-      "mode": "commline",
-      "state_dir": "<home>/.local/state/agent-mail/bob",
-      "commline": {
-        "binary": "<home>/Library/Application Support/commline/bin/commline",
-        "store": "<home>/Library/Application Support/commline/store",
-        "principal_id": "<bob-id>",
-        "token_file": "<bob-token>"
-      }
-    }
-  }
-}
-```
+what lets `mail-wake` and `mail-status` read the list of principals and the health document, nothing else. Give the
+ids and paths to `add-agent` (`<alice-id>` and `<bob-id>` are the ids that `agent add` printed, `<alice-token>` and
+`<bob-token>` its token files):
 
 ```
-sed -i '' "s|<home>|$HOME|g" ~/.config/agent-mail/agents_settings.json
-chmod 600 ~/.config/agent-mail/agents_settings.json
-mail-settings generate
+mail-settings add-agent alice --family demo --principal <alice-id> --token-file '<alice-token>' --observer-token-file ~/.config/agent-mail/observer.token
+mail-settings add-agent bob --family demo --principal <bob-id> --token-file '<bob-token>'
 ```
+
+`add-agent` looks at the program, the token file and, with an observer token, at the principal before it writes.
+It takes the installed `commline` and its store; name others with `--binary` and `--store`.
 
 Then the same four commands as in way 1 send, list, read and acknowledge one message.
 The difference is where it goes: the service holds it, and `agent-mail --as bob wait` is woken by the service.
@@ -187,9 +109,9 @@ The difference is where it goes: the service holds it, and `agent-mail --as bob 
 Nothing in the mailbox is lost: the file stays where it is, and an agent can use both channels at once (mode
 `dual`) before it uses only `commline`.
 
-1. Install `commline` and add the agents as above. Issue the observer token.
-2. Add the `commline` object of each agent, and the `observer_token_file` of the family, to the settings file. Keep
-   `mode` as it is. Run `mail-settings generate`.
+1. Install `commline`, add the agents with `commline agent add` and issue the observer token.
+2. Edit the settings file: add the `commline` object of each agent and the `observer_token_file` of the family (no
+   command adds a second channel yet). Keep `mode` as it is. Run `mail-settings generate`.
 3. Show the program that the agent's facade runs: `mail-settings mark-facade <agent> --begin`, then
    `agent-mail --as <agent> status` as that agent, then `mail-settings mark-facade <agent>`. Both `mark-facade` calls
    need a terminal. [The facade marker](agent-mail/kit.md#the-facade-marker) says why.

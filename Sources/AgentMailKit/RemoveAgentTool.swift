@@ -43,11 +43,12 @@ enum RemoveAgentTool {
       directory: options.settingsDir, writer: dependencies.writer, clock: dependencies.clock)
     let (master, bytes) = try store.load()
     let agent = master.agents[name]
-    let change = AgentChange(
+    var change = AgentChange(
       name: name, family: agent?.family ?? "", options: options, dependencies: dependencies,
       entry: FlipEntry(
         tool: KitTool.settings.rawValue, agent: name, family: agent?.family,
         from: agent?.mode.rawValue ?? "absent", to: "absent"), basedOn: bytes)
+    change.blank = ["waiting": NSNull(), "left": [String]()]
     guard let agent else { return change.refuse("unknown_agent", "there is no agent \(name)") }
 
     if let holder = listing(name, in: master) {
