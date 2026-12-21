@@ -51,6 +51,15 @@ public struct SetupAnswers: Equatable, Sendable {
     public let roles: [String: String]
   }
 
+  /// The agents of a registered mailbox that stay on it. With commline only the agents the file
+  /// is said to have do; with no roles given, all of the group.
+  func staying(on mailbox: Mailbox) -> [Agent] {
+    let members = groups.first { $0.name == mailbox.group }?.agents ?? []
+    return members.filter {
+      channel == .file || mailbox.roles.isEmpty || mailbox.roles[$0.name] != nil
+    }
+  }
+
   public let channel: SetupChannel
   public let groups: [Group]
   public let reads: [Read]

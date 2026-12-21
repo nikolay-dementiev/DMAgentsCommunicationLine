@@ -1,11 +1,13 @@
 import CommunicationLineWire
 
 /// Plan v1. It holds no time and no random value: the same answers on the same machine give the
-/// same bytes, and the hash is what the person approves.
+/// same bytes, and the hash is what the person approves. It leaves out `commands_for_you`, which
+/// only names the plan file.
 extension SetupPlan {
   public var sha256: String {
     // Encoding strings, numbers, lists and objects cannot fail.
-    guard let data = try? WireCoding.encode(WireValue.object(body)) else { return "" }
+    let approved = body.filter { $0.key != "commands_for_you" }
+    guard let data = try? WireCoding.encode(WireValue.object(approved)) else { return "" }
     return PlanSteps.hex(data)
   }
 

@@ -69,6 +69,8 @@ public struct MailKitFinding: Equatable, Sendable {
   public let master: Master
   /// Sorted by name; empty unless the master is readable.
   public let agents: [MailAgentFinding]
+  /// The master the mail programs use. The discover document does not print it.
+  public let masterPath: String
 }
 
 public struct InstructionFile: Equatable, Sendable {

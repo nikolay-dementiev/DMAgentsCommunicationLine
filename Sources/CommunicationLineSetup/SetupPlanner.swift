@@ -17,9 +17,9 @@ public struct SetupPlanner {
   ) throws -> SetupPlan {
     let seats = MailboxSeats(answers)
     let failures = PlanChecks(home: home, discovery: discovery, files: files)
-      .failures(answers, seats: seats)
+      .failures(answers, seats: seats, existing: existing)
     guard failures.isEmpty else { throw PlanRefused(failures: failures) }
-    let master = home.appendingPathComponent(".config/agent-mail/agents_settings.json").path
+    let master = discovery.mailKit.masterPath
     let masterHash =
       discovery.mailKit.master == .absent
       ? nil : PlanSteps.hex(try files.contents(of: master, limit: 1 << 20))

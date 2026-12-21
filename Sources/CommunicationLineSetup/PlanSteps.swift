@@ -13,8 +13,10 @@ struct PlanSteps {
 
   private var layout: HostLayout { HostLayout(home: home) }
 
-  private var master: String {
-    home.appendingPathComponent(".config/agent-mail/agents_settings.json").path
+  private var master: String { discovery.mailKit.masterPath }
+
+  private var settings: [String] {
+    ["--settings-dir", (master as NSString).deletingLastPathComponent]
   }
 
   func steps(_ answers: SetupAnswers, seats: MailboxSeats) throws -> [SetupPlan.Step] {
@@ -26,14 +28,15 @@ struct PlanSteps {
     for (group, agent) in onCommline { steps.append(try add(agent, group: group)) }
     steps += rights(answers)
     if discovery.mailKit.master == .absent {
-      steps.append(try step("mail-settings", ["init"], writes: [master]))
+      steps.append(try step("mail-settings", ["init"] + settings, writes: [master]))
     }
     for box in seats.boxes {
       for (index, seat) in box.seats.enumerated() {
-        var arguments = [
-          "add-agent", seat.agent.name, "--family", seat.group, "--mailbox", box.path, "--role",
-          seat.role,
-        ]
+        var arguments =
+          [
+            "add-agent", seat.agent.name, "--family", seat.group, "--mailbox", box.path, "--role",
+            seat.role,
+          ] + seated(seat.agent.name)
         let creates = box.creates && index == 0
         if creates { arguments.append("--create-mailbox") }
         steps.append(
@@ -46,10 +49,15 @@ struct PlanSteps {
           "mail-settings",
           [
             "add-agent", agent.name, "--family", group, "--principal", "<principal:\(agent.name)>",
-            "--token-file", "<token:\(agent.name)>",
-          ], writes: [master]))
+            "--token-file", "<token:\(agent.name)>", "--store", layout.storeFolder.path,
+          ] + seated(agent.name), writes: [master]))
     }
     return steps
+  }
+
+  /// Where the read position of an agent is kept, and which master it goes into.
+  private func seated(_ name: String) -> [String] {
+    ["--state-dir", home.appendingPathComponent(".local/state/agent-mail/\(name)").path] + settings
   }
 
   private func install(_ answers: SetupAnswers) throws -> [SetupPlan.Step] {
@@ -59,21 +67,20 @@ struct PlanSteps {
     guard needed else { return [] }
     let manifest = mailOnly ? MailLayout(home: home).manifestURL : layout.manifestURL
     let writes = mailOnly ? [manifest.path] : [manifest.path, layout.plistURL.path]
-    return [
-      try step("commline", mailOnly ? ["install", "--mail-only"] : ["install"], writes: writes)
-    ]
+    let arguments = ["install"] + (mailOnly ? ["--mail-only"] : []) + ["--home", home.path]
+    return [try step("commline", arguments, writes: writes)]
   }
 
   private func add(_ agent: SetupAnswers.Agent, group: String) throws -> SetupPlan.Step {
     var arguments = [
       "agent", "add", "--store", layout.storeFolder.path, "--family", group, "--name", agent.name,
+      "--home", home.path,
     ]
     if let label = agent.label { arguments += ["--role", label] }
     var writes: [String] = []
     if agent.client == .claudeCode {
       arguments += ["--client", "claude-code"]
-      writes.append(
-        layout.claudeCommandsFolder.appendingPathComponent("commline-\(agent.name).md").path)
+      writes.append(AgentSetup.commandFile(named: agent.name, in: layout).path)
     }
     return try step("commline", arguments, writes: writes)
   }
@@ -88,7 +95,8 @@ struct PlanSteps {
       return ["grant", "add", "--reader-principal", "<principal:\(read.reader)>"] + target
     }
     let rules = answers.sendsAcross.map { ["rule", "add", $0.fromGroup, $0.toGroup] }
-    return (grants + rules).map { .init(program: "commline", arguments: $0, writes: []) }
+    let store = ["--store", layout.storeFolder.path]
+    return (grants + rules).map { .init(program: "commline", arguments: $0 + store, writes: []) }
   }
 
   /// Apply refuses when a file is no longer as it was, so its hash goes into the plan.

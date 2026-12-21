@@ -26,11 +26,7 @@ struct MailboxSeats {
     var boxes: [Box] = []
     var seated: Set<String> = []
     for (index, mailbox) in answers.mailboxes.enumerated() where mailbox.use == .register {
-      let members = answers.groups.first { $0.name == mailbox.group }?.agents ?? []
-      // With commline only the agents the file is said to have stay on it.
-      let joining = members.filter {
-        answers.channel == .file || mailbox.roles.isEmpty || mailbox.roles[$0.name] != nil
-      }.filter { !seated.contains($0.name) }
+      let joining = answers.staying(on: mailbox).filter { !seated.contains($0.name) }
       seated.formUnion(joining.map(\.name))
       boxes.append(
         Box(

@@ -7,7 +7,9 @@ struct PlanChecks {
   let discovery: DiscoveryReport
   let files: any FileProbe
 
-  func failures(_ answers: SetupAnswers, seats: MailboxSeats) -> [CheckFailure] {
+  func failures(
+    _ answers: SetupAnswers, seats: MailboxSeats, existing: ExistingAccess
+  ) -> [CheckFailure] {
     var found: [CheckFailure] = []
     func fail(_ code: CheckFailure.Code, _ field: String, _ reason: String) {
       found.append(CheckFailure(code: code, field: field, reason: reason))
@@ -24,13 +26,27 @@ struct PlanChecks {
     if discovery.truncated {
       fail(.discoveryTruncated, "projects", "too many files to look through; name fewer folders")
     }
+    // A stopped service cannot be asked what it grants, and starting it puts that in force.
+    if answers.channel == .commline, ![.running, .unknown].contains(discovery.commline.state),
+      files.kind(of: HostLayout(home: home).databaseURL.path) != .absent
+    {
+      fail(.commlineUnreadable, "commline", "its store is there; start it so its rights are seen")
+    }
     for group in answers.groups {
-      for agent in group.agents { check(agent, fail: fail) }
+      for agent in group.agents {
+        check(agent, fail: fail)
+        if existing.members.contains(where: {
+          $0.family == group.name && $0.name.lowercased() == agent.name.lowercased()
+        }) {
+          fail(.agentExists, agent.name, "is a principal of the store already")
+        }
+      }
     }
     for (index, mailbox) in answers.mailboxes.enumerated() where mailbox.use == .register {
       check(mailbox, at: "mailboxes[\(index)]", fail: fail)
     }
-    for box in seats.boxes { check(box, fail: fail) }
+    check(seats, fail: fail)
+    checkCommandFiles(answers, seats: seats, fail: fail)
     for group in seats.homeless {
       fail(.mailboxFolderNeeded, "mailbox_folder", "group \(group) has no mailbox file to use")
     }
@@ -64,19 +80,49 @@ struct PlanChecks {
       let reason = discovery.mailboxes.first { $0.path == path }?.reason
       return fail(.mailboxUnsupported, field, reason ?? "was not looked at")
     }
-    let holders = discovery.mailKit.agents.filter { $0.mailbox == path }
+    let holders = holders(of: path)
     if holders.contains(where: { $0.family != mailbox.group }) {
       fail(.mailboxOfAnotherGroup, field, "agents of another group read this file")
     }
   }
 
-  private func check(_ box: MailboxSeats.Box, fail: Fail) {
-    var roles = Set(discovery.mailKit.agents.filter { $0.mailbox == box.path }.compactMap(\.role))
-    for seat in box.seats where !roles.insert(seat.role).inserted {
-      fail(.roleTaken, seat.agent.name, "the role \(seat.role) is in use on \(box.path)")
+  private func holders(of path: String) -> [MailAgentFinding] {
+    let key = FileKey.of(path)
+    return discovery.mailKit.agents.filter { $0.mailbox.map(FileKey.of) == key }
+  }
+
+  private func check(_ seats: MailboxSeats, fail: Fail) {
+    // The read position of a role is a file next to the mailbox, whatever the group.
+    func cursor(_ path: String, _ role: String) -> String {
+      FileKey.of((path as NSString).deletingLastPathComponent) + "/" + role.lowercased()
     }
-    if box.creates, files.kind(of: box.path) != .absent {
-      fail(.mailboxUnsupported, box.source, "\(box.path) is there; name it in mailboxes")
+    var cursors = Set(
+      discovery.mailKit.agents.compactMap { agent in
+        agent.mailbox.flatMap { path in agent.role.map { cursor(path, $0) } }
+      })
+    var mailboxes: Set<String> = []
+    for box in seats.boxes {
+      if !mailboxes.insert(FileKey.of(box.path)).inserted {
+        fail(.mailboxNamedTwice, box.source, "\(box.path) is named more than once")
+      }
+      for seat in box.seats where !cursors.insert(cursor(box.path, seat.role)).inserted {
+        fail(.roleTaken, seat.agent.name, "the role \(seat.role) is in use beside \(box.path)")
+      }
+      if box.creates, files.kind(of: box.path) != .absent {
+        fail(.mailboxUnsupported, box.source, "\(box.path) is there; name it in mailboxes")
+      }
+    }
+  }
+
+  private func checkCommandFiles(_ answers: SetupAnswers, seats: MailboxSeats, fail: Fail) {
+    let onFile = Set(seats.boxes.flatMap(\.seats).map(\.agent.name))
+    var taken: Set<String> = []
+    for agent in answers.groups.flatMap(\.agents)
+    where agent.client == .claudeCode && !onFile.contains(agent.name) {
+      let file = AgentSetup.commandFile(named: agent.name, in: HostLayout(home: home)).path
+      if !taken.insert(file).inserted || files.kind(of: file) != .absent {
+        fail(.commandFileExists, agent.name, "\(file) is taken")
+      }
     }
   }
 }

@@ -82,11 +82,14 @@ Unknown fields, repeated keys and wrong types are refused.
 | `round_trip` | boolean, optional | ask for one message to be sent and read back when the plan is applied |
 
 Names use ASCII letters, digits, `.`, `_` and `-`, do not start with a dot and do not differ only by case.
+No name, label or role starts with a dash, and a label or a role holds no `/`, `:`, bracket or arrow. A read may not
+name an agent that stays on a mailbox file. The answers file is UTF-8.
 Nothing gives a right unless it is in `reads` or `sends_across`, and both need the `commline` channel.
 
 ## The plan document, version 1
 
-The same answers on the same machine give the same bytes.
+The same answers on the same machine give the same bytes and the same hash; the file name given to `--out` shows
+only in `commands_for_you`.
 
 | Field | Meaning |
 |---|---|
@@ -94,10 +97,10 @@ The same answers on the same machine give the same bytes.
 | `answers_sha256` | the hash of the answers file |
 | `discover` | `platform`, the state of `commline`, `master_sha256` (or `absent`) |
 | `steps` | `id`, `program`, `arguments` and `writes` (`path` and `before`: the hash of the file now, or `absent`). `<principal:name>` and `<token:name>` are filled by the run |
-| `access` | `kind` (`grant`, `send_rule`, `mailbox_reader`), `who`, `whose`, `source`: a field of the answers, or `existing` for a right that is there already and reaches a new agent |
+| `access` | `kind` (`grant`, `send_rule`, `mailbox_reader`; an enabled principal already in a group is a `send_rule` to it), `who`, `whose`, `source`: a field of the answers, or `existing` for a right that is there already and reaches a new agent |
 | `notes` | what the person should know before agreeing |
 | `commands_for_you` | the one command the person runs, `commline setup apply --plan <file>`. This version of commline does not have `setup apply` yet |
-| `plan_sha256` | SHA-256 of the document without this field, keys sorted, no spaces |
+| `plan_sha256` | SHA-256 of the document without this field and without `commands_for_you`, keys sorted, no spaces |
 
 ## Refused answers
 
@@ -108,5 +111,6 @@ Exit status 13, code `answers_refused`; `reason` is one of `answers_invalid`, `u
 
 Exit status 14, code `plan_checks_failed`; every failed check is in `failures`: `platform_unsupported`,
 `commline_unreadable`, `master_unreadable`, `discovery_truncated`, `agent_exists`, `role_taken`, `state_dir_taken`,
-`instruction_file_linked`, `mailbox_unsupported`, `mailbox_of_another_group`, `mailbox_folder_needed`,
-`plan_file_exists`. Nothing is written.
+`instruction_file_linked`, `mailbox_unsupported`, `mailbox_of_another_group`, `mailbox_named_twice`,
+`mailbox_folder_needed`, `command_file_exists`, `plan_file_exists`. Nothing is written. With the `commline` channel,
+a store that is there while the service does not run is `commline_unreadable`: the rights it holds cannot be listed.

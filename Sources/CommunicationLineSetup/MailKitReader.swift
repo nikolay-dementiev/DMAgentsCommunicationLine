@@ -33,7 +33,7 @@ struct MailKitReader {
     } else {
       state = programs == nil || found == nil ? .unknown : .absent
     }
-    return MailKitFinding(state: state, master: master, agents: agents)
+    return MailKitFinding(state: state, master: master, agents: agents, masterPath: masterPath)
   }
 
   private func master(

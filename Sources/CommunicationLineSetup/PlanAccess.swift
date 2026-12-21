@@ -31,7 +31,9 @@ struct PlanAccess {
   /// A file is read whole by everyone on it.
   private func shared(_ box: MailboxSeats.Box) -> [SetupPlan.Access] {
     let new = box.seats.map(\.agent.name)
-    let all = new + discovery.mailKit.agents.filter { $0.mailbox == box.path }.map(\.name)
+    let key = FileKey.of(box.path)
+    let all =
+      new + discovery.mailKit.agents.filter { $0.mailbox.map(FileKey.of) == key }.map(\.name)
     return all.flatMap { reader in
       all.filter { $0 != reader && (new.contains(reader) || new.contains($0)) }.map {
         .init(kind: .mailboxReader, who: reader, whose: $0, source: box.source)
@@ -61,6 +63,12 @@ struct PlanAccess {
       SetupPlan.Access(
         kind: .sendRule, who: "family " + $0.from, whose: "family " + $0.to, source: "existing")
     }
-    return grants + rules
+    // A family writes to itself, so those already in it and the new agents reach each other.
+    let members = existing.members.filter { groups.contains($0.family) }.map {
+      SetupPlan.Access(
+        kind: .sendRule, who: $0.family + "/" + $0.name, whose: "family " + $0.family,
+        source: "existing")
+    }
+    return grants + rules + members
   }
 }

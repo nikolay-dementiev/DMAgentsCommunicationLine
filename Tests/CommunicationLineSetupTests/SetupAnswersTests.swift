@@ -26,7 +26,7 @@ struct SetupAnswersTests {
     let rest =
       #","reads":[{"reader":"writer","agent":"reader"},{"reader":"far","group":"demo"}],"#
       + #""sends_across":[{"from_group":"demo","to_group":"other"}],"#
-      + #""mailboxes":[{"path":"/tmp/m.md","group":"demo","use":"register","#
+      + #""mailboxes":[{"path":"/tmp/m.md","group":"demo","use":"leave","#
       + #""roles":{"writer":"W","reader":"R"}}],"mailbox_folder":"/tmp/boxes","round_trip":true"#
 
     let answers = try AnswersText.parse(AnswersText.full(rest: rest))
@@ -40,7 +40,7 @@ struct SetupAnswersTests {
         SetupAnswers.Read(reader: "far", target: .group("demo")),
       ], "who reads whom")
     #expect(answers.sendsAcross.map(\.toGroup) == ["other"], "who writes across")
-    #expect(answers.mailboxes.first?.use == .register, "the mailbox")
+    #expect(answers.mailboxes.first?.use == .leave, "the mailbox")
     #expect(answers.roundTrip, "asked for")
   }
 

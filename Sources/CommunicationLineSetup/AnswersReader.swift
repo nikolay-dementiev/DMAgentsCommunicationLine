@@ -6,6 +6,10 @@ struct AnswersReader {
   typealias Fields = [String: Any]
 
   func answers(from data: Data) throws -> SetupAnswers {
+    // Another encoding would be read, and a repeated key in it would not be seen.
+    guard String(data: data, encoding: .utf8) != nil, !data.contains(0) else {
+      throw invalid("(answers)", "is not UTF-8")
+    }
     guard let root = (try? JSONSerialization.jsonObject(with: data)) as? Fields else {
       throw invalid("(answers)", "is not a JSON object")
     }
@@ -43,7 +47,28 @@ struct AnswersReader {
         code: .channelMixed, field: answers.reads.isEmpty ? "sends_across" : "reads",
         reason: "rights exist in commline only; a file mailbox is read by everyone who has it")
     }
+    try checkReads(answers)
     return answers
+  }
+
+  /// An agent that stays on a file gets no principal, so nothing can be granted to it or about it.
+  private func checkReads(_ answers: SetupAnswers) throws {
+    let onFile = Set(
+      answers.mailboxes.filter { $0.use == .register }.flatMap { answers.staying(on: $0) }
+        .map(\.name))
+    for (index, read) in answers.reads.enumerated() {
+      let targets: [String]
+      switch read.target {
+      case .agent(let agent): targets = [agent]
+      case .group(let group):
+        targets = answers.groups.first { $0.name == group }?.agents.map(\.name) ?? []
+      }
+      guard !onFile.contains(read.reader), onFile.isDisjoint(with: targets) else {
+        throw AnswersRefusal(
+          code: .channelMixed, field: "reads[\(index)]",
+          reason: "names an agent that stays on a mailbox file, where rights do not exist")
+      }
+    }
   }
 
   // MARK: - Parts
@@ -192,10 +217,12 @@ struct AnswersReader {
     let allowed = name.allSatisfy {
       $0.isASCII && ($0.isLetter || $0.isNumber || "._-".contains($0))
     }
-    guard !name.isEmpty, name.count <= 64, allowed, !name.hasPrefix(".") else {
+    guard !name.isEmpty, name.count <= 64, allowed, !name.hasPrefix("."), !name.hasPrefix("-")
+    else {
       throw AnswersRefusal(
         code: .nameRefused, field: field,
-        reason: "uses letters, digits, dot, dash and underscore, and does not start with a dot")
+        reason:
+          "uses letters, digits, dot, dash and underscore, and does not start with a dot or a dash")
     }
     return name
   }
@@ -205,7 +232,8 @@ struct AnswersReader {
     guard let text = value as? String, !text.isEmpty, text.count <= 64,
       text == text.trimmingCharacters(in: .whitespacesAndNewlines),
       AgentRequest.refusal(of: text) == nil,
-      !text.contains(where: { ":[]→".contains($0) || $0.isNewline }), !text.contains("->")
+      !text.contains(where: { ":[]→/".contains($0) || $0.isNewline }), !text.contains("->"),
+      !text.hasPrefix("-")
     else {
       throw AnswersRefusal(code: .labelRefused, field: field, reason: "cannot be written as a role")
     }

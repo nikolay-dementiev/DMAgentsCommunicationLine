@@ -51,11 +51,15 @@ extension SystemHostCommands {
     let grants = try list("grant.list", "grants")
     let rules = try list("rule.list", "rules")
     var names: [String: String] = [:]
+    var members: [ExistingAccess.Member] = []
     for principal in try list("principal.list", "principals") {
       if let id = text(principal["id"]), let family = text(principal["family"]),
         let name = text(principal["name"])
       {
         names[id] = family + "/" + name
+        if principal["enabled"] != .bool(false) {
+          members.append(.init(family: family, name: name))
+        }
       }
     }
     func named(_ kind: String, _ value: String?) -> String? {
@@ -69,7 +73,8 @@ extension SystemHostCommands {
           readerKind: reader, reader: named(reader, text($0["reader"])) ?? "",
           targetKind: target, target: named(target, text($0["target"])))
       },
-      rules: rules.map { .init(from: text($0["from"]) ?? "", to: text($0["to"]) ?? "") })
+      rules: rules.map { .init(from: text($0["from"]) ?? "", to: text($0["to"]) ?? "") },
+      members: members)
   }
 
   private static func lines(_ plan: SetupPlan, file: String) -> [String] {

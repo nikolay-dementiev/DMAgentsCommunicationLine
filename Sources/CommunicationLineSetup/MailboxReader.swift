@@ -16,7 +16,8 @@ struct MailboxReader {
     let all = Set(paths + agents.compactMap(\.mailbox))
     return all.sorted().map { path in
       mailbox(
-        path, named: paths.contains(path), agents: agents.filter { $0.mailbox == path }.map(\.name),
+        path, named: paths.contains(path),
+        agents: agents.filter { $0.mailbox.map(FileKey.of) == FileKey.of(path) }.map(\.name),
         notes: &notes)
     }
   }

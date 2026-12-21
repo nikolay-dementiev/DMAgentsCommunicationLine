@@ -160,7 +160,7 @@ public struct AgentSetup {
   }
 
   /// Where the mail command of an agent goes.
-  static func commandFile(named name: String, in layout: HostLayout) -> URL {
+  public static func commandFile(named name: String, in layout: HostLayout) -> URL {
     layout.claudeCommandsFolder.appendingPathComponent("commline-\(fileSafe(name)).md")
   }
 
