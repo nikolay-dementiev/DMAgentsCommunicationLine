@@ -98,11 +98,12 @@ public struct SetupPlan: Equatable, Sendable {
   }
 
   public let answersSHA256: String
+  public let platform: PlatformFinding
+  public let commline: CommlineFinding.State
+  /// Nil when there is no mail master.
+  public let masterSHA256: String?
   public let steps: [Step]
   public let access: [Access]
   public let notes: [String]
   public let commandsForYou: [String]
-
-  public var sha256: String { "" }
-  public var jsonValue: WireValue { .object([:]) }
 }
