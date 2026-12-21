@@ -18,7 +18,7 @@ struct AgentChange {
 
   var scriptPath: String { "\(options.settingsDir)/agents_settings_\(name).sh" }
 
-  func refuse(_ code: String, _ message: String) -> KitResult {
+  func refuse(_ code: String, _ message: String, more: [String: Any] = [:]) -> KitResult {
     let failure = KitFailure(code: code, message: message)
     // A dry run changes nothing, the log included.
     let missed =
@@ -28,7 +28,9 @@ struct AgentChange {
         entry, result: "refused", failure: failure, before: basedOn, after: basedOn)
     if options.json {
       return KitRender.warning(
-        document("refused", refusal: ["code": code, "message": message], status: .refused), missed)
+        document(
+          "refused", refusal: ["code": code, "message": message], more: more, status: .refused),
+        missed)
     }
     return KitRender.warning(
       KitResult(stdout: "", stderr: "\(code): \(message)\n", status: KitExit.refused.rawValue),

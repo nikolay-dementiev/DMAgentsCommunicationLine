@@ -10,6 +10,8 @@ final class Complaints: @unchecked Sendable {
 
   var isEmpty: Bool { lock.withLock { messages.isEmpty } }
 
+  var all: [String] { lock.withLock { messages } }
+
   /// " (first; second)", or an empty string when nothing was said.
   var suffix: String {
     let all = lock.withLock { messages }

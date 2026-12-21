@@ -22,7 +22,8 @@ enum SettingsTool {
       index += 1
     }
     guard let subcommandIndex else {
-      throw KitUsage("a subcommand is needed: init, generate, mark-facade, contact or add-agent")
+      throw KitUsage(
+        "a subcommand is needed: init, generate, mark-facade, contact, add-agent or remove-agent")
     }
     let subcommand = arguments[subcommandIndex]
     var rest = arguments
@@ -37,6 +38,10 @@ enum SettingsTool {
         rest, environment: environment, valued: AddAgentTool.valued,
         boolean: AddAgentTool.boolean)
       return try await AddAgentTool.run(options, dependencies: dependencies)
+    case "remove-agent":
+      let options = try KitArguments.parse(
+        rest, environment: environment, boolean: RemoveAgentTool.boolean)
+      return try await RemoveAgentTool.run(options, dependencies: dependencies)
     case "generate":
       let options = try KitArguments.parse(rest, environment: environment)
       guard options.positional.isEmpty else { throw KitUsage("generate takes no arguments") }

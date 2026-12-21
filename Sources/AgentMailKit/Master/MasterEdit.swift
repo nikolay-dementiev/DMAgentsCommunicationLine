@@ -18,6 +18,14 @@ public enum MasterEdit {
     return try encode(root)
   }
 
+  static func removing(_ name: String, from master: MasterFile) throws -> Data {
+    var root = master.raw
+    var agents = root["agents"] as? [String: Any] ?? [:]
+    agents[name] = nil
+    root["agents"] = agents
+    return try encode(root)
+  }
+
   private static func encode(_ root: [String: Any]) throws -> Data {
     try JSONSerialization.data(withJSONObject: root, options: [.sortedKeys, .prettyPrinted])
   }
