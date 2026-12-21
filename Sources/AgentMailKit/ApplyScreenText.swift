@@ -28,6 +28,7 @@ extension ApplyTool {
       case .commline(let principal):
         lines.append(agent + "mails through commline as principal \(printable(principal.id))")
         lines.append("    token file \(printable(principal.tokenFile))")
+        lines.append("    through the program \(printable(principal.binary))")
       }
       lines.append(
         "    state folder \(printable(add.stateDir)), script agents_settings_"

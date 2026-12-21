@@ -16,6 +16,11 @@ struct ApplyPlan {
     let id: String
     let tokenFile: String
     let store: String
+
+    /// The program installed beside the store.
+    var binary: String {
+      (store as NSString).deletingLastPathComponent + "/bin/commline"
+    }
   }
 
   enum Channel {
@@ -148,8 +153,7 @@ struct ApplyPlan {
           $0 == "<principal:\(name)>"
             ? principal.id : $0 == "<token:\(name)>" ? principal.tokenFile : $0
         }
-        let installed = (principal.store as NSString).deletingLastPathComponent
-        words += ["--binary", installed + "/bin/commline"]
+        words += ["--binary", principal.binary]
       }
       adds.append(
         Add(name: name, family: family, channel: channel, stateDir: stateDir, arguments: words))
