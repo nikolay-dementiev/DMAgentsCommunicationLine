@@ -1,4 +1,4 @@
-import AgentMailAdapters
+import AgentMailCommlineChannel
 import AgentMailShared
 import AgentMailApplication
 import AgentMailTestSupport

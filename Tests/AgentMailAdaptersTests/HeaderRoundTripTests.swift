@@ -1,4 +1,4 @@
-import AgentMailAdapters
+import AgentMailFileChannel
 import AgentMailDomain
 import Testing
 

@@ -1,4 +1,5 @@
-import AgentMailAdapters
+import AgentMailCommlineChannel
+import AgentMailFileChannel
 import AgentMailShared
 import AgentMailApplication
 import AgentMailDomain
