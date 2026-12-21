@@ -145,13 +145,21 @@ public actor WakeEngine {
     state = next
     if let notice {
       report.notice = notice
-      let outcome = await dependencies.notifier.show(title: notice.title, body: notice.body)
-      report.shown = outcome
-      if case .failed(let category) = outcome {
-        report.problems.append(SourceProblem(source: "notifier", category: category, detail: ""))
-        state.notifier = NotifierFailure(category: category, at: now)
+      if let held = before.notifier, Self.holds(held, at: now),
+        !dependencies.notifier.allowedSince(held.at)
+      {
+        // The system refuses until the person changes it: the program is not started every tick.
+        state = WakePlanner.unshown(next, before: before, notice: notice)
       } else {
-        state.notifier = nil
+        let outcome = await dependencies.notifier.show(notice)
+        report.shown = outcome
+        if case .failed(let category) = outcome {
+          report.problems.append(SourceProblem(source: "notifier", category: category, detail: ""))
+          state = WakePlanner.unshown(next, before: before, notice: notice)
+          state.notifier = NotifierFailure(category: category, at: now)
+        } else {
+          state.notifier = nil
+        }
       }
     }
     for problem in report.problems { logOnce(problem, at: now) }
@@ -161,6 +169,15 @@ public actor WakeEngine {
       dependencies.log.record(category: "state_not_saved", source: "state", at: now)
     }
     return report
+  }
+
+  /// Whether a refusal of this kind needs the person, and is still young enough to be believed.
+  private static func holds(_ failure: NotifierFailure, at now: Date) -> Bool {
+    let needsThePerson = [
+      "permission_not_asked", "permission_denied", "style_none", "quiet_only", "not_installed",
+    ]
+    return needsThePerson.contains(failure.category) && failure.at <= now
+      && now.timeIntervalSince(failure.at) < 3600
   }
 
   /// A problem that lasts is written once an hour, not once a tick.
@@ -207,7 +224,7 @@ public actor WakeEngine {
           && (session?.client == nil || binding.client.rawValue == session?.client)
       }?.folder
       return AgentRow(
-        key: key, name: first.name, client: session?.client, folder: folder,
+        key: key, name: first.name, family: first.family, client: session?.client, folder: folder,
         sessionOpen: session?.sessionOpen ?? false, busySince: session?.busySince,
         observation: AgentObservation(
           pending: pending, delivery: Self.merged(parts.map(\.delivery)),

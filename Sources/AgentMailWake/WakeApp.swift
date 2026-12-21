@@ -74,12 +74,14 @@ public struct WakeApp: Sendable {
 
   private func notifyTest() async -> KitResult {
     let outcome = await dependencies.notifier.show(
-      title: "mail-wake test", body: "If you can read this, notifications reach you.")
+      WakeNotice(
+        title: "mail-wake test", countsTitle: "mail-wake test",
+        body: "If you can read this, notifications reach you.", keys: [], id: "system"))
     switch outcome {
     case .shown:
       return Self.say(
         "A test notification was sent. If you did not see it, check System Settings, "
-          + "Notifications, Script Editor.\n", .done)
+          + "Notifications, commline.\n", .done)
     case .failed(let category):
       return Self.say("The notification could not be shown (\(category)).\n", .failed)
     }

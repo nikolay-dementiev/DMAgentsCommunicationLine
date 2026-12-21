@@ -1,7 +1,7 @@
 import Foundation
 
 /// What a notice says. Every inserted name goes through `Display.safe`, and every text starts with
-/// a fixed prefix, so no argument handed to the notifier begins with a dash.
+/// the news, because a Mac may hide everything but the title.
 public struct Wording: Sendable {
   private let timeZone: TimeZone
 
@@ -9,8 +9,12 @@ public struct Wording: Sendable {
 
   public func title(for row: AgentRow, reminder: Bool) -> String {
     let name = Display.safe(row.name)
+    let count = row.observation.total
+    let mails = count == 1 ? "mail" : "mails"
     return Display.safe(
-      reminder ? "Still waiting: mail for \(name)" : "Mail for \(name)", limit: Display.titleLimit)
+      reminder
+        ? "Still waiting: \(name) (\(count) \(mails))" : "\(name) has \(count) unhandled \(mails)",
+      limit: Display.titleLimit)
   }
 
   public func body(for row: AgentRow) -> String {
@@ -30,7 +34,9 @@ public struct Wording: Sendable {
   }
 
   public func mergedTitle(count: Int, reminder: Bool) -> String {
-    reminder ? "Still waiting: mail for \(count) agents" : "Mail for \(count) agents"
+    let agents = count == 1 ? "agent" : "agents"
+    return reminder
+      ? "Still waiting: mail for \(count) \(agents)" : "Mail waits for \(count) \(agents)"
   }
 
   public func mergedBody(rows: [AgentRow]) -> String {
@@ -44,7 +50,7 @@ public struct Wording: Sendable {
 
   public func minimal(count: Int) -> (title: String, body: String) {
     (
-      "Mail waiting",
+      "Mail waiting for \(count) \(count == 1 ? "agent" : "agents")",
       count == 1 ? "1 agent has unhandled mail" : "\(count) agents have unhandled mail"
     )
   }

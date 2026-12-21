@@ -1,6 +1,7 @@
 import AgentMailAdapters
-import AgentMailKit
 import AgentMailHook
+import AgentMailKit
+import AgentMailNotifierExchange
 import AgentMailWake
 import AgentMailWakeState
 import Foundation
@@ -35,7 +36,7 @@ let endingSignals = [SIGHUP, SIGINT, SIGTERM].map { number in
 }
 
 let runner = ProcessGroupRunner(groups: groups)
-let notifier = OsascriptNotifier(runner: runner)
+let notifier = ProgramNotifier(paths: NotifierPaths(home: home), runner: runner)
 let loadMaster: @Sendable () throws -> MasterFile = {
   try MasterStore(
     directory: paths.settingsDir, writer: AtomicMasterWriter(), clock: SystemWallClock()
