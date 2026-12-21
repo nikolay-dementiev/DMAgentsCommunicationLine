@@ -357,7 +357,10 @@ private struct MeddlingTerminal: Terminal {
     #expect(world.masterBytes == made, "unchanged")
   }
 
-  @Test(arguments: [[], ["--bind", "carol=../../x"], ["--bind", "other=p-carol"]])
+  @Test(arguments: [
+    [], ["--bind", "carol=../../x"], ["--bind", "other=p-carol"],
+    ["--bind", "carol=p-carol", "--bind", "other=p-other"],
+  ])
   func anAgentWithoutAGoodBindingIsRefused(bind: [String]) async throws {
     let world = try world()
     var plan = Plan(world: world)
