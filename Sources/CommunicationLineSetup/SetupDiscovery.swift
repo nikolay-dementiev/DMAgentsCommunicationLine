@@ -8,6 +8,7 @@ public struct SetupDiscovery {
   private let launchd: any LaunchdControl
   private let system: OperatingSystemVersion
   private let files: any FileProbe
+  private let walkLimit: Int
   private let environment: [String: String]
 
   public init(
@@ -16,6 +17,7 @@ public struct SetupDiscovery {
     walkLimit: Int = 10_000
   ) {
     self.environment = environment
+    self.walkLimit = walkLimit
     layout = HostLayout(home: home)
     self.userID = userID
     self.launchd = launchd
@@ -27,11 +29,18 @@ public struct SetupDiscovery {
     var notes = Notes()
     let commline = commline(&notes)
     let mailKit = MailKitReader(home: layout.home, files: files).read(&notes)
-    let clients = ClientReader(home: layout.home, environment: environment, files: files)
-      .read(&notes)
+    let walk = ProjectWalk(files: files, limit: walkLimit).walk(request.projects, notes: &notes)
+    let reader = ClientReader(
+      home: layout.home, environment: environment, files: files, projectFiles: walk.files)
+    let clients = reader.read(&notes)
+    let sharedFiles = reader.sharedFiles(&notes)
+    let mailboxes = MailboxReader(files: files).read(
+      named: request.mailboxes.map(\.path) + walk.files.filter(\.isMailbox).map(\.path),
+      agents: mailKit.agents, notes: &notes)
     return DiscoveryReport(
       platform: platform, commline: commline, mailKit: mailKit, clients: clients,
-      sharedFiles: [], mailboxes: [], truncated: false, unknown: notes.unknown)
+      sharedFiles: sharedFiles, mailboxes: mailboxes, truncated: walk.truncated,
+      unknown: notes.unknown)
   }
 
   private var platform: PlatformFinding {

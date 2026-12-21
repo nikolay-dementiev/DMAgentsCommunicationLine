@@ -13,6 +13,8 @@ public protocol FileProbe: Sendable {
   /// The bytes of the regular file at `path`, which must not be a link.
   /// - Throws: when it cannot be read or holds more than `limit` bytes.
   func contents(of path: String, limit: Int) throws -> Data
+  /// The names inside the folder at `path`, sorted.
+  func entries(of path: String) throws -> [String]
 }
 
 public struct ProbeFailure: Error, Equatable, CustomStringConvertible {
@@ -34,6 +36,10 @@ public struct DiskFileProbe: FileProbe {
     case S_IFLNK: return .link
     default: return .other
     }
+  }
+
+  public func entries(of path: String) throws -> [String] {
+    try FileManager.default.contentsOfDirectory(atPath: path).sorted()
   }
 
   public func contents(of path: String, limit: Int) throws -> Data {

@@ -9,14 +9,16 @@ struct InstructionFileReader {
 
   /// Nil when there is no file, or when it cannot be read, which is then listed.
   func read(
-    _ path: String, scope: InstructionFile.Scope, notes: inout Notes
+    _ path: String, scope: InstructionFile.Scope, inGitRepository: Bool = false,
+    notes: inout Notes
   ) -> InstructionFile? {
     guard notes.presence(of: path, using: files) == true else { return nil }
     do {
       let data = try files.contents(of: path, limit: Self.limit)
       return InstructionFile(
         path: path, scope: scope, bytes: data.count,
-        hasMailBlock: data.range(of: Data(Self.blockMarker.utf8)) != nil, inGitRepository: false)
+        hasMailBlock: data.range(of: Data(Self.blockMarker.utf8)) != nil,
+        inGitRepository: inGitRepository)
     } catch {
       notes.add(path, "\(error)")
       return nil

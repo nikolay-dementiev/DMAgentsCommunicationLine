@@ -5,6 +5,8 @@ struct ClientReader {
   let home: URL
   let environment: [String: String]
   let files: any FileProbe
+  /// The files the walk over the project folders found.
+  let projectFiles: [ProjectFile]
 
   func read(_ notes: inout Notes) -> [ClientFinding] {
     ClientPaths.all.map { client($0, notes: &notes) }
@@ -14,11 +16,22 @@ struct ClientReader {
     home.appendingPathComponent(relative).path
   }
 
+  func sharedFiles(_ notes: inout Notes) -> [InstructionFile] {
+    projectFiles(named: [ClientPaths.sharedProjectFile], notes: &notes)
+  }
+
+  private func projectFiles(named names: [String], notes: inout Notes) -> [InstructionFile] {
+    let reader = InstructionFileReader(files: files)
+    return projectFiles.filter { $0.matches(names) }.compactMap {
+      reader.read($0.path, scope: .project, inGitRepository: $0.inGitRepository, notes: &notes)
+    }
+  }
+
   private func client(_ paths: ClientPaths, notes: inout Notes) -> ClientFinding {
     let reader = InstructionFileReader(files: files)
-    let found = paths.userFiles.compactMap {
-      reader.read(path($0), scope: .user, notes: &notes)
-    }
+    let found =
+      paths.userFiles.compactMap { reader.read(path($0), scope: .user, notes: &notes) }
+      + projectFiles(named: paths.projectFiles, notes: &notes)
     let folder = notes.presence(of: path(paths.folder), using: files)
     let moved = environment[paths.mover]?.isEmpty == false
     if moved { notes.add(paths.mover, "is set, so this client may keep its files elsewhere") }
@@ -27,7 +40,7 @@ struct ClientReader {
     if moved || renamed || folder == nil {
       state = .unknown
     } else {
-      state = folder == true ? .found : .notFound
+      state = folder == true || !found.isEmpty ? .found : .notFound
     }
     return ClientFinding(id: paths.id, state: state, files: found)
   }
