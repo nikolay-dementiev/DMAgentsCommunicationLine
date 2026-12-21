@@ -36,14 +36,14 @@ public final class ApplyJournal {
   /// Opens the journal of the plan and holds it until the object goes, so that one run at a time
   /// applies a plan.
   public static func open(planSHA256: String, home: URL) throws -> ApplyJournal {
-    let folder = HostLayout(home: home).supportFolder.appendingPathComponent("setup")
+    let url = url(planSHA256, home: home)
+    let folder = url.deletingLastPathComponent()
     do {
       try FileManager.default.createDirectory(
         at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
     } catch {
       throw Failure.unwritable(error.localizedDescription)
     }
-    let url = folder.appendingPathComponent("\(planSHA256).jsonl")
     let descriptor = Darwin.open(url.path, O_RDWR | O_APPEND | O_CREAT | O_NOFOLLOW, 0o600)
     guard descriptor >= 0 else { throw Failure.unwritable(Self.reason()) }
     let journal = ApplyJournal(url: url, descriptor: descriptor)
@@ -51,6 +51,18 @@ public final class ApplyJournal {
     guard fchmod(descriptor, 0o600) == 0 else { throw Failure.unwritable(Self.reason()) }
     try journal.load(planSHA256: planSHA256)
     return journal
+  }
+
+  /// What was run of the plan, without making a journal for a plan that has none.
+  public static func read(planSHA256: String, home: URL) throws -> State {
+    guard FileManager.default.fileExists(atPath: url(planSHA256, home: home).path) else {
+      return State()
+    }
+    return try open(planSHA256: planSHA256, home: home).state
+  }
+
+  private static func url(_ planSHA256: String, home: URL) -> URL {
+    HostLayout(home: home).supportFolder.appendingPathComponent("setup/\(planSHA256).jsonl")
   }
 
   public func start(_ step: String, writes: [SetupPlan.Write]) throws {
@@ -111,7 +123,10 @@ public final class ApplyJournal {
   private func apply(_ entry: [String: Any]) throws {
     let step = entry["step"] as? String
     switch (entry["event"] as? String, step) {
-    case ("begin", _), ("failed", .some): return
+    case ("begin", _): return
+    case ("failed", .some(let step)):
+      // A program that refused changed nothing, so its step has not been run.
+      if entry["code"] as? String == "refused" { state.started.remove(step) }
     case ("start", .some(let step)): state.started.insert(step)
     case ("end", _): state.finished = true
     case ("done", .some(let step)):

@@ -16,6 +16,8 @@ public struct SavedPlan: Sendable {
   }
 
   public let answers: Data
+  /// The `plan_sha256` the file names.
+  public private(set) var sha256 = ""
   public private(set) var steps: [Step] = []
   /// True when the file hashes to the `plan_sha256` it names, so that it is the plan of that name.
   public private(set) var isIntact = false
@@ -31,6 +33,7 @@ public struct SavedPlan: Sendable {
     answers = Data(text.utf8)
     self.data = data
     steps = try Self.steps(document)
+    sha256 = named
     isIntact = Self.hash(data) == named
   }
 
