@@ -45,6 +45,7 @@ struct PlanChecks {
     for (index, mailbox) in answers.mailboxes.enumerated() where mailbox.use == .register {
       check(mailbox, at: "mailboxes[\(index)]", fail: fail)
     }
+    checkInstructionFiles(answers, fail: fail)
     check(seats, fail: fail)
     checkCommandFiles(answers, seats: seats, fail: fail)
     for group in seats.homeless {
@@ -110,6 +111,18 @@ struct PlanChecks {
       }
       if box.creates, files.kind(of: box.path) != .absent {
         fail(.mailboxUnsupported, box.source, "\(box.path) is there; name it in mailboxes")
+      }
+    }
+  }
+
+  /// Each section names one agent, so two agents cannot share a file.
+  private func checkInstructionFiles(_ answers: SetupAnswers, fail: Fail) {
+    var taken: Set<String> = []
+    for agent in answers.groups.flatMap(\.agents) {
+      if let file = agent.instructionFile,
+        !taken.insert(FileKey.of(URL(fileURLWithPath: file).standardizedFileURL.path)).inserted
+      {
+        fail(.instructionFileShared, agent.name, "\(file) is named by another agent")
       }
     }
   }

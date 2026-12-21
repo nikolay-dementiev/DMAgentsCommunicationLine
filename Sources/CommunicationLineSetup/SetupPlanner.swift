@@ -29,10 +29,23 @@ public struct SetupPlanner {
       commline: discovery.commline.state, masterSHA256: masterHash,
       steps: try PlanSteps(home: home, discovery: discovery, files: files)
         .steps(answers, seats: seats),
-      links: [],
+      links: try links(answers),
       access: PlanAccess(discovery: discovery).access(answers, seats: seats, existing: existing),
       notes: notes(answers, seats: seats),
       commandsForYou: ["commline setup apply --plan \(Self.quoted(planPath))"])
+  }
+
+  /// The files `setup link` adds to, as they are now.
+  private func links(_ answers: SetupAnswers) throws -> [SetupPlan.Link] {
+    try answers.groups.flatMap(\.agents).compactMap { agent in
+      try agent.instructionFile.map { file in
+        let path = URL(fileURLWithPath: file).standardizedFileURL.path
+        let before =
+          files.kind(of: path) == .absent
+          ? nil : PlanSteps.hex(try files.contents(of: path, limit: 1 << 20))
+        return SetupPlan.Link(agent: agent.name, kind: .instruction, path: path, before: before)
+      }
+    }
   }
 
   private func notes(_ answers: SetupAnswers, seats: MailboxSeats) -> [String] {

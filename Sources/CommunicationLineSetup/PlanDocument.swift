@@ -28,6 +28,7 @@ extension SetupPlan {
         "master_sha256": .string(masterSHA256 ?? "absent"),
       ]),
       "steps": .array(steps.enumerated().map { Self.json($0.element, number: $0.offset + 1) }),
+      "links": .array(links.map(Self.json)),
       "access": .array(
         access.map {
           .object([
@@ -38,6 +39,13 @@ extension SetupPlan {
       "notes": .array(notes.map { .string($0) }),
       "commands_for_you": .array(commandsForYou.map { .string($0) }),
     ]
+  }
+
+  private static func json(_ link: Link) -> WireValue {
+    .object([
+      "agent": .string(link.agent), "kind": .string(link.kind.rawValue),
+      "path": .string(link.path), "before": .string(link.before ?? "absent"),
+    ])
   }
 
   private static func json(_ step: Step, number: Int) -> WireValue {

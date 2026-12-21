@@ -58,11 +58,18 @@ public struct SavedPlan: Sendable {
     let made = (try? Self.object(WireCoding.encode(rebuilt.jsonValue))) ?? [:]
     // Without the file hashes, what follows from them is left out too: the hash of the master and
     // of the plan itself. The caller then holds the files against the journal.
-    let ignored: Set<String> =
-      fileHashes ? ["commands_for_you"] : ["commands_for_you", "plan_sha256", "discover"]
+    // `apply` changes no file of `links`, so how those files are now does not matter. The hash of
+    // the plan covers theirs; a file that hashes to its name is not held to it a second time.
+    var ignored: Set<String> = ["commands_for_you"]
+    if isIntact { ignored.insert("plan_sha256") }
+    if !fileHashes { ignored.formUnion(["plan_sha256", "discover"]) }
     return Set(saved.keys).union(made.keys).subtracting(ignored).filter { key in
       var one = saved[key]
       var other = made[key]
+      if key == "links" {
+        one = Self.without("before", one)
+        other = Self.without("before", other)
+      }
       if !fileHashes, key == "steps" {
         one = Self.withoutHashes(one)
         other = Self.withoutHashes(other)
@@ -70,6 +77,10 @@ public struct SavedPlan: Sendable {
       guard let left = one as? NSObject, let right = other else { return true }
       return !left.isEqual(right)
     }.sorted()
+  }
+
+  private static func without(_ field: String, _ list: Any?) -> Any? {
+    (list as? [[String: Any]])?.map { $0.filter { $0.key != field } }
   }
 
   private static func withoutHashes(_ steps: Any?) -> Any? {
