@@ -106,7 +106,8 @@ import Testing
       call.removeSubrange(at...(at + 1))
     }
     let base = "\(world.root)/fixture-home/Library/Application Support/commline"
-    world.folder.write("fixture-home/Library/Application Support/commline/bin/commline", "", mode: 0o755)
+    world.folder.write(
+      "fixture-home/Library/Application Support/commline/bin/commline", "", mode: 0o755)
 
     let result = await KitMain.execute(
       tool: .settings,
