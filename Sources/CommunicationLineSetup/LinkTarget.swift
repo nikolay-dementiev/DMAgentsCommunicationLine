@@ -52,6 +52,29 @@ public struct LinkTarget {
       self.code = code
       self.path = path
     }
+
+    public var reason: String {
+      switch code {
+      case .linked: "it is a link, or a folder on the way to it is"
+      case .notAFile: "it is not a plain file"
+      case .folderMissing: "its folder is not there"
+      case .notYours: "it belongs to another account"
+      case .writable: "it can be changed by others (group or world writable)"
+      case .tooLarge: "it is over 1 MiB"
+      case .notText: "it is not UTF-8 text"
+      case .lineEndings: "it mixes two kinds of line ends"
+      case .tracked: "git tracks it, or cannot say: the added lines would be published"
+      }
+    }
+
+    public var wayOut: String {
+      switch code {
+      case .tracked: "name a file git does not track, such as CLAUDE.local.md"
+      case .folderMissing: "create the folder"
+      case .writable: "take away the write right of others"
+      default: "name another file, or correct this one"
+      }
+    }
   }
 
   static let limit = 1 << 20

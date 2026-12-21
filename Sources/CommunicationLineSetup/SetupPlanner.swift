@@ -5,8 +5,13 @@ public struct SetupPlanner {
   private let home: URL
   private let discovery: DiscoveryReport
   private let files: any FileProbe
+  private let tracking: (any TrackingProbe)?
 
-  public init(home: URL, discovery: DiscoveryReport, files: any FileProbe = DiskFileProbe()) {
+  public init(
+    home: URL, discovery: DiscoveryReport, files: any FileProbe = DiskFileProbe(),
+    tracking: (any TrackingProbe)? = nil
+  ) {
+    self.tracking = tracking
     self.home = home.standardizedFileURL
     self.discovery = discovery
     self.files = files
@@ -23,29 +28,53 @@ public struct SetupPlanner {
     let masterHash =
       discovery.mailKit.master == .absent
       ? nil : PlanSteps.hex(try files.contents(of: master, limit: 1 << 20))
+    let linked = try links(answers)
     return SetupPlan(
       answers: String(decoding: data, as: UTF8.self), answersSHA256: PlanSteps.hex(data),
       platform: discovery.platform,
       commline: discovery.commline.state, masterSHA256: masterHash,
       steps: try PlanSteps(home: home, discovery: discovery, files: files)
         .steps(answers, seats: seats),
-      links: try links(answers),
+      links: linked.links,
       access: PlanAccess(discovery: discovery).access(answers, seats: seats, existing: existing),
-      notes: notes(answers, seats: seats),
+      notes: notes(answers, seats: seats) + linked.notes,
       commandsForYou: ["commline setup apply --plan \(Self.quoted(planPath))"])
   }
 
-  /// The files `setup link` adds to, as they are now.
-  private func links(_ answers: SetupAnswers) throws -> [SetupPlan.Link] {
-    try answers.groups.flatMap(\.agents).compactMap { agent in
-      try agent.instructionFile.map { file in
-        let path = URL(fileURLWithPath: file).standardizedFileURL.path
-        let before =
-          files.kind(of: path) == .absent
-          ? nil : PlanSteps.hex(try files.contents(of: path, limit: 1 << 20))
-        return SetupPlan.Link(agent: agent.name, kind: .instruction, path: path, before: before)
+  /// How each note on an instruction file begins. `apply` does not compare these notes: it changes
+  /// no such file.
+  static let linkNote = "Instruction file of "
+
+  /// The files `setup link` adds to, as they are now, and what it will not accept of them.
+  private func links(_ answers: SetupAnswers) throws -> (links: [SetupPlan.Link], notes: [String]) {
+    let target = LinkTarget(home: home, files: files, tracking: tracking)
+    var links: [SetupPlan.Link] = []
+    var notes: [String] = []
+    for agent in answers.groups.flatMap(\.agents) {
+      guard let file = agent.instructionFile else { continue }
+      let path = URL(fileURLWithPath: file).standardizedFileURL.path
+      var before: String?
+      var problem: (why: String, wayOut: String)?
+      do {
+        if let data = try target.read(path) {
+          before = PlanSteps.hex(data)
+          if data.range(of: Data(MailBlock.begin.utf8)) != nil {
+            problem = (
+              "it already holds a mail section", "remove that section, or name another file"
+            )
+          }
+        }
+      } catch let refusal as LinkTarget.Refusal {
+        problem = (refusal.reason, refusal.wayOut)
       }
+      if let problem {
+        notes.append(
+          "\(Self.linkNote)\(agent.name): \(path): \(problem.why). `commline setup link` will refuse "
+            + "it: \(problem.wayOut), then make a new plan with `setup plan --links-only`.")
+      }
+      links.append(.init(agent: agent.name, kind: .instruction, path: path, before: before))
     }
+    return (links, notes)
   }
 
   private func notes(_ answers: SetupAnswers, seats: MailboxSeats) -> [String] {
@@ -76,7 +105,11 @@ public struct SetupPlanner {
         "Installing commline places the mail programs too. Mail programs installed by hand are "
           + "copied aside and then replaced.")
     }
-    notes.append("No instruction file is changed by this plan.")
+    notes.append(
+      agents.contains { $0.instructionFile != nil }
+        ? "`setup apply` changes no instruction file; `commline setup link` adds the mail section "
+          + "after it."
+        : "No instruction file is changed: the answers name none.")
     return notes
   }
 

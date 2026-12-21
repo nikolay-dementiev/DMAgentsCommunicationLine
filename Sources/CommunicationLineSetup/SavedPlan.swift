@@ -66,6 +66,10 @@ public struct SavedPlan: Sendable {
     return Set(saved.keys).union(made.keys).subtracting(ignored).filter { key in
       var one = saved[key]
       var other = made[key]
+      if key == "notes" {
+        one = Self.withoutLinkNotes(one)
+        other = Self.withoutLinkNotes(other)
+      }
       if key == "links" {
         one = Self.without("before", one)
         other = Self.without("before", other)
@@ -77,6 +81,10 @@ public struct SavedPlan: Sendable {
       guard let left = one as? NSObject, let right = other else { return true }
       return !left.isEqual(right)
     }.sorted()
+  }
+
+  private static func withoutLinkNotes(_ notes: Any?) -> Any? {
+    (notes as? [String])?.filter { !$0.hasPrefix(SetupPlanner.linkNote) } ?? notes
   }
 
   private static func without(_ field: String, _ list: Any?) -> Any? {
