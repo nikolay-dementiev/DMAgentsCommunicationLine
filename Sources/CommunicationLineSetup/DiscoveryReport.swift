@@ -60,6 +60,28 @@ public struct MailKitFinding: Equatable, Sendable {
   public let agents: [MailAgentFinding]
 }
 
+public struct InstructionFile: Equatable, Sendable {
+  public enum Scope: String, Sendable {
+    case user, project
+  }
+
+  public let path: String
+  public let scope: Scope
+  public let bytes: Int
+  public let hasMailBlock: Bool
+}
+
+public struct ClientFinding: Equatable, Sendable {
+  public enum State: String, Sendable {
+    case found, unknown
+    case notFound = "not_found"
+  }
+
+  public let id: ClientID
+  public let state: State
+  public let files: [InstructionFile]
+}
+
 /// What `setup discover` found, version 1.
 public struct DiscoveryReport: Equatable, Sendable {
   public static let version = 1
@@ -67,5 +89,6 @@ public struct DiscoveryReport: Equatable, Sendable {
   public let platform: PlatformFinding
   public let commline: CommlineFinding
   public let mailKit: MailKitFinding
+  public let clients: [ClientFinding]
   public let unknown: [UnknownFinding]
 }

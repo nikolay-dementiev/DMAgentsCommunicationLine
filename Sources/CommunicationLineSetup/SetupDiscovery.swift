@@ -8,11 +8,13 @@ public struct SetupDiscovery {
   private let launchd: any LaunchdControl
   private let system: OperatingSystemVersion
   private let files: any FileProbe
+  private let environment: [String: String]
 
   public init(
     home: URL, userID: UInt32, launchd: any LaunchdControl, system: OperatingSystemVersion,
-    files: any FileProbe = DiskFileProbe()
+    environment: [String: String] = [:], files: any FileProbe = DiskFileProbe()
   ) {
+    self.environment = environment
     layout = HostLayout(home: home)
     self.userID = userID
     self.launchd = launchd
@@ -25,7 +27,8 @@ public struct SetupDiscovery {
     let commline = commline(&notes)
     let mailKit = MailKitReader(home: layout.home, files: files).read(&notes)
     return DiscoveryReport(
-      platform: platform, commline: commline, mailKit: mailKit, unknown: notes.unknown)
+      platform: platform, commline: commline, mailKit: mailKit, clients: [],
+      unknown: notes.unknown)
   }
 
   private var platform: PlatformFinding {
