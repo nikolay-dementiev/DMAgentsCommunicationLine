@@ -95,9 +95,10 @@ only in `commands_for_you`.
 | Field | Meaning |
 |---|---|
 | `version` | `1` |
+| `answers` | the text of the answers file, from which the plan can be made again |
 | `answers_sha256` | the hash of the answers file |
 | `discover` | `platform`, the state of `commline`, `master_sha256` (or `absent`) |
-| `steps` | `id`, `program`, `arguments` and `writes` (`path` and `before`: the hash of the file now, or `absent`). `<principal:name>` and `<token:name>` are filled by the run |
+| `steps` | `id`, `program`, `arguments`, `writes` (`path` and `before`: the hash of the file now, or `absent`) and `creates_in` (folders the step may add files to whose names are not known before it runs). `<principal:name>` and `<token:name>` are filled by the run |
 | `access` | `kind` (`grant`, `send_rule`, `mailbox_reader`; an enabled principal already in a group is a `send_rule` to it). A read of a group is listed as the family itself, each
 enabled principal already in it and each new agent; a note says that agents who join later are read too, `who`, `whose`, `source`: a field of the answers, or `existing` for a right that is there already and reaches a new agent |
 | `notes` | what the person should know before agreeing |

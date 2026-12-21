@@ -24,7 +24,8 @@ public struct SetupPlanner {
       discovery.mailKit.master == .absent
       ? nil : PlanSteps.hex(try files.contents(of: master, limit: 1 << 20))
     return SetupPlan(
-      answers: "", answersSHA256: PlanSteps.hex(data), platform: discovery.platform,
+      answers: String(decoding: data, as: UTF8.self), answersSHA256: PlanSteps.hex(data),
+      platform: discovery.platform,
       commline: discovery.commline.state, masterSHA256: masterHash,
       steps: try PlanSteps(home: home, discovery: discovery, files: files)
         .steps(answers, seats: seats),
@@ -52,6 +53,9 @@ public struct SetupPlanner {
     }
     notes += agents.filter { $0.client != .claudeCode }.map {
       "\($0.name): no mail command is written for \($0.client.rawValue)."
+    }
+    if answers.roundTrip {
+      notes.append("round_trip is not done by this plan: no test mail is sent.")
     }
     notes.append("No instruction file is changed by this plan.")
     return notes
