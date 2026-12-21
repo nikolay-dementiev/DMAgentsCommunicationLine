@@ -61,6 +61,13 @@ extension CommandSpecs {
         ownerTokenFile, home, jsonFlag,
       ]),
     .local(
+      ["setup", "apply"], .host,
+      "run a plan in your terminal after one question; changes only what the screen lists",
+      options: [
+        .value("plan", "file", "the plan file of setup plan", required: true),
+        ownerTokenFile, home, jsonFlag,
+      ]),
+    .local(
       ["agent", "add"], .owner,
       "create an agent with its token file, instruction file and mail command",
       options: [

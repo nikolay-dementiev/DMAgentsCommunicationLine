@@ -40,6 +40,11 @@ public protocol HostCommands {
     home: String?, answersFile: String, planFile: String, ownerToken: () throws -> String,
     asJSON: Bool
   ) throws -> [String]
+  /// Runs an approved plan after one question on the terminal of the person. `ownerToken` reads
+  /// the token file at the given path unless the command line names another.
+  func apply(
+    home: String?, planFile: String, ownerToken: (String) throws -> String, asJSON: Bool
+  ) throws -> [String]
   /// Gives the owner a new token without the old one, for a lost or never written token file. It
   /// stops the service while the database changes and starts it again.
   func recoverOwner(home: String?, asJSON: Bool) throws -> [String]
@@ -76,6 +81,13 @@ public struct SystemHostCommands: HostCommands {
   private let pendingMail: any PendingMailCounter
   private let hasTerminal: @Sendable () -> Bool
   private let environment: [String: String]
+  let askPerson: @Sendable (String) -> String?
+  let runTool: @Sendable (String, [String]) throws -> Int32
+  var interactive: Bool { hasTerminal() }
+  var programs: URL { executableFolder }
+  var user: UInt32 { userID }
+  var control: any LaunchdControl { launchd }
+  var probe: any ServiceReadiness { readiness }
 
   public init(
     executableFolder: URL, userID: UInt32 = UInt32(geteuid()),
@@ -86,8 +98,12 @@ public struct SystemHostCommands: HostCommands {
     },
     pendingMail: any PendingMailCounter = StorePendingMailCounter(),
     hasTerminal: @escaping @Sendable () -> Bool = { false },
-    environment: [String: String] = [:]
+    environment: [String: String] = [:],
+    askPerson: @escaping @Sendable (String) -> String? = { _ in nil },
+    runTool: @escaping @Sendable (String, [String]) throws -> Int32 = ForegroundProgram.run
   ) {
+    self.askPerson = askPerson
+    self.runTool = runTool
     self.environment = environment
     self.executableFolder = executableFolder
     self.userID = userID
