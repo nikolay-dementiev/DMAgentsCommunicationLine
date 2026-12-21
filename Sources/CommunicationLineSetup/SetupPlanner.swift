@@ -45,7 +45,7 @@ public struct SetupPlanner {
   /// no such file.
   static let linkNote = "Instruction file of "
 
-  /// The files `setup link` adds to, as they are now, and what it will not accept of them.
+  /// The files `setup link` adds to, and what it would not accept of them as they are now.
   private func links(_ answers: SetupAnswers) throws -> (links: [SetupPlan.Link], notes: [String]) {
     let target = LinkTarget(home: home, files: files, tracking: tracking)
     var links: [SetupPlan.Link] = []
@@ -53,16 +53,10 @@ public struct SetupPlanner {
     for agent in answers.groups.flatMap(\.agents) {
       guard let file = agent.instructionFile else { continue }
       let path = URL(fileURLWithPath: file).standardizedFileURL.path
-      var before: String?
       var problem: (why: String, wayOut: String)?
       do {
-        if let data = try target.read(path) {
-          before = PlanSteps.hex(data)
-          if data.range(of: Data(MailBlock.begin.utf8)) != nil {
-            problem = (
-              "it already holds a mail section", "remove that section, or name another file"
-            )
-          }
+        if try target.read(path)?.range(of: Data(MailBlock.begin.utf8)) != nil {
+          problem = ("it already holds a mail section", "remove that section, or name another file")
         }
       } catch let refusal as LinkTarget.Refusal {
         problem = (refusal.reason, refusal.wayOut)
@@ -70,9 +64,9 @@ public struct SetupPlanner {
       if let problem {
         notes.append(
           "\(Self.linkNote)\(agent.name): \(path): \(problem.why). `commline setup link` will refuse "
-            + "it: \(problem.wayOut), then make a new plan with `setup plan --links-only`.")
+            + "it: \(problem.wayOut), before `setup apply`.")
       }
-      links.append(.init(agent: agent.name, kind: .instruction, path: path, before: before))
+      links.append(.init(agent: agent.name, kind: .instruction, path: path))
     }
     return (links, notes)
   }

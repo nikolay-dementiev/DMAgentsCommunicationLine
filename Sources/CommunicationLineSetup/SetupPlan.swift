@@ -131,14 +131,10 @@ public struct SetupPlan: Equatable, Sendable {
     public let agent: String
     public let kind: Kind
     public let path: String
-    /// The hash of the file as it is now; nil when there is none.
-    public let before: String?
-
-    public init(agent: String, kind: Kind, path: String, before: String?) {
+    public init(agent: String, kind: Kind, path: String) {
       self.agent = agent
       self.kind = kind
       self.path = path
-      self.before = before
     }
   }
 

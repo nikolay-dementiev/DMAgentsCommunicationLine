@@ -76,7 +76,10 @@ struct SetupPlanLinkTests {
       Issue.record("the plan document lists its links")
       return
     }
-    let keys = links.map { if case .object(let link) = $0 { link.keys.sorted() } else { [] } }
+    let keys: [[String]] = links.map { link in
+      if case .object(let fields) = link { return fields.keys.sorted() }
+      return []
+    }
     #expect(
       keys == [["agent", "kind", "path"], ["agent", "kind", "path"]],
       "link reads the file when it shows it, so the plan holds no hash of it")

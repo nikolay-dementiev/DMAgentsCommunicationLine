@@ -44,7 +44,7 @@ extension SetupPlan {
   private static func json(_ link: Link) -> WireValue {
     .object([
       "agent": .string(link.agent), "kind": .string(link.kind.rawValue),
-      "path": .string(link.path), "before": .string(link.before ?? "absent"),
+      "path": .string(link.path),
     ])
   }
 
