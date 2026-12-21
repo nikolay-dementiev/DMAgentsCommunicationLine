@@ -90,3 +90,20 @@ struct SetupDiscoverCommandTests {
     #expect(document.contains(#""id":"codex","state":""# + state), "\(document)")
   }
 }
+
+struct SetupDiscoverOutputTests {
+  @Test func test_theJSONLine_holdsNoControlOrDirectionCharacter() throws {
+    let world = try HostWorld()
+    let project = world.root + "/project\u{9B}\u{202E}"
+    try FileManager.default.createDirectory(atPath: project, withIntermediateDirectories: true)
+    try Data("x".utf8).write(to: URL(fileURLWithPath: project + "/CLAUDE.md"))
+
+    let status = world.run(
+      ["setup", "discover", "--home", world.home, "--projects", project, "--json"])
+
+    #expect(status == 0, "errors: \(world.errors)")
+    let raw = world.output.unicodeScalars.filter { $0.value == 0x9B || $0.value == 0x202E }
+    #expect(raw.isEmpty, "a stranger's file name cannot steer the terminal")
+    #expect(world.output.contains(#"\u009B\u202E"#), "the value is escaped, not dropped")
+  }
+}
