@@ -37,8 +37,8 @@ public struct ApplyScreen {
     if otherHome { lines.insert("This works in \(clean(home)), not in your home folder.", at: 1) }
     lines += actions(left).enumerated().map { "  \($0.offset + 1). \($0.element)" }
     lines += leftovers.map {
-      "  Disable principal \(clean($0.principal)), which the stopped run left of "
-        + "\(quoted($0.agent)); its mail command file is made again. Nothing is deleted."
+      "  Disable principal \(clean($0.principal)), \(quoted($0.agent)) in the store: left by "
+        + "the stopped run, or made since. Its mail command file is made again. Nothing is deleted."
     }
     lines += rights("Who will be able to do what:", plan.access.filter { $0.source != "existing" })
     lines += rights("Already true today:", plan.access.filter { $0.source == "existing" })
