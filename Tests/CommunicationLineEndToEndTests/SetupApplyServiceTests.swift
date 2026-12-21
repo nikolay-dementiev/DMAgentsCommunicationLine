@@ -25,6 +25,10 @@ private final class LosingConnection: ServiceConnection, @unchecked Sendable {
   }
 }
 
+private final class Screen: @unchecked Sendable {
+  var text = ""
+}
+
 /// `commline setup` against the installed service process. The person and the mail tool are
 /// played by the test; no terminal and no mail program is started.
 private struct SetupWorld {
@@ -40,21 +44,27 @@ private struct SetupWorld {
       .trimmingCharacters(in: .newlines)
   }
 
-  func run(_ arguments: [String], losing operation: String = "") throws -> (Int32, String) {
+  func run(_ arguments: [String], losing operation: String = "") throws -> (
+    Int32, String, String
+  ) {
     let once = Once()
     let connect: @Sendable (String) -> any ServiceConnection = {
       LosingConnection(SocketServiceConnection(socketPath: $0), losing: operation, once: once)
     }
     var errors = ""
+    let screen = Screen()
     let host = SystemHostCommands(
       executableFolder: try builtExecutable("commline").deletingLastPathComponent(), userID: 501,
       defaultHome: home, launchd: installed.launchd, connect: connect, hasTerminal: { true },
-      askPerson: { _ in "y" }, runTool: { _, _ in 0 })
+      askPerson: {
+        screen.text += $0
+        return "y"
+      }, runTool: { _, _ in 0 })
     let status = CommandRunner(
       connect: connect, tokenReader: TokenReader(standardInput: { nil }),
       standardOutput: { _ in }, standardError: { errors += $0 + "\n" }, host: host
     ).run(arguments)
-    return (status, errors)
+    return (status, errors, screen.text)
   }
 
   /// Writes the answers and the plan made from them.
@@ -69,7 +79,7 @@ private struct SetupWorld {
       + #"]}],"reads":[{"reader":"reader","agent":"writer"}],"#
       + #""sends_across":[{"from_group":"demo","to_group":"other"}]}"#
     try Data(answers.utf8).write(to: home.appendingPathComponent("answers.json"))
-    let (status, errors) = try run([
+    let (status, errors, _) = try run([
       "setup", "plan", "--answers", home.appendingPathComponent("answers.json").path,
       "--out", planPath, "--token-file", layout.ownerTokenURL.path,
     ])
@@ -78,7 +88,7 @@ private struct SetupWorld {
 
   private var planPath: String { home.appendingPathComponent("plan.json").path }
 
-  func apply(losing operation: String = "") throws -> (Int32, String) {
+  func apply(losing operation: String = "") throws -> (Int32, String, String) {
     try run(["setup", "apply", "--plan", planPath], losing: operation)
   }
 
@@ -99,12 +109,14 @@ struct SetupApplyServiceTests {
     try await offPool {
       try world.plan()
       if !lost.isEmpty {
-        let (status, errors) = try world.apply(losing: lost)
+        let (status, errors, _) = try world.apply(losing: lost)
         #expect(status != 0, "stopped at \(lost): \(errors)")
       }
-      let (status, errors) = try world.apply()
+      let (status, errors, screen) = try world.apply()
 
       #expect(status == 0, "applied: \(errors)")
+      // Only an agent that a lost answer left enabled is named to be disabled.
+      #expect(screen.contains("Disable principal") == (lost == "principal.create"), "\(screen)")
       let principals = try world.list("principal.list", "principals")
       let enabled = principals.filter { $0["enabled"] != .bool(false) }
         .compactMap { if case .string(let name)? = $0["name"] { name } else { nil } }
