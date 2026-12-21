@@ -57,6 +57,11 @@ public struct SetupPlanner {
     if answers.roundTrip {
       notes.append("round_trip is not done by this plan: no test mail is sent.")
     }
+    if answers.channel == .commline, discovery.commline.state != .running {
+      notes.append(
+        "Installing commline places the mail programs too. Mail programs installed by hand are "
+          + "copied aside and then replaced.")
+    }
     notes.append("No instruction file is changed by this plan.")
     return notes
   }
