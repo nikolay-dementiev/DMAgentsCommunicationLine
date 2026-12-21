@@ -23,6 +23,10 @@ public struct SavedPlan: Sendable {
   /// True when the file hashes to the `plan_sha256` it names, so that it is the plan of that name.
   public private(set) var isIntact = false
   private let data: Data
+  /// The send rules the plan found in the store, as `from>to`.
+  public private(set) var heldRules: Set<String> = []
+  /// The state of commline the plan was made with.
+  public private(set) var commline = ""
 
   public init(_ data: Data) throws {
     let document = try Self.object(data)
@@ -35,6 +39,14 @@ public struct SavedPlan: Sendable {
     self.data = data
     steps = try Self.steps(document)
     sha256 = named
+    commline = (document["discover"] as? [String: Any])?["commline"] as? String ?? ""
+    for line in document["access"] as? [[String: Any]] ?? []
+    where line["source"] as? String == "existing" && line["kind"] as? String == "send_rule" {
+      let family = { (key: String) in
+        (line[key] as? String ?? "").replacingOccurrences(of: "family ", with: "")
+      }
+      heldRules.insert(family("who") + ">" + family("whose"))
+    }
     isIntact = Self.hash(data) == named
   }
 

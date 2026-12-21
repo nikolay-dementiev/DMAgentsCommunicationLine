@@ -34,6 +34,21 @@ private struct Plan {
     steps.append(["program": "mail-settings", "arguments": arguments + extra, "writes": writes])
   }
 
+  /// An agent on commline as setup plans it: what only the run learns is a placeholder.
+  mutating func addCommline(_ name: String, principal: String? = nil) {
+    world.folder.write("commline/bin/commline", "#!/bin/sh\n", mode: 0o700)
+    let arguments = [
+      "add-agent", name, "--family", "fam", "--principal", principal ?? "<principal:\(name)>",
+      "--token-file", "<token:\(name)>", "--store", "\(world.root)/commline/store", "--state-dir",
+      "\(world.root)/state/\(name)", "--settings-dir", world.settingsDir,
+    ]
+    let writes = [
+      ["path": master, "before": hex(world.masterBytes)],
+      ["path": "\(world.settingsDir)/agents_settings_\(name).sh", "before": "absent"],
+    ]
+    steps.append(["program": "mail-settings", "arguments": arguments, "writes": writes])
+  }
+
   /// Writes the file and returns the command line that applies it.
   func command(sha: String? = nil) throws -> [String] {
     let data = try JSONSerialization.data(withJSONObject: ["version": 1, "steps": steps])
@@ -298,5 +313,75 @@ private struct MeddlingTerminal: Terminal {
     #expect(result.stderr.hasPrefix("role_taken"), "\(result.stderr)")
     #expect(terminal.asked.isEmpty, "not asked")
     #expect(world.masterBytes == before, "carol is not added either")
+  }
+}
+
+@Suite struct ApplyCommlineAgentTests {
+  private func world() throws -> ToolWorld {
+    let world = try ToolWorld()
+    world.folder.write("commline/store/agents/p-carol.token", "secret", mode: 0o600)
+    // The family has an observer token file, so commline is asked about the principal.
+    world.directory.principals.append(
+      PrincipalInfo(
+        id: "p-carol", family: "fam", role: "agent", name: "carol", enabled: true, pending: 0,
+        listeningSinceMs: nil))
+    return world
+  }
+
+  @Test func aBoundAgentIsAddedWithItsPrincipalAndTokenFile() async throws {
+    let world = try world()
+    var plan = Plan(world: world)
+    plan.addCommline("carol")
+    let command = try plan.command() + ["--bind", "carol=p-carol"]
+    let terminal = ScriptedTerminal(answers: ["y"])
+
+    let result = await world.run(.settings, command, terminal: terminal)
+
+    #expect(result.status == 0, "added: \(result.stderr)")
+    let agent = try MasterFile.parse(world.masterBytes).agents["carol"]
+    #expect(agent?.commline?.principalID == "p-carol", "the bound principal")
+    #expect(
+      agent?.commline?.tokenFile == "\(world.root)/commline/store/agents/p-carol.token",
+      "its token file in the store")
+    #expect(
+      agent?.commline?.binary == "\(world.root)/commline/bin/commline", "the program of that store")
+    let screen = terminal.asked.first ?? ""
+    #expect(screen.contains("mails through commline as principal p-carol"), "\(screen)")
+    #expect(screen.contains("\(world.root)/commline/bin/commline"), "the program: \(screen)")
+
+    let made = world.masterBytes
+    let again = ScriptedTerminal(answers: [])
+    let second = await world.run(.settings, command, terminal: again)
+
+    #expect(second.status == 0, "nothing left to do: \(second.stderr)")
+    #expect(again.asked.isEmpty, "not asked again")
+    #expect(world.masterBytes == made, "unchanged")
+  }
+
+  @Test(arguments: [
+    [], ["--bind", "carol=../../x"], ["--bind", "other=p-carol"],
+    ["--bind", "carol=p-carol", "--bind", "other=p-other"],
+  ])
+  func anAgentWithoutAGoodBindingIsRefused(bind: [String]) async throws {
+    let world = try world()
+    var plan = Plan(world: world)
+    plan.addCommline("carol")
+
+    let result = await world.run(
+      .settings, try plan.command() + bind, terminal: ScriptedTerminal(answers: ["y"]))
+
+    #expect(result.stderr.hasPrefix("plan_invalid"), "\(result.stderr)")
+  }
+
+  @Test func aPrincipalWrittenIntoThePlanIsRefused() async throws {
+    let world = try world()
+    var plan = Plan(world: world)
+    plan.addCommline("carol", principal: "pid-alice")
+
+    let result = await world.run(
+      .settings, try plan.command() + ["--bind", "carol=p-carol"],
+      terminal: ScriptedTerminal(answers: ["y"]))
+
+    #expect(result.stderr.hasPrefix("plan_invalid"), "\(result.stderr)")
   }
 }

@@ -67,4 +67,19 @@ struct SetupPlanApplyFieldTests {
       try !plan(answers(), in: fixture).notes.contains { $0.contains("round_trip") },
       "not asked, not named")
   }
+
+  @Test func test_theCommlineInstall_namesTheMailProgramsItPlacesToo() throws {
+    let fixture = try SetupFixture()
+    let text =
+      #"{"version":1,"channel":"commline","groups":[{"name":"demo","agents":["#
+      + #"{"name":"writer","client":"claude-code","folder":"/tmp/p"}]}]}"#
+    let mail = MailLayout(home: fixture.home.standardizedFileURL)
+
+    let made = try plan(text, in: fixture)
+
+    let install = try #require(made.steps.first, "the install")
+    #expect(install.writes.map(\.path).contains(mail.manifestURL.path), "the list of the programs")
+    #expect(install.createsIn.contains(mail.folder.path), "programs and the notification app")
+    #expect(made.notes.contains { $0.contains("by hand") }, "what it replaces: \(made.notes)")
+  }
 }

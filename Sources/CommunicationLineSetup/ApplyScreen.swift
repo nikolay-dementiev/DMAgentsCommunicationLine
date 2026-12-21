@@ -20,17 +20,26 @@ public struct ApplyScreen {
     self.clean = clean
   }
 
-  /// `done` are the steps an earlier run of this plan has finished.
-  public func text(_ plan: SetupPlan, path: String, done: Set<String>) -> String {
+  /// `done` are the steps an earlier run of this plan has finished, and `leftovers` the
+  /// principals that a cut step of it left, which this run disables.
+  public func text(
+    _ plan: SetupPlan, path: String, done: Set<String>, continues: Bool = false,
+    leftovers: [(agent: String, principal: String)] = []
+  ) -> String {
     let left = plan.steps.enumerated().filter { !done.contains("step-\($0.offset + 1)") }
       .map(\.element)
     var lines = [
       "Plan \(clean(path)) (sha256 \(plan.sha256.prefix(12))), made from your answers. "
-        + (done.isEmpty ? "Nothing has changed yet." : "This continues a run that stopped."),
+        + (done.isEmpty && !continues
+          ? "Nothing has changed yet." : "This continues a run that stopped."),
       "", "This will:",
     ]
     if otherHome { lines.insert("This works in \(clean(home)), not in your home folder.", at: 1) }
     lines += actions(left).enumerated().map { "  \($0.offset + 1). \($0.element)" }
+    lines += leftovers.map {
+      "  Disable principal \(clean($0.principal)), \(quoted($0.agent)) in the store: left by "
+        + "the stopped run, or made since. Its mail command file is made again. Nothing is deleted."
+    }
     lines += rights("Who will be able to do what:", plan.access.filter { $0.source != "existing" })
     lines += rights("Already true today:", plan.access.filter { $0.source == "existing" })
     lines += ["", "Files that will be written or changed:"] + files(left)

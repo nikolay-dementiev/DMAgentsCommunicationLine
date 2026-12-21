@@ -44,10 +44,11 @@ private final class ApplyWorld {
   private(set) var output = ""
   private(set) var errors = ""
   private var host: (any HostCommands)?
+  private let service: FakeConnection
 
   var home: String { root + "/fixture-home" }
 
-  init(answer: String = "y", terminal: Bool = true) throws {
+  init(answer: String = "y", terminal: Bool = true, running: Bool = false) throws {
     let programs = URL(fileURLWithPath: root + "/programs", isDirectory: true)
     for folder in [programs.path, root + "/fixture-home"] {
       try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
@@ -55,16 +56,63 @@ private final class ApplyWorld {
     for name in [HostLayout.clientName, HostLayout.serviceName] + MailLayout.programNames {
       try Data(name.utf8).write(to: programs.appendingPathComponent(name))
     }
+    let made = Box<[WireValue]>([])
+    let service = FakeConnection { request in
+      switch request.operation {
+      case "principal.create":
+        let id = WireValue.string("p\(made.value.count + 1)")
+        made.value.append(
+          .object([
+            "id": id, "family": request.arguments["family"] ?? .null,
+            "name": request.arguments["name"] ?? .null, "enabled": .bool(true),
+          ]))
+        return .success(.object(["id": id]))
+      case "credential.issue": return .success(.object(["token": .string("agent-credential")]))
+      case "principal.list": return .success(.object(["principals": .array(made.value)]))
+      case "grant.list": return .success(.object(["grants": .array([])]))
+      case "rule.list": return .success(.object(["rules": .array([])]))
+      default: return .success()
+      }
+    }
+    self.service = service
+    let launchd = CountingLaunchd()
+    if running { try Self.install(into: URL(fileURLWithPath: root + "/fixture-home"), launchd) }
     let asked = asked
     host = SystemHostCommands(
       executableFolder: programs, userID: 501,
       defaultHome: URL(fileURLWithPath: root + "/fixture-home", isDirectory: true),
-      launchd: CountingLaunchd(), connect: { _ in FakeConnection() }, hasTerminal: { terminal },
+      launchd: launchd, connect: { _ in service }, hasTerminal: { terminal },
       askPerson: {
         asked.value.append($0)
         return answer
       }, runTool: mailSettings(tools))
   }
+
+  /// The files of an install whose service runs, without running one.
+  private static func install(into home: URL, _ launchd: CountingLaunchd) throws {
+    let layout = HostLayout(home: home.standardizedFileURL)
+    let mail = MailLayout(home: home.standardizedFileURL)
+    let files: [(URL, String, Int)] = [
+      (
+        layout.manifestURL,
+        #"{"version":1,"files":[],"folders":[],"registrations":[],"storeFolder":""}"#, 0o600
+      ),
+      (layout.clientBinary, "", 0o700), (layout.ownerTokenURL, "owner-credential\n", 0o600),
+      (mail.manifestURL, "installed", 0o600),
+      (mail.binFolder.appendingPathComponent("mail-settings"), "", 0o700),
+    ]
+    for (url, text, mode) in files {
+      try FileManager.default.createDirectory(
+        at: url.deletingLastPathComponent(), withIntermediateDirectories: true,
+        attributes: [.posixPermissions: 0o700])
+      try Data(text.utf8).write(to: url)
+      try FileManager.default.setAttributes([.posixPermissions: mode], ofItemAtPath: url.path)
+    }
+    launchd.holds(
+      LoadedJob(plistPath: layout.plistURL.path, programPath: layout.serviceBinary.path))
+  }
+
+  var requests: [String] { service.requests.map(\.operation) }
 
   deinit { try? FileManager.default.removeItem(atPath: root) }
 
@@ -91,16 +139,23 @@ private final class ApplyWorld {
     return found
   }
 
-  func plan(home other: String? = nil) throws -> [String: Any] {
+  func plan(home other: String? = nil, commline: Bool = false) throws -> [String: Any] {
+    let channel =
+      commline
+      ? #""commline","reads":[{"reader":"reader","agent":"writer"}]"#
+      : #""file","mailbox_folder":""# + root + #"/boxes""#
     let answers =
-      #"{"version":1,"channel":"file","mailbox_folder":""# + root + #"/boxes","groups":["#
+      #"{"version":1,"channel":"# + channel + #","groups":["#
       + #"{"name":"demo","agents":[{"name":"writer","client":"claude-code","folder":"/tmp/p"},"#
       + #"{"name":"reader","client":"claude-code","folder":"/tmp/p"}]}]}"#
     try Data(answers.utf8).write(to: URL(fileURLWithPath: root + "/answers.json"))
     let status = try run(
       [
         "setup", "plan", "--answers", root + "/answers.json", "--out", root + "/plan.json",
-      ] + (other.map { ["--home", $0] } ?? []))
+      ] + (other.map { ["--home", $0] } ?? [])
+        + (commline
+          ? ["--token-file", home + "/Library/Application Support/commline/store/owner.token"] : [])
+    )
     #expect(status == 0, "a plan: \(errors)")
     let data = try Data(contentsOf: URL(fileURLWithPath: root + "/plan.json"))
     return try #require(
@@ -144,6 +199,36 @@ struct SetupApplyCommandTests {
         == Data(contentsOf: URL(fileURLWithPath: world.root + "/plan.json")),
       "it reads the bytes that were approved")
     #expect(world.output.contains("applied"), "\(world.output)")
+  }
+
+  @Test func test_aPlanForCommline_runsAsTheOwnerAndChangesOnlyWhatItLists() throws {
+    let world = try ApplyWorld(running: true)
+    let plan = try world.plan(commline: true)
+    let before = try world.files()
+
+    let status = try world.apply()
+
+    #expect(status == 0, "applied: \(world.errors)")
+    let steps = try #require(plan["steps"] as? [[String: Any]], "steps")
+    let writes = steps.flatMap { $0["writes"] as? [[String: String]] ?? [] }.compactMap {
+      $0["path"]
+    }
+    let folders =
+      steps.flatMap { $0["creates_in"] as? [String] ?? [] }
+      + [world.home + "/Library/Application Support/commline/setup"]
+    let after = try world.files()
+    let changed = Set(before.keys).union(after.keys).filter { before[$0] != after[$0] }
+    let unlisted = changed.filter { path in
+      !writes.contains(path) && !folders.contains { path.hasPrefix($0 + "/") }
+    }
+    #expect(unlisted.isEmpty, "not shown to the person: \(unlisted.sorted())")
+    #expect(world.requests.filter { $0 == "grant.add" }.count == 1, "\(world.requests)")
+    let call = try #require(world.tools.value.first, "the mail tool was run")
+    #expect(
+      call.suffix(4) == ["--bind", "writer=p1", "--bind", "reader=p2"], "bound: \(call)")
+    let written = after.values.map { String(decoding: $0, as: UTF8.self) }
+    #expect(
+      written.filter { $0.contains("owner-credential") }.count == 1, "the token stays in its file")
   }
 
   @Test func test_anotherHomeThanTheAccounts_isNamedOnTheScreen() throws {

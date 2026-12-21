@@ -142,10 +142,22 @@ asks again. It goes on only while the files of the finished steps are as that ru
 no file is removed. A plan that is done is not run twice while the files it wrote are there.
 To start over after a run that cannot go on, move its record aside; the message names it.
 
-In this version plans for the file channel run. A plan with agents on commline is refused (`not_supported_yet`).
+For agents on commline the run installs commline if its service is not running, then makes each agent as
+[`agent add`](cli.md) does, adds the grants and send rules as the owner, and gives `mail-settings apply` the principal
+made for each agent. The owner token is read from `--token-file`, default the one of the install; it is needed before
+the question when there is no install to make it, and it is written to no file and no output.
+
+A plan made while the service was not running shows no right an older store holds. If that store turns out to hold
+rights on the groups of the plan, the run stops before it makes an agent; make a new plan.
+
+A continued run does not repeat what is done. An agent whose step was cut off is made again: the screen names the
+principals of that group and name that will be disabled, never deleted, and a mail command file is removed only when it
+names one of them. A grant or rule that is already held is not added twice. A right someone else gave meanwhile refuses
+the run, and so does a recorded principal that is no longer that enabled agent.
 
 Exit status 0 when done. 13 when the file is not a plan. 15, code `apply_refused`, when nothing was run; `reason` is
-`plan_changed`, `not_supported_yet`, `not_installed`, `record_unusable`, `no_terminal` or `declined`. 16, code `apply_incomplete`, when
+`plan_changed`, `not_installed`, `no_owner_token`, `store_unreadable`, `record_unusable`, `no_terminal`, `declined` or `mail_refused`
+(`mail-settings` refused and nothing else was done). 16, code `apply_incomplete`, when
 it stopped after it had begun.
 
 ## The apply document, version 1

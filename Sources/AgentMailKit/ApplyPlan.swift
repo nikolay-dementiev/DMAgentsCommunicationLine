@@ -5,15 +5,41 @@ import Foundation
 /// The mail steps of a plan of `commline setup plan`, read strictly: only `init` and `add-agent`
 /// with the options setup writes, and only the files those touch.
 struct ApplyPlan {
-  struct Add {
-    let name: String
-    let family: String
+  struct FileSeat {
     let mailbox: String
     let role: String
     let createsMailbox: Bool
+  }
+
+  /// An agent on commline: what `commline agent add` made for it, which only the run knows.
+  struct Principal {
+    let id: String
+    let tokenFile: String
+    let store: String
+
+    /// The program installed beside the store.
+    var binary: String {
+      (store as NSString).deletingLastPathComponent + "/bin/commline"
+    }
+  }
+
+  enum Channel {
+    case file(FileSeat)
+    case commline(Principal)
+  }
+
+  struct Add {
+    let name: String
+    let family: String
+    let channel: Channel
     let stateDir: String
     /// The command line without the subcommand, as `add-agent` reads it.
     let arguments: [String]
+
+    var fileSeat: FileSeat? {
+      guard case .file(let seat) = channel else { return nil }
+      return seat
+    }
   }
 
   struct Write {
@@ -28,10 +54,14 @@ struct ApplyPlan {
 
   private static let limit = 1 << 20
   private static let valued: Set<String> = [
-    "--family", "--mailbox", "--role", "--state-dir", "--settings-dir",
+    "--family", "--mailbox", "--role", "--state-dir", "--settings-dir", "--principal",
+    "--token-file", "--store",
   ]
 
-  static func read(path: String, sha256: String, settingsDir: String) throws -> ApplyPlan {
+  static func read(
+    path: String, sha256: String, settingsDir: String, binds: [String]
+  ) throws -> ApplyPlan {
+    var unused = try bindings(binds)
     let data: Data
     do {
       data = try NoFollow.readData(path)
@@ -46,8 +76,9 @@ struct ApplyPlan {
     else { throw invalid("is not a plan of version 1") }
     var plan = ApplyPlan()
     for step in steps where step["program"] as? String == "mail-settings" {
-      try plan.take(step, settingsDir: settingsDir)
+      try plan.take(step, settingsDir: settingsDir, binds: &unused)
     }
+    guard unused.isEmpty else { throw invalid("has no agent for a given --bind") }
     return plan
   }
 
@@ -59,7 +90,24 @@ struct ApplyPlan {
     KitFailure(code: "plan_invalid", message: "the plan \(what)")
   }
 
-  private mutating func take(_ step: [String: Any], settingsDir: String) throws {
+  /// `--bind name=principal-id`. The id becomes part of a path, so it is one plain word.
+  private static func bindings(_ words: [String]) throws -> [String: String] {
+    var binds: [String: String] = [:]
+    let plain = CharacterSet(
+      charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_")
+    for word in words {
+      let parts = word.split(separator: "=", omittingEmptySubsequences: false).map(String.init)
+      guard parts.count == 2, !parts[0].isEmpty, !parts[1].isEmpty, binds[parts[0]] == nil,
+        parts[1].unicodeScalars.allSatisfy(plain.contains), !parts[1].hasPrefix("-")
+      else { throw invalid("cannot be bound with \(word)") }
+      binds[parts[0]] = parts[1]
+    }
+    return binds
+  }
+
+  private mutating func take(
+    _ step: [String: Any], settingsDir: String, binds: inout [String: String]
+  ) throws {
     guard let arguments = step["arguments"] as? [String], let command = arguments.first,
       !arguments.contains(where: { $0.unicodeScalars.contains(where: controls.contains) }),
       let files = step["writes"] as? [[String: String]]
@@ -90,18 +138,27 @@ struct ApplyPlan {
     if command == "init", values.count == 1 {
       initializes = true
     } else if command == "add-agent", let name, !name.hasPrefix("-"),
-      let family = values["--family"], let mailbox = values["--mailbox"],
-      let role = values["--role"], let stateDir = values["--state-dir"]
+      let family = values["--family"], let stateDir = values["--state-dir"]
     {
       index = adds.count
+      var words = Array(arguments.dropFirst())
+      let channel: Channel
+      if values["--principal"] == nil {
+        channel = .file(try seat(values, creates: creates))
+        if creates, let mailbox = values["--mailbox"] { expected.insert(mailbox) }
+      } else {
+        let principal = try bound(name, values: values, creates: creates, binds: &binds)
+        channel = .commline(principal)
+        words = words.map {
+          $0 == "<principal:\(name)>"
+            ? principal.id : $0 == "<token:\(name)>" ? principal.tokenFile : $0
+        }
+        words += ["--binary", principal.binary]
+      }
       adds.append(
-        Add(
-          name: name, family: family, mailbox: mailbox, role: role, createsMailbox: creates,
-          stateDir: stateDir,
-          arguments: Array(arguments.dropFirst())))
+        Add(name: name, family: family, channel: channel, stateDir: stateDir, arguments: words))
       expected.insert(
         "\(values["--settings-dir"] ?? folder)/agents_settings_\(name).sh")
-      if creates { expected.insert(mailbox) }
     } else {
       throw Self.invalid("has the step \(command), which this tool does not run")
     }
@@ -115,6 +172,27 @@ struct ApplyPlan {
       throw Self.invalid("lists other files than its step writes")
     }
     writes[index] = listed
+  }
+
+  private func seat(_ values: [String: String], creates: Bool) throws -> FileSeat {
+    guard let mailbox = values["--mailbox"], let role = values["--role"],
+      values["--token-file"] == nil, values["--store"] == nil
+    else { throw Self.invalid("has an agent that is neither on a file nor on commline") }
+    return FileSeat(mailbox: mailbox, role: role, createsMailbox: creates)
+  }
+
+  /// A commline step holds placeholders only: a principal written into a plan is refused.
+  private func bound(
+    _ name: String, values: [String: String], creates: Bool, binds: inout [String: String]
+  ) throws -> Principal {
+    guard values["--principal"] == "<principal:\(name)>",
+      values["--token-file"] == "<token:\(name)>", let store = values["--store"],
+      values["--mailbox"] == nil, values["--role"] == nil, !creates
+    else { throw Self.invalid("has a commline step that setup does not write") }
+    guard let id = binds.removeValue(forKey: name) else {
+      throw Self.invalid("needs --bind \(name)=<principal-id>")
+    }
+    return Principal(id: id, tokenFile: "\(store)/agents/\(id).token", store: store)
   }
 
   private var controls: CharacterSet { .controlCharacters }

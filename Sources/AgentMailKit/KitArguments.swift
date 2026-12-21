@@ -14,12 +14,14 @@ struct KitArguments {
   var home: String?
   var channelTimeoutSeconds = 5
   var values: [String: String] = [:]
+  /// Options that may be given more than once.
+  var lists: [String: [String]] = [:]
   var flags: Set<String> = []
   var positional: [String] = []
 
   static func parse(
     _ arguments: [String], environment: [String: String], valued: Set<String> = [],
-    boolean: Set<String> = []
+    boolean: Set<String> = [], repeatable: Set<String> = []
   ) throws -> KitArguments {
     var settingsDir = environment["AGENT_MAIL_SETTINGS_DIR"].flatMap { $0.isEmpty ? nil : $0 }
     var parsed = KitArguments(settingsDir: "")
@@ -33,6 +35,8 @@ struct KitArguments {
           throw KitUsage("--channel-timeout needs a whole number of seconds, at least 1")
         }
         parsed.channelTimeoutSeconds = seconds
+      case _ where repeatable.contains(word):
+        parsed.lists[word, default: []].append(try value(of: word, &rest))
       case _ where valued.contains(word): parsed.values[word] = try value(of: word, &rest)
       case _ where boolean.contains(word): parsed.flags.insert(word)
       case _ where word.hasPrefix("--"): throw KitUsage("unknown option \(word)")

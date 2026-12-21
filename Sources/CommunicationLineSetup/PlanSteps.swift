@@ -80,11 +80,17 @@ struct PlanSteps {
     let needed =
       mailOnly ? discovery.mailKit.state == .absent : discovery.commline.state != .running
     guard needed else { return [] }
-    let manifest = mailOnly ? MailLayout(home: home).manifestURL : layout.manifestURL
-    let writes = mailOnly ? [manifest.path] : [manifest.path, layout.plistURL.path]
+    let mail = MailLayout(home: home)
+    // The install of the service places the mail programs too.
+    let writes =
+      mailOnly
+      ? [mail.manifestURL] : [layout.manifestURL, layout.plistURL, mail.manifestURL]
+    let folders = mailOnly ? [mail.folder] : [layout.supportFolder, mail.folder]
     let arguments = ["install"] + (mailOnly ? ["--mail-only"] : []) + ["--home", home.path]
-    let folder = mailOnly ? MailLayout(home: home).folder : layout.supportFolder
-    return [try step("commline", arguments, writes: writes, createsIn: [folder.path])]
+    return [
+      try step(
+        "commline", arguments, writes: writes.map(\.path), createsIn: folders.map(\.path))
+    ]
   }
 
   private func add(_ agent: SetupAnswers.Agent, group: String) throws -> SetupPlan.Step {

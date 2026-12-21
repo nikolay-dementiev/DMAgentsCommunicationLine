@@ -34,7 +34,7 @@ public struct ExistingAccess: Equatable, Sendable {
   }
 
   /// An enabled principal of the store.
-  public struct Member: Equatable, Sendable {
+  public struct Member: Hashable, Sendable {
     public let family: String
     public let name: String
 
