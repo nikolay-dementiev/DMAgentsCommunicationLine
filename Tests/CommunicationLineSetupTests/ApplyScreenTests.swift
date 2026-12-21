@@ -33,7 +33,7 @@ struct ApplyScreenTests {
       "  1. Install commline and start its service on this Mac.",
       #"  2. Create the agent "writer" in group "demo"."#,
       #"  4. Let "reader" read the mail of "writer"."#,
-      "  5. Add the agents to the mail settings (asked once more).",
+      "  6. Add the agents to the mail settings (asked once more).",
       #"  - Agents of group "demo" can send mail to each other."#,
       #"  - "reader" can read all mail of "writer"."#,
       "  new     ~/.claude/commands/commline-writer.md",
