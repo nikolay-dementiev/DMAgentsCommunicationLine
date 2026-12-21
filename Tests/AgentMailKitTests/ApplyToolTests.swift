@@ -347,6 +347,7 @@ private struct MeddlingTerminal: Terminal {
       agent?.commline?.binary == "\(world.root)/commline/bin/commline", "the program of that store")
     let screen = terminal.asked.first ?? ""
     #expect(screen.contains("mails through commline as principal p-carol"), "\(screen)")
+    #expect(screen.contains("\(world.root)/commline/bin/commline"), "the program: \(screen)")
 
     let made = world.masterBytes
     let again = ScriptedTerminal(answers: [])

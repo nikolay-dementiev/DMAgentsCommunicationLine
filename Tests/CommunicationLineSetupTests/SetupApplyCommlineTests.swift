@@ -92,9 +92,11 @@ private final class Store: ServiceConnection, @unchecked Sendable {
 private final class Prompt: ConsentPrompt {
   let isInteractive = true
   private(set) var asked: [String] = []
+  var whileAsked: () -> Void = {}
 
   func ask(_ question: String) -> String? {
     asked.append(question)
+    whileAsked()
     return "y"
   }
 }
@@ -112,6 +114,7 @@ private final class Runner: ApplyRunner {
   func installService() throws {
     calls.append("install")
     try fixture.installCommline()
+    try fixture.write("rows", to: fixture.layout.databaseURL)
     try fixture.write("plist", to: fixture.layout.plistURL)
     let layout = MailLayout(home: fixture.home)
     try fixture.write("installed", to: layout.manifestURL)
@@ -258,5 +261,60 @@ struct SetupApplyCommlineTests {
 
     #expect(stopped?.reason.contains("make a new plan") == true, "what to do")
     #expect(world.store.principals.count == 1, "no agent was added to that group")
+  }
+
+  @Test func test_whatAContinuedRunDisables_isOnTheScreen() throws {
+    let world = try World()
+    world.store.loses = "principal.create"
+    #expect(throws: ApplyIncomplete.self) { try world.apply() }
+    let prompt = Prompt()
+
+    #expect(try world.apply(prompt) == .applied, "continued")
+
+    let screen = prompt.asked.first ?? ""
+    #expect(screen.contains("continues a run that stopped"), "\(screen)")
+    #expect(screen.contains("Disable") && screen.contains("p1"), "names the principal: \(screen)")
+  }
+
+  @Test func test_aPrincipalThatWasNotOnTheScreen_isNotDisabled() throws {
+    let world = try World()
+    world.store.loses = "principal.create"
+    #expect(throws: ApplyIncomplete.self) { try world.apply() }
+    let store = world.store
+    let prompt = Prompt()
+    prompt.whileAsked = {
+      store.principals.append(.init(id: "byhand", family: "demo", name: "writer"))
+    }
+
+    #expect(throws: ApplyIncomplete.self) { try world.apply(prompt) }
+
+    #expect(store.principals.first { $0.id == "byhand" }?.enabled == true, "left alone")
+  }
+
+  @Test func test_aRightGivenToAnAgentBetweenRuns_stopsTheContinue() throws {
+    let world = try World()
+    world.store.loses = "grant.add"
+    #expect(throws: ApplyIncomplete.self) { try world.apply() }
+    world.store.grants.append([
+      "reader_kind": .string("principal"), "reader": .string("p1"),
+      "target_kind": .string("global"),
+    ])
+
+    let refusal = #expect(throws: ApplyRefused.self) { try world.apply() }
+
+    #expect(refusal?.code == "plan_changed", "not hidden: \(String(describing: refusal))")
+  }
+
+  @Test func test_aRecordedPrincipalThatIsNoLongerThatAgent_getsNoRight() throws {
+    let world = try World()
+    world.store.loses = "grant.add"
+    #expect(throws: ApplyIncomplete.self) { try world.apply() }
+    world.store.grants = []
+    world.store.principals[0].enabled = false
+
+    #expect(throws: (any Error).self) { try world.apply() }
+
+    #expect(world.store.grants.isEmpty, "no right for a principal that is not the agent")
+    #expect(!world.runner.calls.contains("mail"), "nor mail settings")
   }
 }
