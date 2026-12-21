@@ -1,48 +1,46 @@
-import AgentMailApplication
-import AgentMailKit
-import AgentMailShared
 import CommunicationLineCLI
 import CommunicationLineInstall
 import CommunicationLineWire
+import CryptoKit
 import Foundation
 import Testing
-
-private struct Yes: Terminal {
-  var isInteractive: Bool { true }
-  func ask(_ question: String) -> String? { "y" }
-}
-
-private struct Now: WallClock {
-  func nowMs() -> Int64 { 1_700_000_000_000 }
-}
 
 private final class Box<Value>: @unchecked Sendable {
   var value: Value
   init(_ value: Value) { self.value = value }
 }
 
-/// Runs the kit in this process, where the real one would run on the terminal of the person.
-private func kit(_ path: String, _ arguments: [String]) -> Int32 {
-  let result = Box<Int32>(-1)
-  let finished = DispatchSemaphore(value: 0)
-  Task.detached {
-    result.value =
-      await KitMain.execute(
-        tool: .settings, arguments: arguments, environment: [:],
-        dependencies: KitDependencies(
-          clock: Now(), writer: AtomicMasterWriter(), terminal: Yes(),
-          runner: FoundationProcessRunner())
-      ).status
-    finished.signal()
+/// Stands for `mail-settings apply`: makes the files the plan copy lists for its steps. The two
+/// families share no code, so what the real tool writes is proven by its own tests.
+private func mailSettings(_ calls: Box<[[String]]>) -> @Sendable (String, [String]) throws -> Int32
+{
+  { path, arguments in
+    calls.value.append([path] + arguments)
+    let data = try Data(contentsOf: URL(fileURLWithPath: arguments[2]))
+    guard sha256(data) == arguments[4] else { return 3 }
+    let plan = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+    let steps = plan?["steps"] as? [[String: Any]] ?? []
+    for step in steps where step["program"] as? String == "mail-settings" {
+      for write in step["writes"] as? [[String: String]] ?? [] {
+        let file = URL(fileURLWithPath: write["path"] ?? "")
+        try FileManager.default.createDirectory(
+          at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data((step["arguments"] as? [String] ?? []).description.utf8).write(to: file)
+      }
+    }
+    return 0
   }
-  finished.wait()
-  return result.value
+}
+
+private func sha256(_ data: Data) -> String {
+  SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
 }
 
 /// A temporary folder with a home in it, and the real host commands on that home.
 private final class ApplyWorld {
   let root = "/tmp/cla-" + UUID().uuidString.prefix(8).lowercased()
   let asked = Box<[String]>([])
+  let tools = Box<[[String]]>([])
   private(set) var output = ""
   private(set) var errors = ""
   private var host: (any HostCommands)?
@@ -65,7 +63,7 @@ private final class ApplyWorld {
       askPerson: {
         asked.value.append($0)
         return answer
-      }, runTool: kit)
+      }, runTool: mailSettings(tools))
   }
 
   deinit { try? FileManager.default.removeItem(atPath: root) }
@@ -137,6 +135,13 @@ struct SetupApplyCommandTests {
     #expect(unlisted.isEmpty, "not shown to the person: \(unlisted.sorted())")
     #expect(writes.allSatisfy { after[$0] != nil }, "everything listed is there")
     #expect(world.asked.value.count == 1, "one question from commline")
+    let call = try #require(world.tools.value.first, "the mail tool was run")
+    let tool = world.home + "/Library/Application Support/agent-mail/bin/mail-settings"
+    #expect(call[0] == tool, "the installed one")
+    #expect(
+      try Data(contentsOf: URL(fileURLWithPath: call[3]))
+        == Data(contentsOf: URL(fileURLWithPath: world.root + "/plan.json")),
+      "it reads the bytes that were approved")
     #expect(world.output.contains("applied"), "\(world.output)")
   }
 

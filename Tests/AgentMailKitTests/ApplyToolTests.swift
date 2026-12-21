@@ -70,6 +70,36 @@ private struct Plan {
     #expect(screen.hasSuffix("Add them? [y/N] "), "the question")
   }
 
+  @Test func nothingOutsideTheListedFilesAndTheSettingsFolderIsChanged() async throws {
+    let world = try ToolWorld()
+    let plan = twoAgents(world)
+    let writes = plan.steps.flatMap { $0["writes"] as? [[String: String]] ?? [] }
+    let listed = Set(writes.compactMap { $0["path"] })
+    let command = try plan.command()
+    let before = try files(under: world.root)
+
+    let result = await world.run(.settings, command, terminal: yes())
+
+    #expect(result.status == 0, "done: \(result.stderr)")
+    let after = try files(under: world.root)
+    let unlisted = Set(before.keys).union(after.keys).filter {
+      before[$0] != after[$0] && !listed.contains($0) && !$0.hasPrefix(world.settingsDir + "/")
+    }
+    #expect(unlisted.isEmpty, "not in the plan: \(unlisted.sorted())")
+    #expect(listed.allSatisfy { after[$0] != nil }, "every listed file is there")
+  }
+
+  private func files(under root: String) throws -> [String: Data] {
+    var found: [String: Data] = [:]
+    for name in try FileManager.default.subpathsOfDirectory(atPath: root) {
+      let path = root + "/" + name
+      var isFolder: ObjCBool = false
+      FileManager.default.fileExists(atPath: path, isDirectory: &isFolder)
+      if !isFolder.boolValue { found[path] = try Data(contentsOf: URL(fileURLWithPath: path)) }
+    }
+    return found
+  }
+
   @Test func aSecondRunChangesNothingAndAsksNothing() async throws {
     let world = try ToolWorld()
     let plan = twoAgents(world)

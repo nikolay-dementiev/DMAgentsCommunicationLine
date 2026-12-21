@@ -74,10 +74,7 @@ let package = Package(
     ),
     .testTarget(
       name: "CommunicationLineCLITests",
-      dependencies: [
-        "CommunicationLineCLI", "CommunicationLineWire", "CommunicationLineInstall", "AgentMailKit",
-        "AgentMailApplication", "AgentMailShared",
-      ]
+      dependencies: ["CommunicationLineCLI", "CommunicationLineWire", "CommunicationLineInstall"]
     ),
     .executableTarget(
       name: "commline",
