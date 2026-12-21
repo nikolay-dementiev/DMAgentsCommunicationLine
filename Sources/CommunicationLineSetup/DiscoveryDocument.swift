@@ -19,6 +19,9 @@ extension DiscoveryReport {
       return advise(.file, "commline needs macOS \(PlatformFinding.minimumMajorVersion) or later")
     }
     if !mailKit.agents.isEmpty { return advise(.keep, "agents are already set up") }
+    if mailKit.state == .unknown {
+      return advise(.unknown, "something here could not be read; see unknown")
+    }
     switch (commline.state, mailKit.master) {
     case (.unknown, _), (_, .unknown), (_, .invalid), (_, .unknownVersion):
       return advise(.unknown, "something here could not be read; see unknown")

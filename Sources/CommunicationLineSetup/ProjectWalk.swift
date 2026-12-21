@@ -47,20 +47,33 @@ struct ProjectWalk {
         let inGit = folder.inGit || names.contains(".git")
         for name in names where !Self.skipped.contains(name) {
           seen += 1
-          guard seen <= limit else { return (found, true) }
+          guard seen <= limit else { return (Self.once(found), true) }
           let path = folder.path + "/" + name
           switch files.kind(of: path) {
           case .folder where folder.depth < Self.depthLimit:
             folders.append((path, folder.depth + 1, inGit))
-          case .file, .link:
+          case .file:
             found.append(ProjectFile(path: path, inGitRepository: inGit))
-          default:
+          case .link:
+            notes.add(path, "is a link, which is not followed")
+            found.append(ProjectFile(path: path, inGitRepository: inGit))
+          case .other:
+            notes.add(path, "is neither a file nor a folder")
+          case .unreadable(let reason):
+            notes.add(path, reason)
+          case .folder, .absent:
             break
           }
         }
       }
     }
-    return (found.sorted { $0.path < $1.path }, false)
+    return (Self.once(found), false)
+  }
+
+  /// Named folders may overlap.
+  private static func once(_ found: [ProjectFile]) -> [ProjectFile] {
+    var seen: Set<String> = []
+    return found.filter { seen.insert($0.path).inserted }.sorted { $0.path < $1.path }
   }
 
   private func isInRepository(_ folder: URL) -> Bool {

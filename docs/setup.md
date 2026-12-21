@@ -23,6 +23,10 @@ commline setup discover --projects <folder> --mailbox <mailbox file> --json
 (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `GEMINI_CLI_HOME`, `QWEN_HOME`, `COPILOT_HOME`) describe the
 caller's account, so with `--home` they are not read.
 
+No link below the home or a named folder is followed; what lies behind one is listed in `unknown`.
+A mailbox the mail master names is opened only when it is a Markdown file, and nothing in the store of
+commline is opened. With the caller's own home, `AGENT_MAIL_SETTINGS_DIR` is honoured.
+
 Only the named folders are walked, three folders deep, no link is followed, `.git`, `.build` and
 `node_modules` are skipped, and at most 10000 entries are listed. When that last limit cuts the walk,
 `truncated` is `true`: what was not found may still be there.

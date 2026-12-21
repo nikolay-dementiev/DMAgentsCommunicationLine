@@ -8,15 +8,24 @@ struct MailKitReader {
   private static let modes: Set = ["file", "dual", "commline"]
 
   let home: URL
+  /// The folder `AGENT_MAIL_SETTINGS_DIR` names, which the mail programs then use.
+  let settingsFolder: String?
   let files: any FileProbe
 
   private var masterPath: String {
-    home.appendingPathComponent(".config/agent-mail/agents_settings.json").path
+    if let settingsFolder, settingsFolder.hasPrefix("/") {
+      return settingsFolder + "/agents_settings.json"
+    }
+    return home.appendingPathComponent(".config/agent-mail/agents_settings.json").path
   }
 
   func read(_ notes: inout Notes) -> MailKitFinding {
     let programs = notes.presence(of: MailLayout(home: home).manifestURL.path, using: files)
-    let found = notes.presence(of: masterPath, using: files)
+    var found = notes.presence(of: masterPath, using: files)
+    if let settingsFolder, !settingsFolder.isEmpty, !settingsFolder.hasPrefix("/") {
+      notes.add("AGENT_MAIL_SETTINGS_DIR", "is not an absolute path, so the master is not known")
+      found = nil
+    }
     let (master, agents) = master(found, notes: &notes)
     let state: MailKitFinding.State
     if programs == true || found == true {
@@ -65,7 +74,13 @@ struct MailKitReader {
         let family = object["family"] as? String,
         let mode = object["mode"] as? String, modes.contains(mode)
       else { return nil }
-      let mailbox = (object["file"] as? [String: Any])?["mailbox"] as? String
+      var mailbox: String?
+      if let file = object["file"], !(file is NSNull) {
+        guard let path = (file as? [String: Any])?["mailbox"] as? String, path.hasPrefix("/") else {
+          return nil
+        }
+        mailbox = path
+      }
       agents.append(MailAgentFinding(name: name, family: family, mode: mode, mailbox: mailbox))
     }
     return agents

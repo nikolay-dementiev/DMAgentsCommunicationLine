@@ -26,15 +26,19 @@ public struct SetupDiscovery {
   }
 
   public func run(_ request: DiscoveryRequest = DiscoveryRequest()) -> DiscoveryReport {
+    let files = RootedProbe(
+      base: self.files, roots: [layout.home.path] + request.projects.map(\.path))
     var notes = Notes()
-    let commline = commline(&notes)
-    let mailKit = MailKitReader(home: layout.home, files: files).read(&notes)
+    let commline = commline(&notes, files: files)
+    let mailKit = MailKitReader(
+      home: layout.home, settingsFolder: environment["AGENT_MAIL_SETTINGS_DIR"], files: files
+    ).read(&notes)
     let walk = ProjectWalk(files: files, limit: walkLimit).walk(request.projects, notes: &notes)
     let reader = ClientReader(
       home: layout.home, environment: environment, files: files, projectFiles: walk.files)
     let clients = reader.read(&notes)
     let sharedFiles = reader.sharedFiles(&notes)
-    let mailboxes = MailboxReader(files: files).read(
+    let mailboxes = MailboxReader(files: files, store: layout.storeFolder.path).read(
       named: request.mailboxes.map(\.path) + walk.files.filter(\.isMailbox).map(\.path),
       agents: mailKit.agents, notes: &notes)
     return DiscoveryReport(
@@ -49,7 +53,7 @@ public struct SetupDiscovery {
       supported: system.majorVersion >= PlatformFinding.minimumMajorVersion)
   }
 
-  private func commline(_ notes: inout Notes) -> CommlineFinding {
+  private func commline(_ notes: inout Notes, files: any FileProbe) -> CommlineFinding {
     let manifest = notes.presence(of: layout.manifestURL.path, using: files)
     let binary = notes.presence(of: layout.clientBinary.path, using: files)
     let store = notes.presence(of: layout.storeFolder.path, using: files)

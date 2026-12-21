@@ -22,22 +22,26 @@ struct ClientReader {
 
   private func projectFiles(named names: [String], notes: inout Notes) -> [InstructionFile] {
     let reader = InstructionFileReader(files: files)
-    return projectFiles.filter { $0.matches(names) }.compactMap {
+    // A file a client reads for every project is not also a file of a project.
+    let userFiles = Set(ClientPaths.all.flatMap(\.userFiles).map(path))
+    return projectFiles.filter { $0.matches(names) && !userFiles.contains($0.path) }.compactMap {
       reader.read($0.path, scope: .project, inGitRepository: $0.inGitRepository, notes: &notes)
     }
   }
 
   private func client(_ paths: ClientPaths, notes: inout Notes) -> ClientFinding {
     let reader = InstructionFileReader(files: files)
+    let failuresBefore = notes.unknown.count
     let found =
       paths.userFiles.compactMap { reader.read(path($0), scope: .user, notes: &notes) }
       + projectFiles(named: paths.projectFiles, notes: &notes)
+    let unread = notes.unknown.count > failuresBefore && found.isEmpty
     let folder = notes.presence(of: path(paths.folder), using: files)
     let moved = environment[paths.mover]?.isEmpty == false
     if moved { notes.add(paths.mover, "is set, so this client may keep its files elsewhere") }
     let renamed = paths.renamingSettings.map { renames(path($0), notes: &notes) } ?? false
     let state: ClientFinding.State
-    if moved || renamed || folder == nil {
+    if moved || renamed || unread || folder == nil {
       state = .unknown
     } else {
       state = folder == true || !found.isEmpty ? .found : .notFound

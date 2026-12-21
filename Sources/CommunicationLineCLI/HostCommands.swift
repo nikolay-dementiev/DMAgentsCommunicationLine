@@ -172,8 +172,22 @@ public struct SystemHostCommands: HostCommands {
       DiscoveryRequest(
         projects: projects.map { URL(fileURLWithPath: $0, isDirectory: true) },
         mailboxes: mailboxes.map { URL(fileURLWithPath: $0) }))
-    if asJSON { return [try Self.line(report.jsonValue)] }
+    if asJSON { return [Self.terminalSafe(try Self.line(report.jsonValue))] }
     return Self.lines(report)
+  }
+
+  /// The encoder leaves DEL, the C1 controls, the direction marks and the line separators as they
+  /// are. They occur only inside strings, where their escape means the same.
+  private static func terminalSafe(_ json: String) -> String {
+    json.unicodeScalars.reduce(into: "") { out, scalar in
+      switch scalar.value {
+      case 0x7F...0x9F, 0x200E, 0x200F, 0x2028...0x202E, 0x2066...0x2069:
+        let hex = String(scalar.value, radix: 16, uppercase: true)
+        out += "\\u" + String(repeating: "0", count: 4 - hex.count) + hex
+      default:
+        out.unicodeScalars.append(scalar)
+      }
+    }
   }
 
   /// The short form of the report. Paths come from files of the machine, so they are escaped.
