@@ -24,11 +24,14 @@ public struct SavedPlan: Sendable {
   public init(_ data: Data) throws {
     let document = try Self.object(data)
     guard document["version"] as? Int == 1 else { throw PlanInvalid(reason: "is not version 1") }
-    guard let text = document["answers"] as? String, document["plan_sha256"] is String else {
+    guard let text = document["answers"] as? String, let named = document["plan_sha256"] as? String
+    else {
       throw PlanInvalid(reason: "has no answers or no plan_sha256")
     }
     answers = Data(text.utf8)
     self.data = data
+    steps = try Self.steps(document)
+    isIntact = Self.hash(data) == named
   }
 
   /// The parts of the file that do not say what `rebuilt` says, sorted.
@@ -37,10 +40,55 @@ public struct SavedPlan: Sendable {
     // if one did, every part of the other would be named and the plan refused.
     let saved = (try? Self.object(data)) ?? [:]
     let made = (try? Self.object(WireCoding.encode(rebuilt.jsonValue))) ?? [:]
-    return Set(saved.keys).union(made.keys).subtracting(["commands_for_you"]).filter { key in
-      guard let one = saved[key] as? NSObject, let other = made[key] else { return true }
-      return !one.isEqual(other)
+    // Without the file hashes, what follows from them is left out too: the hash of the master and
+    // of the plan itself. The caller then holds the files against the journal.
+    let ignored: Set<String> =
+      fileHashes ? ["commands_for_you"] : ["commands_for_you", "plan_sha256", "discover"]
+    return Set(saved.keys).union(made.keys).subtracting(ignored).filter { key in
+      var one = saved[key]
+      var other = made[key]
+      if !fileHashes, key == "steps" {
+        one = Self.withoutHashes(one)
+        other = Self.withoutHashes(other)
+      }
+      guard let left = one as? NSObject, let right = other else { return true }
+      return !left.isEqual(right)
     }.sorted()
+  }
+
+  private static func withoutHashes(_ steps: Any?) -> Any? {
+    (steps as? [[String: Any]])?.map { step in
+      var step = step
+      step["writes"] = (step["writes"] as? [[String: Any]])?.compactMap { $0["path"] }
+      return step
+    }
+  }
+
+  private static func steps(_ document: [String: Any]) throws -> [Step] {
+    let damaged = PlanInvalid(reason: "has a step that cannot be read")
+    guard let list = document["steps"] as? [[String: Any]] else { throw damaged }
+    return try list.map { step in
+      guard let id = step["id"] as? String, let program = step["program"] as? String,
+        let arguments = step["arguments"] as? [String],
+        let writes = step["writes"] as? [[String: String]]
+      else { throw damaged }
+      return Step(
+        id: id, program: program, arguments: arguments,
+        writes: try writes.map { write in
+          guard let path = write["path"], let before = write["before"] else { throw damaged }
+          return .init(path: path, before: before == "absent" ? nil : before)
+        })
+    }
+  }
+
+  /// Nil when the file cannot be encoded again; it then matches no name.
+  private static func hash(_ data: Data) -> String? {
+    guard case .object(var fields)? = try? JSONDecoder().decode(WireValue.self, from: data) else {
+      return nil
+    }
+    fields["plan_sha256"] = nil
+    fields["commands_for_you"] = nil
+    return (try? WireCoding.encode(WireValue.object(fields))).map(PlanSteps.hex)
   }
 
   private static func object(_ data: Data) throws -> [String: Any] {
