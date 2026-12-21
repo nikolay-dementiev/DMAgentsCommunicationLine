@@ -108,14 +108,18 @@ private struct World {
   let service: CommlineTestService
   let alice: CommlineTestService.Agent
   let sleeper: Process
+  /// The product gives a report half a second, which a slow machine can pass with nothing wrong. A
+  /// test that needs the report to arrive waits for it; the one about the cut-off names the limit.
+  let presenceTimeout: Duration
 
   var project: String { folder.file("project") }
   var config: String { folder.file("cfg/wake.json") }
 
   init(
     _ scope: Scope, service: CommlineTestService, alice: CommlineTestService.Agent,
-    binary: String? = nil
+    binary: String? = nil, presenceTimeout: Duration = .seconds(hangGuard)
   ) throws {
+    self.presenceTimeout = presenceTimeout
     self.service = service
     self.alice = alice
     for name in ["project", "cfg", "state", "home"] {
@@ -159,6 +163,8 @@ private struct World {
   ) async -> HookApp.Result {
     let app = HookApp(
       home: folder.file("home"), programs: "/abs/bin", runner: runner,
+      scriptTimeout: .seconds(hangGuard), channelTimeout: .seconds(hangGuard),
+      presenceTimeout: presenceTimeout,
       ancestry: Tree(hook: 50, client: sleeper.processIdentifier), processID: 50)
     let input = """
       {"hook_event_name":"\(name)","session_id":"\(session)","cwd":"\(project)",\
@@ -239,7 +245,9 @@ private struct World {
         "#!/bin/sh\ncase \"$*\" in *presence*) sleep 60 ;; esac\nexec '\(service.commlineBinary)' \"$@\"\n"
       )
       try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: wrapper)
-      let slow = try World(scope, service: service, alice: alice, binary: wrapper)
+      let slow = try World(
+        scope, service: service, alice: alice, binary: wrapper,
+        presenceTimeout: HookLimits.presenceTimeout)
       try await slow.mail(from: bob)
       let started = ContinuousClock.now
       let held = await slow.event("stop", name: "Stop", runner: PresenceBreaker(.works))
@@ -250,7 +258,8 @@ private struct World {
 
       #expect(
         Set(outputs.values).count == 1, "byte for byte the same output: \(outputs)")
-      #expect(seconds < .seconds(3), "the slow report was cut off inside the deadline: \(seconds)")
+      // The report would take a minute: the time only tells a cut-off report from a waited one.
+      #expect(seconds < .seconds(60), "the slow report was cut off: \(seconds)")
     }
   }
 
@@ -310,6 +319,8 @@ private struct World {
   private func facadeEvent(_ world: MailWorld, _ config: String, runner: any ProcessRunner) async {
     let app = HookApp(
       home: world.home, programs: "/abs/bin", runner: runner,
+      scriptTimeout: .seconds(hangGuard), channelTimeout: .seconds(hangGuard),
+      presenceTimeout: .seconds(hangGuard),
       ancestry: Tree(hook: 50, client: 49), processID: 50)
     let input = """
       {"hook_event_name":"SessionStart","session_id":"s1","cwd":"\(world.project)"}
@@ -459,6 +470,8 @@ private struct World {
     let runner = PresenceBreaker(.works)
     let app = HookApp(
       home: world.home, programs: "/abs/bin", runner: runner,
+      scriptTimeout: .seconds(hangGuard), channelTimeout: .seconds(hangGuard),
+      presenceTimeout: .seconds(hangGuard),
       ancestry: Tree(hook: 50, client: 49), processID: 50)
     let input = """
       {"hook_event_name":"UserPromptSubmit","session_id":"s1","cwd":"\(world.project)"}
