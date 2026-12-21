@@ -9,7 +9,7 @@ struct WordingTests {
     client: String? = nil, folder: String? = nil, open: Bool = false, busySince: Date? = nil
   ) -> AgentRow {
     AgentRow(
-      key: "k", name: "worker", client: client, folder: folder, sessionOpen: open,
+      key: "k", name: "worker", family: "fam", client: client, folder: folder, sessionOpen: open,
       busySince: busySince,
       observation: AgentObservation(pending: ["commline": 2], delivery: .nothing, paused: false))
   }
@@ -70,10 +70,10 @@ struct WordingTests {
       "the client: \(text)")
   }
 
-  @Test func test_everyTitleAndBody_startsWithAFixedPrefix_neverADash() {
+  @Test func test_theTitleCarriesTheNews_andTheBodyStartsWithTheCount() {
     let first = wording.title(for: row(), reminder: false)
 
-    #expect(first.hasPrefix("Mail for "), "a fixed prefix")
+    #expect(first.hasSuffix("has 2 unhandled mails"), "who and how many: \(first)")
     #expect(wording.title(for: row(), reminder: true).hasPrefix("Still waiting: "), "a reminder")
     #expect(wording.body(for: row()).hasPrefix("2 "), "a digit first")
   }

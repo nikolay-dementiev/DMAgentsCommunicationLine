@@ -15,7 +15,10 @@ private final class Source: RowSource, @unchecked Sendable {
 
 private final class Screen: Notifier, @unchecked Sendable {
   var shown: [String] = []
-  func show(title: String, body: String) async -> NotifyOutcome {
+  func allowedSince(_ date: Date) -> Bool { false }
+
+  func show(_ notice: WakeNotice) async -> NotifyOutcome {
+    let title = notice.title
     shown.append(title)
     return .shown
   }
@@ -76,14 +79,17 @@ struct WakeCarryTests {
 
     await drive(engine, 1..<50)
 
-    #expect(screen.shown.contains("Mail for alice"), "its only channel works: \(screen.shown)")
+    #expect(
+      screen.shown.contains("alice has 2 unhandled mails"),
+      "its only channel works: \(screen.shown)"
+    )
   }
 
   @Test func test_settingsUnreadableForAWhile_theSameMailIsNotToldAgain() async throws {
     let engine = try makeEngine()
     list.reading = SourceReading(rows: [row("alice", "commline", 1)])
     await drive(engine, 0..<4)
-    #expect(screen.shown == ["Mail for alice"], "told: \(screen.shown)")
+    #expect(screen.shown == ["alice has 1 unhandled mail"], "told: \(screen.shown)")
     let master = settings.master
     settings.master = nil
     await drive(engine, 4..<7)
@@ -91,6 +97,6 @@ struct WakeCarryTests {
 
     await drive(engine, 7..<15)
 
-    #expect(screen.shown == ["Mail for alice"], "still told once: \(screen.shown)")
+    #expect(screen.shown == ["alice has 1 unhandled mail"], "still told once: \(screen.shown)")
   }
 }

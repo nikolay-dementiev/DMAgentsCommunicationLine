@@ -15,7 +15,10 @@ private final class Source: RowSource, @unchecked Sendable {
 
 private final class Screen: Notifier, @unchecked Sendable {
   var shown: [String] = []
-  func show(title: String, body: String) async -> NotifyOutcome {
+  func allowedSince(_ date: Date) -> Bool { false }
+
+  func show(_ notice: WakeNotice) async -> NotifyOutcome {
+    let title = notice.title
     shown.append(title)
     return .shown
   }
@@ -56,6 +59,8 @@ struct WakeTokenTests {
       _ = await engine.tick(now: start.addingTimeInterval(Double(minute) * 60))
     }
 
-    #expect(screen.shown.contains("Mail for alice"), "the mailbox is readable: \(screen.shown)")
+    #expect(
+      screen.shown.contains("alice has 3 unhandled mails"),
+      "the mailbox is readable: \(screen.shown)")
   }
 }

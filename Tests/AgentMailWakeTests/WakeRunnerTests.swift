@@ -17,7 +17,9 @@ private final class CountingSource: RowSource, @unchecked Sendable {
 }
 
 private struct QuietNotifier: Notifier {
-  func show(title: String, body: String) async -> NotifyOutcome { .shown }
+  func allowedSince(_ date: Date) -> Bool { false }
+
+  func show(_ notice: WakeNotice) async -> NotifyOutcome { .shown }
 }
 
 private final class ScriptedWatch: BinaryWatch, @unchecked Sendable {

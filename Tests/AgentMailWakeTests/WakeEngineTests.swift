@@ -24,7 +24,11 @@ private final class SpyNotifier: Notifier, @unchecked Sendable {
   var outcome: NotifyOutcome = .shown
   var shown: [(title: String, body: String)] { lock.withLock { recorded } }
 
-  func show(title: String, body: String) async -> NotifyOutcome {
+  func allowedSince(_ date: Date) -> Bool { false }
+
+  func show(_ notice: WakeNotice) async -> NotifyOutcome {
+    let title = notice.title
+    let body = notice.body
     lock.withLock { recorded.append((title, body)) }
     return outcome
   }
@@ -106,7 +110,7 @@ struct WakeEngineTests {
     let again = await engine.tick(now: start.addingTimeInterval(135))
 
     #expect(first.notice == nil, "inside the grace")
-    #expect(late.notice?.title == "Mail for alice", "after the grace")
+    #expect(late.notice?.title == "alice has 1 unhandled mail", "after the grace")
     #expect(again.notice == nil, "not told twice")
     #expect(world.notifier.shown.count == 1, "one notification reached the person")
   }
@@ -266,7 +270,7 @@ struct WakeEngineTests {
     }
 
     #expect(
-      later.allSatisfy { $0.notice == nil || $0.notice?.title != "Mail for alice" },
+      later.allSatisfy { $0.notice == nil || $0.notice?.title != "alice has 1 unhandled mail" },
       "mail that was told about stays told after one bad read of the settings")
     #expect(world.notifier.shown.count == 1, "nothing was shown a second time")
   }
@@ -283,7 +287,9 @@ struct WakeEngineTests {
     _ = await drive(engine, steps: 40, from: start.addingTimeInterval(240))
 
     #expect(world.notifier.shown.count == 2, "the file copy is its own batch")
-    #expect(world.notifier.shown.last?.title == "Mail for alice", "a new batch, not a reminder")
+    #expect(
+      world.notifier.shown.last?.title == "alice has 1 unhandled mail",
+      "a new batch, not a reminder")
   }
 
   @Test func test_aNotifierThatFails_isAProblem_andTheEngineGoesOn() async throws {
@@ -355,7 +361,7 @@ struct WakeEngineReviewTests {
 
     let report = await engine.tick(now: start.addingTimeInterval(130))
 
-    #expect(report.notice?.title == "Mail for alice", "still waiting")
+    #expect(report.notice?.title == "alice has 1 unhandled mail", "still waiting")
     #expect(world.list.count == reads + 1, "one more reading, not more")
   }
 

@@ -8,7 +8,9 @@ import Testing
 
 private struct ShownNotifier: Notifier {
   var outcome: NotifyOutcome = .shown
-  func show(title: String, body: String) async -> NotifyOutcome { outcome }
+  func allowedSince(_ date: Date) -> Bool { false }
+
+  func show(_ notice: WakeNotice) async -> NotifyOutcome { outcome }
 }
 
 private let now = Date(timeIntervalSince1970: 1_800_000_000)

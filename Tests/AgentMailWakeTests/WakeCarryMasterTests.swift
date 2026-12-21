@@ -15,7 +15,10 @@ private final class Source: RowSource, @unchecked Sendable {
 
 private final class Screen: Notifier, @unchecked Sendable {
   var shown: [String] = []
-  func show(title: String, body: String) async -> NotifyOutcome {
+  func allowedSince(_ date: Date) -> Bool { false }
+
+  func show(_ notice: WakeNotice) async -> NotifyOutcome {
+    let title = notice.title
     shown.append(title)
     return .shown
   }
@@ -83,7 +86,7 @@ struct WakeCarryMasterTests {
 
     await drive(engine, 1..<50)
 
-    #expect(screen.shown.contains("Mail for alice"), "told: \(screen.shown)")
+    #expect(screen.shown.contains("alice has 2 unhandled mails"), "told: \(screen.shown)")
   }
 
   @Test func test_anAgentThatNoLongerUsesAMailbox_isNotHeldByAProblemNamedAfterIt() async throws {
@@ -97,7 +100,8 @@ struct WakeCarryMasterTests {
     await drive(engine, 1..<5)
 
     #expect(
-      screen.shown.contains("Mail for alice"), "the settings give it no mailbox: \(screen.shown)")
+      screen.shown.contains("alice has 2 unhandled mails"),
+      "the settings give it no mailbox: \(screen.shown)")
   }
 
   @Test func test_aDualAgent_isNotToldOnHalfAPictureWhenItsOwnMailboxIsBroken() async throws {
@@ -126,6 +130,7 @@ struct WakeCarryMasterTests {
     await drive(engine, 1..<5)
 
     #expect(
-      screen.shown.contains("Mail for alice"), "its own two counts are fresh: \(screen.shown)")
+      screen.shown.contains("alice has 2 unhandled mails"),
+      "its own two counts are fresh: \(screen.shown)")
   }
 }

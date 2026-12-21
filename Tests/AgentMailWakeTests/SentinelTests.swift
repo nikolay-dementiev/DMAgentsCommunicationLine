@@ -11,7 +11,11 @@ private final class Screen: Notifier, @unchecked Sendable {
   private var texts: [String] = []
   var shown: [String] { lock.withLock { texts } }
 
-  func show(title: String, body: String) async -> NotifyOutcome {
+  func allowedSince(_ date: Date) -> Bool { false }
+
+  func show(_ notice: WakeNotice) async -> NotifyOutcome {
+    let title = notice.title
+    let body = notice.body
     lock.withLock { texts.append(title + "\n" + body) }
     return .shown
   }
@@ -52,7 +56,9 @@ struct SentinelTests {
     }
 
     #expect(screen.shown.count == 1, "the mail was seen and told once: \(screen.shown)")
-    #expect(screen.shown.first?.hasPrefix("Mail for alice") == true, "by name: \(screen.shown)")
+    #expect(
+      screen.shown.first?.hasPrefix("alice has 1 unhandled mail") == true,
+      "by name: \(screen.shown)")
     var everything = screen.shown.joined(separator: "\n")
     for name in ["w/state.json", "w/heartbeat.json", "w/log"] {
       everything += (try? String(contentsOfFile: folder.file(name), encoding: .utf8)) ?? ""

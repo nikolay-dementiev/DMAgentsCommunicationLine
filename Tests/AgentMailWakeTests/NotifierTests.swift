@@ -1,74 +1,132 @@
 import AgentMailApplication
+import AgentMailNotifierExchange
 import AgentMailWake
 import AgentMailWakeState
 import Foundation
 import Testing
 
-private final class SpyRunner: ProcessRunner, @unchecked Sendable {
+/// Stands for `open` and the program it starts: it reads the request and writes the answer.
+private final class PlayedProgram: ProcessRunner, @unchecked Sendable {
   private let lock = NSLock()
-  private var recorded: [(ProcessSpec, Duration)] = []
-  var result = ProcessResult(
-    status: 0, stdout: Data(), stderr: Data(), timedOut: false, truncated: false)
-  var specs: [(ProcessSpec, Duration)] { lock.withLock { recorded } }
+  private var recorded: [ProcessSpec] = []
+  private var taken: [NotifierRequest] = []
+  let folder: ExchangeFolder
+  /// Nil when the program never answers.
+  var answer: NotifierOutcome? = .shown
+  var openStatus: Int32 = 0
+
+  init(folder: ExchangeFolder) { self.folder = folder }
+  var specs: [ProcessSpec] { lock.withLock { recorded } }
+  var requests: [NotifierRequest] { lock.withLock { taken } }
 
   func run(_ spec: ProcessSpec, timeout: Duration) async throws -> ProcessResult {
-    lock.withLock { recorded.append((spec, timeout)) }
-    return result
+    lock.withLock { recorded.append(spec) }
+    if openStatus == 0, let answer, let claimed = try folder.claimRequest() {
+      lock.withLock { taken.append(claimed.request) }
+      try folder.write(
+        NotifierResult(outcome: answer), to: ExchangeFolder.resultName(claimed.id))
+    }
+    return ProcessResult(
+      status: openStatus, stdout: Data(), stderr: Data(), timedOut: false, truncated: false)
   }
 }
 
-struct NotifierTests {
-  @Test func test_theTextTravelsAsArgumentsAndNeverInsideTheScript() async throws {
-    let runner = SpyRunner()
-    let title = "Mail for \"x\"; do shell script \"touch /tmp/pwned\""
-    let body = "`$(id)` and 'quotes' \\ backslash"
+private final class Rig {
+  let home = FileManager.default.temporaryDirectory.appendingPathComponent(
+    "ntf-" + UUID().uuidString.prefix(8))
+  let paths: NotifierPaths
+  let program: PlayedProgram
+  let notifier: ProgramNotifier
+  var folder: ExchangeFolder { ExchangeFolder(path: paths.exchange) }
 
-    let outcome = await OsascriptNotifier(runner: runner).show(title: title, body: body)
-
-    let (spec, _) = try #require(runner.specs.first, "one program was run")
-    #expect(outcome == .shown, "a zero status is a shown notification")
-    #expect(spec.executable == "/usr/bin/osascript", "the system program by its full path")
-    #expect(spec.arguments.last == body, "the body is the last argument")
-    #expect(spec.arguments.dropLast().last == title, "the title is the one before")
-    #expect(spec.arguments.contains("-l") && spec.arguments.contains("JavaScript"), "the language")
-    let script = try #require(
-      spec.arguments.drop(while: { $0 != "-e" }).dropFirst().first, "a script follows -e")
-    #expect(!script.contains("pwned") && !script.contains("quotes"), "no text inside the script")
-    #expect(spec.environment.isEmpty, "an empty environment")
+  init(installed: Bool = true) throws {
+    paths = NotifierPaths(home: home.path)
+    program = PlayedProgram(folder: ExchangeFolder(path: paths.exchange))
+    notifier = ProgramNotifier(
+      paths: paths, runner: program, now: { Date(timeIntervalSince1970: 1_000) }, pause: { _ in })
+    if installed {
+      try FileManager.default.createDirectory(atPath: paths.app, withIntermediateDirectories: true)
+    }
   }
-
-  @Test func test_theScriptCallsOnlyDisplayNotification() async throws {
-    let runner = SpyRunner()
-
-    _ = await OsascriptNotifier(runner: runner).show(title: "t", body: "b")
-
-    let script = try #require(
-      runner.specs.first?.0.arguments.drop(while: { $0 != "-e" }).dropFirst().first, "script")
-    #expect(script.contains("displayNotification"), "it shows a notification")
-    for word in ["doShellScript", "eval", "Function", "ObjC.import", "system", ".run("] {
-      #expect(!script.contains(word), "the script has no \(word)")
+  deinit {
+    do { try FileManager.default.removeItem(at: home) } catch {
+      print("could not remove \(home.path): \(error)")
     }
   }
 
-  @Test func test_aTimeLimitIsSet() async throws {
-    let runner = SpyRunner()
+  func left() throws -> [String] {
+    try FileManager.default.contentsOfDirectory(atPath: paths.exchange).sorted()
+  }
+}
 
-    _ = await OsascriptNotifier(runner: runner).show(title: "t", body: "b")
+private let notice: WakeNotice = {
+  var notice = WakeNotice(
+    title: "ann has 1 unhandled mail", countsTitle: "Mail waits for 1 agent",
+    body: "secret body", keys: ["k"], id: "agent.k")
+  notice.waiting = [
+    WaitingRow(name: "ann", family: "shop", count: 1, since: Date(timeIntervalSince1970: 900))
+  ]
+  return notice
+}()
 
-    #expect(runner.specs.first?.1 == WakeLimits.notifierTimeout, "five seconds")
+struct NotifierTests {
+  @Test func test_theTextGoesByFile_andNeverInTheArguments() async throws {
+    let rig = try Rig()
+
+    let outcome = await rig.notifier.show(notice)
+
+    let spec = try #require(rig.program.specs.first, "one program was run")
+    #expect(outcome == .shown, "the program said shown")
+    #expect(spec.executable == "/usr/bin/open", "the system program by its full path")
+    #expect(spec.arguments == ["-n", "-g", "-j", "-a", rig.paths.app], "nothing of the notice")
+    let request = try #require(rig.program.requests.first, "a request was there to take")
+    #expect(request.body == "secret body", "the text went by the file")
+    #expect(request.countsTitle == "Mail waits for 1 agent", "with the title without names")
+    #expect(try rig.left() == [ExchangeFolder.windowName], "request and result are gone")
+    let window = try rig.folder.read(WaitingSnapshot.self, from: ExchangeFolder.windowName)
+    #expect(window.agents.first?.sinceMs == 900_000, "the window knows since when")
+    #expect(window.asOfMs == 1_000_000, "and how old it is")
   }
 
-  @Test func test_aFailureIsAnOutcomeWithAFixedCategory() async throws {
-    let runner = SpyRunner()
-    runner.result = ProcessResult(
-      status: 1, stdout: Data(), stderr: Data("secret title text".utf8), timedOut: false,
-      truncated: false)
-    let failed = await OsascriptNotifier(runner: runner).show(title: "secret title text", body: "b")
-    runner.result = ProcessResult(
-      status: 0, stdout: Data(), stderr: Data(), timedOut: true, truncated: false)
-    let late = await OsascriptNotifier(runner: runner).show(title: "t", body: "b")
+  @Test func test_anAnswerThatIsNotShown_isItsOwnCategory() async throws {
+    let rig = try Rig()
+    rig.program.answer = .permissionDenied
 
-    #expect(failed == .failed(category: "notifier_failed"), "no text of the notice in the outcome")
-    #expect(late == .failed(category: "notifier_timeout"), "a timeout is its own category")
+    let outcome = await rig.notifier.show(notice)
+
+    #expect(outcome == .failed(category: "permission_denied"), "never counted as shown")
+  }
+
+  @Test func test_aProgramThatIsMissing_refusesToOpen_orNeverAnswers_isNotShown() async throws {
+    let missing = try Rig(installed: false)
+    let absent = await missing.notifier.show(notice)
+    let refused = try Rig()
+    refused.program.openStatus = 1
+    let notOpened = await refused.notifier.show(notice)
+    let silent = try Rig()
+    silent.program.answer = nil
+    let unanswered = await silent.notifier.show(notice)
+
+    #expect(absent == .failed(category: "not_installed"), "no bundle")
+    #expect(missing.program.specs.isEmpty, "and nothing was started")
+    #expect(notOpened == .failed(category: "not_started"), "open failed")
+    #expect(unanswered == .failed(category: "not_started"), "no answer in time")
+    #expect(try silent.left() == [ExchangeFolder.windowName], "a late program finds no request")
+  }
+
+  @Test func test_permissionReadAfterARefusal_thatShows_allowsAnotherAttempt() throws {
+    let rig = try Rig()
+    let before = Date(timeIntervalSince1970: 500)
+    #expect(!rig.notifier.allowedSince(before), "nothing was ever read")
+    try rig.folder.create()
+    for (style, expected) in [(NotificationPermission.Style.none, false), (.banner, true)] {
+      try rig.folder.write(
+        NotificationPermission(
+          authorization: .authorized, style: style, previews: .never, readAtMs: 600_000),
+        to: ExchangeFolder.settingsName)
+      #expect(rig.notifier.allowedSince(before) == expected, "style \(style)")
+    }
+    #expect(
+      !rig.notifier.allowedSince(Date(timeIntervalSince1970: 700)), "an older reading says nothing")
   }
 }

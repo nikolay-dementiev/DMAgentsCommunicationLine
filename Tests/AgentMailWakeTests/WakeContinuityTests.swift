@@ -16,7 +16,10 @@ private final class Source: RowSource, @unchecked Sendable {
 
 private final class Screen: Notifier, @unchecked Sendable {
   var shown: [String] = []
-  func show(title: String, body: String) async -> NotifyOutcome {
+  func allowedSince(_ date: Date) -> Bool { false }
+
+  func show(_ notice: WakeNotice) async -> NotifyOutcome {
+    let title = notice.title
     shown.append(title)
     return .shown
   }
@@ -106,7 +109,7 @@ struct WakeContinuityTests {
     }
 
     #expect(
-      screen.shown == ["Mail for alice", "Still waiting: mail for alice"],
+      screen.shown == ["alice has 1 unhandled mail", "Still waiting: alice (1 mail)"],
       "one notice and its reminder, no second batch: \(screen.shown)")
   }
 
