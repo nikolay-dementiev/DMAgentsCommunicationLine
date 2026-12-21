@@ -8,8 +8,14 @@ public struct ExistingAccess: Equatable, Sendable {
     public let reader: String
     public let targetKind: String
     public let target: String?
+    /// The family of a principal that is the target.
+    public let targetFamily: String?
 
-    public init(readerKind: String, reader: String, targetKind: String, target: String?) {
+    public init(
+      readerKind: String, reader: String, targetKind: String, target: String?,
+      targetFamily: String? = nil
+    ) {
+      self.targetFamily = targetFamily
       self.readerKind = readerKind
       self.reader = reader
       self.targetKind = targetKind

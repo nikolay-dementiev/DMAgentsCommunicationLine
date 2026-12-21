@@ -157,8 +157,9 @@ struct SetupPlanSharedValueTests {
 
     let plan = try makePlan(fixture, answersText(agents: agentText("writer"), rest: rest))
 
+    let pairs = plan.access.filter { !$0.whose.hasPrefix("all mail") }
     #expect(
-      Set(plan.access.map { "\($0.who)>\($0.whose)" }) == ["writer>x", "x>writer"],
+      Set(pairs.map { "\($0.who)>\($0.whose)" }) == ["writer>x", "x>writer"],
       "the holder and the new agent read each other")
     #expect(
       plan.steps.map(\.program).last == "mail-settings"
@@ -169,10 +170,14 @@ struct SetupPlanSharedValueTests {
 }
 
 struct SetupPlanContentTests {
-  @Test func test_aNewSetup_givesNoRightNobodyAskedFor() throws {
+  @Test func test_aNewSetup_givesOnlyWhatAFamilyHasByItself() throws {
     let plan = try makePlan(try SetupFixture(), answersText())
 
-    #expect(plan.access.isEmpty, "no grant, no rule, no shared mailbox")
+    #expect(
+      plan.access == [
+        SetupPlan.Access(
+          kind: .sendRule, who: "family demo", whose: "family demo", source: "groups[0]")
+      ], "no grant and no shared mailbox; agents of one family write to each other")
     #expect(
       plan.steps.map(\.program) == [
         "commline", "commline", "commline", "mail-settings", "mail-settings", "mail-settings",
@@ -193,6 +198,8 @@ struct SetupPlanContentTests {
         SetupPlan.Access(kind: .grant, who: "reader", whose: "writer", source: "reads[0]"),
         SetupPlan.Access(kind: .grant, who: "writer", whose: "reader", source: "reads[1]"),
         SetupPlan.Access(kind: .grant, who: "writer", whose: "family demo", source: "reads[1]"),
+        SetupPlan.Access(
+          kind: .sendRule, who: "family demo", whose: "family demo", source: "groups[0]"),
       ], "a group is written out per agent, and nobody reads themselves")
   }
 
@@ -226,6 +233,8 @@ struct SetupPlanContentTests {
         SetupPlan.Access(kind: .grant, who: "p1", whose: "family demo", source: "existing"),
         SetupPlan.Access(
           kind: .sendRule, who: "family outside", whose: "family demo", source: "existing"),
+        SetupPlan.Access(
+          kind: .sendRule, who: "family demo", whose: "family demo", source: "groups[0]"),
       ], "a new agent of demo would be read and written to")
   }
 
@@ -312,7 +321,10 @@ struct SetupPlanHiddenRightTests {
 
     #expect(
       plan.access == [
-        SetupPlan.Access(kind: .sendRule, who: "demo/old", whose: "family demo", source: "existing")
+        SetupPlan.Access(
+          kind: .sendRule, who: "demo/old", whose: "family demo", source: "existing"),
+        SetupPlan.Access(
+          kind: .sendRule, who: "family demo", whose: "family demo", source: "groups[0]"),
       ], "a family writes to itself")
     #expect(
       codes {
@@ -337,6 +349,58 @@ struct SetupPlanHiddenRightTests {
       Set(read) == ["reader>family demo", "reader>demo/old", "reader>writer"],
       "a family grant reaches everyone in the family: \(read)")
     #expect(plan.notes.contains { $0.contains("later") }, "and whoever joins it: \(plan.notes)")
+  }
+
+  @Test func test_heldGrantsOnMailThatReachesAGroup_areListed() throws {
+    let fixture = try SetupFixture()
+    try fixture.installCommline()
+    fixture.loadOwnService()
+    func grant(_ reader: String, _ kind: String, _ target: String, _ family: String? = nil)
+      -> ExistingAccess.Grant
+    {
+      .init(
+        readerKind: "principal", reader: reader, targetKind: kind, target: target,
+        targetFamily: family)
+    }
+    let existing = ExistingAccess(
+      grants: [
+        grant("spy1", "principal", "demo/old", "demo"), grant("spy2", "family", "ops"),
+        grant("spy3", "principal", "out/y", "out"), grant("no1", "family", "out"),
+        grant("no2", "principal", "far/z", "far"),
+      ], rules: [.init(from: "ops", to: "demo"), .init(from: "demo", to: "out")])
+
+    let plan = try makePlan(fixture, answersText(), existing: existing)
+
+    #expect(
+      Set(plan.access.filter { $0.kind == .grant }.map(\.who)) == ["spy1", "spy2", "spy3"],
+      "who reads mail a new agent sends or receives: \(plan.access)")
+  }
+
+  @Test func test_oldMailInAJoinedMailbox_isListedWithItsAddresses() throws {
+    let fixture = try SetupFixture()
+    let path = try mailboxFile(fixture)
+
+    let plan = try makePlan(
+      fixture, answersText(agents: agentText("writer"), rest: boxes(register(path))))
+
+    #expect(
+      plan.access.map { "\($0.who)>\($0.whose)" } == ["writer>all mail in \(path) (A, B)"],
+      "also of those the mail master does not know: \(plan.access)")
+  }
+
+  @Test func test_aHardLinkToAMailbox_doesNotHideItsHolder() throws {
+    let fixture = try SetupFixture()
+    let path = try mailboxFile(fixture)
+    let alias = fixture.root.appendingPathComponent("alias.md").path
+    try FileManager.default.linkItem(atPath: path, toPath: alias)
+    try master(
+      fixture,
+      #""x":{"family":"demo","mode":"file","file":{"mailbox":""# + path + #"","role":"X"}}"#)
+
+    let plan = try makePlan(
+      fixture, answersText(agents: agentText("writer"), rest: boxes(register(alias))))
+
+    #expect(plan.access.map(\.who).contains("x"), "one file, two names: \(plan.access)")
   }
 
   @Test func test_cursorsThatWouldCollide_areRefused() throws {
