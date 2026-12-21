@@ -1,4 +1,4 @@
-import AgentMailAdapters
+import AgentMailCommlineChannel
 import AgentMailApplication
 import Foundation
 

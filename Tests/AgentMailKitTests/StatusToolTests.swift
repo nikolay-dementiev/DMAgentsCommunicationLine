@@ -1,5 +1,5 @@
+import AgentMailShared
 import AgentMailApplication
-import AgentMailAdapters
 import AgentMailHook
 import AgentMailKit
 import AgentMailWakeState

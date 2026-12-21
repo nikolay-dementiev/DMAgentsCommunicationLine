@@ -1,4 +1,4 @@
-import AgentMailAdapters
+import AgentMailShared
 import Foundation
 
 /// `wake.json` on disk: read only when nobody but the caller could have written it, and replaced

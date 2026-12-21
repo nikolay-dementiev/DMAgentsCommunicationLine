@@ -1,4 +1,4 @@
-import AgentMailAdapters
+import AgentMailShared
 import Foundation
 
 /// `mail-settings`: generates the view scripts from the master file.
