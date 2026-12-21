@@ -27,6 +27,11 @@ public struct SetupAnswers: Equatable, Sendable {
   public struct Read: Equatable, Sendable {
     public let reader: String
     public let target: Target
+
+    public init(reader: String, target: Target) {
+      self.reader = reader
+      self.target = target
+    }
   }
 
   public struct SendsAcross: Equatable, Sendable {
