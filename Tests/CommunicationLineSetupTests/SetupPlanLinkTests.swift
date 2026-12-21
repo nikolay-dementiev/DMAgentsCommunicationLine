@@ -27,6 +27,37 @@ struct SetupPlanLinkTests {
         planPath: "/tmp/plan.json")
   }
 
+  @Test(arguments: [
+    (0o620, "notes\n", "can be changed by others"),
+    (0o600, "<!-- commline-mail:begin -->\n", "already holds a mail section"),
+  ])
+  func test_aFileThatLinkWillRefuse_isSaidByThePlan(mode: Int, text: String, why: String) throws {
+    let fixture = try SetupFixture()
+    let file = fixture.home.appendingPathComponent("work/CLAUDE.local.md")
+    try fixture.write(text, to: file, mode: mode)
+
+    let made = try plan(answers(file.path, nil), in: fixture)
+
+    let note = try #require(made.notes.first { $0.hasPrefix("Instruction file of writer:") })
+    #expect(note.contains(why), "the reason, before anything is applied")
+    #expect(note.contains("--links-only"), "and the way out")
+    #expect(made.links.map(\.agent) == ["writer"], "the link stays in the plan")
+  }
+
+  @Test func test_applyDoesNotHoldAPlan_toTheNotesOnInstructionFiles() throws {
+    let fixture = try SetupFixture()
+    let file = fixture.home.appendingPathComponent("work/CLAUDE.local.md")
+    try fixture.write("notes\n", to: file)
+    let text = answers(file.path, nil)
+    let saved = try SavedPlan(try WireCoding.encode(try plan(text, in: fixture).jsonValue))
+    try FileManager.default.setAttributes([.posixPermissions: 0o620], ofItemAtPath: file.path)
+
+    let again = try plan(text, in: fixture)
+
+    #expect(again.notes.contains { $0.hasPrefix("Instruction file of") }, "the check sees it")
+    #expect(saved.differences(from: again) == [], "apply does not touch the file")
+  }
+
   @Test func test_thePlan_namesEachInstructionFileAndHowItIsNow() throws {
     let fixture = try SetupFixture()
     let there = fixture.home.appendingPathComponent("work/CLAUDE.local.md")
