@@ -99,6 +99,11 @@ public struct SetupPlan: Equatable, Sendable {
     public let path: String
     /// The hash of the file as it is now; nil when there is none.
     public let before: String?
+
+    public init(path: String, before: String?) {
+      self.path = path
+      self.before = before
+    }
   }
 
   public struct Step: Equatable, Sendable {
