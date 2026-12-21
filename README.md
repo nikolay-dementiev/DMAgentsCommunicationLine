@@ -159,6 +159,9 @@ commline owner recover --json
 
 commline setup discover --projects <folder> --mailbox <mailbox file>
 commline setup discover --home <home folder> --projects <folder> --json
+
+commline setup plan --answers <answers file> --out <plan file>
+commline setup plan --answers <answers file> --out <plan file> --json
 ```
 
 

@@ -14,6 +14,9 @@ last release.
 
 - **`commline setup discover`** says what is already set up on a machine: the version of macOS, commline, the mail
   kit, five clients' instruction files and mailbox files. It writes nothing. See [setup](setup.md).
+- **`commline setup plan`** turns the answers of a setup into a plan: the commands, the files they write, and every
+  new right to read or to send. It changes nothing but the plan file. New exit statuses 13 (`answers_refused`) and
+  14 (`plan_checks_failed`). See [setup](setup.md#setup-plan).
 - **`mail-settings init`, `add-agent` and `remove-agent`** make the settings file and put agents into it, so no
   JSON is written by hand. `add-agent` looks before it writes; `remove-agent` does not remove an agent whose mail
   waits, and leaves its files. See [the switch kit](agent-mail/kit.md#mail-settings-init).
