@@ -77,9 +77,13 @@ final class InstalledWorld: @unchecked Sendable {
   private let programs: URL
   private let readinessSeconds: TimeInterval
 
-  init(startsService: Bool = true, readinessSeconds: TimeInterval = hangGuard) throws {
-    try FileManager.default.createDirectory(at: home.url, withIntermediateDirectories: true)
-    layout = HostLayout(home: home.url)
+  init(
+    startsService: Bool = true, readinessSeconds: TimeInterval = hangGuard,
+    subfolder: String = ""
+  ) throws {
+    let root = subfolder.isEmpty ? home.url : home.url.appendingPathComponent(subfolder)
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    layout = HostLayout(home: root)
     launchd = ProcessLaunchd(startsService: startsService)
     programs = try builtExecutable("commline").deletingLastPathComponent()
     self.readinessSeconds = readinessSeconds
