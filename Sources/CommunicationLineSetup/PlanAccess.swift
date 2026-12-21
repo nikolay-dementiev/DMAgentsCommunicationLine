@@ -27,7 +27,9 @@ struct PlanAccess {
         whose: "family " + $0.element.toGroup, source: "sends_across[\($0.offset)]")
     }
     all += seats.boxes.flatMap(shared)
-    all += held(existing, groups: Set(answers.groups.map(\.name)))
+    all += seats.boxes.flatMap(earlier)
+    all += families(answers, seats: seats, existing: existing)
+    all += held(existing, answers: answers)
     var seen: Set<SetupPlan.Access> = []
     return all.filter { seen.insert($0).inserted }
   }
@@ -45,7 +47,46 @@ struct PlanAccess {
     }
   }
 
-  private func held(_ existing: ExistingAccess, groups: Set<String>) -> [SetupPlan.Access] {
+  /// An agent that joins a file reads what is in it, also mail of addresses no agent here holds.
+  private func earlier(_ box: MailboxSeats.Box) -> [SetupPlan.Access] {
+    let key = FileKey.of(box.path)
+    guard !box.creates,
+      let found = discovery.mailboxes.first(where: { FileKey.of($0.path) == key }),
+      found.entries > 0 || !found.addresses.isEmpty
+    else { return [] }
+    let shown = 20
+    var addresses = found.addresses.prefix(shown).joined(separator: ", ")
+    if found.addresses.count > shown { addresses += " and \(found.addresses.count - shown) more" }
+    return box.seats.map {
+      .init(
+        kind: .mailboxReader, who: $0.agent.name,
+        whose: "all mail in \(box.path) (\(addresses))", source: box.source)
+    }
+  }
+
+  /// Agents of one family write to each other without any rule.
+  private func families(
+    _ answers: SetupAnswers, seats: MailboxSeats, existing: ExistingAccess
+  ) -> [SetupPlan.Access] {
+    let onFile = Set(seats.boxes.flatMap(\.seats).map(\.agent.name))
+    return answers.groups.enumerated().compactMap { index, group in
+      let new = group.agents.filter { !onFile.contains($0.name) }.count
+      let there = existing.members.filter { $0.family == group.name }.count
+      guard answers.channel == .commline, new > 0, new + there > 1 else { return nil }
+      return .init(
+        kind: .sendRule, who: "family " + group.name, whose: "family " + group.name,
+        source: "groups[\(index)]")
+    }
+  }
+
+  private func held(_ existing: ExistingAccess, answers: SetupAnswers) -> [SetupPlan.Access] {
+    let groups = Set(answers.groups.map(\.name))
+    // The families whose mail reaches a group, and those a group's mail reaches.
+    let rules =
+      existing.rules.map { ($0.from, $0.to) }
+      + answers.sendsAcross.map { ($0.fromGroup, $0.toGroup) }
+    let inbound = groups.union(rules.filter { groups.contains($0.1) }.map(\.0))
+    let outbound = Set(rules.filter { groups.contains($0.0) }.map(\.1))
     func named(_ kind: String, _ value: String?) -> String {
       switch kind {
       case "family": "family " + (value ?? "")
@@ -53,17 +94,21 @@ struct PlanAccess {
       default: "everyone"
       }
     }
-    func ours(_ kind: String, _ value: String?) -> Bool {
-      kind == "family" && groups.contains(value ?? "")
-    }
-    let grants = existing.grants.filter {
-      $0.targetKind == "global" || ours($0.targetKind, $0.target) || ours($0.readerKind, $0.reader)
+    let grants = existing.grants.filter { grant in
+      if grant.readerKind == "family", groups.contains(grant.reader) { return true }
+      switch grant.targetKind {
+      case "global": return true
+      case "family": return inbound.contains(grant.target ?? "")
+      default:
+        let family = grant.targetFamily ?? ""
+        return inbound.contains(family) || outbound.contains(family)
+      }
     }.map {
       SetupPlan.Access(
         kind: .grant, who: named($0.readerKind, $0.reader),
         whose: named($0.targetKind, $0.target), source: "existing")
     }
-    let rules = existing.rules.filter { groups.contains($0.from) || groups.contains($0.to) }.map {
+    let held = existing.rules.filter { groups.contains($0.from) || groups.contains($0.to) }.map {
       SetupPlan.Access(
         kind: .sendRule, who: "family " + $0.from, whose: "family " + $0.to, source: "existing")
     }
@@ -73,6 +118,6 @@ struct PlanAccess {
         kind: .sendRule, who: $0.family + "/" + $0.name, whose: "family " + $0.family,
         source: "existing")
     }
-    return grants + rules + members
+    return grants + held + members
   }
 }

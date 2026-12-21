@@ -52,11 +52,13 @@ extension SystemHostCommands {
     let rules = try list("rule.list", "rules")
     var names: [String: String] = [:]
     var members: [ExistingAccess.Member] = []
+    var families: [String: String] = [:]
     for principal in try list("principal.list", "principals") {
       if let id = text(principal["id"]), let family = text(principal["family"]),
         let name = text(principal["name"])
       {
         names[id] = family + "/" + name
+        families[id] = family
         if principal["enabled"] != .bool(false) {
           members.append(.init(family: family, name: name))
         }
@@ -71,7 +73,8 @@ extension SystemHostCommands {
         let target = text($0["target_kind"]) ?? ""
         return .init(
           readerKind: reader, reader: named(reader, text($0["reader"])) ?? "",
-          targetKind: target, target: named(target, text($0["target"])))
+          targetKind: target, target: named(target, text($0["target"])),
+          targetFamily: target == "principal" ? text($0["target"]).flatMap { families[$0] } : nil)
       },
       rules: rules.map { .init(from: text($0["from"]) ?? "", to: text($0["to"]) ?? "") },
       members: members)

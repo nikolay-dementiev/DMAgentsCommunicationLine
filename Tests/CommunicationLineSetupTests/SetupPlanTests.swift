@@ -322,9 +322,9 @@ struct SetupPlanHiddenRightTests {
     #expect(
       plan.access == [
         SetupPlan.Access(
-          kind: .sendRule, who: "demo/old", whose: "family demo", source: "existing"),
-        SetupPlan.Access(
           kind: .sendRule, who: "family demo", whose: "family demo", source: "groups[0]"),
+        SetupPlan.Access(
+          kind: .sendRule, who: "demo/old", whose: "family demo", source: "existing"),
       ], "a family writes to itself")
     #expect(
       codes {

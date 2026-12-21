@@ -84,7 +84,8 @@ Unknown fields, repeated keys and wrong types are refused.
 Names use ASCII letters, digits, `.`, `_` and `-`, do not start with a dot and do not differ only by case.
 No name, label or role starts with a dash, and a label or a role holds no `/`, `:`, bracket or arrow. A read may not
 name an agent that stays on a mailbox file. The answers file is UTF-8.
-Nothing gives a right unless it is in `reads` or `sends_across`, and both need the `commline` channel.
+A grant or a rule comes only from `reads` and `sends_across`, and both need the `commline` channel. Agents of one
+family write to each other without a rule, and agents on one mailbox file read all of it; `access` lists both.
 
 ## The plan document, version 1
 
@@ -102,6 +103,10 @@ enabled principal already in it and each new agent; a note says that agents who 
 | `notes` | what the person should know before agreeing |
 | `commands_for_you` | the one command the person runs, `commline setup apply --plan <file>`. This version of commline does not have `setup apply` yet |
 | `plan_sha256` | SHA-256 of the document without this field and without `commands_for_you`, keys sorted, no spaces |
+
+What `access` holds beyond the answers: a `send_rule` of a family to itself when it has two agents or more; a held
+grant on everyone, on a family whose mail reaches a group, or on an agent whose mail a group sends or receives; and
+for an agent that joins a mailbox file, one line for all the mail already in it, with the addresses found there.
 
 ## Refused answers
 
