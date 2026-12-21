@@ -20,11 +20,45 @@ public struct GitTracking: TrackingProbe {
     self.runner = runner
   }
 
-  public func isTracked(_ path: String) -> Bool { false }
+  public func isTracked(_ path: String) -> Bool {
+    var folder = URL(fileURLWithPath: path).deletingLastPathComponent()
+    while files.kind(of: folder.appendingPathComponent(".git").path) == .absent {
+      if folder.path == "/" { return false }
+      folder.deleteLastPathComponent()
+    }
+    // Without the developer tools `git` is a shim that opens an install window.
+    guard runner.status(of: "/usr/bin/xcode-select", ["-p"]) == 0 else { return true }
+    let top = folder.path
+    // A repository can name a program for git to run; this one is named off.
+    let status = runner.status(
+      of: "/usr/bin/git",
+      [
+        "-C", top, "-c", "core.fsmonitor=false", "--no-optional-locks", "--literal-pathspecs",
+        "ls-files", "--error-unmatch", "--",
+        String(path.dropFirst(top == "/" ? 1 : top.count + 1)),
+      ])
+    return status != 1
+  }
 }
 
 public struct QuietPrograms: StatusRunner {
   public init() {}
 
-  public func status(of program: String, _ arguments: [String]) -> Int32? { nil }
+  public func status(of program: String, _ arguments: [String]) -> Int32? {
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: program)
+    process.arguments = arguments
+    // No variable of the caller reaches git, so none points it at another repository.
+    process.environment = ["PATH": "/usr/bin:/bin"]
+    process.standardInput = FileHandle.nullDevice
+    process.standardOutput = FileHandle.nullDevice
+    process.standardError = FileHandle.nullDevice
+    do {
+      try process.run()
+    } catch {
+      return nil
+    }
+    process.waitUntilExit()
+    return process.terminationReason == .exit ? process.terminationStatus : nil
+  }
 }

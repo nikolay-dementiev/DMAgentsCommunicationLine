@@ -4,8 +4,10 @@ import Foundation
 public struct PathAccess: Equatable, Sendable {
   public let isOwn: Bool
   public let isWritableByOthers: Bool
+  public let size: Int
 
-  public init(isOwn: Bool, isWritableByOthers: Bool) {
+  public init(isOwn: Bool, isWritableByOthers: Bool, size: Int = 0) {
+    self.size = size
     self.isOwn = isOwn
     self.isWritableByOthers = isWritableByOthers
   }
@@ -19,7 +21,13 @@ public protocol AccessProbe: Sendable {
 public struct DiskAccessProbe: AccessProbe {
   public init() {}
 
-  public func access(of path: String) -> PathAccess? { nil }
+  public func access(of path: String) -> PathAccess? {
+    var info = stat()
+    guard lstat(path, &info) == 0 else { return nil }
+    return PathAccess(
+      isOwn: info.st_uid == getuid(),
+      isWritableByOthers: info.st_mode & (S_IWGRP | S_IWOTH) != 0, size: Int(info.st_size))
+  }
 }
 
 /// A file of the person that `link` may add to.
@@ -64,5 +72,47 @@ public struct LinkTarget {
   }
 
   /// The bytes of the file, nil when there is none yet.
-  public func read(_ path: String) throws -> Data? { nil }
+  public func read(_ path: String) throws -> Data? {
+    let folder = (path as NSString).deletingLastPathComponent
+    guard !between(folder).contains(where: { files.kind(of: $0) == .link }) else {
+      throw Refusal(.linked, path)
+    }
+    switch files.kind(of: folder) {
+    case .folder: break
+    case .absent: throw Refusal(.folderMissing, path)
+    case .link: throw Refusal(.linked, path)
+    default: throw Refusal(.notAFile, path)
+    }
+    var data: Data?
+    switch files.kind(of: path) {
+    case .absent: break
+    case .file: data = try contents(of: path)
+    case .link: throw Refusal(.linked, path)
+    default: throw Refusal(.notAFile, path)
+    }
+    guard !tracking.isTracked(path) else { throw Refusal(.tracked, path) }
+    return data
+  }
+
+  private func contents(of path: String) throws -> Data {
+    guard let found = access.access(of: path), found.isOwn else { throw Refusal(.notYours, path) }
+    guard !found.isWritableByOthers else { throw Refusal(.writable, path) }
+    guard found.size <= Self.limit else { throw Refusal(.tooLarge, path) }
+    let data = try files.contents(of: path, limit: Self.limit)
+    guard String(data: data, encoding: .utf8) != nil else { throw Refusal(.notText, path) }
+    guard MailBlock.addition(of: "", to: data) != nil else { throw Refusal(.lineEndings, path) }
+    return data
+  }
+
+  /// The folders from the home down to `folder`, the home not included. None outside it.
+  private func between(_ folder: String) -> [String] {
+    guard folder.hasPrefix(home + "/") else { return [] }
+    var found: [String] = []
+    var path = home
+    for part in folder.dropFirst(home.count + 1).split(separator: "/") {
+      path += "/" + part
+      found.append(path)
+    }
+    return found
+  }
 }
