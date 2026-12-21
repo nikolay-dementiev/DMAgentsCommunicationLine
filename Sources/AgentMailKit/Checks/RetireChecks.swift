@@ -93,7 +93,7 @@ public struct RetireChecks: Sendable {
     return found
   }
 
-  private func commlinePending(agent: MasterFile.Agent, master: MasterFile) async throws -> Int {
+  func commlinePending(agent: MasterFile.Agent, master: MasterFile) async throws -> Int {
     let settings: AgentSettings
     do {
       settings = try AgentSettings.parse(try master.viewDocument(for: agent.name))

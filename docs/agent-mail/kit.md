@@ -1,8 +1,9 @@
 # The switch kit
 
 Four tools change what an agent's mail does and report how it stands: `mail-settings`,
-`mail-flip`, `mail-status` and `mail-retire`. They change one file, the master file of the
-settings folder, and nothing else. To report on mail they read, the way the facade reads it:
+`mail-flip`, `mail-status` and `mail-retire`. They change the master file of the settings folder.
+Besides it they write the view scripts, the log and the history, and `add-agent --create-mailbox`
+makes an empty mailbox. To report on mail they read, the way the facade reads it:
 
 - commline: `principal list --family F --json` with the family's observer token, and `inbox` with
   the token file of each agent of the family (the path comes from the master; the kit passes it
@@ -201,6 +202,97 @@ restores the previous master (the rejected bytes stay as `.rejected.json`) and e
 | `refusal` | object or null | `code` and `message` when refused |
 | `reference_ms` | integer or null | The recorded reference instant |
 | `verified_ms` | integer or null | The instant the proof was accepted |
+
+## mail-settings init
+
+```
+mail-settings init [--json] [--settings-dir <dir>]
+```
+
+Writes a master file with no family and no agent, mode 0600, in a folder it makes with mode 0700
+when the folder is not there. It asks nothing. A master that is there is left as it is (`exists`).
+Refusals: `master_invalid` (the file there is not a master) and `master_untrusted` (the file or
+the folder does not pass the checks of the facade). The rights of an existing folder are not
+changed.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `version` | integer | `1` |
+| `master` | string | The path of the master file |
+| `result` | string | `created`, `exists` or `refused` |
+| `refusal` | object or null | `code` and `message` when refused |
+
+## mail-settings add-agent
+
+```
+mail-settings add-agent <name> --family <family> --mailbox <path> --role <ROLE> [--arrow "->"|"→"] [--create-mailbox]
+mail-settings add-agent <name> --family <family> --principal <id> --token-file <path> [--store <dir>] [--binary <path>]
+```
+
+Both forms take `[--state-dir <dir>] [--observer-token-file <path>] [--dry-run] [--json]`. It adds
+one agent and writes its view script; no other agent and no mail is changed. It shows what it
+would write, with every value it records, and asks `[y/N]`. `--dry-run` writes nothing and needs no terminal. Paths are
+absolute. The state folder defaults to `~/.local/state/agent-mail/<name>`.
+
+A file agent takes the lock and the arrow of the agents already on the mailbox; its cursor is
+`<ROLE>.seen` beside the mailbox and is not created, so entries already there show as unhandled.
+The mailbox is never opened for writing.
+
+A commline agent is made of a principal and a token file that exist already (`commline agent
+add`). The kit holds no owner token and never reads a token. The program and the token file are
+checked. With an observer token of the family the principal must be listed there and be enabled;
+commline is asked after your answer, so the named program does not run before it, and not on a dry
+run. Without an observer token the output says that the principal was not checked.
+
+Nothing of another agent is taken: a name that differs from one only in case, a state folder, a
+cursor or a token file (an observer token included) that is in use are refused, as is a view script
+of that name that the kit did not write. A value with control characters is a usage error.
+
+The observer token is issued by you (`commline observer issue`); `--observer-token-file` records
+its path for a family that has none. A family of file agents without one cannot flip to commline
+until one is added.
+
+The same name with the same values is `unchanged`. Refusals: `agent_exists`, `agent_invalid`,
+`mailbox_missing`, `mailbox_unusable`, `mailbox_of_another_family`, `role_taken`,
+`state_dir_taken`, `token_file_taken`, `script_exists`,
+`binary_untrusted`, `token_file_missing`, `token_file_mode`, `principal_unknown`,
+`principal_disabled`, `commline_unreadable`, `observer_token_differs`, `unexpected_change`,
+`no_terminal`, `declined`, and the codes of a change of the master.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `version` | integer | `1` |
+| `agent` | string | The agent |
+| `family` | string | Its family |
+| `mode` | string | `file` or `commline` |
+| `result` | string | `added`, `unchanged`, `would_add` or `refused` |
+| `written` | array | The paths written, or that would be written |
+| `refusal` | object or null | `code` and `message` when refused |
+
+## mail-settings remove-agent
+
+```
+mail-settings remove-agent <name> [--abandon-mail] [--dry-run] [--json]
+```
+
+Takes one agent out of the master and deletes its view script when the script is byte for byte
+the generated one. Its mailbox, cursor, state folder, token file and principal are left, and
+named in the output; the family stays. It asks `[y/N]`.
+
+Mail that is waiting keeps the agent (`mail_waiting`), and so does mail that cannot be counted
+(`mail_unknown`). `--abandon-mail` lifts these two only, and then the confirmation is the typed
+name of the agent. No mail is acknowledged. The count runs again after the answer. Other
+refusals: `unknown_agent`, `listed_as_contact`, `unexpected_change`, `no_terminal`, `declined`.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `version` | integer | `1` |
+| `agent` | string | The agent |
+| `family` | string | Its family; empty for an unknown agent |
+| `result` | string | `removed`, `would_remove` or `refused` |
+| `waiting` | object or null | `file` and `commline`: counts, or null when unknown |
+| `left` | array | The paths that stay |
+| `refusal` | object or null | `code` and `message` when refused |
 
 ## mail-settings contact
 

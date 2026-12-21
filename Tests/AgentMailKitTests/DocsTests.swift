@@ -68,6 +68,44 @@ import Testing
       "mark-facade fields")
   }
 
+  @Test func theInitTableListsEveryFieldOfTheDocument() async throws {
+    let world = try ToolWorld()
+    let result = await world.run(.settings, ["init", "--json"], terminal: ScriptedTerminal())
+    #expect(
+      try keys(result) == fields(after: "## mail-settings init", in: document()), "init fields")
+  }
+
+  /// Done, unchanged and refused runs print the same fields.
+  @Test func theAddAgentTableListsEveryFieldOfEveryDocument() async throws {
+    let world = try ToolWorld()
+    let documented = try fields(after: "## mail-settings add-agent", in: document())
+    let call = [
+      "add-agent", "carol", "--family", "fam", "--mailbox", "\(world.root)/box/MAILBOX.md",
+      "--role", "GAMMA", "--state-dir", "\(world.root)/state/carol", "--json",
+    ]
+    var taken = call
+    taken[taken.firstIndex(of: "GAMMA") ?? 0] = "ALPHA"
+    taken[1] = "dora"
+    let added = await world.run(.settings, call, terminal: ScriptedTerminal(answers: ["y"]))
+    let same = await world.run(.settings, call, terminal: ScriptedTerminal())
+    let refused = await world.run(.settings, taken, terminal: ScriptedTerminal())
+    #expect(try keys(added) == documented, "added")
+    #expect(try keys(same) == documented, "unchanged")
+    #expect(try keys(refused) == documented, "refused")
+  }
+
+  @Test func theRemoveAgentTableListsEveryFieldOfEveryDocument() async throws {
+    let world = try ToolWorld()
+    let documented = try fields(after: "## mail-settings remove-agent", in: document())
+    let planned = await world.run(
+      .settings, ["remove-agent", "bob", "--abandon-mail", "--dry-run", "--json"],
+      terminal: ScriptedTerminal())
+    let unknown = await world.run(
+      .settings, ["remove-agent", "nobody", "--json"], terminal: ScriptedTerminal())
+    #expect(try keys(planned) == documented, "would remove: \(planned.stdout)")
+    #expect(try keys(unknown) == documented, "refused: \(unknown.stdout)")
+  }
+
   @Test func theStatusTablesListEveryField() async throws {
     let world = try ToolWorld()
     let result = await world.run(.status, ["--json"], terminal: ScriptedTerminal())

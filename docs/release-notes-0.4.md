@@ -12,6 +12,9 @@ last release.
 
 ## New
 
+- **`mail-settings init`, `add-agent` and `remove-agent`** make the settings file and put agents into it, so no
+  JSON is written by hand. `add-agent` looks before it writes; `remove-agent` does not remove an agent whose mail
+  waits, and leaves its files. See [the switch kit](agent-mail/kit.md#mail-settings-init).
 - **`commline events`** prints what changed in the mail an agent may read, one JSON line per event, with
   `--follow` as it happens. See [events](events.md).
 - **Two settings** cap the runs that follow: `limits.followers.principal` (2) and `limits.followers.global` (16).

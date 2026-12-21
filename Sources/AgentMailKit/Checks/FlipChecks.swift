@@ -38,7 +38,7 @@ public struct FlipChecks: Sendable {
         "facade_marker_missing",
         "\(name) has no facade marker: run agent-mail for it and then mail-settings mark-facade")
     }
-    if let problem = tokenFileProblem(channel.tokenFile) {
+    if let problem = TokenFile.problem(channel.tokenFile, callerID: callerID) {
       return refuse(problem.code, problem.message)
     }
     guard let observer = master.families[agent.family]?.observerTokenFile else {
@@ -59,22 +59,5 @@ public struct FlipChecks: Sendable {
 
   private func refuse(_ code: String, _ message: String) -> FlipVerdict {
     FlipVerdict(refusal: FlipRefusal(code: code, message: message), commlinePending: nil)
-  }
-
-  /// Exactly 0600, a regular file (never a link), owned by the caller.
-  private func tokenFileProblem(_ path: String) -> FlipRefusal? {
-    var info = stat()
-    guard lstat(path, &info) == 0 else {
-      return FlipRefusal(
-        code: "token_file_missing", message: "the token file of the agent does not exist")
-    }
-    guard info.st_mode & S_IFMT == S_IFREG, info.st_mode & 0o777 == 0o600, info.st_uid == callerID
-    else {
-      return FlipRefusal(
-        code: "token_file_mode",
-        message:
-          "the token file of the agent must be a regular file of mode 0600 owned by the caller")
-    }
-    return nil
   }
 }

@@ -6,16 +6,6 @@ import Testing
 /// The page `docs/getting-started.md` walked from an empty home folder with the built programs. The two
 /// settings files are the ones of the page, taken from it, with the paths of this machine filled in.
 @Suite struct GettingStartedWalkthroughTests {
-  private func page(_ index: Int) throws -> String {
-    let path = Repository.root.appendingPathComponent("docs/getting-started.md")
-    let text = try String(contentsOf: path, encoding: .utf8)
-    let parts = text.components(separatedBy: "```")
-    let blocks = stride(from: 1, to: parts.count, by: 2).compactMap {
-      parts[$0].hasPrefix("json\n") ? String(parts[$0].dropFirst(5)) : nil
-    }
-    return try #require(blocks.dropFirst(index).first, "the page has settings block \(index)")
-  }
-
   /// Runs a built program with `input` on its standard input, as the page's `printf` pipe does.
   private func run(_ name: String, _ arguments: [String], input: String = "", home: String)
     async throws -> Ran
@@ -44,51 +34,61 @@ import Testing
     }
   }
 
-  /// The lines of the first shell block of the page that holds `marker`, minus the lines that start a
-  /// program of this package (those are run as built programs) or a build.
-  private func shellLines(containing marker: String, only prefixes: [String] = []) throws
-    -> [String]
-  {
+  /// The shell lines of the section of the page under `heading`, with line continuations joined.
+  private func lines(under heading: String) throws -> [String] {
     let path = Repository.root.appendingPathComponent("docs/getting-started.md")
     let text = try String(contentsOf: path, encoding: .utf8)
-    let parts = text.components(separatedBy: "```")
-    let blocks = stride(from: 1, to: parts.count, by: 2).compactMap {
-      parts[$0].hasPrefix("\n") ? parts[$0] : nil
-    }
-    let block = try #require(blocks.first { $0.contains(marker) }, "a shell block has \(marker)")
-    return block.split(separator: "\n").map(String.init).filter { line in
-      !line.isEmpty
-        && (prefixes.isEmpty ? true : prefixes.contains { line.hasPrefix($0) })
-    }
+    let section = try #require(
+      text.components(separatedBy: "\n## ").first { $0.hasPrefix(heading) }, "section \(heading)")
+    let parts = section.components(separatedBy: "```")
+    return stride(from: 1, to: parts.count, by: 2)
+      .map { parts[$0].replacingOccurrences(of: "\\\n", with: " ") }
+      .flatMap { $0.split(separator: "\n").map(String.init) }
   }
 
-  /// Runs lines of the page with `/bin/sh` and the given home, as a reader would type them.
-  private func typed(_ lines: [String], home: String) async throws {
-    for line in lines {
-      let ran = try await OffPool.run {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/bin/sh")
-        process.arguments = ["-c", line]
-        process.environment = ["HOME": home, "PATH": "/usr/bin:/bin"]
-        let out = Pipe()
-        let err = Pipe()
-        process.standardOutput = out
-        process.standardError = err
-        try process.run()
-        let (outData, errData) = Blocking.collect(process, out: out, err: err)
-        return Ran(
-          status: process.terminationStatus, stdout: String(decoding: outData, as: UTF8.self),
-          stderr: String(decoding: errData, as: UTF8.self))
+  /// The words of a line of the page, as a shell would give them to the program.
+  private func words(_ line: String, home: String, values: [String: String]) -> [String] {
+    var text = line
+    for (name, value) in values { text = text.replacingOccurrences(of: name, with: value) }
+    var words: [String] = []
+    var word = ""
+    var quoted = false
+    for character in text {
+      if character == "'" || character == "\"" {
+        quoted.toggle()
+      } else if character == " " && !quoted {
+        if !word.isEmpty { words.append(word) }
+        word = ""
+      } else {
+        word.append(character)
       }
-      print("[page] \(line) -> \(ran.status)")
-      #expect(ran.status == 0, "the line of the page works: \(line): \(ran.stderr)")
     }
+    if !word.isEmpty { words.append(word) }
+    return words.map { $0.hasPrefix("~/") ? home + $0.dropFirst() : $0 }
   }
 
-  /// Writes the settings file at the place the page names; the folder is the one a line of the page made.
-  private func write(_ settings: String, home: String) throws {
-    let path = "\(home)/.config/agent-mail/agents_settings.json"
-    try settings.write(toFile: path, atomically: true, encoding: .utf8)
+  /// Runs `mail-settings init` and the `add-agent` lines of a section on a terminal, answering yes.
+  private func setUp(
+    under heading: String, home: String, values: [String: String] = [:], extra: [String] = []
+  ) async throws {
+    let commands = try lines(under: heading).filter {
+      $0 == "mail-settings init" || $0.hasPrefix("mail-settings add-agent ")
+    }
+    #expect(commands.count == 3, "init and two agents: \(commands)")
+    for command in commands {
+      let arguments = Array(words(command, home: home, values: values).dropFirst())
+      let adds = arguments.first == "add-agent"
+      let terminal = try TerminalRun(
+        "mail-settings", arguments + (adds ? extra + patientChannels : []),
+        environment: ["HOME": home, "PATH": "/usr/bin:/bin", "LC_ALL": "C"])
+      if adds {
+        let asked = await terminal.waitFor("[y/N]")
+        #expect(asked, "it asks: \(terminal.printed)")
+        terminal.send("y\n")
+      }
+      let result = await terminal.finish()
+      #expect(result.status == 0, "the line of the page works: \(command): \(result.printed)")
+    }
   }
 
   /// Nobody but the owner reaches the mailbox: the file and the folder that holds it.
@@ -153,17 +153,8 @@ import Testing
     // A home folder that lets others in, as it is on many Macs.
     try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: home)
 
-    try await typed(try shellLines(containing: "mkdir -m 700"), home: home)
-    try write(try page(0).replacingOccurrences(of: "<home>", with: home), home: home)
-    try await typed(
-      try shellLines(containing: "sed -i", only: ["sed ", "chmod "]), home: home)
+    try await setUp(under: "Way 1", home: home)
     try expectMailboxPrivate(home: home)
-
-    let generated = try await run("mail-settings", ["generate"], home: home)
-    print(
-      "[file] mail-settings generate -> \(generated.status) \(generated.stdout) \(generated.stderr)"
-    )
-    #expect(generated.status == 0, "generate: \(generated.stdout) \(generated.stderr)")
 
     try await exchange(home: home, label: "file")
   }
@@ -175,33 +166,19 @@ import Testing
     let alice = try await service.addAgent(family: "demo", name: "alice")
     let bob = try await service.addAgent(family: "demo", name: "bob")
     try FileManager.default.createDirectory(atPath: home, withIntermediateDirectories: true)
-    // Only the folder that a line of the page makes: the page's own `mkdir`, then the observer token
-    // at the path the page names.
-    try await typed(
-      try shellLines(containing: "export STORE", only: ["mkdir "]), home: home)
+    // The page runs `init` first, which makes the folder the observer token goes into.
+    try FileManager.default.createDirectory(
+      atPath: "\(home)/.config/agent-mail", withIntermediateDirectories: true,
+      attributes: [.posixPermissions: 0o700])
     _ = try await service.issueObserverToken(to: "\(home)/.config/agent-mail/observer.token")
 
-    // The page writes the places of an installed `commline`; this walk has the test copy instead.
-    var settings = try page(1).replacingOccurrences(
-      of: "<home>/Library/Application Support/commline/bin/commline", with: service.commlineBinary
-    )
-    .replacingOccurrences(
-      of: "<home>/Library/Application Support/commline/store", with: service.store)
-    for (name, value) in [
-      ("<home>", home), ("<alice-id>", alice.principalID), ("<bob-id>", bob.principalID),
-      ("<alice-token>", alice.tokenFile), ("<bob-token>", bob.tokenFile),
-    ] {
-      settings = settings.replacingOccurrences(of: name, with: value)
-    }
-    try write(settings, home: home)
-    try await typed(
-      try shellLines(containing: "sed -i", only: ["sed ", "chmod "]), home: home)
-
-    let generated = try await run("mail-settings", ["generate"], home: home)
-    print(
-      "[commline] mail-settings generate -> \(generated.status) \(generated.stdout) \(generated.stderr)"
-    )
-    #expect(generated.status == 0, "generate: \(generated.stdout) \(generated.stderr)")
+    // The page relies on the places of an installed `commline`; this walk names the test copy.
+    try await setUp(
+      under: "Way 2", home: home,
+      values: [
+        "<alice-id>": alice.principalID, "<bob-id>": bob.principalID,
+        "<alice-token>": alice.tokenFile, "<bob-token>": bob.tokenFile,
+      ], extra: ["--binary", service.commlineBinary, "--store", service.store])
 
     try await exchange(home: home, label: "commline")
     await service.stop()

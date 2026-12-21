@@ -7,7 +7,7 @@ enum SettingsTool {
     _ arguments: [String], environment: [String: String], dependencies: KitDependencies
   ) async throws -> KitResult {
     // Options that take a value are skipped with their value to find the subcommand.
-    let valued: Set<String> = ["--settings-dir", "--channel-timeout"]
+    let valued = AddAgentTool.valued.union(["--settings-dir", "--channel-timeout"])
     var index = 0
     var subcommandIndex: Int?
     while index < arguments.count {
@@ -22,12 +22,26 @@ enum SettingsTool {
       index += 1
     }
     guard let subcommandIndex else {
-      throw KitUsage("a subcommand is needed: generate, mark-facade or contact")
+      throw KitUsage(
+        "a subcommand is needed: init, generate, mark-facade, contact, add-agent or remove-agent")
     }
     let subcommand = arguments[subcommandIndex]
     var rest = arguments
     rest.remove(at: subcommandIndex)
     switch subcommand {
+    case "init":
+      let options = try KitArguments.parse(rest, environment: environment)
+      guard options.positional.isEmpty else { throw KitUsage("init takes no arguments") }
+      return try InitTool.run(options, dependencies: dependencies)
+    case "add-agent":
+      let options = try KitArguments.parse(
+        rest, environment: environment, valued: AddAgentTool.valued,
+        boolean: AddAgentTool.boolean)
+      return try await AddAgentTool.run(options, dependencies: dependencies)
+    case "remove-agent":
+      let options = try KitArguments.parse(
+        rest, environment: environment, boolean: RemoveAgentTool.boolean)
+      return try await RemoveAgentTool.run(options, dependencies: dependencies)
     case "generate":
       let options = try KitArguments.parse(rest, environment: environment)
       guard options.positional.isEmpty else { throw KitUsage("generate takes no arguments") }
