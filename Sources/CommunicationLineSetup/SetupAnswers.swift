@@ -81,6 +81,6 @@ public struct AnswersRefusal: Error, Equatable, CustomStringConvertible, Sendabl
 
 extension SetupAnswers {
   public static func parse(_ data: Data) throws -> SetupAnswers {
-    throw AnswersRefusal(code: .invalid, field: "(answers)", reason: "")
+    try AnswersReader().answers(from: data)
   }
 }
