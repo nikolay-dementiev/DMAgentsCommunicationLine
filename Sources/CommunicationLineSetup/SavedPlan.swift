@@ -8,7 +8,17 @@ public struct PlanInvalid: Error, Equatable {
 /// A plan file read back. Nothing in it is run: the plan is made again from its answers, and the
 /// file only has to say the same.
 public struct SavedPlan: Sendable {
+  public struct Step: Equatable, Sendable {
+    public let id: String
+    public let program: String
+    public let arguments: [String]
+    public let writes: [SetupPlan.Write]
+  }
+
   public let answers: Data
+  public private(set) var steps: [Step] = []
+  /// True when the file hashes to the `plan_sha256` it names, so that it is the plan of that name.
+  public private(set) var isIntact = false
   private let data: Data
 
   public init(_ data: Data) throws {
@@ -22,7 +32,7 @@ public struct SavedPlan: Sendable {
   }
 
   /// The parts of the file that do not say what `rebuilt` says, sorted.
-  public func differences(from rebuilt: SetupPlan) -> [String] {
+  public func differences(from rebuilt: SetupPlan, fileHashes: Bool = true) -> [String] {
     // Both encodings were read once already or are made of strings and lists, so neither fails;
     // if one did, every part of the other would be named and the plan refused.
     let saved = (try? Self.object(data)) ?? [:]
