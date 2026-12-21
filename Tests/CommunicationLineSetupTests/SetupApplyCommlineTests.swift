@@ -113,6 +113,8 @@ private final class Runner: ApplyRunner {
 
   init(_ fixture: SetupFixture) { self.fixture = fixture }
 
+  func forget() { calls = [] }
+
   func installMail() throws { calls.append("install-mail") }
 
   func installService() throws {
@@ -154,9 +156,14 @@ private struct World {
   let planData: Data
   private(set) var token: String? = "owner-credential"
 
-  init() throws {
+  /// With `running`, commline is installed and its service runs when the plan is made.
+  init(running: Bool = false) throws {
     fixture = try SetupFixture()
     runner = Runner(fixture)
+    if running {
+      try runner.installService()
+      runner.forget()
+    }
     let data = Data(
       (#"{"version":1,"channel":"commline","groups":[{"name":"demo","agents":["#
         + #"{"name":"writer","client":"claude-code","folder":"/tmp/p"},"#
@@ -341,5 +348,41 @@ struct SetupApplyCommlineTests {
     prompt.whileAsked = { store.down = false }
 
     #expect(try world.apply(prompt) == .applied, "the install repairs itself")
+  }
+
+  @Test func test_aRightAddedWhileTheQuestionIsOpen_stopsTheRunWithNothingChanged() throws {
+    let world = try World(running: true)
+    let store = world.store
+    let prompt = Prompt()
+    prompt.whileAsked = {
+      store.grants.append([
+        "reader_kind": .string("family"), "reader": .string("demo"),
+        "target_kind": .string("global"),
+      ])
+    }
+
+    let refusal = #expect(throws: ApplyRefused.self) { try world.apply(prompt) }
+
+    #expect(refusal?.code == "plan_changed", "\(String(describing: refusal))")
+    #expect(world.runner.calls.isEmpty, "nothing run")
+    #expect(store.principals.isEmpty, "no agent made")
+  }
+
+  @Test func test_aRecordWithAnAgentBegunBeforeTheInstallWasDone_isRefused() throws {
+    let world = try World()
+    let store = world.store
+    world.runner.breaksInstall = { store.down = true }
+    #expect(throws: ApplyIncomplete.self) { try world.apply() }
+    let folder = world.fixture.layout.supportFolder.appendingPathComponent("setup")
+    let record = try #require(
+      try FileManager.default.contentsOfDirectory(atPath: folder.path)
+        .first { $0.hasSuffix(".jsonl") }, "the record")
+    try ApplyJournal.open(planSHA256: String(record.dropLast(6)), home: world.fixture.home)
+      .start("step-2", writes: [])
+
+    let refusal = #expect(throws: ApplyRefused.self) { try world.apply() }
+
+    #expect(refusal?.code == "record_unusable", "\(String(describing: refusal))")
+    #expect(world.runner.calls == ["install"], "nothing more was run")
   }
 }

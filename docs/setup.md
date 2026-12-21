@@ -131,7 +131,8 @@ commline setup apply --plan <file> [--token-file <path>] [--home <path>] [--json
 You run it yourself in a terminal; without one it changes nothing. Nothing in the plan file is run as it stands: the
 plan is made again from its answers on this machine, and the run is refused when the file says anything else. The
 screen lists every step, every right, every file that is written and the folders that get more files, and ends with
-`Apply? [y/N]`. There is no option or variable that answers for you.
+`Apply? [y/N]`. There is no option or variable that answers for you. After your answer the plan is made once more: a file or
+right that changed while the question stood refuses the run.
 
 The mail steps run through [`mail-settings apply`](agent-mail/kit.md#mail-settings-apply), which reads a private copy
 of the approved bytes and asks once more with what it reads from the master itself.
@@ -141,6 +142,7 @@ only you can read, with no token in it. A run that stops is continued by the sam
 asks again. It goes on only while the files of the finished steps are as that run left them. Nothing is rolled back and
 no file is removed. A plan that is done is not run twice while the files it wrote are there.
 To start over after a run that cannot go on, move its record aside; the message names it.
+A record that no run can have written, such as an agent begun before commline was installed, is `record_unusable`.
 
 For agents on commline the run installs commline if its service is not running, then makes each agent as
 [`agent add`](cli.md) does, adds the grants and send rules as the owner, and gives `mail-settings apply` the principal
