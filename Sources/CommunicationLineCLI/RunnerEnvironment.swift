@@ -33,9 +33,9 @@ public struct RunnerEnvironment: Sendable {
   }
 
   /// A pipe whose reader has gone reports a hang-up or an error on its write end; a terminal or a
-  /// file reports neither.
-  public static func standardOutputClosed() -> Bool {
-    var watched = pollfd(fd: STDOUT_FILENO, events: Int16(POLLOUT), revents: 0)
+  /// file reports neither. Only a test names another descriptor than standard output.
+  public static func standardOutputClosed(_ descriptor: Int32 = STDOUT_FILENO) -> Bool {
+    var watched = pollfd(fd: descriptor, events: Int16(POLLOUT), revents: 0)
     guard poll(&watched, 1, 0) > 0 else { return false }
     return watched.revents & Int16(POLLHUP | POLLERR) != 0
   }
