@@ -27,6 +27,11 @@ public protocol HostCommands {
   /// Loads (`enable`) or unloads (`disable`) the login item of `mail-wake` under `home`, or under
   /// the home folder of the caller when nil.
   func mailWake(enable: Bool, home: String?) throws -> [String]
+  /// Says what is already set up under `home`, in the named project folders and mailbox files. It
+  /// writes nothing. Returns the report as short lines, or as one JSON line when `asJSON`.
+  func discover(
+    home: String?, projects: [String], mailboxes: [String], asJSON: Bool
+  ) throws -> [String]
   /// Gives the owner a new token without the old one, for a lost or never written token file. It
   /// stops the service while the database changes and starts it again.
   func recoverOwner(home: String?, asJSON: Bool) throws -> [String]
@@ -62,6 +67,7 @@ public struct SystemHostCommands: HostCommands {
   private let connect: (String) -> any ServiceConnection
   private let pendingMail: any PendingMailCounter
   private let hasTerminal: @Sendable () -> Bool
+  private let environment: [String: String]
 
   public init(
     executableFolder: URL, userID: UInt32 = UInt32(geteuid()),
@@ -71,8 +77,10 @@ public struct SystemHostCommands: HostCommands {
       SocketServiceConnection(socketPath: $0)
     },
     pendingMail: any PendingMailCounter = StorePendingMailCounter(),
-    hasTerminal: @escaping @Sendable () -> Bool = { false }
+    hasTerminal: @escaping @Sendable () -> Bool = { false },
+    environment: [String: String] = [:]
   ) {
+    self.environment = environment
     self.executableFolder = executableFolder
     self.userID = userID
     self.defaultHome = defaultHome
@@ -149,6 +157,12 @@ public struct SystemHostCommands: HostCommands {
       // Uninstall cannot edit a client's configuration.
       + (report.removed.contains { $0.hasSuffix("/bin/mail-hook") }
         ? ["remove the client hook entries that name mail-hook"] : [])
+  }
+
+  public func discover(
+    home: String?, projects: [String], mailboxes: [String], asJSON: Bool
+  ) throws -> [String] {
+    return []
   }
 
   public func mailWake(enable: Bool, home: String?) throws -> [String] {

@@ -43,6 +43,16 @@ extension CommandSpecs {
       "give the owner a new token when the token file is lost; the service is stopped meanwhile",
       options: [home, jsonFlag]),
     .local(
+      ["setup", "discover"], .host,
+      "say what is already set up on this machine; read-only",
+      options: [
+        home,
+        .value(
+          "projects", "folder", "a folder of projects to look through", repeatable: true),
+        .value("mailbox", "file", "a mailbox file to look at", repeatable: true),
+        jsonFlag,
+      ]),
+    .local(
       ["agent", "add"], .owner,
       "create an agent with its token file, instruction file and mail command",
       options: [
