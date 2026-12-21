@@ -287,6 +287,7 @@ struct SetupApplyCommlineTests {
     let screen = prompt.asked.first ?? ""
     #expect(screen.contains("continues a run that stopped"), "\(screen)")
     #expect(screen.contains("Disable") && screen.contains("p1"), "names the principal: \(screen)")
+    #expect(screen.contains("or made since"), "and does not claim to know who made it: \(screen)")
   }
 
   @Test func test_aPrincipalThatWasNotOnTheScreen_isNotDisabled() throws {
