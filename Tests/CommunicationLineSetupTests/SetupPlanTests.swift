@@ -1,3 +1,4 @@
+import CommunicationLineInstall
 import CommunicationLineSetup
 import CommunicationLineWire
 import CryptoKit
@@ -240,7 +241,155 @@ struct SetupPlanContentTests {
       return
     }
     #expect(fields.removeValue(forKey: "plan_sha256") == .string(first.sha256), "carried")
+    #expect(fields.removeValue(forKey: "commands_for_you") != nil, "it only names the plan file")
     let digest = SHA256.hash(data: try WireCoding.encode(WireValue.object(fields)))
     #expect(digest.map { String(format: "%02x", $0) }.joined() == first.sha256, "over the rest")
+  }
+}
+
+private func register(_ path: String, group: String = "demo", roles: String = "") -> String {
+  #"{"path":""# + path + #"","group":""# + group + #"","use":"register","roles":{"# + roles + "}}"
+}
+
+private func boxes(_ entries: String...) -> String {
+  #","mailboxes":["# + entries.joined(separator: ",") + "]"
+}
+
+private func mailboxFile(_ fixture: SetupFixture, _ name: String = "mailbox.md") throws -> String {
+  let file = fixture.root.appendingPathComponent(name)
+  try fixture.write("## 2026-01-01 00:00 [A -> B: T] s\n", to: file)
+  return file.path
+}
+
+struct SetupPlanHiddenRightTests {
+  @Test func test_oneFileNamedTwice_isRefused() throws {
+    let fixture = try SetupFixture()
+    let path = try mailboxFile(fixture)
+    let link = fixture.root.appendingPathComponent("linked.md").path
+    try FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: path)
+    for second in [path, path.replacingOccurrences(of: "mailbox.md", with: "MailBox.md")] {
+      let rest = boxes(
+        register(path, roles: #""writer":"W""#), register(second, roles: #""reader":"R""#))
+
+      let found = codes { try makePlan(fixture, answersText(rest: rest)) }
+
+      #expect(found.contains(.mailboxNamedTwice), "\(second): \(found)")
+    }
+  }
+
+  @Test func test_aHolderNamedInAnotherSpelling_isStillSeen() throws {
+    let fixture = try SetupFixture()
+    let path = try mailboxFile(fixture)
+    let spelled = path.replacingOccurrences(of: "mailbox.md", with: "MailBox.md")
+    try master(
+      fixture,
+      #""x":{"family":"demo","mode":"file","file":{"mailbox":""# + spelled + #"","role":"X"}}"#)
+
+    let plan = try makePlan(
+      fixture, answersText(agents: agentText("writer"), rest: boxes(register(path))))
+
+    #expect(plan.access.map(\.who).contains("x"), "the holder reads the new agent")
+  }
+
+  @Test func test_heldRightsThatCannotBeAsked_stopThePlan() throws {
+    let fixture = try SetupFixture()
+    try fixture.installCommline()
+    try fixture.write("db", to: HostLayout(home: fixture.home).databaseURL)
+
+    #expect(
+      codes { try makePlan(fixture, answersText()) } == [.commlineUnreadable],
+      "starting the service would bring rights nobody has seen")
+  }
+
+  @Test func test_principalsOfTheGroupThatAreThere_areListedAndNotDoubled() throws {
+    let fixture = try SetupFixture()
+    try fixture.installCommline()
+    fixture.loadOwnService()
+    let existing = ExistingAccess(members: [.init(family: "demo", name: "old")])
+
+    let plan = try makePlan(fixture, answersText(), existing: existing)
+
+    #expect(
+      plan.access == [
+        SetupPlan.Access(kind: .sendRule, who: "demo/old", whose: "family demo", source: "existing")
+      ], "a family writes to itself")
+    #expect(
+      codes {
+        try makePlan(
+          fixture, answersText(),
+          existing: ExistingAccess(members: [.init(family: "demo", name: "Writer")]))
+      } == [.agentExists], "the name is taken in the store")
+  }
+
+  @Test func test_cursorsThatWouldCollide_areRefused() throws {
+    let fixture = try SetupFixture()
+    let rest = #","mailbox_folder":"/tmp/boxes""#
+    let agents =
+      agentText("a", #","label":"Lead""#) + "]},{\"name\":\"two\",\"agents\":["
+      + agentText("b", #","label":"lead""#)
+
+    let found = codes {
+      try makePlan(fixture, answersText(channel: "file", agents: agents, rest: rest))
+    }
+
+    #expect(found == [.roleTaken], "one folder, one read position per role: \(found)")
+  }
+
+  @Test func test_aCommandFileThatIsThere_isRefused() throws {
+    let fixture = try SetupFixture()
+    try fixture.write(
+      "mine", to: fixture.home.appendingPathComponent(".claude/commands/commline-my-agent.md"))
+
+    #expect(
+      codes { try makePlan(fixture, answersText(agents: agentText("My_Agent"))) }
+        == [.commandFileExists], "under the name that apply writes")
+  }
+
+  @Test func test_everyStep_saysWhereItActs() throws {
+    let fixture = try SetupFixture()
+    let rest =
+      #","reads":[{"reader":"reader","agent":"writer"}],"sends_across":[{"from_group":"demo","to_group":"demo"}]"#
+
+    let plan = try makePlan(fixture, answersText(rest: rest))
+
+    for step in plan.steps {
+      let option: String =
+        if step.program == "mail-settings" {
+          "--settings-dir"
+        } else if ["grant", "rule"].contains(step.arguments.first) {
+          "--store"
+        } else {
+          "--home"
+        }
+      #expect(step.arguments.contains(option), "\(step.arguments) has \(option)")
+    }
+  }
+
+  @Test(arguments: [
+    agentText("--dry-run"), agentText("a", #","label":"-x""#), agentText("a", #","label":"UI/UX""#),
+  ])
+  func test_aValueThatWouldBeReadAsSomethingElse_isRefused(agent: String) {
+    #expect(throws: AnswersRefusal.self) {
+      try SetupAnswers.parse(Data(answersText(agents: agent).utf8))
+    }
+  }
+
+  @Test func test_aReadOfAnAgentThatStaysOnAFile_isRefused() throws {
+    let rest =
+      boxes(register("/tmp/m.md")) + #","reads":[{"reader":"writer","agent":"reader"}]"#
+
+    let refusal = #expect(throws: AnswersRefusal.self) {
+      try SetupAnswers.parse(Data(answersText(rest: rest).utf8))
+    }
+
+    #expect(refusal?.code == .channelMixed, "it has no principal to grant to")
+  }
+
+  @Test func test_anotherEncoding_isRefused() throws {
+    let data = try #require(answersText().data(using: .utf16LittleEndian))
+
+    #expect(throws: AnswersRefusal.self, "a repeated key would not be seen") {
+      try SetupAnswers.parse(data)
+    }
   }
 }

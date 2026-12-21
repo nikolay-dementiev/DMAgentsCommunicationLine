@@ -27,10 +27,23 @@ public struct ExistingAccess: Equatable, Sendable {
     }
   }
 
+  /// An enabled principal of the store.
+  public struct Member: Equatable, Sendable {
+    public let family: String
+    public let name: String
+
+    public init(family: String, name: String) {
+      self.family = family
+      self.name = name
+    }
+  }
+
   public let grants: [Grant]
   public let rules: [Rule]
+  public let members: [Member]
 
-  public init(grants: [Grant] = [], rules: [Rule] = []) {
+  public init(grants: [Grant] = [], rules: [Rule] = [], members: [Member] = []) {
+    self.members = members
     self.grants = grants
     self.rules = rules
   }
@@ -47,6 +60,8 @@ public struct CheckFailure: Equatable, Sendable {
     case mailboxOfAnotherGroup = "mailbox_of_another_group"
     case roleTaken = "role_taken"
     case stateFolderTaken = "state_dir_taken"
+    case mailboxNamedTwice = "mailbox_named_twice"
+    case commandFileExists = "command_file_exists"
     case instructionFileLinked = "instruction_file_linked"
     case discoveryTruncated = "discovery_truncated"
     case mailboxFolderNeeded = "mailbox_folder_needed"
