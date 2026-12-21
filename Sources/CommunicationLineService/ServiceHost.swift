@@ -498,7 +498,9 @@ public final class ServiceHost: @unchecked Sendable {
     } catch {
       return .failure(code: .badRequest, message: "the frame is not a request")
     }
-    guard request.operation == "wait" else { return runtime.dispatcher.handle(request) }
+    guard request.operation == "wait" || request.operation == "events" else {
+      return runtime.dispatcher.handle(request)
+    }
     let cancellation = WaitCancellation()
     let watcher = watchForDisconnect(of: descriptor, cancelling: cancellation)
     defer { watcher?.stop() }

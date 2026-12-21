@@ -28,7 +28,8 @@ extension CommandCatalog {
           guard let data = FileManager.default.contents(atPath: path) else {
             throw UsageError("cannot read the body file \(path)")
           }
-          guard let text = String(data: data, encoding: .utf8) else {
+          // Not `String(data:encoding:)`: it drops a leading byte order mark, and a body is kept byte for byte.
+          guard let text = String(validating: data, as: UTF8.self) else {
             throw UsageError("the body file \(path) is not UTF-8 text")
           }
           body = text
@@ -90,6 +91,22 @@ extension CommandCatalog {
         }
         arguments["timeout"] = .integer(try integer(timeout, "--timeout"))
         return arguments
+      }),
+    Command(
+      spec: .service(
+        ["events"], .agent,
+        "print what changed in the mail the caller may read, one JSON line per event",
+        options: [
+          .value("after", "position", "print only the events after this position; 0 is the start"),
+          .flag("follow", "keep running and print each event as it happens"),
+        ]),
+      operation: "events", needsToken: true, presentation: .eventStream,
+      arguments: { invocation, _ in
+        guard invocation.flags.contains("json") else {
+          throw UsageError("events prints JSON lines only: add --json")
+        }
+        let after = try invocation.single("after").map { try integer($0, "--after", minimum: 0) }
+        return ["after": .integer(after ?? 0)]
       }),
     Command(
       spec: .service(

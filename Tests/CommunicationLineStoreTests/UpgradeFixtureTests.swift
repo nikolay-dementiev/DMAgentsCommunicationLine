@@ -4,10 +4,10 @@ import SQLite3
 import Testing
 
 /// Whole stores of released versions, opened by the current migrations. `Fixtures/upgrade/schema-6`
-/// is the store of 0.1.0 and `schema-10` the store of 0.2.0; each was written by the programs of
+/// is the store of 0.1.0, `schema-10` the store of 0.2.0 and `schema-11` the store of 0.3.0; each was written by the programs of
 /// that release (see the note beside it), not by the migrations of today.
 @Suite struct UpgradeFixtureTests {
-  private static let released = ["schema-6", "schema-9", "schema-10"]
+  private static let released = ["schema-6", "schema-9", "schema-10", "schema-11"]
 
   /// A copy of the fixture's database inside a scratch folder, so that the fixture stays as it is.
   private func copy(of name: String) throws -> TemporaryDirectory {
@@ -83,11 +83,11 @@ import Testing
     let raw = try RawDatabase(path: scratch.storePath)
     let after = try rows(of: scratch.storePath, tables: Set(before.keys))
 
-    #expect(try store.schemaVersion() == 11, "\(name): the current schema")
+    #expect(try store.schemaVersion() == 12, "\(name): the current schema")
     for (table, expected) in before where table != "presence" {
       // Migrations 7 to 10 reshape tables of the older stores, so only the count must agree there;
-      // the store of 0.2.0 is already at schema 10 and must not change a row.
-      if name == "schema-10" {
+      // the stores of 0.2.0 and 0.3.0 are already at schema 10 or later and must not change a row.
+      if name == "schema-10" || name == "schema-11" {
         #expect(after[table] == expected, "\(name): the rows of \(table) are unchanged")
       } else if table != "read_grants" {
         // The migrations that introduced read grants give the head of a family its grant, so the
@@ -103,6 +103,26 @@ import Testing
   }
 
   @Test(arguments: released)
+  func test_upgrade_givesEveryMessageAndAcknowledgementItsPosition(name: String) throws {
+    let scratch = try copy(of: name)
+    _ = try open(scratch)
+    let raw = try RawDatabase(path: scratch.storePath)
+
+    #expect(
+      try raw.integer("SELECT count(*) FROM events")
+        == raw.integer("SELECT count(*) FROM messages")
+        + raw.integer("SELECT count(*) FROM deliveries WHERE state = 'acknowledged'"),
+      "\(name): one event per message and one per acknowledgement")
+    #expect(
+      try raw.integer(
+        """
+        SELECT count(*) FROM events a JOIN events m
+          ON m.message_seq = a.message_seq AND m.kind = 'message'
+        WHERE a.kind = 'acknowledged' AND a.position < m.position
+        """) == 0, "\(name): no acknowledgement comes before its message")
+  }
+
+  @Test(arguments: released)
   func test_upgrade_openedAgain_changesNothing(name: String) throws {
     let scratch = try copy(of: name)
     _ = try open(scratch)
@@ -110,7 +130,7 @@ import Testing
 
     let store = try open(scratch)
 
-    #expect(try store.schemaVersion() == 11, "\(name): still the current schema")
+    #expect(try store.schemaVersion() == 12, "\(name): still the current schema")
     #expect(try rows(of: scratch.storePath) == once, "\(name): a second open changes no row")
   }
 
@@ -129,7 +149,7 @@ import Testing
     #expect(try raw.integer("PRAGMA user_version") == 10, "the store is still schema 10")
     #expect(try raw.tableExists("presence") == false, "no table of migration 11 is left")
     #expect(try rows(of: scratch.storePath) == before, "no row changed")
-    #expect(try open(scratch).schemaVersion() == 11, "the real migration still applies after it")
+    #expect(try open(scratch).schemaVersion() == 12, "the real migration still applies after it")
   }
 }
 

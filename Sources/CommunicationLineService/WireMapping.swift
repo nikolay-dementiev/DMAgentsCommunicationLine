@@ -118,14 +118,61 @@ enum WireMapping {
   }
 
   static func message(_ message: StoredMessage) -> WireValue {
-    .object([
-      "version": .integer(agentDocumentVersion), "id": .string(message.id.rawValue),
+    var fields = messageFields(message)
+    fields["version"] = .integer(agentDocumentVersion)
+    return .object(fields)
+  }
+
+  /// The fields of `read`, without its version.
+  private static func messageFields(_ message: StoredMessage) -> [String: WireValue] {
+    [
+      "id": .string(message.id.rawValue),
       "mail_id": .string(message.mailID.rawValue), "sender": .string(message.sender.rawValue),
       "family": .string(message.family),
       "recipients": .array(message.recipients.map { .string($0.rawValue) }),
       "subject": .string(message.subject), "body": .string(message.body),
       "created_at_ms": milliseconds(message.createdAt),
+    ]
+  }
+
+  /// A page of events. Each event is one line of the `events` command, without its `version`.
+  static func eventPage(_ page: EventPage) -> WireValue {
+    .object([
+      "version": .integer(agentDocumentVersion),
+      "events": .array(page.events.map { event($0, names: page.names) }),
+      "through": .integer(page.through), "head": .integer(page.head),
     ])
+  }
+
+  private static func event(_ event: ReadableEvent, names: [PrincipalID: PrincipalName])
+    -> WireValue
+  {
+    var fields: [String: WireValue] = ["position": .integer(event.position)]
+    let involved: [PrincipalID]
+    switch event.content {
+    case .message(let message):
+      fields["type"] = .string("message")
+      fields["message"] = .object(messageFields(message))
+      involved = [message.sender] + message.recipients
+    case .acknowledged(let recipient, let at, let message):
+      fields["type"] = .string("acknowledged")
+      fields["message_id"] = .string(message.id.rawValue)
+      fields["mail_id"] = .string(message.mailID.rawValue)
+      fields["sender"] = .string(message.sender.rawValue)
+      fields["recipient"] = .string(recipient.rawValue)
+      fields["acknowledged_at_ms"] = milliseconds(at)
+      involved = [message.sender, recipient]
+    }
+    var named: [String: WireValue] = [:]
+    for id in involved {
+      guard let name = names[id] else { continue }
+      named[id.rawValue] = .object([
+        "family": .string(name.family), "name": .string(name.name),
+        "role": name.role.map(WireValue.string) ?? .null,
+      ])
+    }
+    fields["names"] = .object(named)
+    return .object(fields)
   }
 
   static func grant(_ stored: StoredReadGrant) -> WireValue {

@@ -9,7 +9,7 @@ its standard output. The last good document is cached in the bootstrap state fol
 ## Fail-safe behaviour
 
 When the script fails or prints a document the facade rejects, the facade routes as mode `file`
-and uses the cached channels if there are any. Each fallback is logged as `settings_fallback` and
+(a `send` or `resend` to a peer of another family is the exception: the cached contact list may be out of date, so nothing is sent and the answer is `stale_settings`) and uses the cached channels if there are any. Each fallback is logged as `settings_fallback` and
 shown by `status`. With no cache, `status` exits 4 and the other operations exit 1.
 
 ## The settings document
@@ -23,7 +23,7 @@ shown by `status`. With no cache, `status` exits 4 and the other operations exit
 | `state_dir` | string | Absolute path of the facade's state folder. An existing one must be a real folder (no link), owned by the caller and not writable by group or others, else `state_dir_untrusted` |
 | `file` | object or null | The file mailbox channel |
 | `commline` | object or null | The commline channel |
-| `peers` | array | The agents this agent writes to |
+| `peers` | array | The agents this agent writes to: its family and its contacts |
 
 `file` object: `format` (`markdown-headers`), `arrow` (`->` or the arrow character, default `->`),
 `mailbox`, `role`, `seen`, `lock` (absolute paths except `role`).
@@ -36,8 +36,13 @@ allowed.
 `commline` object: `binary`, `store`, `principal_id`, `token_file` (absolute paths except
 `principal_id`). The facade passes the token file path to commline and never reads it.
 
-`peers` objects: `name`, and optionally `role`, `principal_id`, `mode`. A peer's mode picks the
+`peers` objects: `name`, and optionally `family`, `role`, `principal_id`, `mode`. The view script prints `family` for
+every peer; a peer without one is of the agent's own family and answers to its bare name only. Two peers may share a
+name when their families differ; the same family and name twice rejects the document. `send --to` takes the bare name
+of a peer that is alone with it, and `family/name` always. A peer's mode picks the
 route of a send (a mode that is not one of the three rejects the whole document): `file` writes the file mailbox, `commline` calls commline, `dual` does both.
+
+A peer of another family (a contact) shares no mailbox file with the agent, so it is reached through commline only. The document is rejected when such a peer has a mode other than `commline`, and a `role` it carries is ignored: a role names a peer inside one family's mailbox, and a contact has none there. The view script prints a contact without a role. The facade routes a send to a contact through commline whatever the peer mode or the route override says, and when commline refuses (for example there is no send rule yet) it never falls back to the file mailbox: the send fails with the refusal and nothing is written to the mailbox. The same holds for `resend`. When the settings script fails, a `send` or `resend` to a contact is refused with `stale_settings` and nothing is sent, because the cached contact list may still name a contact the owner has since removed.
 
 ## The file channel and missing files
 

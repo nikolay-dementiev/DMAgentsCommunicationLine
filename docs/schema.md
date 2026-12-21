@@ -189,3 +189,15 @@ What the client session of each principal last said about itself (see [service](
 
 One row per principal; a report replaces it, except as [service](service.md) says for a late end. No read writes it: a session whose process is gone is shown as
 `ended` while the row still says `open`. The migration creates the table and changes nothing else.
+
+## Version 12
+
+The history of changes that `commline events` prints (see [events](events.md)).
+
+| Object | Rule |
+|---|---|
+| `events` | `position` (integer primary key with AUTOINCREMENT), `kind` (`message` or `acknowledged`), `message_seq` (the message), `recipient` (NULL for `message`, the recipient for `acknowledged`; each exactly as its kind says). Index `events_by_message` on `message_seq` |
+| Triggers | A stored message and a first acknowledgement each add an event; deleting a message deletes its events and nothing else deletes one. An event is never changed, never replaced, and a position is never below one that is stored |
+
+The migration fills the table from the messages and deliveries that exist, in the order of their times, so the
+history of an older store is complete from its first message.

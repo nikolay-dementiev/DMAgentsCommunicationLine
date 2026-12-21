@@ -25,7 +25,8 @@ import Testing
   }
 
   private static let principalOperations = [
-    "acknowledge", "inbox", "presence.report", "read", "send", "setting.get", "setting.list",
+    "acknowledge", "events", "inbox", "presence.report", "read", "send", "setting.get",
+    "setting.list",
     "wait",
     "whoami",
   ]

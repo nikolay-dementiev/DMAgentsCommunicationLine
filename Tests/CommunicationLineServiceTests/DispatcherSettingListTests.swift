@@ -58,7 +58,7 @@ struct DispatcherSettingListTests {
 
     guard case .object(let document)? = response.result else { throw ListFailure.shape("none") }
     #expect(document["version"] == .integer(1), "version")
-    #expect(byKey.count == 23, "every catalog key is listed")
+    #expect(byKey.count == 25, "every catalog key is listed")
     let threshold = try #require(byKey["health.threshold"])
     #expect(threshold["type"] == .string("duration"), "type")
     #expect(threshold["unit"] == .string("seconds"), "unit")

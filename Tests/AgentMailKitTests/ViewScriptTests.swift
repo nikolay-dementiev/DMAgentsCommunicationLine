@@ -96,6 +96,25 @@ import Testing
     }
   }
 
+  @Test func aContactIsPrintedAfterTheFamilyAndTheScriptAgreesWithTheReference() async throws {
+    let data = ContactsFixture.data(contacts: ["ann"])
+    try plant(data, agents: ["alice", "ann"])
+    let master = try MasterFile.parse(data)
+    for name in ["alice", "ann"] {
+      let printed = try await document(try run(name))
+      let expected = try #require(
+        try JSONSerialization.jsonObject(with: try master.viewDocument(for: name))
+          as? [String: Any], "the reference is an object")
+      #expect(
+        NSDictionary(dictionary: printed).isEqual(to: expected),
+        "the script and the reference agree for \(name)")
+    }
+    let settings = try AgentSettings.parse(Data(try await run("alice").stdout.utf8))
+    #expect(settings.peers.map(\.name) == ["bob", "ann"], "the family, then the contact")
+    #expect(settings.peers.map(\.family) == ["fam", "other"], "each with its family")
+    #expect(settings.peers.last?.role == nil, "a contact is printed without a role")
+  }
+
   @Test func anAgentSeesNoPathOfAPeerThatItDoesNotNeed() async throws {
     try plant()
     let alice = try await run("alice").stdout
@@ -107,7 +126,7 @@ import Testing
     let ran = try await run("alice")
     let peers = try #require(try document(ran)["peers"] as? [[String: Any]], "peers")
     #expect(
-      Set(peers[0].keys) == ["name", "role", "principal_id", "mode"],
+      Set(peers[0].keys) == ["name", "family", "role", "principal_id", "mode"],
       "a peer entry holds exactly what the address book needs")
   }
 

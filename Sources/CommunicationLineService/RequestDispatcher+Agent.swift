@@ -39,6 +39,46 @@ extension RequestDispatcher {
     }
   }
 
+  /// A page of events, or a follow when the request waits. The arguments are `after` (a position,
+  /// 0 by default), `wait` (seconds), `run` and `end`.
+  func performEvents(
+    token: CredentialToken, arguments: Arguments, cancellation: WaitCancellation
+  ) throws -> FollowOutcome {
+    let after = try arguments.optionalInteger("after") ?? 0
+    if after < 0 { throw RequestError.badRequest("after must not be negative") }
+    let seconds = try arguments.optionalInteger("wait") ?? 0
+    if seconds < 0 { throw RequestError.badRequest("wait must not be negative") }
+    return try follow.events(
+      token: token, run: try arguments.optionalString("run"), after: after,
+      wait: TimeInterval(seconds), end: try arguments.optionalBool("end") ?? false,
+      cancellation: cancellation)
+  }
+
+  /// The page cut so that its answer, as it is encoded, fits one frame. The service cut already
+  /// keeps a safe distance; this is the check on the real bytes, whatever the names and the text.
+  /// One event that does not fit alone cannot be shown at any cut: that is an error that names it.
+  func fitted(_ page: EventPage) throws -> EventPage {
+    func encodedSize(_ candidate: EventPage) throws -> Int {
+      try WireCoding.encode(WireResponse.success(WireMapping.eventPage(candidate))).count
+    }
+    if try encodedSize(page) <= frameMaximum { return page }
+    guard let first = page.events.first else { return page }
+    guard page.events.count > 1, try encodedSize(page.prefix(1)) <= frameMaximum else {
+      throw EventsError.frameTooLarge(position: first.position, limit: frameMaximum)
+    }
+    var fits = 1
+    var tooMany = page.events.count
+    while tooMany - fits > 1 {
+      let middle = (fits + tooMany) / 2
+      if try encodedSize(page.prefix(middle)) <= frameMaximum {
+        fits = middle
+      } else {
+        tooMany = middle
+      }
+    }
+    return page.prefix(fits)
+  }
+
   /// The report as the request words it. It names no principal: the token does.
   private static func sessionReport(_ arguments: Arguments) throws -> SessionReport {
     guard arguments.values["principal"] == nil else {

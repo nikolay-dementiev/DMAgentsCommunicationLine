@@ -16,6 +16,9 @@ extension AgentMailApp {
       do {
         let record = try JSONOutbox(directory: "\(context.stateDir)/outbox").load(mailID: mailID)
         guard let record else { throw SendError.unknownMailID(mailID) }
+        if let refusal = context.staleContactsRefusal, isForeignRecipient(record.to, context) {
+          return staleSettings(refusal, json: json)
+        }
         // Only a copy still to be written to the file mailbox needs fresh settings.
         if let refusal = context.fileSendRefusal, needsOnlyTheMailbox(record) {
           return staleSettings(refusal, json: json)
@@ -61,8 +64,11 @@ extension AgentMailApp {
     _ context: Context, to: String, tag: String, subject: String, bodyFile: String
   ) async throws -> RunResult {
     let json = context.invocation.json
-    guard let peer = context.settings.peers.first(where: { $0.name == to }) else {
-      return fail("usage", "unknown recipient: \(to)", status: .usage, json: json)
+    let peer: Peer
+    switch Peer.resolve(to, among: context.settings.peers) {
+    case .found(let found): peer = found
+    case .unknown: return sendFailure(.unknownPeer(to), json: json)
+    case .ambiguous(let options): return sendFailure(.ambiguousPeer(to, options), json: json)
     }
     let body: String
     do {
@@ -70,8 +76,15 @@ extension AgentMailApp {
     } catch {
       return fail("usage", "cannot read the body: \(error)", status: .usage, json: json)
     }
-    if let refusal = context.fileSendRefusal { return staleSettings(refusal, json: json) }
-    let mode = context.resolution.source == .script ? peer.mode ?? .file : .file
+    let foreign = context.settings.isForeign(peer)
+    if foreign, let refusal = context.staleContactsRefusal {
+      return staleSettings(refusal, json: json)
+    }
+    if !foreign, let refusal = context.fileSendRefusal {
+      return staleSettings(refusal, json: json)
+    }
+    let mode: Mode =
+      foreign ? .commline : (context.resolution.source == .script ? peer.mode ?? .file : .file)
     let route = RouteTable.route(for: mode)
     if route.contains(.file), MailboxParser.containsHeaderLine(body) {
       return fail(
@@ -200,7 +213,8 @@ extension AgentMailApp {
 
   func readBody(_ path: String) throws -> String {
     let data = path == "-" ? readStdin() : try Data(contentsOf: URL(fileURLWithPath: path))
-    guard let text = String(data: data, encoding: .utf8) else {
+    // Not `String(data:encoding:)`: it drops a leading byte order mark, and a body is kept byte for byte.
+    guard let text = String(validating: data, as: UTF8.self) else {
       throw UsageError("the body is not valid UTF-8")
     }
     return text

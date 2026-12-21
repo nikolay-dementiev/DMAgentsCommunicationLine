@@ -134,7 +134,8 @@ private struct Rig {
   func waiter(withSource: Bool = true) -> Waiter {
     let set = ChannelSet(
       channels: [file, commline], peers: [], outbox: NoOutbox(), ledger: NoLedger(), events: events,
-      clock: Clock0(), timeout: .seconds(2))
+      clock: Clock0(), timeout: .seconds(2), family: nil
+    )
     return Waiter(
       set: set, source: withSource ? source : nil, lock: FakeLock(free: lockFree), state: state,
       events: events, clock: Clock0(), timings: fast, timekeeper: clock)

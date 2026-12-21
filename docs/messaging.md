@@ -13,6 +13,7 @@ All of this is settled as of the v0.2 release.
 - The recipients are made distinct, keeping the order given.
 - A message needs at least one recipient and at most `wire.recipients`. The subject and the body must fit `messaging.subject_max` and
   `messaging.body_max` (UTF-8 bytes). Nothing is stored when a check fails.
+- A body is kept byte for byte, also when it begins with a byte order mark: `send --body-file` does not drop it.
 - The optional Mail-Id must be a UUID (`invalid_mail_id` otherwise); it is kept in lower case, and a send without
   one gives the message its own id as Mail-Id. The checks run in this order: the token, the storage budget, the
   inputs (limits and the form of the Mail-Id), then, inside the transaction, the send policy and the Mail-Id

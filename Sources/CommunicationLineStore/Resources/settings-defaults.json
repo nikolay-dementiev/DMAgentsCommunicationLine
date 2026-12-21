@@ -172,6 +172,24 @@
       "description": "The most waits one principal may keep parked at once. Zero admits none."
     },
     {
+      "key": "limits.followers.global",
+      "type": "integer",
+      "unit": "followers",
+      "default": 16,
+      "range": { "min": 0, "max": 256 },
+      "scopes": ["global"],
+      "description": "The most runs of the event stream the service follows at once. Zero admits none."
+    },
+    {
+      "key": "limits.followers.principal",
+      "type": "integer",
+      "unit": "followers",
+      "default": 2,
+      "range": { "min": 0, "max": 16 },
+      "scopes": ["global"],
+      "description": "The most runs of the event stream one principal may follow at once. Zero admits none."
+    },
+    {
       "key": "limits.connections",
       "type": "integer",
       "unit": "connections",

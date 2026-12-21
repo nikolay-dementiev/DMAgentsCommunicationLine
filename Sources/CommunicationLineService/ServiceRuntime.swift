@@ -32,12 +32,15 @@ public final class ServiceRuntime {
   public let requestDeadline: TimeInterval
   private let store: SQLiteStore
   private let arrival: InProcessMailArrival
+  private let changes: InProcessChangeSignal
 
   private init(
     dispatcher: RequestDispatcher, frameMaximum: Int, cleanupInterval: TimeInterval,
     cleanup: CleanupRunner, connectionLimit: Int, ownerReserve: Int,
-    requestDeadline: TimeInterval, store: SQLiteStore, arrival: InProcessMailArrival
+    requestDeadline: TimeInterval, store: SQLiteStore, arrival: InProcessMailArrival,
+    changes: InProcessChangeSignal
   ) {
+    self.changes = changes
     self.connectionLimit = connectionLimit
     self.ownerReserve = ownerReserve
     self.requestDeadline = requestDeadline
@@ -72,9 +75,13 @@ public final class ServiceRuntime {
       catalog: catalog, store: settingsStore, clock: clock, authenticator: identity)
     let arrival = InProcessMailArrival()
     let waitQuota = WaitQuota()
+    let changes = InProcessChangeSignal()
+    let followers = FollowRegistry(clock: clock)
+    let listening = MergedListeningRegistry([waitQuota, followers])
     let storage = StorageService(store: SQLiteStorageStore(store: store), settings: settings)
     let messages = MessageService(
-      store: SQLiteMessageStore(store: store), rights: SQLiteRightsStore(store: store),
+      store: SignallingMessageStore(base: SQLiteMessageStore(store: store), changes: changes),
+      rights: SQLiteRightsStore(store: store),
       authenticator: identity, settings: settings, identifiers: UUIDIdentifierSource(),
       clock: clock, arrival: arrival,
       waitLimiter: waitQuota, storage: storage)
@@ -93,32 +100,40 @@ public final class ServiceRuntime {
       store: SQLitePresenceStore(store: store), authenticator: identity, processes: processes,
       userID: UInt32(geteuid()), clock: clock)
     let directory = DirectoryService(
-      store: SQLiteDirectoryStore(store: store), identity: identity, listening: waitQuota,
+      store: SQLiteDirectoryStore(store: store), identity: identity, listening: listening,
       sessions: presence)
     let health = HealthService(
       store: SQLiteHealthStore(store: store), settings: settings,
       storage: storage,
-      cleanup: cleanup, identity: identity, directory: directory, listening: waitQuota,
+      cleanup: cleanup, identity: identity, directory: directory, listening: listening,
       clock: clock, startedAt: clock.now())
     let dispatcher = RequestDispatcher(
       identity: identity, rights: rights, settings: settings, messages: messages,
       activity: activity, cleanup: cleanup, health: health, directory: directory,
       caller: CallerService(
         identity: identity, rights: rights, directory: SQLiteDirectoryStore(store: store),
-        listening: waitQuota),
-      presence: presence, transactions: transactions, reporter: reporter)
+        listening: listening),
+      presence: presence,
+      follow: EventFollowService(
+        events: EventService(
+          store: SQLiteEventStore(store: store), rights: SQLiteRightsStore(store: store),
+          authenticator: identity, clock: clock, frameBytes: frameMaximum),
+        changes: changes, leases: followers, settings: settings, authenticator: identity,
+        clock: clock),
+      frameMaximum: frameMaximum, transactions: transactions, reporter: reporter)
     return ServiceRuntime(
       dispatcher: dispatcher, frameMaximum: frameMaximum,
       cleanupInterval: try positiveSeconds("cleanup.interval", settings), cleanup: cleanup,
       connectionLimit: Int(try positiveSeconds("limits.connections", settings)),
       ownerReserve: try nonNegativeInteger("limits.connections.owner_reserve", settings),
       requestDeadline: try positiveSeconds("service.request_deadline", settings), store: store,
-      arrival: arrival)
+      arrival: arrival, changes: changes)
   }
 
   /// Answers every parked `wait` now, as if its time had run out.
   public func cancelWaits() {
     arrival.close()
+    changes.close()
   }
 
   /// Blocks until at least `count` waits are parked; false when `limit` passes first. A parked

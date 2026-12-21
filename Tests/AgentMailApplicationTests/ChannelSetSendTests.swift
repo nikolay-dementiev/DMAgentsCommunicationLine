@@ -19,6 +19,9 @@ private final class FakeChannel: Channel, @unchecked Sendable {
   private let lock = NSLock()
   private var calls = 0
   var deliverCount: Int { lock.withLock { calls } }
+  private var principals: [String] = []
+  /// The principal id of every peer a copy was handed to, in order.
+  var deliveredTo: [String] { lock.withLock { principals } }
 
   init(
     _ id: ChannelID, recorder: Recorder,
@@ -32,6 +35,7 @@ private final class FakeChannel: Channel, @unchecked Sendable {
   func deliver(_ mail: OutgoingMail, to peer: Peer) async throws -> DeliveryResult {
     let call = lock.withLock { () -> Int in
       calls += 1
+      principals.append(peer.principalID ?? "")
       return calls
     }
     recorder.add("deliver \(id.rawValue)")
@@ -90,7 +94,7 @@ private func makeSet(
   ChannelSet(
     channels: channels, peers: [peer(mode)], outbox: outbox, ledger: EmptyLedger(), events: events,
     clock: FixedClock(),
-    timeout: timeout, routeOverride: routeOverride, timer: timer)
+    timeout: timeout, routeOverride: routeOverride, family: nil, timer: timer)
 }
 
 private func send(_ set: ChannelSet) async throws -> SendReport {
@@ -309,5 +313,105 @@ private func send(_ set: ChannelSet) async throws -> SendReport {
       outbox.history.last?.results == ["file": .pending],
       "an interrupted attempt stays pending so resend repeats it: \(String(describing: outbox.history.last))"
     )
+  }
+}
+
+private func twoBobs(channel: FakeChannel, outbox: MemoryOutbox = MemoryOutbox()) -> ChannelSet {
+  ChannelSet(
+    channels: [channel],
+    peers: [
+      Peer(name: "bob", role: nil, principalID: "pid-bob-fam", mode: .commline, family: "fam"),
+      Peer(name: "bob", role: nil, principalID: "pid-bob-other", mode: .commline, family: "other"),
+    ], outbox: outbox, ledger: EmptyLedger(), events: MemoryEvents(), clock: FixedClock(),
+    timeout: .seconds(600), routeOverride: nil, family: "fam")
+}
+
+@Suite(.timeLimit(.minutes(10))) struct ChannelSetPeerChoiceTests {
+  @Test func aQualifiedNameIsDeliveredToThatPeerByItsPrincipalId() async throws {
+    let channel = FakeChannel(.commline, recorder: Recorder())
+    _ = try await twoBobs(channel: channel).send(
+      to: "other/bob", tag: "T", subject: "s", body: "b", mailID: mailID)
+    #expect(channel.deliveredTo == ["pid-bob-other"], "the peer of family other, not the first bob")
+  }
+
+  @Test func aBareNameOfTwoFamiliesIsRefusedBeforeAnythingIsSaved() async throws {
+    let channel = FakeChannel(.commline, recorder: Recorder())
+    let outbox = MemoryOutbox()
+    await #expect(throws: SendError.ambiguousPeer("bob", ["fam/bob", "other/bob"])) {
+      _ = try await twoBobs(channel: channel, outbox: outbox).send(
+        to: "bob", tag: "T", subject: "s", body: "b", mailID: mailID)
+    }
+    #expect(outbox.history.isEmpty, "no outbox record for a mail that has no recipient")
+    #expect(channel.deliverCount == 0, "and no copy")
+  }
+
+  @Test func aResendFindsTheSamePeerAgain() async throws {
+    let channel = FakeChannel(.commline, recorder: Recorder()) { call in
+      if call == 1 { throw ChannelError.unavailable("down") }
+      return .delivered
+    }
+    let outbox = MemoryOutbox()
+    let set = twoBobs(channel: channel, outbox: outbox)
+    _ = try await set.send(to: "other/bob", tag: "T", subject: "s", body: "b", mailID: mailID)
+    _ = try await set.resend(mailID: mailID)
+    #expect(
+      channel.deliveredTo == ["pid-bob-other", "pid-bob-other"],
+      "the second attempt goes to the same peer of another family")
+  }
+}
+
+private func foreignSet(
+  file: FakeChannel, commline: FakeChannel, override: Mode? = nil,
+  outbox: MemoryOutbox = MemoryOutbox()
+) -> ChannelSet {
+  ChannelSet(
+    channels: [file, commline],
+    peers: [
+      Peer(name: "carol", role: "BETA", principalID: "pid-carol", mode: .dual, family: "other")
+    ], outbox: outbox, ledger: EmptyLedger(), events: MemoryEvents(), clock: FixedClock(),
+    timeout: .seconds(600), routeOverride: override, family: "fam")
+}
+
+@Suite(.timeLimit(.minutes(10))) struct ChannelSetForeignPeerTests {
+  @Test func aPeerOfAnotherFamilyIsNeverWrittenToTheFileWhateverItsModeOrTheOverride() async throws
+  {
+    for override in [nil, Mode.file, Mode.dual] {
+      let file = FakeChannel(.file, recorder: Recorder())
+      let commline = FakeChannel(.commline, recorder: Recorder())
+      let outbox = MemoryOutbox()
+      _ = try await foreignSet(file: file, commline: commline, override: override, outbox: outbox)
+        .send(to: "carol", tag: "T", subject: "s", body: "b", mailID: mailID)
+      #expect(
+        outbox.history.map(\.route) == Array(repeating: .commline, count: outbox.history.count),
+        "the stored route says commline with override \(String(describing: override))")
+      #expect(!outbox.history.isEmpty, "the record was stored")
+      #expect(file.deliverCount == 0, "no file copy with override \(String(describing: override))")
+      #expect(
+        commline.deliverCount == 1,
+        "one commline copy with override \(String(describing: override))")
+    }
+  }
+
+  @Test func whenCommlineRefusesThereIsNoFailoverToTheFile() async throws {
+    let file = FakeChannel(.file, recorder: Recorder())
+    let commline = FakeChannel(.commline, recorder: Recorder()) { _ in
+      throw ChannelError.refused("no rule")
+    }
+    let report = try await foreignSet(file: file, commline: commline).send(
+      to: "carol", tag: "T", subject: "s", body: "b", mailID: mailID)
+    #expect(file.deliverCount == 0, "nothing is written to the own mailbox")
+    #expect(report.exitStatus != .ok, "the refusal is the result")
+  }
+
+  @Test func aResendAfterARefusalStaysOffTheFileToo() async throws {
+    let file = FakeChannel(.file, recorder: Recorder())
+    let commline = FakeChannel(.commline, recorder: Recorder()) { _ in
+      throw ChannelError.refused("no rule")
+    }
+    let set = foreignSet(file: file, commline: commline)
+    _ = try await set.send(to: "carol", tag: "T", subject: "s", body: "b", mailID: mailID)
+    _ = try await set.resend(mailID: mailID)
+    #expect(file.deliverCount == 0, "still nothing in the own mailbox")
+    #expect(commline.deliverCount == 2, "commline was tried again")
   }
 }

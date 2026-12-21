@@ -5,7 +5,7 @@ import Foundation
 
 /// The operations of the protocol. The raw values are the names on the wire.
 enum Operation: String, CaseIterable {
-  case send, inbox, read, acknowledge, wait
+  case send, inbox, read, acknowledge, wait, events
   case presenceReport = "presence.report"
   case ownerCredential = "owner.credential"
   case principalCreate = "principal.create"
@@ -37,7 +37,7 @@ extension Operation {
   /// cannot be added without saying who may call it.
   var callers: Set<CallerKind> {
     switch self {
-    case .send, .inbox, .read, .acknowledge, .wait, .presenceReport: return [.principal]
+    case .send, .inbox, .read, .acknowledge, .wait, .events, .presenceReport: return [.principal]
     case .settingGet, .settingList: return [.owner, .principal]
     case .health, .principalList: return [.owner, .observer]
     case .whoami: return [.owner, .observer, .principal]
@@ -69,6 +69,9 @@ public struct RequestDispatcher: @unchecked Sendable {
   let directory: DirectoryService
   let caller: CallerService
   let presence: PresenceService
+  let follow: EventFollowService
+  /// The largest frame the service writes; an `events` answer is cut to fit it.
+  let frameMaximum: Int
   private let transactions: any TransactionRunner
   let reporter: any FailureReporter
 
@@ -76,8 +79,11 @@ public struct RequestDispatcher: @unchecked Sendable {
     identity: IdentityService, rights: RightsService, settings: SettingsService,
     messages: MessageService, activity: ActivityService, cleanup: CleanupRunner,
     health: HealthService, directory: DirectoryService, caller: CallerService,
-    presence: PresenceService, transactions: any TransactionRunner, reporter: any FailureReporter
+    presence: PresenceService, follow: EventFollowService, frameMaximum: Int,
+    transactions: any TransactionRunner, reporter: any FailureReporter
   ) {
+    self.frameMaximum = frameMaximum
+    self.follow = follow
     self.directory = directory
     self.caller = caller
     self.presence = presence
@@ -115,6 +121,17 @@ public struct RequestDispatcher: @unchecked Sendable {
         result = try perform(
           operation, request: request, arguments: arguments, cancellation: cancellation)
         recordOutcomeOfFinishedWork(actor: actor, operation: operation)
+      } else if operation == .events {
+        // Like a wait it may park, so it never holds a transaction. Only a request that starts a
+        // run that follows is recorded: a page is not an event of its own, and the run is.
+        let actor = try actor(of: request)
+        let outcome = try performEvents(
+          token: try token(of: request), arguments: arguments,
+          cancellation: cancellation ?? WaitCancellation())
+        // Fitted first: a page that cannot be sent is a refusal, and a refusal is not also an ok.
+        let fitted = try fitted(outcome.page)
+        if outcome.startedRun { recordOutcomeOfFinishedWork(actor: actor, operation: operation) }
+        result = WireMapping.eventPage(fitted)
       } else if operation == .healthCleanup {
         // Not inside a transaction of the request: cleanup commits on its own and records itself.
         result = try perform(operation, request: request, arguments: arguments)
@@ -184,6 +201,8 @@ public struct RequestDispatcher: @unchecked Sendable {
         operation, token: try token(of: request), arguments: arguments, cancellation: cancellation)
     case .ownerCredential:
       return try issueOwnerCredential(replacing: try optionalToken(of: request))
+    case .events:
+      throw RequestError.badRequest("events is not performed here")
     case .whoami:
       return WireMapping.caller(try caller.describe(token: try token(of: request)))
     case .activityList:

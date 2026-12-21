@@ -130,4 +130,67 @@ private func rejects(_ edit: (inout [String: Any]) -> Void) -> Bool {
     #expect((try? AgentSettings.parse(Data("[1]".utf8))) == nil, "not an object")
     #expect((try? AgentSettings.parse(Data())) == nil, "empty")
   }
+
+  @Test func aPeerFamilyIsReadAndAMissingOneStaysEmpty() throws {
+    let settings = try AgentSettings.parse(
+      document {
+        $0["peers"] = [["name": "b", "family": "other", "mode": "commline"], ["name": "c"]]
+      })
+    #expect(settings.peers.map(\.family) == ["other", nil], "the family of a peer, or none")
+  }
+
+  @Test func theSameNameInTwoFamiliesIsTwoPeers() throws {
+    let settings = try AgentSettings.parse(
+      document {
+        $0["peers"] = [
+          ["name": "b", "family": "fam"], ["name": "b", "family": "other", "mode": "commline"],
+        ]
+      })
+    #expect(settings.peers.count == 2, "two peers that share a name and not a family")
+  }
+
+  @Test func aRepeatedFamilyAndNameIsRefused() {
+    #expect(
+      rejects {
+        $0["peers"] = [
+          ["name": "b", "family": "other", "mode": "commline"],
+          ["name": "b", "family": "other", "mode": "commline"],
+        ]
+      },
+      "one peer written twice")
+    #expect(
+      rejects { $0["peers"] = [["name": "b", "family": 5]] }, "a family that is not text")
+    #expect(rejects { $0["peers"] = [["name": "b", "family": ""]] }, "an empty family")
+  }
+
+  @Test func aPeerOfAnotherFamilyMustBeReachedThroughCommline() {
+    #expect(
+      rejects { $0["peers"] = [["name": "c", "family": "other", "mode": "file"]] },
+      "another family shares no mailbox file")
+    #expect(
+      rejects { $0["peers"] = [["name": "c", "family": "other", "mode": "dual"]] },
+      "dual would write a file copy")
+    #expect(
+      rejects { $0["peers"] = [["name": "c", "family": "other"]] },
+      "a missing mode defaults to the file")
+    #expect(
+      !rejects { $0["peers"] = [["name": "c", "family": "other", "mode": "commline"]] },
+      "commline is the one way")
+    #expect(
+      !rejects { $0["peers"] = [["name": "c", "family": "fam", "mode": "file"]] },
+      "a peer of the own family may still use the file")
+  }
+
+  @Test func aPeerOfAnotherFamilyKeepsNoRoleAndIsForeign() throws {
+    let settings = try AgentSettings.parse(
+      document {
+        $0["peers"] = [
+          ["name": "c", "family": "other", "mode": "commline", "role": "BETA"],
+          ["name": "d", "family": "fam", "role": "GAMMA"], ["name": "e", "role": "DELTA"],
+        ]
+      })
+    #expect(
+      settings.peers.map(\.role) == [nil, "GAMMA", "DELTA"], "only the own family has a role")
+    #expect(settings.peers.map(settings.isForeign) == [true, false, false], "foreign or not")
+  }
 }

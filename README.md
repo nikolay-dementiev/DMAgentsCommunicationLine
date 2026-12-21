@@ -54,6 +54,9 @@ commline wait --timeout 30 --store <store folder> --token-file <token file> --js
 commline wait --until-mail --store <store folder> --token-file <token file>
 commline wait --until-mail --store <store folder> --token-file <token file> --json
 
+commline events --store <store folder> --token-file <token file> --json
+commline events --after 0 --follow --store <store folder> --token-file <token file> --json
+
 commline presence report --client <client name> --coverage turn_end --session-id <session id> --state open --turn busy --client-pid <process id> --store <store folder> --token-file <token file>
 commline presence report --client <client name> --coverage turn_end --session-id <session id> --state ended --turn idle --store <store folder> --token-file <token file> --json
 
@@ -193,6 +196,7 @@ entry point.
 - [Service and socket protocol](docs/service.md)
 - [The `commline` command](docs/cli.md)
 - [The JSON convention](docs/json.md)
+- [The event stream](docs/events.md)
 - [The health document](docs/health.md)
 - [The help document](docs/help-document.md)
 - [The agent documents](docs/agent-documents.md)
@@ -210,6 +214,7 @@ entry point.
 - [Release notes 0.1.0](docs/release-notes-0.1.md)
 - [Release notes 0.2.0](docs/release-notes-0.2.md)
 - [Release notes 0.3.0](docs/release-notes-0.3.md)
+- [Release notes 0.4.0 (in preparation)](docs/release-notes-0.4.md)
 
 ## Build and test
 

@@ -57,6 +57,11 @@ public struct AgentSettings: Sendable, Equatable {
     self.peers = peers
   }
 
+  /// A peer of a family other than the agent's own. A peer without a family is of the own one.
+  public func isForeign(_ peer: Peer) -> Bool {
+    peer.family != nil && peer.family != family
+  }
+
   public var configuredChannels: Set<ChannelID> {
     var set = Set<ChannelID>()
     if file != nil { set.insert(.file) }
@@ -82,7 +87,7 @@ public struct AgentSettings: Sendable, Equatable {
       stateDir: try path(root, "state_dir"),
       file: try fileChannel(root["file"]),
       commline: try commlineChannel(root["commline"]),
-      peers: try peers(root["peers"]))
+      peers: try peers(root["peers"], ownFamily: try text(root, "family")))
   }
 
   private static func text(_ dict: [String: Any], _ key: String) throws -> String {
@@ -136,7 +141,10 @@ public struct AgentSettings: Sendable, Equatable {
       principalID: try text(dict, "principal_id"), tokenFile: try path(dict, "token_file"))
   }
 
-  private static func peers(_ value: Any?) throws -> [Peer] {
+  /// A peer of another family shares no mailbox file with the agent: it must be reached through
+  /// commline, and the role of its own family's file is never kept, because the agent's own file
+  /// channel would take it for the role of a peer of the own family.
+  private static func peers(_ value: Any?, ownFamily: String) throws -> [Peer] {
     if value == nil { return [] }
     guard let list = value as? [[String: Any]] else {
       throw SettingsError.invalid("peers must be an array of objects")
@@ -144,8 +152,9 @@ public struct AgentSettings: Sendable, Equatable {
     var seen = Set<String>()
     return try list.map { entry in
       let name = try text(entry, "name")
-      guard seen.insert(name).inserted else {
-        throw SettingsError.invalid("peer \(name) is listed twice")
+      let family = try entry["family"].map { _ in try text(entry, "family") }
+      guard seen.insert("\(family ?? "")/\(name)").inserted else {
+        throw SettingsError.invalid("peer \(family.map { "\($0)/" } ?? "")\(name) is listed twice")
       }
       func optional(_ key: String) -> String? {
         guard let value = entry[key] as? String, !value.isEmpty else { return nil }
@@ -162,8 +171,15 @@ public struct AgentSettings: Sendable, Equatable {
       guard role.map(HeaderGrammar.isRole) ?? true else {
         throw SettingsError.invalid("peer \(name) role: \(HeaderGrammar.roleRule)")
       }
+      let foreign = family != nil && family != ownFamily
+      if foreign && mode != .commline {
+        throw SettingsError.invalid(
+          "peer \(name) of family \(family ?? "") must have mode commline: another family is reached through commline only"
+        )
+      }
       return Peer(
-        name: name, role: role, principalID: optional("principal_id"), mode: mode)
+        name: name, role: foreign ? nil : role, principalID: optional("principal_id"),
+        mode: mode, family: family)
     }
   }
 }

@@ -2,7 +2,7 @@
 public enum SchemaMigrations {
   public static let all: [Migration] = [
     version1, version2, version3, version4, version5, version6, version7, version8,
-    version9, version10, version11,
+    version9, version10, version11, version12,
   ]
 
   /// Version 1: stored settings and their append-only audit trail.
@@ -392,4 +392,89 @@ public enum SchemaMigrations {
         "client_pid_start_ms", "reported_at_ms",
       ]
     ])
+
+  /// Version 12: a position for every message and every acknowledgement, so that a reader can follow
+  /// the changes of the store in one order and resume from the last position it handled. The rows are
+  /// written by triggers in the statement that makes the change, so no path can forget one.
+  ///
+  /// Mail from before: a message is keyed by the running maximum of the clocks of the messages up to
+  /// it (the clock of the Mac may step back, and messages keep the order of `seq`); an acknowledgement
+  /// by the later of its own time and the key of its message. `rank` puts a message before an
+  /// acknowledgement of the same key, which a comparison of the kind names would do the wrong way
+  /// round.
+  ///
+  /// Guards: an event is never changed, and is deleted only with its message (the trigger on
+  /// `messages` does it). A given position is refused when a row already has it, as the guards of
+  /// versions 4 to 6 do; the value of `NEW.position` in a BEFORE INSERT trigger is not defined when
+  /// the insert gives none, so no guard may abort on it. A position below the highest stored one is
+  /// refused after the insert. A position above it only leaves a gap. The reuse of a deleted highest
+  /// position would need code that names a position, and none does after the backfill.
+  private static let version12 = Migration(
+    version: 12,
+    statements: [
+      """
+      CREATE TABLE events (
+        position INTEGER PRIMARY KEY AUTOINCREMENT,
+        kind TEXT NOT NULL CHECK (kind IN ('message', 'acknowledged')),
+        message_seq INTEGER NOT NULL,
+        recipient TEXT,
+        CHECK ((kind = 'acknowledged') = (recipient IS NOT NULL))
+      )
+      """,
+      """
+      WITH keyed AS (
+        SELECT seq, MAX(created_at_ms) OVER (
+          ORDER BY seq ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS key
+        FROM messages),
+      items AS (
+        SELECT key, 0 AS rank, seq, '' AS who, 'message' AS kind, NULL AS recipient FROM keyed
+        UNION ALL
+        SELECT MAX(d.acknowledged_at_ms, keyed.key), 1, d.message_seq, d.recipient, 'acknowledged',
+          d.recipient
+        FROM deliveries d JOIN keyed ON keyed.seq = d.message_seq WHERE d.state = 'acknowledged')
+      INSERT INTO events (position, kind, message_seq, recipient)
+      SELECT ROW_NUMBER() OVER (ORDER BY key, rank, seq, who), kind, seq, recipient FROM items
+      """,
+      "CREATE INDEX events_by_message ON events (message_seq)",
+      """
+      CREATE TRIGGER events_of_a_new_message AFTER INSERT ON messages
+      BEGIN
+        INSERT INTO events (kind, message_seq) VALUES ('message', NEW.seq);
+      END
+      """,
+      """
+      CREATE TRIGGER events_of_an_acknowledgement AFTER UPDATE ON deliveries
+      WHEN OLD.state = 'pending' AND NEW.state = 'acknowledged'
+      BEGIN
+        INSERT INTO events (kind, message_seq, recipient)
+        VALUES ('acknowledged', NEW.message_seq, NEW.recipient);
+      END
+      """,
+      """
+      CREATE TRIGGER events_of_a_deleted_message AFTER DELETE ON messages
+      BEGIN
+        DELETE FROM events WHERE message_seq = OLD.seq;
+      END
+      """,
+      """
+      CREATE TRIGGER events_are_never_changed BEFORE UPDATE ON events
+      BEGIN SELECT RAISE(ABORT, 'an event is never changed'); END
+      """,
+      """
+      CREATE TRIGGER events_live_as_long_as_their_message BEFORE DELETE ON events
+      WHEN EXISTS (SELECT 1 FROM messages WHERE seq = OLD.message_seq)
+      BEGIN SELECT RAISE(ABORT, 'an event is deleted only with its message'); END
+      """,
+      """
+      CREATE TRIGGER events_cannot_be_replaced BEFORE INSERT ON events
+      WHEN EXISTS (SELECT 1 FROM events WHERE position = NEW.position)
+      BEGIN SELECT RAISE(ABORT, 'a stored event cannot be replaced'); END
+      """,
+      """
+      CREATE TRIGGER events_never_go_back AFTER INSERT ON events
+      WHEN NEW.position < 1 OR NEW.position < (SELECT MAX(position) FROM events)
+      BEGIN SELECT RAISE(ABORT, 'a position is never below one that is stored'); END
+      """,
+    ],
+    expectedColumns: ["events": ["position", "kind", "message_seq", "recipient"]])
 }

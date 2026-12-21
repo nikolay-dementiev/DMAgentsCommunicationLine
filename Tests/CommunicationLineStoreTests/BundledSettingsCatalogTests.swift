@@ -31,6 +31,8 @@ import Testing
         "quota.messages.assigned_per_principal": .integer(100_000),
         "limits.waits.global": .integer(128),
         "limits.waits.principal": .integer(2),
+        "limits.followers.global": .integer(16),
+        "limits.followers.principal": .integer(2),
         "limits.connections": .integer(256),
         "limits.connections.owner_reserve": .integer(8),
         "service.request_deadline": .integer(10),

@@ -17,6 +17,15 @@ final class Complaints: @unchecked Sendable {
 }
 
 extension AgentMailApp {
+  /// The cached settings can still list a contact the owner has since removed, so a mail to a
+  /// contact goes out only on settings the script has just printed.
+  func isForeignRecipient(_ to: String, _ context: Context) -> Bool {
+    guard case .found(let peer) = Peer.resolve(to, among: context.settings.peers) else {
+      return false
+    }
+    return context.settings.isForeign(peer)
+  }
+
   func staleSettings(_ reason: String, json: Bool) -> RunResult {
     fail(
       "stale_settings",
@@ -25,7 +34,8 @@ extension AgentMailApp {
 
   func sendFailure(_ error: SendError, json: Bool) -> RunResult {
     switch error {
-    case .unknownPeer: return fail("usage", "\(error)", status: .usage, json: json)
+    case .unknownPeer, .ambiguousPeer:
+      return fail("usage", "\(error)", status: .usage, json: json)
     case .unknownMailID: return fail("unknown_mail_id", "\(error)", status: .failed, json: json)
     case .outboxUnavailable:
       return fail("outbox_unavailable", "\(error)", status: .failed, json: json)

@@ -35,6 +35,8 @@ separation between agents of one account. This is the only mode of this release.
   recipient, and nothing proves it. Whoever can write the file can write any name.
 - **A notification from a look-alike.** Any process of your account can forge a notification that looks like the
   one `mail-wake` shows. A notification is not authenticated.
+- **The fact that mail changed, from any agent.** The event stream shows a caller that the store changed and when,
+  never what or for whom, unless it may read the message.
 - **Your account from itself.** Nothing here defends against a program that already runs as you.
 
 ## Who can read what

@@ -120,7 +120,7 @@ operations of each kind:
 
 | Kind | Operations |
 |---|---|
-| kind `principal` | `acknowledge`, `inbox`, `presence.report`, `read`, `send`, `setting.get`, `setting.list`, `wait`, `whoami` |
+| kind `principal` | `acknowledge`, `events`, `inbox`, `presence.report`, `read`, `send`, `setting.get`, `setting.list`, `wait`, `whoami` |
 | kind `owner` | `activity.list`, `credential.issue`, `grant.add`, `grant.list`, `grant.revoke`, `health`, `health.cleanup`, `observer.issue`, `observer.revoke`, `owner.credential`, `principal.create`, `principal.disable`, `principal.enable`, `principal.list`, `rule.add`, `rule.list`, `rule.remove`, `setting.audit`, `setting.get`, `setting.list`, `setting.set`, `whoami` |
 | kind `observer` | `health`, `principal.list`, `whoami` |
 

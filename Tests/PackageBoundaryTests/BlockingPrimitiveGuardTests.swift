@@ -49,6 +49,10 @@ struct BlockingPrimitiveGuardTests {
       "let early = second.finished.wait(timeout: .now() + 0.4) == .success":
         "inside the off-pool closure that also releases the first sender",
     ],
+    "Tests/CommunicationLineStoreTests/EventFollowServiceTests.swift": [
+      "self.done.wait()":
+        "inside the off-pool closure that collects the outcome of the request thread"
+    ],
     "Tests/CommunicationLineStoreTests/MessageConcurrencyTests.swift": [
       "proceed.wait()": "runs on a detached thread that holds a send transaction open",
       "let early = reading.wait(timeout: .now() + 0.3) == .success":

@@ -2,12 +2,15 @@ import AgentMailDomain
 
 public enum SendError: Error, Equatable, CustomStringConvertible {
   case unknownPeer(String)
+  case ambiguousPeer(String, [String])
   case unknownMailID(String)
   case outboxUnavailable(String)
 
   public var description: String {
     switch self {
     case .unknownPeer(let name): return "unknown recipient: \(name)"
+    case .ambiguousPeer(let name, let options):
+      return "recipient \(name) is ambiguous: write one of \(options.joined(separator: ", "))"
     case .unknownMailID(let id): return "no outbox record for \(id)"
     case .outboxUnavailable(let reason): return "outbox unavailable: \(reason)"
     }
@@ -24,26 +27,31 @@ public struct ChannelSet: Sendable {
   let clock: any WallClock
   let timeout: Duration
   let routeOverride: Mode?
+  /// The family of the sending agent; a peer of another family is reached through commline only.
+  let family: String?
   /// Times the limit of one call; a test replaces it to end a limit when it has seen the call hang.
   let timer: @Sendable (Duration) async throws -> Void
 
   public init(
     channels: [any Channel], peers: [Peer], outbox: any Outbox, ledger: any Ledger,
-    events: any EventLog, clock: any WallClock, timeout: Duration, routeOverride: Mode? = nil
+    events: any EventLog, clock: any WallClock, timeout: Duration, routeOverride: Mode? = nil,
+    family: String?
   ) {
     self.init(
       channels: channels, peers: peers, outbox: outbox, ledger: ledger, events: events,
-      clock: clock, timeout: timeout, routeOverride: routeOverride,
+      clock: clock, timeout: timeout, routeOverride: routeOverride, family: family,
       timer: { try await Task.sleep(for: $0) })
   }
 
   package init(
     channels: [any Channel], peers: [Peer], outbox: any Outbox, ledger: any Ledger,
     events: any EventLog, clock: any WallClock, timeout: Duration, routeOverride: Mode? = nil,
+    family: String?,
     timer: @escaping @Sendable (Duration) async throws -> Void
   ) {
     self.timer = timer
     self.routeOverride = routeOverride
+    self.family = family
     self.channels = channels
     self.peers = peers
     self.outbox = outbox
@@ -56,10 +64,8 @@ public struct ChannelSet: Sendable {
   public func send(
     to name: String, tag: String, subject: String, body: String, mailID: String
   ) async throws -> SendReport {
-    guard let peer = peers.first(where: { $0.name == name }) else {
-      throw SendError.unknownPeer(name)
-    }
-    let mode = routeOverride ?? peer.mode ?? .file
+    let peer = try peer(named: name)
+    let mode = isForeign(peer) ? .commline : routeOverride ?? peer.mode ?? .file
     let route = RouteTable.route(for: mode)
     let record = OutboxRecord(
       mailID: mailID, to: name, tag: tag, subject: subject, body: body, route: mode,
@@ -80,10 +86,21 @@ public struct ChannelSet: Sendable {
       throw SendError.outboxUnavailable("\(error)")
     }
     guard let record = stored else { throw SendError.unknownMailID(mailID) }
-    guard let peer = peers.first(where: { $0.name == record.to }) else {
-      throw SendError.unknownPeer(record.to)
+    return try await deliver(record, to: try peer(named: record.to), refused: refused)
+  }
+
+  /// The name is what the sender wrote after `--to`, kept in the outbox record so a resend finds
+  /// the same peer again.
+  private func peer(named name: String) throws -> Peer {
+    switch Peer.resolve(name, among: peers) {
+    case .found(let peer): return peer
+    case .unknown: throw SendError.unknownPeer(name)
+    case .ambiguous(let options): throw SendError.ambiguousPeer(name, options)
     }
-    return try await deliver(record, to: peer, refused: refused)
+  }
+
+  private func isForeign(_ peer: Peer) -> Bool {
+    family != nil && peer.family != nil && peer.family != family
   }
 
   // MARK: - Delivery
@@ -93,14 +110,15 @@ public struct ChannelSet: Sendable {
   ) async throws -> SendReport {
     var record = start
     let configured = Set(channels.map(\.id))
-    let route = RouteTable.route(for: record.route)
+    let foreign = isForeign(peer)
+    let route = foreign ? [ChannelID.commline] : RouteTable.route(for: record.route)
     var results: [ChannelResult] = []
 
     for id in route {
       results.append(
         try await attempt(id, role: .route, record: &record, peer: peer, refused: refused))
     }
-    if !results.contains(where: { $0.outcome.isDelivered }) {
+    if !foreign, !results.contains(where: { $0.outcome.isDelivered }) {
       for id in RouteTable.failover(for: peer, route: route, configured: configured) {
         let result = try await attempt(
           id, role: .failover, record: &record, peer: peer, refused: refused)

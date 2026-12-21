@@ -43,6 +43,19 @@ struct CommandRequestTests {
     #expect(request.arguments["body"] == .string("from file\n"), "the file is the body")
   }
 
+  @Test func test_send_keepsAByteOrderMarkAtTheStartOfABodyFile() throws {
+    let body = "/tmp/clt-body-" + UUID().uuidString.prefix(8).lowercased()
+    let bytes = Data([0xEF, 0xBB, 0xBF]) + Data("msg: x\r\n tail  ".utf8)
+    FileManager.default.createFile(atPath: body, contents: bytes)
+    defer { unlink(body) }
+
+    let request = try sent(["send", "--to", "p1", "--subject", "s", "--body-file", body])
+
+    #expect(
+      request.arguments["body"] == .string("\u{FEFF}msg: x\r\n tail  "),
+      "the mark, the CR, and the trailing spaces reach the service as the file holds them")
+  }
+
   @Test func test_send_refusesABodyFileThatIsNotUTF8() {
     let body = "/tmp/clt-body-" + UUID().uuidString.prefix(8).lowercased()
     FileManager.default.createFile(atPath: body, contents: Data([0x66, 0xFF, 0xFE, 0x67]))

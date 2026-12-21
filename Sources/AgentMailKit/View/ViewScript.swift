@@ -76,13 +76,27 @@ public enum ViewScript {
       var commline = pick(agent.commline, ["binary", "store", "principal_id", "token_file"], ["binary", "store", "token_file"], "commline");
       if ((mode === "commline" || mode === "dual") && commline === null) { fail("mode " + mode + " needs a commline channel"); }
       if ((mode === "file" || mode === "dual") && file === null) { fail("mode " + mode + " needs a file channel"); }
+      var contacts = agent.contacts === undefined ? [] : agent.contacts;
+      if (!Array.isArray(contacts)) { fail("contacts must be a list of agent names"); }
+      var listed = {};
+      contacts.forEach(function (contact) {
+        if (typeof contact !== "string" || !isObject(doc.agents[contact])) { fail("contact " + contact + " is not an agent of the file"); }
+        if (!isObject(doc.agents[contact].commline)) { fail("contact " + contact + " has no commline channel"); }
+        listed[contact] = true;
+      });
       var peers = [];
-      Object.keys(doc.agents).sort().forEach(function (name) {
+      Object.keys(doc.agents).sort(function (a, b) {
+        var fa = isObject(doc.agents[a]) ? String(doc.agents[a].family) : "", fb = isObject(doc.agents[b]) ? String(doc.agents[b].family) : "";
+        if (fa !== fb) { return fa < fb ? -1 : 1; }
+        return a < b ? -1 : (a > b ? 1 : 0);
+      }).forEach(function (name) {
         var other = doc.agents[name];
-        if (name === me || !isObject(other) || other.family !== family) { return; }
+        if (name === me || !isObject(other)) { return; }
+        var sameFamily = other.family === family;
+        if (!sameFamily && listed[name] !== true) { return; }
         if (["file", "dual", "commline"].indexOf(other.mode) < 0) { fail("peer " + name + " has no valid mode"); }
-        var entry = { name: name, mode: other.mode };
-        if (isObject(other.file) && typeof other.file.role === "string" && other.file.role !== "") { entry.role = other.file.role; }
+        var entry = { name: name, family: other.family, mode: sameFamily ? other.mode : "commline" };
+        if (sameFamily && isObject(other.file) && typeof other.file.role === "string" && other.file.role !== "") { entry.role = other.file.role; }
         if (isObject(other.commline) && typeof other.commline.principal_id === "string" && other.commline.principal_id !== "") { entry.principal_id = other.commline.principal_id; }
         peers.push(entry);
       });

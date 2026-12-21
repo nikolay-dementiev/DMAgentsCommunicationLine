@@ -1,0 +1,45 @@
+# CommunicationLine 0.4.0 (in preparation)
+
+This page lists what the 0.4 line adds so far. It is not a release yet: `commline --version` prints the version of the
+last release.
+
+## Read this first
+
+- **The store goes from schema 11 to 12** when the new service starts. There is no way back on the same store: an
+  older service refuses a newer schema. Make a copy with the SQLite backup command before you upgrade, and see
+  [the way back](install.md#going-back-to-the-previous-release).
+- **`commline` and `commline-service` are upgraded together.** `commline install` does both.
+
+## New
+
+- **`commline events`** prints what changed in the mail an agent may read, one JSON line per event, with
+  `--follow` as it happens. See [events](events.md).
+- **Two settings** cap the runs that follow: `limits.followers.principal` (2) and `limits.followers.global` (16).
+  A request past a cap is refused with `too_many_followers`.
+- **A new error**, `position_unknown`, answers an `--after` position above any the store ever gave.
+- **An address book across families.** An agent of the master file may list `contacts`: agents of other families that
+  it may write to. `mail-settings contact add|remove <agent> <target>` edits the list, `agent-mail send --to` takes
+  `family/name` (a bare name still works when only one peer has it), and a peer is printed with its family. A
+  contact is one way and is reached through commline; the owner rule of the service stays family-wide. See
+  [the switch kit](agent-mail/kit.md#the-address-book-across-families).
+- **`health`, `whoami` and the principal list count a following run as listening**, like a parked `wait`.
+
+## Changed
+
+- `send --body-file` and the body of `agent-mail send` keep a leading byte order mark in the body, byte for byte.
+
+## Measured
+
+On a store made of messages of 1 KB with two recipients each, half of them acknowledged by one of the two, read by
+`commline events --json` from the start to `caught_up`, with an optimised build of both programs:
+
+| Messages | Event lines | Time to `caught_up` | Memory of the service after the run |
+|---|---|---|---|
+| 10 000 | 15 001 | 2.8 s | 26 MB |
+| 100 000 | 150 001 | 27 s | 28 MB |
+
+Upgrading a store of schema 11 with 100 000 messages and 200 000 deliveries (189 MB) to schema 12: the service answers
+0.44 s after its start and the database file grows by 10 MB. Every message keeps its place before the acknowledgements
+of it, the messages stay in order, and the integrity check of the database passes.
+
+The history comes page by page, so the first line is there at once and the service does not grow with the history.

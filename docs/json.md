@@ -83,7 +83,7 @@ line, the second the codes of the service, with the status of their class.
 | `host_command_failed` | 1 | A command that works on the machine failed, in a way that has no code of its own |
 | `commline_failed` | 1 | `commline` failed in a way that has no code of its own, such as an answer it could not encode |
 | `bad_request` | 8 | Unknown operation, missing or mistyped argument, not a request |
-| `frame_too_large` | 8 | The frame is larger than `service.frame_max` |
+| `frame_too_large` | 8 | The frame is larger than `service.frame_max`, or one event of `events` is larger than a frame alone |
 | `token_required` | 4 | The request carries no token |
 | `unknown_token` | 4 | The token is not known or is malformed |
 | `token_revoked` | 4 | The credential was revoked |
@@ -105,6 +105,7 @@ line, the second the codes of the service, with the status of their class.
 | `too_many_recipients` | 7 | A message with more distinct recipients than `wire.recipients` |
 | `recipient_inbox_full` | 8 | A recipient already has the most pending deliveries it may have |
 | `too_many_waiters` | 8 | The caller or the service already has the most parked waits allowed |
+| `too_many_followers` | 8 | The caller or the service already has the most runs that follow the event stream allowed |
 | `too_many_connections` | 8 | The service has no free place for the request; try again shortly |
 | `storage_full` | 8 | The storage budget is reached, so `send` is refused |
 | `subject_too_large` | 7 | The subject is longer than `messaging.subject_max` bytes |
@@ -116,6 +117,7 @@ line, the second the codes of the service, with the status of their class.
 | `invalid_value` | 7 | The value is not valid for that setting |
 | `duplicate_mail_id` | 7 | The sender already used this Mail-Id for a message that is still stored |
 | `invalid_mail_id` | 7 | The Mail-Id is not a UUID in the `8-4-4-4-12` form |
+| `position_unknown` | 7 | `events --after` names a position higher than any the store ever gave: the store was replaced or restored from a copy. Start again from the beginning |
 | `internal` | 1 | Anything unexpected |
 
 No code of the command line is spelled like a code of the service, so a script can tell them apart by the name.
@@ -190,6 +192,8 @@ These are the places where `--json` does not follow the rules above. They are pa
 - `agent check --json` that finds a file that is not `same` exits 12 and prints the `agent check` document, with
   `"ok":false`, on standard output and nothing on standard error. Like the timeout of `wait`, a difference is an
   outcome, not a failure, so there is no error document. When every file is `same` it exits 0 with `"ok":true`.
+- `events --json` prints one object per line, as it goes, not one document. A failure comes as the error document on
+  standard error after the lines already printed. See [events](events.md).
 - `--version --json` prints `{"program_version":"0.3.0","version":1}` and exits 0. It is recognised only as exactly
   those two arguments, in either order. `--version` alone still prints the bare version string.
 - `--help`, `-h` and `help` print text and exit 0 without `--json`. With `--json` they print the [help document](help-document.md) on one line and exit 0. Up to 0.1 a `--json` beside `--help` was ignored and the text was printed; since 0.2 it asks for the document. Words that name nothing are a usage error, the error document with exit 2.

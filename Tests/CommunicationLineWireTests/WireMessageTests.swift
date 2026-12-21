@@ -87,7 +87,8 @@ struct WireMessageTests {
         "too_many_connections", "storage_full",
         "subject_too_large", "body_too_large", "expiry_in_the_past",
         "scope_not_allowed", "subject_required", "subject_not_allowed", "invalid_value",
-        "duplicate_mail_id", "invalid_mail_id", "internal",
+        "duplicate_mail_id", "invalid_mail_id", "position_unknown", "too_many_followers",
+        "internal",
       ], "the code names are a contract: they change only with a protocol change")
   }
 
@@ -107,6 +108,10 @@ struct WireMessageTests {
       WireErrorCode.recipientInboxFull.errorClass == .request,
       "a full inbox is not the caller's input")
     #expect(WireErrorCode.tooManyWaiters.errorClass == .request, "parking is busy")
+    #expect(
+      WireErrorCode.positionUnknown.errorClass == .invalidInput,
+      "a position the store never gave is the caller's input")
+    #expect(WireErrorCode.tooManyFollowers.errorClass == .request, "following is busy")
     #expect(WireErrorCode.internal.errorClass == .internal, "internal is internal")
   }
 

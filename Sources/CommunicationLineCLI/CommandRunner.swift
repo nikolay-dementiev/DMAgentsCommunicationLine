@@ -10,8 +10,8 @@ public struct CommandRunner {
   let connect: (String) -> any ServiceConnection
   private let tokenReader: TokenReader
   let standardOutput: (String) -> Void
-  private let standardError: (String) -> Void
-  private let encode: (WireValue) throws -> Data
+  let standardError: (String) -> Void
+  let encode: (WireValue) throws -> Data
   private let host: any HostCommands
   let environment: RunnerEnvironment
 
@@ -89,6 +89,10 @@ public struct CommandRunner {
     let arguments = try command.arguments(invocation, positionals)
     let token = try command.needsToken ? readToken(invocation) : nil
     let request = WireRequest(token: token, operation: command.operation, arguments: arguments)
+    if command.words == ["events"] {
+      return try streamEvents(
+        request, socket: socket, follow: invocation.flags.contains("follow"))
+    }
     if command.words == ["wait"], invocation.flags.contains("until-mail") {
       return waitUntilMail(
         request, socket: socket, asJSON: invocation.flags.contains("json"), report: report)
@@ -312,7 +316,7 @@ public struct CommandRunner {
   }
 
   /// Sends one request and returns its result; a refusal or a broken answer is a failure.
-  private func exchange(_ request: WireRequest, socket: String) throws -> WireValue {
+  func exchange(_ request: WireRequest, socket: String) throws -> WireValue {
     let response: WireResponse
     do {
       response = try connect(socket).exchange(request)

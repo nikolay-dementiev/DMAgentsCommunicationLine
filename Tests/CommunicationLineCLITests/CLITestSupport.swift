@@ -167,6 +167,8 @@ final class CLIHarness: @unchecked Sendable {
   /// How far the clock moves on each reading; zero means requests come back instantly.
   var secondsPerReading: TimeInterval = 0
   private var elapsed: TimeInterval = 0
+  /// After this many requests the reader of standard output is gone, as a closed pipe shows.
+  var outputClosedAfterRequests: Int?
   private var standardInput: String?
   /// The user a token file must belong to.
   private let userID: UInt32
@@ -206,7 +208,12 @@ final class CLIHarness: @unchecked Sendable {
           self.elapsed += self.secondsPerReading
           return Date(timeIntervalSince1970: self.elapsed)
         },
-        reserveTokenFile: reserveTokenFile),
+        reserveTokenFile: reserveTokenFile,
+        outputClosed: {
+          guard let limit = self.outputClosedAfterRequests else { return false }
+          return self.connection.requests.count >= limit
+        },
+        runIdentifier: { "run-under-test" }),
       encode: encode)
     return runner.run(arguments)
   }

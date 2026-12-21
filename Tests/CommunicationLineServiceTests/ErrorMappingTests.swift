@@ -69,6 +69,9 @@ struct LimitErrorMappingTests {
       (MessagingError.recipientInboxFull(PrincipalID("p1"), limit: 5), .recipientInboxFull),
       (MessagingError.tooManyWaiters, .tooManyWaiters),
       (MessagingError.storageFull, .storageFull),
+      (EventsError.tooManyFollowers, .tooManyFollowers),
+      (EventsError.positionUnknown(requested: 9, head: 4), .positionUnknown),
+      (EventsError.invalidRun, .badRequest),
     ]
     for (error, expected) in cases {
       let response = ErrorMapping.response(for: error, operation: "send", reporter: reporter)

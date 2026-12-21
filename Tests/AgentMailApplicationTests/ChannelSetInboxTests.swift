@@ -122,7 +122,7 @@ private struct Fixture {
     ledger = MemoryLedger(log: log)
     set = ChannelSet(
       channels: [file, commline], peers: [], outbox: NoOutbox(), ledger: ledger, events: events,
-      clock: Clock0(), timeout: timeout, timer: timer)
+      clock: Clock0(), timeout: timeout, family: nil, timer: timer)
   }
 }
 
