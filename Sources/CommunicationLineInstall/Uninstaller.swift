@@ -85,6 +85,8 @@ public struct UninstallReport: Equatable, Sendable {
   /// The folders with the files of an install made by hand, which uninstall keeps.
   public let mailRollbacks: [String]
   public let home: String
+  /// Files in the folder of the notification program that this product did not write.
+  public var left: [String] = []
 }
 
 /// Removes what the install wrote, as the manifest lists it, and nothing else. The store folder
@@ -143,7 +145,8 @@ public struct Uninstaller {
     defer { holding?.release() }
     if deleteData { try requireNoPendingMail(manifest) }
     // Before anything of commline, so that a failure here leaves `commline install` to run.
-    var removed = try mail.map(removeMail) ?? []
+    let mailRemoval = try mail.map(removeMail)
+    var removed = mailRemoval?.removed ?? []
     removed += try remove(manifest)
     // The store goes before the manifest, so that a failure here can be retried.
     if deleteData { try removeStore(manifest) }
@@ -152,7 +155,8 @@ public struct Uninstaller {
     if deleteData { rmdir(layout.supportFolder.path) }
     return UninstallReport(
       removed: removed, storeFolder: manifest.storeFolder, storeDeleted: deleteData,
-      mailRollbacks: mail.map(rollbackFolders) ?? [], home: layout.home.path)
+      mailRollbacks: mail.map(rollbackFolders) ?? [], home: layout.home.path,
+      left: mailRemoval?.left ?? [])
   }
 
   // MARK: - The mail programs
@@ -185,14 +189,15 @@ public struct Uninstaller {
   private func removeMailOnly(_ mail: MailManifest, deleteData: Bool) throws -> UninstallReport {
     guard !deleteData else { throw UninstallError.noStore }
     try disableMailWake()
+    let removal = try removeMail(mail)
     return UninstallReport(
-      removed: try removeMail(mail), storeFolder: nil, storeDeleted: false,
-      mailRollbacks: rollbackFolders(mail), home: layout.home.path)
+      removed: removal.removed, storeFolder: nil, storeDeleted: false,
+      mailRollbacks: rollbackFolders(mail), home: layout.home.path, left: removal.left)
   }
 
   /// Removes the programs the manifest names and then the manifest. Nothing else in the folder is
   /// touched: the mail data and the rollback folders are not listed as programs.
-  private func removeMail(_ mail: MailManifest) throws -> [String] {
+  private func removeMail(_ mail: MailManifest) throws -> (removed: [String], left: [String]) {
     var removed: [String] = []
     // A take-over that stopped before this move would leave a list no later install can match.
     do {
@@ -205,8 +210,17 @@ public struct Uninstaller {
       if try unlinkFile(path) { removed.append(path) }
     }
     rmdir(mailLayout.binFolder.path)
+    let notifier: (removed: [String], left: [String])
+    do {
+      // No tool is run by a removal.
+      notifier = try NotifierBundle(mail: mailLayout, tools: ProcessRunner())
+        .remove(listed: mail.notifier ?? [])
+    } catch {
+      throw UninstallError.filesystem("commline.app could not be removed: \(error)")
+    }
+    removed += notifier.removed
     if try unlinkFile(mailLayout.manifestURL.path) { removed.append(mailLayout.manifestURL.path) }
-    return removed
+    return (removed, notifier.left)
   }
 
   private func rollbackFolders(_ mail: MailManifest) -> [String] {

@@ -114,13 +114,15 @@ public struct Installer {
   private let connect: (String) -> any ServiceConnection
   private let readinessSeconds: TimeInterval
   private let mailFiles: any MailFiles
+  private let tools: any CommandRunning
   private let now: @Sendable () -> Date
 
   public init(
     layout: HostLayout, executableFolder: URL, userID: UInt32, launchd: any LaunchdControl,
     readiness: any ServiceReadiness, connect: @escaping (String) -> any ServiceConnection,
     readinessSeconds: TimeInterval = Installer.readinessSeconds,
-    mailFiles: any MailFiles = HostMailFiles(), now: @escaping @Sendable () -> Date = { Date() }
+    mailFiles: any MailFiles = HostMailFiles(), tools: any CommandRunning = ProcessRunner(),
+    now: @escaping @Sendable () -> Date = { Date() }
   ) {
     self.layout = layout
     self.executableFolder = executableFolder
@@ -130,6 +132,7 @@ public struct Installer {
     self.connect = connect
     self.readinessSeconds = readinessSeconds
     self.mailFiles = mailFiles
+    self.tools = tools
     self.now = now
   }
 
@@ -189,7 +192,7 @@ public struct Installer {
   private var mail: MailInstall {
     MailInstall(
       layout: MailLayout(home: layout.home), executableFolder: executableFolder, files: mailFiles,
-      now: now)
+      tools: tools, now: now)
   }
 
   private func preparedMail() throws -> MailInstall.Plan {

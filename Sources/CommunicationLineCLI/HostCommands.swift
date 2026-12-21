@@ -120,6 +120,16 @@ public struct SystemHostCommands: HostCommands {
   private static func lines(_ mail: MailInstallReport) -> [String] {
     ["mail programs: \(mail.programsFolder)"]
       + (mail.rollbackFolder.map { ["mail rollback: \($0)"] } ?? [])
+      + [Self.notifierLine(mail.notifier)]
+  }
+
+  private static func notifierLine(_ notifier: NotifierInstall) -> String {
+    switch notifier {
+    case .installed(let path):
+      return "notification program: \(path) (allow it with: \(MailWakeJob.enableCommand))"
+    case .notInstalled(let reason):
+      return "notification program not installed, so mail-wake can show nothing: \(reason)"
+    }
   }
 
   public func uninstall(home: String?, deleteData: Bool, asJSON: Bool) throws -> [String] {
@@ -132,6 +142,7 @@ public struct SystemHostCommands: HostCommands {
     }
     return ["uninstalled"] + [store].compactMap { $0 }
       + report.mailRollbacks.map { "mail rollback kept: \($0)" }
+      + report.left.map { "left in place: \($0)" }
       // Uninstall cannot edit a client's configuration.
       + (report.removed.contains { $0.hasSuffix("/bin/mail-hook") }
         ? ["remove the client hook entries that name mail-hook"] : [])
