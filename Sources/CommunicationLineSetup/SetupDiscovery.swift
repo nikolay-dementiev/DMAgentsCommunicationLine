@@ -7,20 +7,86 @@ public struct SetupDiscovery {
   private let userID: UInt32
   private let launchd: any LaunchdControl
   private let system: OperatingSystemVersion
+  private let files: any FileProbe
 
   public init(
-    home: URL, userID: UInt32, launchd: any LaunchdControl, system: OperatingSystemVersion
+    home: URL, userID: UInt32, launchd: any LaunchdControl, system: OperatingSystemVersion,
+    files: any FileProbe = DiskFileProbe()
   ) {
     layout = HostLayout(home: home)
     self.userID = userID
     self.launchd = launchd
     self.system = system
+    self.files = files
   }
 
   public func run() -> DiscoveryReport {
-    DiscoveryReport(
-      platform: PlatformFinding(os: "", supported: false),
-      commline: CommlineFinding(state: .unknown, binary: nil, store: nil, ownerTokenPresent: nil),
-      unknown: [])
+    var notes = Notes()
+    let commline = commline(&notes)
+    return DiscoveryReport(platform: platform, commline: commline, unknown: notes.unknown)
+  }
+
+  private var platform: PlatformFinding {
+    PlatformFinding(
+      os: "macOS \(system.majorVersion).\(system.minorVersion).\(system.patchVersion)",
+      supported: system.majorVersion >= PlatformFinding.minimumMajorVersion)
+  }
+
+  private func commline(_ notes: inout Notes) -> CommlineFinding {
+    let manifest = notes.presence(of: layout.manifestURL.path, using: files)
+    let binary = notes.presence(of: layout.clientBinary.path, using: files)
+    let store = notes.presence(of: layout.storeFolder.path, using: files)
+    let token = notes.presence(of: layout.ownerTokenURL.path, using: files)
+    return CommlineFinding(
+      state: state(installed: [manifest, binary, store], notes: &notes),
+      binary: binary == true ? layout.clientBinary.path : nil,
+      store: store == true ? layout.storeFolder.path : nil,
+      ownerTokenPresent: token)
+  }
+
+  /// `installed` holds, per part of an install, whether it is there; nil where that is not known.
+  private func state(installed: [Bool?], notes: inout Notes) -> CommlineFinding.State {
+    let job: LoadedJob?
+    do {
+      job = try launchd.loadedJob(label: HostLayout.launchAgentLabel, userID: userID)
+    } catch {
+      notes.add(layout.plistURL.path, "launchd gave no answer: \(error)")
+      return .unknown
+    }
+    if let job {
+      guard job.programPath == layout.serviceBinary.path else {
+        notes.add(job.plistPath, "the loaded service was not installed in this home")
+        return .unknown
+      }
+      return .running
+    }
+    if installed.contains(nil) { return .unknown }
+    return installed.contains(true) ? .stopped : .absent
+  }
+}
+
+/// Collects what could not be understood while the machine is read.
+struct Notes {
+  private(set) var unknown: [UnknownFinding] = []
+
+  mutating func add(_ path: String, _ why: String) {
+    unknown.append(UnknownFinding(path: path, why: why))
+  }
+
+  /// Nil when the path cannot be judged, which is then listed with the reason.
+  mutating func presence(of path: String, using files: any FileProbe) -> Bool? {
+    switch files.kind(of: path) {
+    case .absent: return false
+    case .file, .folder: return true
+    case .link:
+      add(path, "is a link, which is not followed")
+      return nil
+    case .other:
+      add(path, "is neither a file nor a folder")
+      return nil
+    case .unreadable(let reason):
+      add(path, reason)
+      return nil
+    }
   }
 }

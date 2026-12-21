@@ -72,3 +72,27 @@ struct CommlineDiscoveryTests {
     #expect(platform.os == "macOS \(major).1.0", "the version found")
   }
 }
+
+struct UnclearInstallTests {
+  private static func run(_ fixture: SetupFixture) -> DiscoveryReport {
+    SetupDiscovery(
+      home: fixture.home, userID: 501, launchd: fixture.launchd,
+      system: OperatingSystemVersion(majorVersion: 26, minorVersion: 0, patchVersion: 0)
+    ).run()
+  }
+
+  @Test func test_aLinkWhereTheStoreShouldBe_isUnknownNeverAbsent() throws {
+    let fixture = try SetupFixture()
+    try FileManager.default.createDirectory(
+      at: fixture.layout.supportFolder, withIntermediateDirectories: true)
+    try FileManager.default.createSymbolicLink(
+      atPath: fixture.layout.storeFolder.path, withDestinationPath: fixture.root.path)
+
+    let report = Self.run(fixture)
+
+    #expect(report.commline.state == .unknown, "what a link points at was not looked at")
+    #expect(report.commline.store == nil, "no store to pass on")
+    #expect(
+      report.unknown.contains { $0.path == fixture.layout.storeFolder.path }, "the link is named")
+  }
+}
