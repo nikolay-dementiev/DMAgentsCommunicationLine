@@ -29,11 +29,43 @@ public struct CommlineFinding: Equatable, Sendable {
   public let ownerTokenPresent: Bool?
 }
 
+public struct MailAgentFinding: Equatable, Sendable {
+  public let name: String
+  public let family: String
+  public let mode: String
+  /// Nil for an agent with no file mailbox.
+  public let mailbox: String?
+
+  public init(name: String, family: String, mode: String, mailbox: String?) {
+    self.name = name
+    self.family = family
+    self.mode = mode
+    self.mailbox = mailbox
+  }
+}
+
+public struct MailKitFinding: Equatable, Sendable {
+  public enum State: String, Sendable {
+    case absent, present, unknown
+  }
+
+  public enum Master: String, Sendable {
+    case absent, readable, invalid, unknown
+    case unknownVersion = "unknown_version"
+  }
+
+  public let state: State
+  public let master: Master
+  /// Sorted by name; empty unless the master is readable.
+  public let agents: [MailAgentFinding]
+}
+
 /// What `setup discover` found, version 1.
 public struct DiscoveryReport: Equatable, Sendable {
   public static let version = 1
 
   public let platform: PlatformFinding
   public let commline: CommlineFinding
+  public let mailKit: MailKitFinding
   public let unknown: [UnknownFinding]
 }

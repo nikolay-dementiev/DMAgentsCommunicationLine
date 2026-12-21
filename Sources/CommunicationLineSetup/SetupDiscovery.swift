@@ -23,7 +23,9 @@ public struct SetupDiscovery {
   public func run() -> DiscoveryReport {
     var notes = Notes()
     let commline = commline(&notes)
-    return DiscoveryReport(platform: platform, commline: commline, unknown: notes.unknown)
+    let mailKit = MailKitFinding(state: .unknown, master: .unknown, agents: [])
+    return DiscoveryReport(
+      platform: platform, commline: commline, mailKit: mailKit, unknown: notes.unknown)
   }
 
   private var platform: PlatformFinding {
