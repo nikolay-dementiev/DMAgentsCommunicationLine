@@ -162,6 +162,8 @@ commline setup discover --home <home folder> --projects <folder> --json
 
 commline setup plan --answers <answers file> --out <plan file>
 commline setup plan --answers <answers file> --out <plan file> --json
+commline setup apply --plan <plan file>
+commline setup apply --plan <plan file> --json
 ```
 
 

@@ -102,7 +102,7 @@ only in `commands_for_you`.
 | `access` | `kind` (`grant`, `send_rule`, `mailbox_reader`; an enabled principal already in a group is a `send_rule` to it). A read of a group is listed as the family itself, each
 enabled principal already in it and each new agent; a note says that agents who join later are read too, `who`, `whose`, `source`: a field of the answers, or `existing` for a right that is there already and reaches a new agent |
 | `notes` | what the person should know before agreeing |
-| `commands_for_you` | the one command the person runs, `commline setup apply --plan <file>`. This version of commline does not have `setup apply` yet |
+| `commands_for_you` | the one command the person runs, `commline setup apply --plan <file>`. |
 | `plan_sha256` | SHA-256 of the document without this field and without `commands_for_you`, keys sorted, no spaces |
 
 What `access` holds beyond the answers: a `send_rule` of a family to itself when it has two agents or more; a held
@@ -121,3 +121,37 @@ Exit status 14, code `plan_checks_failed`; every failed check is in `failures`: 
 `instruction_file_linked`, `mailbox_unsupported`, `mailbox_of_another_group`, `mailbox_named_twice`,
 `mailbox_folder_needed`, `command_file_exists`, `plan_file_exists`. Nothing is written. With the `commline` channel,
 a store that is there while the service does not run is `commline_unreadable`: the rights it holds cannot be listed.
+
+## Setup apply
+
+```
+commline setup apply --plan <file> [--token-file <path>] [--home <path>] [--json]
+```
+
+You run it yourself in a terminal; without one it changes nothing. Nothing in the plan file is run as it stands: the
+plan is made again from its answers on this machine, and the run is refused when the file says anything else. The
+screen lists every step, every right, every file that is written and the folders that get more files, and ends with
+`Apply? [y/N]`. There is no option or variable that answers for you.
+
+The mail steps run through [`mail-settings apply`](agent-mail/kit.md#mail-settings-apply), which reads a private copy
+of the approved bytes and asks once more with what it reads from the master itself.
+
+Every step is recorded before it runs, in `~/Library/Application Support/commline/setup/<plan_sha256>.jsonl`, a file
+only you can read, with no token in it. A run that stops is continued by the same command: it shows what is left and
+asks again. It goes on only while the files of the finished steps are as that run left them. Nothing is rolled back and
+no file is removed. A plan that is done is not run twice.
+
+In this version plans for the file channel run. A plan with agents on commline is refused (`not_supported_yet`).
+
+Exit status 0 when done. 13 when the file is not a plan. 15, code `apply_refused`, when nothing was run; `reason` is
+`plan_changed`, `not_supported_yet`, `not_installed`, `no_terminal` or `declined`. 16, code `apply_incomplete`, when
+it stopped after it had begun.
+
+## The apply document, version 1
+
+With `--json`, the last line of standard output:
+
+| Field | Meaning |
+|---|---|
+| `version` | `1` |
+| `result` | `applied` or `already_applied` |
