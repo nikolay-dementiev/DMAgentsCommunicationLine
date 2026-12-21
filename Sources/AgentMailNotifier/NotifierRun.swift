@@ -32,8 +32,7 @@ public protocol NotificationCenterPort: Sendable {
 /// One start of the program: take a request, do it, write the answer and what the system allows.
 public struct NotifierRun: Sendable {
   /// A request older than its sender waits for is not acted on.
-  private static let postLife: TimeInterval = 10
-  private static let askLife: TimeInterval = 150
+  private static let life: TimeInterval = 10
   /// How often the delivered list is looked at after a post.
   private static let looks = 10
 
@@ -60,26 +59,28 @@ public struct NotifierRun: Sendable {
   public func handleRequest() async throws -> Bool {
     guard let claimed = try folder.claimRequest() else { return false }
     let request = claimed.request
-    let life = request.kind == .ask ? Self.askLife : Self.postLife
-    guard now().timeIntervalSince1970 - Double(request.createdAtMs) / 1000 <= life else {
+    guard now().timeIntervalSince1970 - Double(request.createdAtMs) / 1000 <= Self.life else {
       return true
     }
-    let outcome: NotifierOutcome
-    switch request.kind {
-    case .ask:
-      var failed = false
-      do { try await center.ask() } catch { failed = true }
-      let refusal = Self.refusal(of: await center.read())
-      outcome = refusal ?? (failed ? .failed : .shown)
-    case .post:
-      outcome = await post(request, token: claimed.id.uuidString)
-    }
+    let outcome = await post(request, token: claimed.id.uuidString)
     try await keepPermission()
     try folder.write(NotifierResult(outcome: outcome), to: ExchangeFolder.resultName(claimed.id))
     return true
   }
 
-  public func keepPermission() async throws {
+  /// Asks the person, and keeps what the system allows afterwards, whatever the answer was.
+  public func askPermission() async throws {
+    try folder.create()
+    do {
+      try await center.ask()
+    } catch {
+      try await keepPermission()
+      throw error
+    }
+    try await keepPermission()
+  }
+
+  private func keepPermission() async throws {
     var permission = await center.read()
     permission.readAtMs = Int64(now().timeIntervalSince1970 * 1000)
     try folder.write(permission, to: ExchangeFolder.settingsName)

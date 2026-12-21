@@ -61,6 +61,7 @@ public struct SystemHostCommands: HostCommands {
   private let readiness: any ServiceReadiness
   private let connect: (String) -> any ServiceConnection
   private let pendingMail: any PendingMailCounter
+  private let hasTerminal: @Sendable () -> Bool
 
   public init(
     executableFolder: URL, userID: UInt32 = UInt32(geteuid()),
@@ -69,7 +70,8 @@ public struct SystemHostCommands: HostCommands {
     connect: @escaping (String) -> any ServiceConnection = {
       SocketServiceConnection(socketPath: $0)
     },
-    pendingMail: any PendingMailCounter = StorePendingMailCounter()
+    pendingMail: any PendingMailCounter = StorePendingMailCounter(),
+    hasTerminal: @escaping @Sendable () -> Bool = { false }
   ) {
     self.executableFolder = executableFolder
     self.userID = userID
@@ -78,6 +80,7 @@ public struct SystemHostCommands: HostCommands {
     self.readiness = readiness
     self.connect = connect
     self.pendingMail = pendingMail
+    self.hasTerminal = hasTerminal
   }
 
   /// The one place that decides which home a command works in. `defaultHome` is injected, so a
@@ -150,7 +153,11 @@ public struct SystemHostCommands: HostCommands {
 
   public func mailWake(enable: Bool, home: String?) throws -> [String] {
     let job = MailWakeJob(home: layout(for: home).home, userID: userID, launchd: launchd)
-    return enable ? try job.enable() : try job.disable()
+    guard enable else { return try job.disable() }
+    let lines = try job.enable()
+    // The program asks and answers in the account's own home, so another home is not asked about.
+    guard home == nil else { return lines }
+    return lines + NotificationPermissionStep(home: defaultHome).run(hasTerminal: hasTerminal())
   }
 
   public func recoverOwner(home: String?, asJSON: Bool) throws -> [String] {

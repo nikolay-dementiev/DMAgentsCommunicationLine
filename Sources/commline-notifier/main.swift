@@ -96,4 +96,20 @@ if arguments == ["--handle-request"] {
   dispatchMain()
 }
 
+if arguments == ["--ask"] {
+  // Started by `commline mail-wake enable`, which waits for this program to end.
+  Task {
+    do {
+      try await NotifierRun(folder: folder, center: SystemCenter()).askPermission()
+    } catch {
+      FileHandle.standardError.write(Data("commline: macOS could not be asked: \(error)\n".utf8))
+      exit(1)
+    }
+    exit(0)
+  }
+  // Nobody answered: the command that waits must not wait for ever.
+  DispatchQueue.main.asyncAfter(deadline: .now() + 120) { exit(1) }
+  dispatchMain()
+}
+
 WaitingWindow.run(folder: folder)

@@ -14,14 +14,7 @@ public struct WaitingAgent: Codable, Equatable, Sendable {
 }
 
 public struct NotifierRequest: Codable, Equatable, Sendable {
-  public enum Kind: String, Codable, Sendable {
-    case post
-    /// Ask the person for the permission; only a command with a person at it sends this.
-    case ask
-  }
-
   public var version = 1
-  public var kind: Kind
   public var createdAtMs: Int64
   public var title: String
   /// The title for a Mac that hides previews: counts, never a name.
@@ -32,10 +25,9 @@ public struct NotifierRequest: Codable, Equatable, Sendable {
   public var agents: [WaitingAgent]
 
   public init(
-    kind: Kind, createdAtMs: Int64, title: String, countsTitle: String, body: String, id: String,
+    createdAtMs: Int64, title: String, countsTitle: String, body: String, id: String,
     thread: String, agents: [WaitingAgent]
   ) {
-    self.kind = kind
     self.createdAtMs = createdAtMs
     self.title = title
     self.countsTitle = countsTitle

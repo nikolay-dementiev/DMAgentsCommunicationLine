@@ -19,8 +19,6 @@ public protocol Notifier: Sendable {
 /// Notifications from the program of this product. The text goes to it in a private file, never in
 /// arguments, which every user of the Mac can read in the process list.
 public struct ProgramNotifier: Notifier {
-  /// How long the person has to answer the question of the system.
-  public static let askTimeout = Duration.seconds(120)
   private static let step = Duration.milliseconds(100)
 
   private let paths: NotifierPaths
@@ -52,18 +50,10 @@ public struct ProgramNotifier: Notifier {
           name: $0.name, family: $0.family, count: $0.count, sinceMs: Self.milliseconds($0.since))
       })
     let request = NotifierRequest(
-      kind: .post, createdAtMs: Self.milliseconds(now()), title: notice.title,
+      createdAtMs: Self.milliseconds(now()), title: notice.title,
       countsTitle: notice.countsTitle, body: notice.body, id: notice.id, thread: "commline",
       agents: snapshot.agents)
-    return await send(request, snapshot: snapshot, timeout: WakeLimits.notifierTimeout)
-  }
-
-  /// Has the program ask for the permission. Only for a command with a person at it.
-  public func ask() async -> NotifyOutcome {
-    let request = NotifierRequest(
-      kind: .ask, createdAtMs: Self.milliseconds(now()), title: "", countsTitle: "", body: "",
-      id: "", thread: "commline", agents: [])
-    return await send(request, snapshot: nil, timeout: Self.askTimeout)
+    return await send(request, snapshot: snapshot)
   }
 
   /// What the program last read from the system; nil when it never ran.
@@ -84,7 +74,7 @@ public struct ProgramNotifier: Notifier {
   }
 
   private func send(
-    _ request: NotifierRequest, snapshot: WaitingSnapshot?, timeout: Duration
+    _ request: NotifierRequest, snapshot: WaitingSnapshot
   ) async -> NotifyOutcome {
     guard FileManager.default.fileExists(atPath: paths.app) else {
       return .failed(category: "not_installed")
@@ -94,9 +84,9 @@ public struct ProgramNotifier: Notifier {
     do {
       try folder.create()
       try folder.sweep(now: now())
-      if let snapshot { try folder.write(snapshot, to: ExchangeFolder.windowName) }
+      try folder.write(snapshot, to: ExchangeFolder.windowName)
       try folder.write(request, to: ExchangeFolder.requestName(id))
-      outcome = try await start(id, timeout: timeout)
+      outcome = try await start(id)
     } catch {
       outcome = .failed(category: "not_started")
     }
@@ -110,17 +100,18 @@ public struct ProgramNotifier: Notifier {
     return outcome
   }
 
-  private func start(_ id: UUID, timeout: Duration) async throws -> NotifyOutcome {
+  private func start(_ id: UUID) async throws -> NotifyOutcome {
     let opened = try await runner.run(
       ProcessSpec(
-        executable: "/usr/bin/open", arguments: ["-n", "-g", "-j", "-a", paths.app, "--args", "--handle-request"],
+        executable: "/usr/bin/open",
+        arguments: ["-n", "-g", "-j", "-a", paths.app, "--args", "--handle-request"],
         environment: [:], outputLimit: WakeLimits.childErrorBytes),
       timeout: WakeLimits.notifierTimeout)
     guard !opened.timedOut, opened.status == 0 else { return .failed(category: "not_started") }
     let result = "\(paths.exchange)/\(ExchangeFolder.resultName(id))"
     var waited = Duration.zero
     while !FileManager.default.fileExists(atPath: result) {
-      guard waited < timeout else { return .failed(category: "not_started") }
+      guard waited < WakeLimits.notifierTimeout else { return .failed(category: "not_started") }
       await pause(Self.step)
       waited += Self.step
     }

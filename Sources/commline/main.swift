@@ -23,6 +23,7 @@ let runner = CommandRunner(
   standardError: writeToStandardError,
   host: SystemHostCommands(
     executableFolder: executableFolder,
-    defaultHome: FileManager.default.homeDirectoryForCurrentUser, launchd: SystemLaunchd()))
+    defaultHome: FileManager.default.homeDirectoryForCurrentUser, launchd: SystemLaunchd(),
+    hasTerminal: { isatty(STDIN_FILENO) == 1 && isatty(STDOUT_FILENO) == 1 }))
 
 exit(runner.run(Array(CommandLine.arguments.dropFirst())))
