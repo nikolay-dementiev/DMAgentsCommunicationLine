@@ -3,6 +3,7 @@ import Foundation
 
 public struct PlanInvalid: Error, Equatable {
   public let reason: String
+  public init(reason: String) { self.reason = reason }
 }
 
 /// A plan file read back. Nothing in it is run: the plan is made again from its answers, and the

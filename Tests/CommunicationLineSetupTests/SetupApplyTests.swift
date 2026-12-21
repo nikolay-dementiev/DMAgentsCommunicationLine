@@ -126,6 +126,16 @@ struct SetupApplyTests {
     #expect(again.asked.isEmpty && world.runner.calls.count == 2, "nothing again")
   }
 
+  @Test func test_afterARunThatFinished_aRemovedFileIsSaidAndNothingRuns() throws {
+    let world = try World()
+    _ = try world.apply(Prompt("y"))
+    try FileManager.default.removeItem(
+      at: world.fixture.home.appendingPathComponent(".config/agent-mail/agents_settings.json"))
+
+    #expect(world.code(Prompt("y")) == "plan_changed", "the journal alone is not believed")
+    #expect(world.runner.calls.count == 2, "nothing run again")
+  }
+
   @Test(arguments: [("n", true, "declined"), ("y", false, "no_terminal")])
   func test_withoutAYes_nothingRunsAndNothingIsWritten(
     answer: String, interactive: Bool, code: String

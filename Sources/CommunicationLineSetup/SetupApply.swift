@@ -23,6 +23,7 @@ public struct ApplyRefused: Error, Equatable {
 /// Something was done, and the journal says what.
 public struct ApplyIncomplete: Error, Equatable {
   public let reason: String
+  public init(reason: String) { self.reason = reason }
 }
 
 /// Runs an approved plan. Nothing is taken from the plan file but its answers: the plan is made
@@ -65,7 +66,10 @@ public struct SetupApply {
     let earlier =
       saved.isIntact
       ? try ApplyJournal.read(planSHA256: saved.sha256, home: home) : ApplyJournal.State()
-    if earlier.finished { return .alreadyApplied }
+    if earlier.finished {
+      try requireStillThere(saved)
+      return .alreadyApplied
+    }
     let plan = try rebuild(saved, after: earlier)
     try requireRunnable(plan, done: earlier.done)
     guard prompt.isInteractive else {
@@ -122,6 +126,15 @@ public struct SetupApply {
           + differences.joined(separator: ", ") + "; make a new plan")
     }
     return plan
+  }
+
+  private func requireStillThere(_ saved: SavedPlan) throws {
+    let gone = saved.steps.flatMap(\.writes).map(\.path).filter { files.kind(of: $0) == .absent }
+    guard gone.isEmpty else {
+      throw ApplyRefused(
+        code: "plan_changed",
+        reason: "it was applied, and these are gone since: \(Set(gone).sorted()); make a new plan")
+    }
   }
 
   /// This version runs the mail programs only.
