@@ -192,6 +192,7 @@ struct SetupPlanContentTests {
       Set(plan.access) == [
         SetupPlan.Access(kind: .grant, who: "reader", whose: "writer", source: "reads[0]"),
         SetupPlan.Access(kind: .grant, who: "writer", whose: "reader", source: "reads[1]"),
+        SetupPlan.Access(kind: .grant, who: "writer", whose: "family demo", source: "reads[1]"),
       ], "a group is written out per agent, and nobody reads themselves")
   }
 
@@ -319,6 +320,23 @@ struct SetupPlanHiddenRightTests {
           fixture, answersText(),
           existing: ExistingAccess(members: [.init(family: "demo", name: "Writer")]))
       } == [.agentExists], "the name is taken in the store")
+  }
+
+  @Test func test_aGroupRead_namesTheGroupItsMembersAndWhatItMeansLater() throws {
+    let fixture = try SetupFixture()
+    try fixture.installCommline()
+    fixture.loadOwnService()
+    let rest = #","reads":[{"reader":"reader","group":"demo"}]"#
+
+    let plan = try makePlan(
+      fixture, answersText(rest: rest),
+      existing: ExistingAccess(members: [.init(family: "demo", name: "old")]))
+
+    let read = plan.access.filter { $0.kind == .grant }.map { "\($0.who)>\($0.whose)" }
+    #expect(
+      Set(read) == ["reader>family demo", "reader>demo/old", "reader>writer"],
+      "a family grant reaches everyone in the family: \(read)")
+    #expect(plan.notes.contains { $0.contains("later") }, "and whoever joins it: \(plan.notes)")
   }
 
   @Test func test_cursorsThatWouldCollide_areRefused() throws {
