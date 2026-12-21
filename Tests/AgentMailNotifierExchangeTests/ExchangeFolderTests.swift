@@ -72,6 +72,16 @@ struct ExchangeFolderTests {
     }
   }
 
+  @Test func test_aFolderAroundItThatIsOpenToOthers_isRefused() throws {
+    let home = Home()
+    try home.folder.create()
+    #expect(chmod(home.paths.folder, 0o755) == 0, "opened to others")
+
+    #expect(throws: ExchangeError.self, "the folder around it is checked too") {
+      try home.folder.write(request, to: "a.request.json")
+    }
+  }
+
   @Test func test_aNameThatLeavesTheFolder_orAFileTooLarge_isRefused() throws {
     let home = Home()
     try home.folder.create()

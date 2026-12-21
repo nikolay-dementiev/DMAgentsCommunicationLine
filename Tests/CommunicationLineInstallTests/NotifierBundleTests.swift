@@ -131,6 +131,36 @@ struct NotifierBundleTests {
     #expect(!FileManager.default.fileExists(atPath: rig.app.path), "no unsigned bundle")
   }
 
+  @Test func test_uninstallLeavesCopiesNoInstallPlaced_andNeverFollowsALink() throws {
+    let kept = try Rig()
+    _ = try kept.world.installer.installMailPrograms()
+    let other = kept.world.home.url.appendingPathComponent("other.app", isDirectory: true)
+    let theirs = other.appendingPathComponent("Contents/Info.plist")
+    try kept.world.write("theirs", to: theirs)
+    try FileManager.default.createSymbolicLink(
+      at: kept.folder.appendingPathComponent("commline.app.old"), withDestinationURL: other)
+    try kept.world.write("x", to: kept.app.appendingPathComponent("Contents/extra"))
+    let bare = try Rig()
+    try FileManager.default.removeItem(
+      at: bare.world.executables.url.appendingPathComponent("commline-notifier"))
+    _ = try bare.world.installer.installMailPrograms()
+    let copy = bare.folder.appendingPathComponent("commline.app.old/Contents/Info.plist")
+    try bare.world.write("mine", to: copy)
+
+    let report = try kept.world.uninstaller.uninstall(deleteData: false)
+    let bareReport = try bare.world.uninstaller.uninstall(deleteData: false)
+
+    #expect(try Data(contentsOf: theirs) == Data("theirs".utf8), "nothing behind a link goes")
+    #expect(
+      report.left.contains { $0.hasSuffix("/commline.app.old") },
+      "the link is named: \(report.left)")
+    #expect(
+      report.left.contains { $0.hasSuffix("/Contents/extra") }, "so is an added file")
+    #expect(try Data(contentsOf: copy) == Data("mine".utf8), "no install placed this copy")
+    #expect(
+      bareReport.left.contains { $0.hasSuffix("/commline.app.old") }, "named: \(bareReport.left)")
+  }
+
   @Test func test_uninstallRemovesTheBundleAndItsOwnFiles_andKeepsWhatItDoesNotKnow() throws {
     let rig = try Rig()
     _ = try rig.world.installer.installMailPrograms()
