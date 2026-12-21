@@ -44,7 +44,9 @@ struct TrustAndOverviewDocsTests {
     #expect(
       page.contains("No program checks or sets the rights of a mailbox"),
       "the trust page says nothing guards the mailbox rights")
-    #expect(start.contains("mkdir -m 700 ~/agent-mail-demo"), "the page makes the folder private")
+    #expect(
+      start.contains("--create-mailbox") && start.contains("mode 0700"),
+      "the page says the folder is made private")
     #expect(
       !page.contains("| Another account of the Mac | Nothing |"),
       "another account is not said to read nothing")
