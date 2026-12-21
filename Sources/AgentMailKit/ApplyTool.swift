@@ -28,7 +28,8 @@ enum ApplyTool {
       guard !pending.isEmpty || initializes else {
         return report(options, added: [], unchanged: unchanged)
       }
-      try checkFiles(plan, pending: pending, started: !present.isEmpty, master: master)
+      try checkFiles(
+        plan, pending: pending, started: !present.isEmpty, master: master, options: options)
       if master != nil {
         try await rehearse(plan, pending: pending, options: options, dependencies: dependencies)
       }
@@ -46,14 +47,14 @@ enum ApplyTool {
       guard try masterBytes(options) == shown else {
         throw KitFailure(code: "file_changed", message: "the master changed during the question")
       }
-      try checkFiles(plan, pending: pending, started: !present.isEmpty, master: master)
+      try checkFiles(
+        plan, pending: pending, started: !present.isEmpty, master: master, options: options)
       if initializes {
         let made = try InitTool.run(options, dependencies: dependencies)
         guard made.status == KitExit.done.rawValue else { return made }
       }
       return await add(
-        plan, pending: pending, unchanged: unchanged, initialized: initializes, options: options,
-        dependencies: dependencies)
+        plan, pending: pending, unchanged: unchanged, options: options, dependencies: dependencies)
     } catch let refusal as KitFailure {
       return KitRender.failure(
         code: refusal.code, message: refusal.message, json: options.json, status: .refused)
@@ -86,7 +87,7 @@ enum ApplyTool {
   /// Every file of a step still to run is as the plan saw it. After an earlier run of the same plan
   /// the master has moved on, and `add-agent` itself checks what it finds there.
   private static func checkFiles(
-    _ plan: ApplyPlan, pending: [Int], started: Bool, master: MasterFile?
+    _ plan: ApplyPlan, pending: [Int], started: Bool, master: MasterFile?, options: KitArguments
   ) throws {
     let empty = master.map(\.agents.isEmpty) ?? false
     for write in (pending.map(Int?.some) + [nil]).flatMap({ plan.writes[$0] ?? [] }) {
@@ -98,9 +99,26 @@ enum ApplyTool {
       } catch {
         throw KitFailure(code: "file_changed", message: "\(write.path) cannot be read: \(error)")
       }
+      if write.before == nil, let now, isLeftover(write.path, hash: now, plan, pending, options) {
+        continue
+      }
       guard now == write.before else {
         throw KitFailure(code: "file_changed", message: "\(write.path) is not as it was planned")
       }
+    }
+  }
+
+  /// `add-agent` writes the mailbox and the script before the master, so a run that was cut off
+  /// leaves an empty mailbox or this agent's own script behind.
+  private static func isLeftover(
+    _ path: String, hash: String, _ plan: ApplyPlan, _ pending: [Int], _ options: KitArguments
+  ) -> Bool {
+    pending.map { plan.adds[$0] }.contains { add in
+      if add.createsMailbox, path == add.mailbox { return hash == ApplyPlan.hex(Data()) }
+      guard path.hasSuffix("/agents_settings_\(add.name).sh"),
+        let script = try? ViewScript.text(agent: add.name)
+      else { return false }
+      return hash == ApplyPlan.hex(Data(script.utf8))
     }
   }
 
@@ -140,8 +158,8 @@ enum ApplyTool {
   }
 
   private static func add(
-    _ plan: ApplyPlan, pending: [Int], unchanged: [String], initialized: Bool,
-    options: KitArguments, dependencies: KitDependencies
+    _ plan: ApplyPlan, pending: [Int], unchanged: [String], options: KitArguments,
+    dependencies: KitDependencies
   ) async -> KitResult {
     var added: [String] = []
     for add in pending.map({ plan.adds[$0] }) {
@@ -157,8 +175,7 @@ enum ApplyTool {
       }
       if let failure {
         return report(
-          options, added: added, unchanged: unchanged, failed: (add.name, failure),
-          changed: initialized || !added.isEmpty)
+          options, added: added, unchanged: unchanged, failed: (add.name, failure))
       }
       added.append(add.name)
     }
@@ -167,10 +184,10 @@ enum ApplyTool {
 
   private static func report(
     _ options: KitArguments, added: [String], unchanged: [String],
-    failed: (name: String, failure: KitFailure)? = nil, changed: Bool = false
+    failed: (name: String, failure: KitFailure)? = nil
   ) -> KitResult {
-    // Status 3 says nothing was changed, so a failure after a change is status 1.
-    let status: KitExit = failed == nil ? .done : changed ? .failed : .refused
+    // Status 3 says nothing was changed. After the yes that cannot be promised, so it is 1.
+    let status: KitExit = failed == nil ? .done : .failed
     let problem = failed.map { "\($0.failure.code): \($0.name): \($0.failure.message)\n" } ?? ""
     if options.json {
       var fields: [String: Any] = ["added": added, "unchanged": unchanged]
