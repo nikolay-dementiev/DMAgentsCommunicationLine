@@ -45,6 +45,10 @@ private final class Rig {
     notifier = ProgramNotifier(
       paths: paths, runner: program, now: { Date(timeIntervalSince1970: 1_000) }, pause: { _ in })
     if installed {
+      // As the install leaves them.
+      try FileManager.default.createDirectory(
+        atPath: paths.folder, withIntermediateDirectories: true,
+        attributes: [.posixPermissions: 0o700])
       try FileManager.default.createDirectory(atPath: paths.app, withIntermediateDirectories: true)
     }
   }
@@ -114,6 +118,27 @@ struct NotifierTests {
     #expect(notOpened == .failed(category: "not_started"), "open failed")
     #expect(unanswered == .failed(category: "not_started"), "no answer in time")
     #expect(try silent.left() == [ExchangeFolder.windowName], "a late program finds no request")
+  }
+
+  @Test func test_aNoticeAboutNobody_leavesTheWindowAsItWas() async throws {
+    let rig = try Rig()
+    _ = await rig.notifier.show(notice)
+
+    _ = await rig.notifier.show(
+      WakeNotice(title: "t", countsTitle: "t", body: "b", keys: [], id: "system"))
+
+    let window = try rig.folder.read(WaitingSnapshot.self, from: ExchangeFolder.windowName)
+    #expect(window.agents.map(\.name) == ["ann"], "the mail still waits")
+  }
+
+  @Test func test_anExchangeThatCannotBeTrusted_isNamedAsSuch() async throws {
+    let rig = try Rig()
+    try rig.folder.create()
+    #expect(chmod(rig.paths.exchange, 0o755) == 0, "opened to others")
+
+    let outcome = await rig.notifier.show(notice)
+
+    #expect(outcome == .failed(category: "exchange_untrusted"), "the cause is not lost")
   }
 
   @Test func test_permissionReadAfterARefusal_thatShows_allowsAnotherAttempt() throws {

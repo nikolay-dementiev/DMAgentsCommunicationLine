@@ -129,6 +129,23 @@ struct WakeOutageTests {
     #expect(screen.shown.count == 2, "told once it works, and once only: \(screen.shown)")
   }
 
+  /// A post can reach the screen and still be reported as failed, so it is not repeated at
+  /// every tick.
+  @Test func test_aNotificationThatKeepsFailing_isTriedTwice_thenAfterAQuarterOfAnHour()
+    async throws
+  {
+    let deps = try dependencies()
+    screen.outcome = .failed(category: "not_started")
+    let engine = WakeEngine(deps)
+    list.reading = SourceReading(rows: [row()])
+    await drive(engine, 0..<12)
+    #expect(screen.shown.count == 2, "one retry at the next tick: \(screen.shown)")
+
+    await drive(engine, 12..<22)
+
+    #expect(screen.shown.count == 3, "and one more after a quarter of an hour: \(screen.shown)")
+  }
+
   /// A person who uses commline without the settings file of the mail programs.
   @Test func test_aPersonWithoutTheMailSettings_readsWhyNobodyIsWatched() async throws {
     let paths = WakePaths(home: folder.file("home"))

@@ -25,6 +25,20 @@ private func plan(
 }
 
 struct WakePlannerTests {
+  @Test func test_aNoticeThatIsNotShown_keepsTheCountOfTheHeldBack() {
+    var before = plan([row("a")], WakeState(), at: 0).1
+    before.heldBack = 3
+    let (notice, planned) = plan([row("a")], before, at: 120)
+    guard let notice else {
+      Issue.record("nothing was due")
+      return
+    }
+
+    let kept = WakePlanner.unshown(planned, before: before, notice: notice)
+
+    #expect(kept.heldBack == 3, "the next attempt says it again")
+  }
+
   @Test func test_oneAgentThatIsRipe_isToldInOneNotification() {
     var state = WakeState()
     state = plan([row("a")], state, at: 0).1

@@ -161,6 +161,17 @@ struct NotifierBundleTests {
       bareReport.left.contains { $0.hasSuffix("/commline.app.old") }, "named: \(bareReport.left)")
   }
 
+  @Test func test_uninstallRemovesAHalfDrawnIconsetOfItsOwn() throws {
+    let rig = try Rig()
+    rig.tools.failing = "iconutil"
+    _ = try rig.world.installer.installMailPrograms()
+
+    let report = try rig.world.uninstaller.uninstall(deleteData: false)
+
+    #expect(!FileManager.default.fileExists(atPath: rig.folder.path), "nothing stays")
+    #expect(report.left.isEmpty, "nothing to name: \(report.left)")
+  }
+
   @Test func test_uninstallRemovesTheBundleAndItsOwnFiles_andKeepsWhatItDoesNotKnow() throws {
     let rig = try Rig()
     _ = try rig.world.installer.installMailPrograms()

@@ -60,7 +60,7 @@ struct NotificationPermissionStepTests {
       ("authorized", "none", "choose Banners or Alerts"),
       ("provisional", "banner", "choose Banners or Alerts"),
       ("denied", "none", "notifications: refused"),
-      ("not_determined", "none", "notifications: not asked yet"),
+      ("not_determined", "none", "macOS did not record an answer"),
     ]
     for (authorization, style, expected) in cases {
       let rig = try Rig()
