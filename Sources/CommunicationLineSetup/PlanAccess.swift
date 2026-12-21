@@ -11,7 +11,11 @@ struct PlanAccess {
       switch read.target {
       case .agent(let agent): targets = [agent]
       case .group(let group):
-        targets = answers.groups.first { $0.name == group }?.agents.map(\.name) ?? []
+        // The grant is on the family: everyone in it now, and whoever joins it.
+        targets =
+          ["family " + group]
+          + existing.members.filter { $0.family == group }.map { $0.family + "/" + $0.name }
+          + (answers.groups.first { $0.name == group }?.agents.map(\.name) ?? [])
       }
       all += targets.filter { $0 != read.reader }.map {
         .init(kind: .grant, who: read.reader, whose: $0, source: "reads[\(index)]")

@@ -97,7 +97,8 @@ only in `commands_for_you`.
 | `answers_sha256` | the hash of the answers file |
 | `discover` | `platform`, the state of `commline`, `master_sha256` (or `absent`) |
 | `steps` | `id`, `program`, `arguments` and `writes` (`path` and `before`: the hash of the file now, or `absent`). `<principal:name>` and `<token:name>` are filled by the run |
-| `access` | `kind` (`grant`, `send_rule`, `mailbox_reader`; an enabled principal already in a group is a `send_rule` to it), `who`, `whose`, `source`: a field of the answers, or `existing` for a right that is there already and reaches a new agent |
+| `access` | `kind` (`grant`, `send_rule`, `mailbox_reader`; an enabled principal already in a group is a `send_rule` to it). A read of a group is listed as the family itself, each
+enabled principal already in it and each new agent; a note says that agents who join later are read too, `who`, `whose`, `source`: a field of the answers, or `existing` for a right that is there already and reaches a new agent |
 | `notes` | what the person should know before agreeing |
 | `commands_for_you` | the one command the person runs, `commline setup apply --plan <file>`. This version of commline does not have `setup apply` yet |
 | `plan_sha256` | SHA-256 of the document without this field and without `commands_for_you`, keys sorted, no spaces |

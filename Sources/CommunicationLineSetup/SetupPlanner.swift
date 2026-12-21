@@ -45,6 +45,11 @@ public struct SetupPlanner {
       notes.append(
         "No observer token is set up, so mail-wake and mail-status see less of commline mail.")
     }
+    for case .group(let group) in answers.reads.map(\.target) {
+      notes.append(
+        "A read of group \(group) is a grant on the whole family: agents that join it later are read "
+          + "too.")
+    }
     notes += agents.filter { $0.client != .claudeCode }.map {
       "\($0.name): no mail command is written for \($0.client.rawValue)."
     }
