@@ -105,6 +105,15 @@ public struct SetupPlan: Equatable, Sendable {
     public let program: String
     public let arguments: [String]
     public let writes: [Write]
+    /// The folders the step may add files to whose names are not known before it runs.
+    public let createsIn: [String]
+
+    public init(program: String, arguments: [String], writes: [Write], createsIn: [String] = []) {
+      self.program = program
+      self.arguments = arguments
+      self.writes = writes
+      self.createsIn = createsIn
+    }
   }
 
   public struct Access: Equatable, Hashable, Sendable {
@@ -128,6 +137,8 @@ public struct SetupPlan: Equatable, Sendable {
     }
   }
 
+  /// The text of the answers file, from which the plan can be made again.
+  public let answers: String
   public let answersSHA256: String
   public let platform: PlatformFinding
   public let commline: CommlineFinding.State

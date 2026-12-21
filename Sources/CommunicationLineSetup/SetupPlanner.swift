@@ -24,7 +24,7 @@ public struct SetupPlanner {
       discovery.mailKit.master == .absent
       ? nil : PlanSteps.hex(try files.contents(of: master, limit: 1 << 20))
     return SetupPlan(
-      answersSHA256: PlanSteps.hex(data), platform: discovery.platform,
+      answers: "", answersSHA256: PlanSteps.hex(data), platform: discovery.platform,
       commline: discovery.commline.state, masterSHA256: masterHash,
       steps: try PlanSteps(home: home, discovery: discovery, files: files)
         .steps(answers, seats: seats),
