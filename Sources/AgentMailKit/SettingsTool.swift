@@ -7,7 +7,8 @@ enum SettingsTool {
     _ arguments: [String], environment: [String: String], dependencies: KitDependencies
   ) async throws -> KitResult {
     // Options that take a value are skipped with their value to find the subcommand.
-    let valued = AddAgentTool.valued.union(["--settings-dir", "--channel-timeout"])
+    let valued = AddAgentTool.valued.union(ApplyTool.valued)
+      .union(["--settings-dir", "--channel-timeout"])
     var index = 0
     var subcommandIndex: Int?
     while index < arguments.count {
@@ -23,7 +24,8 @@ enum SettingsTool {
     }
     guard let subcommandIndex else {
       throw KitUsage(
-        "a subcommand is needed: init, generate, mark-facade, contact, add-agent or remove-agent")
+        "a subcommand is needed: init, generate, mark-facade, contact, add-agent, remove-agent "
+          + "or apply")
     }
     let subcommand = arguments[subcommandIndex]
     var rest = arguments
@@ -38,6 +40,9 @@ enum SettingsTool {
         rest, environment: environment, valued: AddAgentTool.valued,
         boolean: AddAgentTool.boolean)
       return try await AddAgentTool.run(options, dependencies: dependencies)
+    case "apply":
+      let options = try KitArguments.parse(rest, environment: environment, valued: ApplyTool.valued)
+      return try await ApplyTool.run(options, dependencies: dependencies)
     case "remove-agent":
       let options = try KitArguments.parse(
         rest, environment: environment, boolean: RemoveAgentTool.boolean)

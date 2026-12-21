@@ -36,7 +36,7 @@ extension SystemHostCommands {
   }
 
   /// The rights the store holds, with the name of each principal in place of its id.
-  private func held(by layout: HostLayout, token: String) throws -> ExistingAccess {
+  func held(by layout: HostLayout, token: String) throws -> ExistingAccess {
     let service = connect(layout.socketURL.path)
     func list(_ operation: String, _ key: String) throws -> [[String: WireValue]] {
       let response = try service.exchange(WireRequest(token: token, operation: operation))

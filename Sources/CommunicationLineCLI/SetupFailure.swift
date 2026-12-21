@@ -16,6 +16,28 @@ enum SetupFailure {
     return failure
   }
 
+  static func plan(_ invalid: PlanInvalid, file: String) -> CommandFailure {
+    applyFailure(.answersRefused, "plan_invalid", invalid.reason, file)
+  }
+
+  static func refused(_ refusal: ApplyRefused, file: String) -> CommandFailure {
+    applyFailure(.applyRefused, refusal.code, refusal.reason + "; nothing was changed", file)
+  }
+
+  static func incomplete(_ failure: ApplyIncomplete, file: String) -> CommandFailure {
+    applyFailure(.applyIncomplete, "step_failed", failure.reason, file)
+  }
+
+  private static func applyFailure(
+    _ code: CLIErrorCode, _ reason: String, _ detail: String, _ file: String
+  ) -> CommandFailure {
+    let message = "\(file): \(detail)"
+    var failure = CommandFailure(
+      code, message, text: ["commline: setup apply: \(reason): \(Renderer.escaped(message))"])
+    failure.fields = ["reason": .string(reason), "file": .string(file)]
+    return failure
+  }
+
   static func checks(_ refused: PlanRefused) -> CommandFailure {
     var failure = CommandFailure(
       .planChecksFailed, "\(refused.failures.count) check(s) failed",

@@ -17,6 +17,11 @@ last release.
 - **`commline setup plan`** turns the answers of a setup into a plan: the commands, the files they write, and every
   new right to read or to send. It changes nothing but the plan file. New exit statuses 13 (`answers_refused`) and
   14 (`plan_checks_failed`). See [setup](setup.md#setup-plan).
+- **`commline setup apply --plan <file>`** runs a plan in your terminal. It makes the plan again from its answers, shows
+  every step, right and file, asks once, and runs only that. The mail steps run through the new
+  `mail-settings apply`, which asks once more. A run that stopped goes on when the command is run again. In this
+  version plans for the file channel run; a plan with commline agents is refused. New exit statuses 15
+  (`apply_refused`) and 16 (`apply_incomplete`). See [setup](setup.md#setup-apply).
 - **`mail-settings init`, `add-agent` and `remove-agent`** make the settings file and put agents into it, so no
   JSON is written by hand. `add-agent` looks before it writes; `remove-agent` does not remove an agent whose mail
   waits, and leaves its files. See [the switch kit](agent-mail/kit.md#mail-settings-init).

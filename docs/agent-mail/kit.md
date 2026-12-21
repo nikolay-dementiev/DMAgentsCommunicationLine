@@ -269,6 +269,22 @@ The same name with the same values is `unchanged`. Refusals: `agent_exists`, `ag
 | `written` | array | The paths written, or that would be written |
 | `refusal` | object or null | `code` and `message` when refused |
 
+## mail-settings apply
+
+```
+mail-settings apply --plan <file> --plan-sha256 <hash> [--json]
+```
+
+Runs the mail steps of a plan of [`commline setup plan`](../setup.md) on one question. It takes only the file whose
+bytes hash to `--plan-sha256`, and from it only `init` and `add-agent` with the options setup writes, for the settings
+folder in use. Any other step, option or listed file is refused (`plan_invalid`), as is a file that changed since the
+plan was made (`file_changed`). Each agent is rehearsed first where its mailbox is there, so that a refusal comes before
+the question. The question names, for each agent, its mailbox, its role and who else reads that file, read from the
+master. An agent that is already there as planned is left alone, so a second run finishes an interrupted one.
+
+Exit 0 when done or nothing is left to do, 3 when refused and nothing was changed, 1 when an agent failed after another
+was added. `--json` prints `added`, `unchanged` and, on a failure, `failed` with its `name` and `code`.
+
 ## mail-settings remove-agent
 
 ```

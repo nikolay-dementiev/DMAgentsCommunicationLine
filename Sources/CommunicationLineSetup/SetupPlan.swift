@@ -99,12 +99,26 @@ public struct SetupPlan: Equatable, Sendable {
     public let path: String
     /// The hash of the file as it is now; nil when there is none.
     public let before: String?
+
+    public init(path: String, before: String?) {
+      self.path = path
+      self.before = before
+    }
   }
 
   public struct Step: Equatable, Sendable {
     public let program: String
     public let arguments: [String]
     public let writes: [Write]
+    /// The folders the step may add files to whose names are not known before it runs.
+    public let createsIn: [String]
+
+    public init(program: String, arguments: [String], writes: [Write], createsIn: [String] = []) {
+      self.program = program
+      self.arguments = arguments
+      self.writes = writes
+      self.createsIn = createsIn
+    }
   }
 
   public struct Access: Equatable, Hashable, Sendable {
@@ -128,6 +142,8 @@ public struct SetupPlan: Equatable, Sendable {
     }
   }
 
+  /// The text of the answers file, from which the plan can be made again.
+  public let answers: String
   public let answersSHA256: String
   public let platform: PlatformFinding
   public let commline: CommlineFinding.State

@@ -30,6 +30,10 @@ public enum CommandExitStatus: Int32, Sendable, CaseIterable {
   case answersRefused = 13
   /// `setup plan` found that this machine cannot take the answers. Every failed check is listed.
   case planChecksFailed = 14
+  /// `setup apply` ran nothing.
+  case applyRefused = 15
+  /// `setup apply` stopped part of the way; run it again to go on.
+  case applyIncomplete = 16
 
   /// The status of a failure of the given class. Never `success`.
   public init(failureClass: WireErrorClass) {
@@ -62,7 +66,9 @@ extension CommandExitStatus {
     case .tokenInput: return "the token could not be read from the file or standard input"
     case .notInstalled: return "wait --until-mail found no store folder: not installed here"
     case .filesDiffer: return "agent check found a file that differs, is missing or cannot be read"
-    case .answersRefused: return "setup plan refused the answers file"
+    case .answersRefused: return "setup refused its answers or plan file"
+    case .applyRefused: return "setup apply changed nothing"
+    case .applyIncomplete: return "setup apply stopped part of the way"
     case .planChecksFailed: return "setup plan: this machine did not pass a check"
     }
   }
@@ -87,6 +93,8 @@ extension CommandExitStatus {
     case .notInstalled: return "not_installed"
     case .filesDiffer: return "files_differ"
     case .answersRefused: return "answers_refused"
+    case .applyRefused: return "apply_refused"
+    case .applyIncomplete: return "apply_incomplete"
     case .planChecksFailed: return "plan_checks_failed"
     }
   }

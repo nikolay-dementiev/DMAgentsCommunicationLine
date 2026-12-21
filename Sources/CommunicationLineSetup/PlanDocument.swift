@@ -18,6 +18,7 @@ extension SetupPlan {
   private var body: [String: WireValue] {
     [
       "version": .integer(1),
+      "answers": .string(answers),
       "answers_sha256": .string(answersSHA256),
       "discover": .object([
         "platform": .object([
@@ -43,6 +44,7 @@ extension SetupPlan {
     .object([
       "id": .string("step-\(number)"), "program": .string(step.program),
       "arguments": .array(step.arguments.map { .string($0) }),
+      "creates_in": .array(step.createsIn.map { .string($0) }),
       "writes": .array(
         step.writes.map {
           .object(["path": .string($0.path), "before": .string($0.before ?? "absent")])

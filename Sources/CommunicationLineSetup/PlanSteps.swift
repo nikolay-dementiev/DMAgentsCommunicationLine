@@ -16,8 +16,10 @@ struct PlanSteps {
   private var master: String { discovery.mailKit.masterPath }
 
   private var settings: [String] {
-    ["--settings-dir", (master as NSString).deletingLastPathComponent]
+    ["--settings-dir", settingsFolder]
   }
+
+  private var settingsFolder: String { (master as NSString).deletingLastPathComponent }
 
   func steps(_ answers: SetupAnswers, seats: MailboxSeats) throws -> [SetupPlan.Step] {
     var steps = try install(answers)
@@ -28,7 +30,9 @@ struct PlanSteps {
     for (group, agent) in onCommline { steps.append(try add(agent, group: group)) }
     steps += rights(answers)
     if discovery.mailKit.master == .absent {
-      steps.append(try step("mail-settings", ["init"] + settings, writes: [master]))
+      steps.append(
+        try step(
+          "mail-settings", ["init"] + settings, writes: [master], createsIn: [settingsFolder]))
     }
     for box in seats.boxes {
       for (index, seat) in box.seats.enumerated() {
@@ -39,8 +43,13 @@ struct PlanSteps {
           ] + seated(seat.agent.name)
         let creates = box.creates && index == 0
         if creates { arguments.append("--create-mailbox") }
+        var folders = [settingsFolder]
+        if creates { folders.append((box.path as NSString).deletingLastPathComponent) }
         steps.append(
-          try step("mail-settings", arguments, writes: creates ? [master, box.path] : [master]))
+          try step(
+            "mail-settings", arguments,
+            writes: [master, script(seat.agent.name)] + (creates ? [box.path] : []),
+            createsIn: folders))
       }
     }
     for (group, agent) in onCommline {
@@ -50,9 +59,15 @@ struct PlanSteps {
           [
             "add-agent", agent.name, "--family", group, "--principal", "<principal:\(agent.name)>",
             "--token-file", "<token:\(agent.name)>", "--store", layout.storeFolder.path,
-          ] + seated(agent.name), writes: [master]))
+          ] + seated(agent.name), writes: [master, script(agent.name)],
+          createsIn: [settingsFolder]))
     }
     return steps
+  }
+
+  /// The script `add-agent` writes for an agent.
+  private func script(_ name: String) -> String {
+    settingsFolder + "/agents_settings_\(name).sh"
   }
 
   /// Where the read position of an agent is kept, and which master it goes into.
@@ -68,7 +83,8 @@ struct PlanSteps {
     let manifest = mailOnly ? MailLayout(home: home).manifestURL : layout.manifestURL
     let writes = mailOnly ? [manifest.path] : [manifest.path, layout.plistURL.path]
     let arguments = ["install"] + (mailOnly ? ["--mail-only"] : []) + ["--home", home.path]
-    return [try step("commline", arguments, writes: writes)]
+    let folder = mailOnly ? MailLayout(home: home).folder : layout.supportFolder
+    return [try step("commline", arguments, writes: writes, createsIn: [folder.path])]
   }
 
   private func add(_ agent: SetupAnswers.Agent, group: String) throws -> SetupPlan.Step {
@@ -81,8 +97,10 @@ struct PlanSteps {
     if agent.client == .claudeCode {
       arguments += ["--client", "claude-code"]
       writes.append(AgentSetup.commandFile(named: agent.name, in: layout).path)
+      // The manifest lists the command file.
+      writes.append(layout.manifestURL.path)
     }
-    return try step("commline", arguments, writes: writes)
+    return try step("commline", arguments, writes: writes, createsIn: [layout.storeFolder.path])
   }
 
   private func rights(_ answers: SetupAnswers) -> [SetupPlan.Step] {
@@ -96,12 +114,16 @@ struct PlanSteps {
     }
     let rules = answers.sendsAcross.map { ["rule", "add", $0.fromGroup, $0.toGroup] }
     let store = ["--store", layout.storeFolder.path]
-    return (grants + rules).map { .init(program: "commline", arguments: $0 + store, writes: []) }
+    return (grants + rules).map {
+      .init(
+        program: "commline", arguments: $0 + store, writes: [],
+        createsIn: [layout.storeFolder.path])
+    }
   }
 
   /// Apply refuses when a file is no longer as it was, so its hash goes into the plan.
   private func step(
-    _ program: String, _ arguments: [String], writes: [String]
+    _ program: String, _ arguments: [String], writes: [String], createsIn: [String]
   ) throws -> SetupPlan.Step {
     let writes = try writes.map { path in
       var before: String?
@@ -110,7 +132,7 @@ struct PlanSteps {
       }
       return SetupPlan.Write(path: path, before: before)
     }
-    return .init(program: program, arguments: arguments, writes: writes)
+    return .init(program: program, arguments: arguments, writes: writes, createsIn: createsIn)
   }
 
   static func hex(_ data: Data) -> String {

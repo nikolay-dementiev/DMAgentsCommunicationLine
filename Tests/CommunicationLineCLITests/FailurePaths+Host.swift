@@ -94,8 +94,22 @@ extension FailurePath {
             CheckFailure(code: .agentExists, field: "writer", reason: "is there")
           ])))
     }
+    let apply = ["setup", "apply", "--plan", "/p.json"]
+    var refusedApply = FailurePath(
+      name: "apply refused", arguments: apply, status: .applyRefused, code: "apply_refused",
+      text: ["commline: setup apply: declined: /p.json: not confirmed; nothing was changed"])
+    refusedApply.jsonMessage = "/p.json: not confirmed; nothing was changed"
+    refusedApply.host = {
+      FakeHost(result: .failure(ApplyRefused(code: "declined", reason: "not confirmed")))
+    }
+    var stopped = FailurePath(
+      name: "apply stopped", arguments: apply, status: .applyIncomplete,
+      code: "apply_incomplete", text: ["commline: setup apply: step_failed: /p.json: a step failed"]
+    )
+    stopped.jsonMessage = "/p.json: a step failed"
+    stopped.host = { FakeHost(result: .failure(ApplyIncomplete(reason: "a step failed"))) }
     return [
-      refusedAnswers, checks,
+      refusedAnswers, checks, refusedApply, stopped,
       failed(["install"]), failed(["uninstall"]), failed(["owner", "recover"]),
       failed(["agent", "add"], owner + ["--family", "f", "--role", "agent", "--name", "a"]),
       failed(["family", "migrate"], owner + ["--plan", "/p.json"]), plan,

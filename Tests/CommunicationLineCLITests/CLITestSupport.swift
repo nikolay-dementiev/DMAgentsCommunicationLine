@@ -152,6 +152,10 @@ final class FakeHost: HostCommands, @unchecked Sendable {
     return try result.get()
   }
 
+  func apply(
+    home: String?, planFile: String, ownerToken: (String) throws -> String, asJSON: Bool
+  ) throws -> [String] { try result.get() }
+
   func mailWake(enable: Bool, home: String?) throws -> [String] {
     lock.withLock { mailWakeRecords.append(MailWakeCall(enable: enable, home: home)) }
     return try result.get()
