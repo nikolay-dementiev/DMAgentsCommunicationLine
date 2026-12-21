@@ -16,7 +16,7 @@ struct InstructionFileReader {
       let data = try files.contents(of: path, limit: Self.limit)
       return InstructionFile(
         path: path, scope: scope, bytes: data.count,
-        hasMailBlock: data.range(of: Data(Self.blockMarker.utf8)) != nil)
+        hasMailBlock: data.range(of: Data(Self.blockMarker.utf8)) != nil, inGitRepository: false)
     } catch {
       notes.add(path, "\(error)")
       return nil

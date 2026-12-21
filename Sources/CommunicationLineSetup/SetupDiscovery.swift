@@ -12,7 +12,8 @@ public struct SetupDiscovery {
 
   public init(
     home: URL, userID: UInt32, launchd: any LaunchdControl, system: OperatingSystemVersion,
-    environment: [String: String] = [:], files: any FileProbe = DiskFileProbe()
+    environment: [String: String] = [:], files: any FileProbe = DiskFileProbe(),
+    walkLimit: Int = 10_000
   ) {
     self.environment = environment
     layout = HostLayout(home: home)
@@ -22,7 +23,7 @@ public struct SetupDiscovery {
     self.files = files
   }
 
-  public func run() -> DiscoveryReport {
+  public func run(_ request: DiscoveryRequest = DiscoveryRequest()) -> DiscoveryReport {
     var notes = Notes()
     let commline = commline(&notes)
     let mailKit = MailKitReader(home: layout.home, files: files).read(&notes)
@@ -30,7 +31,7 @@ public struct SetupDiscovery {
       .read(&notes)
     return DiscoveryReport(
       platform: platform, commline: commline, mailKit: mailKit, clients: clients,
-      unknown: notes.unknown)
+      sharedFiles: [], mailboxes: [], truncated: false, unknown: notes.unknown)
   }
 
   private var platform: PlatformFinding {

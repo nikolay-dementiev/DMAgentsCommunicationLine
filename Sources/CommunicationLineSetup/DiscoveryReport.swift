@@ -1,3 +1,5 @@
+import Foundation
+
 /// Something that was found but could not be understood, with the reason. A thing listed here is
 /// never reported as absent.
 public struct UnknownFinding: Equatable, Sendable {
@@ -69,6 +71,7 @@ public struct InstructionFile: Equatable, Sendable {
   public let scope: Scope
   public let bytes: Int
   public let hasMailBlock: Bool
+  public let inGitRepository: Bool
 }
 
 public struct ClientFinding: Equatable, Sendable {
@@ -82,6 +85,33 @@ public struct ClientFinding: Equatable, Sendable {
   public let files: [InstructionFile]
 }
 
+public struct MailboxFinding: Equatable, Sendable {
+  public enum Format: String, Sendable {
+    case supported, unsupported
+    case supportedWithUnparsed = "supported_with_unparsed"
+  }
+
+  public let path: String
+  public let format: Format
+  /// Why the format is unsupported; nil otherwise.
+  public let reason: String?
+  public let addresses: [String]
+  public let entries: Int
+  /// The agents of the mail master that use this file.
+  public let agents: [String]
+}
+
+/// What `setup discover` was asked to look at, besides the home.
+public struct DiscoveryRequest: Sendable {
+  public let projects: [URL]
+  public let mailboxes: [URL]
+
+  public init(projects: [URL] = [], mailboxes: [URL] = []) {
+    self.projects = projects
+    self.mailboxes = mailboxes
+  }
+}
+
 /// What `setup discover` found, version 1.
 public struct DiscoveryReport: Equatable, Sendable {
   public static let version = 1
@@ -90,5 +120,10 @@ public struct DiscoveryReport: Equatable, Sendable {
   public let commline: CommlineFinding
   public let mailKit: MailKitFinding
   public let clients: [ClientFinding]
+  /// Project instruction files that several clients read, so they belong to none.
+  public let sharedFiles: [InstructionFile]
+  public let mailboxes: [MailboxFinding]
+  /// True when a bound stopped the walk, so that not found does not mean not there.
+  public let truncated: Bool
   public let unknown: [UnknownFinding]
 }
