@@ -50,7 +50,11 @@ private final class Runner: ApplyRunner {
     try fixture.write("", to: layout.binFolder.appendingPathComponent("mail-settings"), mode: 0o700)
   }
 
-  func mailSettings(planFile: String, sha256: String, settingsFolder: String) throws -> Int32 {
+  func installService() throws { calls.append("install-service") }
+
+  func mailSettings(
+    planFile: String, sha256: String, settingsFolder: String, bindings: [String]
+  ) throws -> Int32 {
     calls.append("mail")
     journalAtCall.append(try journal())
     guard mailStatus == 0 else { return mailStatus }
@@ -75,7 +79,7 @@ private struct World {
   let runner: Runner
   let planData: Data
 
-  init(channel: String = "file", installed: Bool = false) throws {
+  init(installed: Bool = false) throws {
     fixture = try SetupFixture()
     runner = Runner(fixture)
     if installed {
@@ -85,9 +89,9 @@ private struct World {
         "", to: layout.binFolder.appendingPathComponent("mail-settings"), mode: 0o700)
     }
     let folder = fixture.root.appendingPathComponent("boxes").path
-    let extra = channel == "file" ? #","mailbox_folder":""# + folder + #"""# : ""
+    let extra = #","mailbox_folder":""# + folder + #"""#
     let data = Data(
-      (#"{"version":1,"channel":""# + channel + #"","groups":[{"name":"demo","agents":["#
+      (#"{"version":1,"channel":"file","groups":[{"name":"demo","agents":["#
         + #"{"name":"writer","client":"claude-code","folder":"/tmp/p"},"#
         + #"{"name":"reader","client":"claude-code","folder":"/tmp/p"}]}]"# + extra + "}").utf8)
     let plan = try SetupPlanner(home: fixture.home, discovery: Self.discover(fixture, []))
@@ -108,7 +112,9 @@ private struct World {
   func apply(_ prompt: Prompt, data: Data? = nil) throws -> SetupApply.Outcome {
     let fixture = fixture
     return try SetupApply(
-      home: fixture.home, prompt: prompt, runner: runner, clean: { $0 },
+      home: fixture.home, prompt: prompt, runner: runner,
+      connect: { _ in fatalError("a plan for files asks the service nothing") },
+      ownerToken: { "" }, clean: { $0 },
       discover: { Self.discover(fixture, $0) }, existing: { _ in ExistingAccess() }
     ).run(data ?? planData, path: "/tmp/plan.json")
   }
@@ -317,14 +323,6 @@ struct SetupApplyTests {
       to: world.fixture.home.appendingPathComponent(".config/agent-mail/agents_settings.json"))
 
     #expect(world.code(Prompt("y")) == "plan_changed", "a master appeared")
-  }
-
-  @Test func test_stepsThisVersionDoesNotRun_areRefused() throws {
-    let world = try World(channel: "commline")
-    let prompt = Prompt("y")
-
-    #expect(world.code(prompt) == "not_supported_yet", "agents on commline")
-    #expect(prompt.asked.isEmpty && world.runner.calls.isEmpty, "nothing")
   }
 
   @Test func test_aRunThatStopped_isContinued() throws {
