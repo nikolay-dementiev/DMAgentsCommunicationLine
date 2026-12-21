@@ -51,13 +51,13 @@ private final class Rig {
 
   /// Puts a request in the folder, runs once and returns the answer.
   func answer(
-    kind: NotifierRequest.Kind = .post, title: String = "ann has 2 unhandled mails",
+    title: String = "ann has 2 unhandled mails",
     createdAtMs: Int64 = 100_000
   ) async throws -> NotifierOutcome? {
     let id = UUID()
     try folder.write(
       NotifierRequest(
-        kind: kind, createdAtMs: createdAtMs, title: title,
+        createdAtMs: createdAtMs, title: title,
         countsTitle: "Mail waits for 1 agent", body: "b", id: "agent.k", thread: "commline",
         agents: []), to: ExchangeFolder.requestName(id))
     let handled = try await run.handleRequest()
@@ -132,14 +132,13 @@ struct NotifierRunTests {
     #expect(rig.center.posted.isEmpty, "and nothing is posted")
   }
 
-  @Test func test_ask_asksOnce_answersWithThePermission_andKeepsIt() async throws {
+  @Test func test_askPermission_asksOnce_andKeepsTheAnswer() async throws {
     let rig = try Rig()
     rig.center.permission.authorization = .notDetermined
 
-    let outcome = try await rig.answer(kind: .ask)
+    try await rig.run.askPermission()
 
     #expect(rig.center.asked == 1, "asked")
-    #expect(outcome == .shown, "allowed on screen now")
     let kept = try rig.folder.read(NotificationPermission.self, from: ExchangeFolder.settingsName)
     #expect(kept.authorization == .authorized, "status reads this")
     #expect(kept.readAtMs == 100_000, "with the time it was read")

@@ -16,7 +16,7 @@ private final class Home {
 }
 
 private let request = NotifierRequest(
-  kind: .post, createdAtMs: 1_000, title: "ann has 1 unhandled mail",
+  createdAtMs: 1_000, title: "ann has 1 unhandled mail",
   countsTitle: "Mail waits for 1 agent", body: "b", id: "agent.k", thread: "commline",
   agents: [WaitingAgent(name: "ann", family: "shop", count: 1, sinceMs: 500)])
 
