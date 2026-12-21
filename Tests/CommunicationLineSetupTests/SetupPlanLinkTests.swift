@@ -40,7 +40,8 @@ struct SetupPlanLinkTests {
 
     let note = try #require(made.notes.first { $0.hasPrefix("Instruction file of writer:") })
     #expect(note.contains(why), "the reason, before anything is applied")
-    #expect(note.contains("--links-only"), "and the way out")
+    #expect(note.contains("before `setup apply`"), "and when to see to it")
+    #expect(!note.contains("--links-only"), "there is no second plan")
     #expect(made.links.map(\.agent) == ["writer"], "the link stays in the plan")
   }
 
@@ -58,7 +59,7 @@ struct SetupPlanLinkTests {
     #expect(saved.differences(from: again) == [], "apply does not touch the file")
   }
 
-  @Test func test_thePlan_namesEachInstructionFileAndHowItIsNow() throws {
+  @Test func test_thePlan_namesEachInstructionFile_andNotItsBytes() throws {
     let fixture = try SetupFixture()
     let there = fixture.home.appendingPathComponent("work/CLAUDE.local.md")
     let absent = fixture.home.appendingPathComponent("work/reader.md")
@@ -70,14 +71,15 @@ struct SetupPlanLinkTests {
       made.links.map(\.path) == [there, absent].map(\.standardizedFileURL.path),
       "one per agent that names a file")
     #expect(made.links.map(\.agent) == ["writer", "reader"], "and whose it is")
-    #expect(made.links.first?.before?.count == 64, "the bytes that are there now")
-    #expect(made.links.last?.before == nil, "there is no file yet")
     guard case .object(let document) = made.jsonValue, case .array(let links)? = document["links"]
     else {
       Issue.record("the plan document lists its links")
       return
     }
-    #expect(links.count == 2, "both are in the document")
+    let keys = links.map { if case .object(let link) = $0 { link.keys.sorted() } else { [] } }
+    #expect(
+      keys == [["agent", "kind", "path"], ["agent", "kind", "path"]],
+      "link reads the file when it shows it, so the plan holds no hash of it")
   }
 
   @Test func test_anAgentWithoutAnInstructionFile_hasNoLink() throws {
@@ -97,20 +99,6 @@ struct SetupPlanLinkTests {
     }
 
     #expect(refused?.failures.map(\.code) == [.instructionFileShared], "one file, one section")
-  }
-
-  @Test func test_applyComparesAPlan_withoutTheHashesOfInstructionFiles() throws {
-    let fixture = try SetupFixture()
-    let file = fixture.home.appendingPathComponent("work/CLAUDE.local.md")
-    let text = answers(file.path, nil)
-    let approved = try plan(text, in: fixture)
-    let saved = try SavedPlan(try WireCoding.encode(approved.jsonValue))
-    try fixture.write("written after the plan\n", to: file)
-
-    let again = try plan(text, in: fixture)
-
-    #expect(again.links.first?.before != nil, "the file is there now")
-    #expect(saved.differences(from: again) == [], "apply does not touch the file")
   }
 
   @Test func test_aPlanFileThatDoesNotHashToItsName_isStillNamed() throws {
