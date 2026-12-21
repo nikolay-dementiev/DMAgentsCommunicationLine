@@ -21,13 +21,17 @@ struct MailBlockTests {
     #expect(text.contains("`ack <key>`"), "and how mail is closed")
   }
 
-  @Test(arguments: [
-    (nil, ""), ("", ""), ("notes\n", "\n"), ("notes", "\n\n"), ("notes\n\n", "\n"),
-  ] as [(String?, String)])
+  @Test(
+    arguments: [
+      (nil, ""), ("", ""), ("notes\n", "\n"), ("notes", "\n\n"), ("notes\n\n", ""),
+      ("notes\r\n\r\n", ""),
+    ] as [(String?, String)])
   func test_theAddition_keepsEveryOldByteAndSetsTheBlockApart(old: String?, before: String) throws {
     let added = try #require(MailBlock.addition(of: block, to: old.map { Data($0.utf8) }))
 
-    #expect(String(decoding: added, as: UTF8.self) == before + block + "\n", "only ours")
+    let ending = old?.utf8.contains(UInt8(ascii: "\r")) == true ? "\r\n" : "\n"
+    let ours = (before + block + "\n").replacingOccurrences(of: "\n", with: ending)
+    #expect(String(decoding: added, as: UTF8.self) == ours, "only ours")
   }
 
   @Test func test_aFileWithCarriageReturns_getsTheBlockWithThem() throws {
