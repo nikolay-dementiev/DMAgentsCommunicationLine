@@ -11,6 +11,7 @@ struct ApplyPlan {
     let mailbox: String
     let role: String
     let createsMailbox: Bool
+    let stateDir: String
     /// The command line without the subcommand, as `add-agent` reads it.
     let arguments: [String]
   }
@@ -90,12 +91,13 @@ struct ApplyPlan {
       initializes = true
     } else if command == "add-agent", let name, !name.hasPrefix("-"),
       let family = values["--family"], let mailbox = values["--mailbox"],
-      let role = values["--role"], values["--state-dir"] != nil
+      let role = values["--role"], let stateDir = values["--state-dir"]
     {
       index = adds.count
       adds.append(
         Add(
           name: name, family: family, mailbox: mailbox, role: role, createsMailbox: creates,
+          stateDir: stateDir,
           arguments: Array(arguments.dropFirst())))
       expected.insert(
         "\(values["--settings-dir"] ?? folder)/agents_settings_\(name).sh")

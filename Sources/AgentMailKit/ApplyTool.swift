@@ -37,16 +37,23 @@ enum ApplyTool {
           code: "no_terminal", message: "this tool needs a terminal: run it yourself")
       }
       let question = screen(path, plan: plan, pending: pending, master: master, options: options)
+      let shown = try masterBytes(options)
       let answer = dependencies.terminal.ask(question)?.lowercased()
       guard answer == "y" || answer == "yes" else {
         throw KitFailure(code: "declined", message: "not confirmed")
       }
+      // What the person agreed to is what was on the screen, not what came while they read.
+      guard try masterBytes(options) == shown else {
+        throw KitFailure(code: "file_changed", message: "the master changed during the question")
+      }
+      try checkFiles(plan, pending: pending, started: !present.isEmpty, master: master)
       if initializes {
         let made = try InitTool.run(options, dependencies: dependencies)
         guard made.status == KitExit.done.rawValue else { return made }
       }
       return await add(
-        plan, pending: pending, unchanged: unchanged, options: options, dependencies: dependencies)
+        plan, pending: pending, unchanged: unchanged, initialized: initializes, options: options,
+        dependencies: dependencies)
     } catch let refusal as KitFailure {
       return KitRender.failure(
         code: refusal.code, message: refusal.message, json: options.json, status: .refused)
@@ -64,9 +71,15 @@ enum ApplyTool {
     return try store.load().file
   }
 
+  private static func masterBytes(_ options: KitArguments) throws -> Data? {
+    let path = "\(options.settingsDir)/\(MasterStore.masterName)"
+    return try NoFollow.exists(path) ? try NoFollow.readData(path) : nil
+  }
+
   private static func isThere(_ add: ApplyPlan.Add, in master: MasterFile?) -> Bool {
     guard let agent = master?.agents[add.name], let file = agent.file else { return false }
-    return agent.family == add.family && file.role == add.role
+    return agent.family == add.family && file.role == add.role && agent.mode == .file
+      && agent.commline == nil && AgentOwnership.samePath(agent.stateDir, add.stateDir)
       && AgentOwnership.samePath(file.mailbox, add.mailbox)
   }
 
@@ -103,28 +116,6 @@ enum ApplyTool {
     }
   }
 
-  private static func screen(
-    _ path: String, plan: ApplyPlan, pending: [Int], master: MasterFile?, options: KitArguments
-  ) -> String {
-    var lines = ["Plan \(path)", "Agents to add to the mail settings (\(options.settingsDir)):"]
-    for add in pending.map({ plan.adds[$0] }) {
-      let there = (master?.agents.values ?? [:].values).filter { agent in
-        agent.file.map { AgentOwnership.samePath($0.mailbox, add.mailbox) } ?? false
-      }.map(\.name)
-      let coming = pending.map { plan.adds[$0] }.filter {
-        $0.name != add.name && AgentOwnership.samePath($0.mailbox, add.mailbox)
-      }.map(\.name)
-      let readers = Set(there + coming).subtracting([add.name]).sorted()
-      lines.append(
-        "  \(add.name) (family \(add.family)): mailbox \(add.mailbox), role \(add.role); "
-          + (readers.isEmpty
-            ? "no one else reads the file"
-            : "the file is also read by: \(readers.joined(separator: ", "))"))
-      if add.createsMailbox { lines.append("    new file: \(add.mailbox)") }
-    }
-    return lines.joined(separator: "\n") + "\nAdd them? [y/N] "
-  }
-
   // MARK: - The run
 
   private static func addAgent(
@@ -149,8 +140,8 @@ enum ApplyTool {
   }
 
   private static func add(
-    _ plan: ApplyPlan, pending: [Int], unchanged: [String], options: KitArguments,
-    dependencies: KitDependencies
+    _ plan: ApplyPlan, pending: [Int], unchanged: [String], initialized: Bool,
+    options: KitArguments, dependencies: KitDependencies
   ) async -> KitResult {
     var added: [String] = []
     for add in pending.map({ plan.adds[$0] }) {
@@ -166,7 +157,8 @@ enum ApplyTool {
       }
       if let failure {
         return report(
-          options, added: added, unchanged: unchanged, failed: (add.name, failure))
+          options, added: added, unchanged: unchanged, failed: (add.name, failure),
+          changed: initialized || !added.isEmpty)
       }
       added.append(add.name)
     }
@@ -175,10 +167,10 @@ enum ApplyTool {
 
   private static func report(
     _ options: KitArguments, added: [String], unchanged: [String],
-    failed: (name: String, failure: KitFailure)? = nil
+    failed: (name: String, failure: KitFailure)? = nil, changed: Bool = false
   ) -> KitResult {
-    // Status 3 says nothing was changed, so a failure after an addition is status 1.
-    let status: KitExit = failed == nil ? .done : added.isEmpty ? .refused : .failed
+    // Status 3 says nothing was changed, so a failure after a change is status 1.
+    let status: KitExit = failed == nil ? .done : changed ? .failed : .refused
     let problem = failed.map { "\($0.failure.code): \($0.name): \($0.failure.message)\n" } ?? ""
     if options.json {
       var fields: [String: Any] = ["added": added, "unchanged": unchanged]

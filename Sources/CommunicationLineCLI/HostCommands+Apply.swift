@@ -74,7 +74,10 @@ extension SystemHostCommands {
     // The token is read inside the closure and lives only as long as the three questions.
     let outcome = try withoutActuallyEscaping(ownerToken) { ownerToken in
       try SetupApply(
-        home: layout.home, prompt: Person(isInteractive: interactive, answer: askPerson),
+        home: layout.home,
+        otherHome: layout.home.standardizedFileURL.path
+          != self.layout(for: nil).home.standardizedFileURL.path,
+        prompt: Person(isInteractive: interactive, answer: askPerson),
         runner: runner, clean: { Renderer.escaped($0) },
         discover: { discovery(home: home, projects: [], mailboxes: $0) },
         existing: { report in

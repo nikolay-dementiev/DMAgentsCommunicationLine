@@ -41,6 +41,7 @@ public struct SetupApply {
   private static let kitRefused: Int32 = 3
 
   private let home: URL
+  private let otherHome: Bool
   private let prompt: any ConsentPrompt
   private let runner: any ApplyRunner
   private let clean: (String) -> String
@@ -51,12 +52,13 @@ public struct SetupApply {
   /// `discover` looks at the machine with the mailboxes of the answers; `existing` asks a running
   /// service which rights it holds.
   public init(
-    home: URL, prompt: any ConsentPrompt, runner: any ApplyRunner,
+    home: URL, otherHome: Bool = false, prompt: any ConsentPrompt, runner: any ApplyRunner,
     clean: @escaping (String) -> String,
     discover: @escaping ([String]) -> DiscoveryReport,
     existing: @escaping (DiscoveryReport) throws -> ExistingAccess
   ) {
     self.home = home.standardizedFileURL
+    self.otherHome = otherHome
     self.prompt = prompt
     self.runner = runner
     self.clean = clean
@@ -75,13 +77,14 @@ public struct SetupApply {
       return .alreadyApplied
     }
     let plan = try rebuild(saved, after: earlier)
-    try requireRunnable(plan, done: earlier.done)
+    try requireRunnable(plan)
     guard prompt.isInteractive else {
       throw ApplyRefused(code: "no_terminal", reason: "run it yourself in a terminal")
     }
     let screen = ApplyScreen(
-      home: home, exists: { files.kind(of: $0) != .absent }, clean: clean)
-    let answer = prompt.ask(screen.text(plan, path: path, done: earlier.done))?.lowercased()
+      home: home, otherHome: otherHome, exists: { files.kind(of: $0) != .absent }, clean: clean)
+    let done = finished(saved, earlier)
+    let answer = prompt.ask(screen.text(plan, path: path, done: done))?.lowercased()
     guard answer == "y" || answer == "yes" else {
       throw ApplyRefused(code: "declined", reason: "not confirmed")
     }
@@ -95,6 +98,13 @@ public struct SetupApply {
   }
 
   // MARK: - Before the question
+
+  /// The mail tool is given the whole plan, so its steps are done only when all of them are. A
+  /// record that marks some of them hides none from the screen.
+  private func finished(_ saved: SavedPlan, _ journal: ApplyJournal.State) -> Set<String> {
+    let mail = Set(saved.steps.filter { $0.program == "mail-settings" }.map(\.id))
+    return mail.isSubset(of: journal.done) ? journal.done : journal.done.subtracting(mail)
+  }
 
   private func rebuild(_ saved: SavedPlan, after journal: ApplyJournal.State) throws -> SetupPlan {
     let answers = try SetupAnswers.parse(saved.answers)
@@ -142,7 +152,7 @@ public struct SetupApply {
   }
 
   /// This version runs the mail programs only.
-  private func requireRunnable(_ plan: SetupPlan, done: Set<String>) throws {
+  private func requireRunnable(_ plan: SetupPlan) throws {
     let runs = plan.steps.allSatisfy { step in
       step.program == "mail-settings"
         ? !step.arguments.contains("--principal")
@@ -164,7 +174,8 @@ public struct SetupApply {
   // MARK: - The run
 
   private func execute(_ saved: SavedPlan, data: Data, journal: ApplyJournal) throws {
-    let left = saved.steps.filter { !journal.state.done.contains($0.id) }
+    let done = finished(saved, journal.state)
+    let left = saved.steps.filter { !done.contains($0.id) }
     for step in left where step.program == "commline" {
       try record(journal, [step]) { try runner.installMail() }
     }

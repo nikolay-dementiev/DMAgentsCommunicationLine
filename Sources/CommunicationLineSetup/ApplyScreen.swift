@@ -6,8 +6,15 @@ public struct ApplyScreen {
   private let exists: (String) -> Bool
   private let clean: (String) -> String
 
-  /// `clean` makes a text from the machine safe to print on a terminal.
-  public init(home: URL, exists: @escaping (String) -> Bool, clean: @escaping (String) -> String) {
+  private let otherHome: Bool
+
+  /// `clean` makes a text from the machine safe to print on a terminal. `otherHome` says that
+  /// `home` is not the home folder of the account, so no path is shortened to look like one.
+  public init(
+    home: URL, otherHome: Bool = false, exists: @escaping (String) -> Bool,
+    clean: @escaping (String) -> String
+  ) {
+    self.otherHome = otherHome
     self.home = home.standardizedFileURL.path
     self.exists = exists
     self.clean = clean
@@ -22,6 +29,7 @@ public struct ApplyScreen {
         + (done.isEmpty ? "Nothing has changed yet." : "This continues a run that stopped."),
       "", "This will:",
     ]
+    if otherHome { lines.insert("This works in \(clean(home)), not in your home folder.", at: 1) }
     lines += actions(left).enumerated().map { "  \($0.offset + 1). \($0.element)" }
     lines += rights("Who will be able to do what:", plan.access.filter { $0.source != "existing" })
     lines += rights("Already true today:", plan.access.filter { $0.source == "existing" })
@@ -103,7 +111,9 @@ public struct ApplyScreen {
     for folder in steps.flatMap(\.createsIn) where seen.insert(folder).inserted {
       lines.append("  into \(short(folder))  (more files, named as they are made)")
     }
-    lines.append("  into ~/Library/Application Support/commline/setup  (a record of this run)")
+    lines.append(
+      "  into \(short(home + "/Library/Application Support/commline/setup"))  (a record of this run)"
+    )
     return lines
   }
 
@@ -125,6 +135,6 @@ public struct ApplyScreen {
   }
 
   private func short(_ path: String) -> String {
-    clean(path.hasPrefix(home + "/") ? "~" + path.dropFirst(home.count) : path)
+    clean(!otherHome && path.hasPrefix(home + "/") ? "~" + path.dropFirst(home.count) : path)
   }
 }
