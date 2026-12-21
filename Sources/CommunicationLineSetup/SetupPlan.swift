@@ -69,6 +69,7 @@ public struct CheckFailure: Equatable, Sendable {
     case mailboxNamedTwice = "mailbox_named_twice"
     case commandFileExists = "command_file_exists"
     case instructionFileLinked = "instruction_file_linked"
+    case instructionFileShared = "instruction_file_shared"
     case discoveryTruncated = "discovery_truncated"
     case mailboxFolderNeeded = "mailbox_folder_needed"
     case planFileExists = "plan_file_exists"
@@ -121,6 +122,26 @@ public struct SetupPlan: Equatable, Sendable {
     }
   }
 
+  /// A file of the person that `setup link` adds to. `apply` does not touch it.
+  public struct Link: Equatable, Sendable {
+    public enum Kind: String, Sendable {
+      case instruction
+    }
+
+    public let agent: String
+    public let kind: Kind
+    public let path: String
+    /// The hash of the file as it is now; nil when there is none.
+    public let before: String?
+
+    public init(agent: String, kind: Kind, path: String, before: String?) {
+      self.agent = agent
+      self.kind = kind
+      self.path = path
+      self.before = before
+    }
+  }
+
   public struct Access: Equatable, Hashable, Sendable {
     public enum Kind: String, Sendable {
       case grant
@@ -150,6 +171,7 @@ public struct SetupPlan: Equatable, Sendable {
   /// Nil when there is no mail master.
   public let masterSHA256: String?
   public let steps: [Step]
+  public let links: [Link]
   public let access: [Access]
   public let notes: [String]
   public let commandsForYou: [String]

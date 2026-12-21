@@ -29,6 +29,7 @@ public struct SetupPlanner {
       commline: discovery.commline.state, masterSHA256: masterHash,
       steps: try PlanSteps(home: home, discovery: discovery, files: files)
         .steps(answers, seats: seats),
+      links: [],
       access: PlanAccess(discovery: discovery).access(answers, seats: seats, existing: existing),
       notes: notes(answers, seats: seats),
       commandsForYou: ["commline setup apply --plan \(Self.quoted(planPath))"])
