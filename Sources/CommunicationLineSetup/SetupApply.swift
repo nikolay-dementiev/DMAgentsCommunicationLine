@@ -104,6 +104,8 @@ public struct SetupApply {
     guard answer == "y" || answer == "yes" else {
       throw ApplyRefused(code: "declined", reason: "not confirmed")
     }
+    // The question may have stood for long: what was shown has to be true still.
+    _ = try rebuild(saved, after: earlier)
     let journal = try usingRecord(saved) {
       try ApplyJournal.open(planSHA256: saved.sha256, home: home)
     }
@@ -149,13 +151,24 @@ public struct SetupApply {
   private func rebuild(_ saved: SavedPlan, after journal: ApplyJournal.State) throws -> SetupPlan {
     let answers = try SetupAnswers.parse(saved.answers)
     var report = discover(answers.mailboxes.map(\.path))
+    let installs = saved.steps.filter { $0.arguments.first == "install" }
+    let unfinished = installs.contains { !journal.done.contains($0.id) }
+    // No agent is begun before commline is installed, so no run can have written this.
+    guard
+      !unfinished
+        || !saved.steps.contains(where: {
+          $0.arguments.starts(with: ["agent", "add"]) && journal.started.contains($0.id)
+        })
+    else {
+      throw ApplyRefused(
+        code: "record_unusable",
+        reason: "\(ApplyJournal.url(saved.sha256, home: home).path) says an agent was begun before "
+          + "commline was installed; move it aside to start over")
+    }
     // While the run's own install is half done there is no service to ask: the step repairs it.
     let halfInstalled =
-      saved.commline != "running"
-      && saved.steps.contains {
-        $0.arguments.first == "install" && journal.started.contains($0.id)
-          && !journal.done.contains($0.id)
-      }
+      saved.commline != "running" && unfinished
+      && installs.contains { journal.started.contains($0.id) }
     var held = halfInstalled ? ExistingAccess() : try existing(report)
     var probe = files
     let resumes = !journal.started.isEmpty
