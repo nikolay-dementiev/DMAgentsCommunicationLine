@@ -5,6 +5,10 @@ public enum CLIErrorCode: String, CaseIterable, Sendable {
   case usage
   /// `family migrate` refused its plan file.
   case planRefused = "plan_refused"
+  /// `setup plan` refused its answers file; `reason` says how.
+  case answersRefused = "answers_refused"
+  /// `setup plan` could not make a plan for this machine; `failures` lists why.
+  case planChecksFailed = "plan_checks_failed"
   case tokenInput = "token_input"
   case tokenFileNotCreated = "token_file_not_created"
   /// The credential was issued and its token could not be saved.
@@ -21,6 +25,8 @@ public enum CLIErrorCode: String, CaseIterable, Sendable {
   public var exitStatus: CommandExitStatus {
     switch self {
     case .usage, .planRefused: return .usage
+    case .answersRefused: return .answersRefused
+    case .planChecksFailed: return .planChecksFailed
     case .tokenInput: return .tokenInput
     case .serviceUnreachable: return .unreachable
     case .invalidResponse, .mailIDNotHonoured: return .protocolError

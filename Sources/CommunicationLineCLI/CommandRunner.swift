@@ -1,5 +1,6 @@
 import CommunicationLineDomain
 import CommunicationLineInstall
+import CommunicationLineSetup
 import CommunicationLineWire
 import Foundation
 
@@ -169,6 +170,16 @@ public struct CommandRunner {
           home: invocation.single("home"), projects: invocation.all("projects"),
           mailboxes: invocation.all("mailbox"), asJSON: asJSON)
       }
+    case ["setup", "plan"]:
+      try check(invocation, positionals: [])
+      let answers = try CommandCatalog.required(invocation, "answers")
+      let out = try CommandCatalog.required(invocation, "out")
+      let asJSON = invocation.flags.contains("json")
+      lines = {
+        try host.plan(
+          home: invocation.single("home"), answersFile: answers, planFile: out,
+          ownerToken: { try readToken(invocation) }, asJSON: asJSON)
+      }
     case ["owner", "recover"]:
       try check(invocation, positionals: [])
       let asJSON = invocation.flags.contains("json")
@@ -209,6 +220,12 @@ public struct CommandRunner {
           "commline: family migrate: \(error)",
           "commline: see \(Self.helpPointer(for: invocation.words))",
         ])
+    } catch let error as AnswersRefusal {
+      throw SetupFailure.answers(error, file: invocation.single("answers") ?? "")
+    } catch let error as PlanRefused {
+      throw SetupFailure.checks(error)
+    } catch let error as TokenInputError {
+      throw error
     } catch {
       throw HostFailure.command(invocation.words, error)
     }

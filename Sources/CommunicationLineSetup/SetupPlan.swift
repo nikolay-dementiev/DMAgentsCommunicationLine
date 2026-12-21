@@ -56,10 +56,20 @@ public struct CheckFailure: Equatable, Sendable {
   public let code: Code
   public let field: String
   public let reason: String
+
+  public init(code: Code, field: String, reason: String) {
+    self.code = code
+    self.field = field
+    self.reason = reason
+  }
 }
 
 public struct PlanRefused: Error, Equatable, Sendable {
   public let failures: [CheckFailure]
+
+  public init(failures: [CheckFailure]) {
+    self.failures = failures
+  }
 }
 
 /// What `setup apply` will do, version 1.

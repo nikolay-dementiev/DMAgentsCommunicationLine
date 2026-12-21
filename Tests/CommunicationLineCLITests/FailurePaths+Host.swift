@@ -1,5 +1,6 @@
 import CommunicationLineCLI
 import CommunicationLineInstall
+import CommunicationLineSetup
 import CommunicationLineWire
 
 extension FailurePath {
@@ -70,7 +71,31 @@ extension FailurePath {
         result: .failure(
           FamilyPlanError(file: "/p.json", field: "agents[1].name", reason: "must not be empty")))
     }
+    let setup = ["setup", "plan", "--answers", "/a.json", "--out", "/p.json"]
+    var refusedAnswers = FailurePath(
+      name: "answers refused", arguments: setup, status: .answersRefused, code: "answers_refused",
+      text: ["commline: setup plan: unknown_field: /a.json: extra: is not a field of the answers"])
+    refusedAnswers.host = {
+      FakeHost(
+        result: .failure(
+          AnswersRefusal(
+            code: .unknownField, field: "extra", reason: "is not a field of the answers")))
+    }
+    refusedAnswers.jsonMessage = "/a.json: extra: is not a field of the answers"
+    var checks = FailurePath(
+      name: "plan checks failed", arguments: setup, status: .planChecksFailed,
+      code: "plan_checks_failed",
+      text: ["commline: setup plan: agent_exists: writer: is there"])
+    checks.jsonMessage = "1 check(s) failed"
+    checks.host = {
+      FakeHost(
+        result: .failure(
+          PlanRefused(failures: [
+            CheckFailure(code: .agentExists, field: "writer", reason: "is there")
+          ])))
+    }
     return [
+      refusedAnswers, checks,
       failed(["install"]), failed(["uninstall"]), failed(["owner", "recover"]),
       failed(["agent", "add"], owner + ["--family", "f", "--role", "agent", "--name", "a"]),
       failed(["family", "migrate"], owner + ["--plan", "/p.json"]), plan,

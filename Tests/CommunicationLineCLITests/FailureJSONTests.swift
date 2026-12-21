@@ -11,6 +11,11 @@ struct FailureJSONTests {
       + FailurePath.waiter(files) + FailurePath.host(files)
   }
 
+  /// The codes whose error object holds more than the code and the message.
+  private static let moreFields = [
+    "answers_refused": ["field", "file", "reason"], "plan_checks_failed": ["failures"],
+  ]
+
   /// Runs a line that fails and returns the code and message of the one document it printed.
   private func document(
     _ arguments: [String], on harness: CLIHarness, status: CommandExitStatus, _ name: String
@@ -22,9 +27,10 @@ struct FailureJSONTests {
     let lines = harness.standardError.split(separator: "\n", omittingEmptySubsequences: false)
     guard lines.count == 2, lines[1].isEmpty,
       let object = try? JSONSerialization.jsonObject(with: Data(lines[0].utf8)),
-      let document = object as? [String: [String: String]], Array(document.keys) == ["error"],
-      let error = document["error"], error.keys.sorted() == ["code", "message"],
-      let code = error["code"], let message = error["message"]
+      let document = object as? [String: [String: Any]], Array(document.keys) == ["error"],
+      let error = document["error"], let code = error["code"] as? String,
+      error.keys.sorted() == (["code", "message"] + (Self.moreFields[code] ?? [])).sorted(),
+      let message = error["message"] as? String
     else {
       Issue.record("\(name): not exactly one error document: \(harness.standardError)")
       return nil

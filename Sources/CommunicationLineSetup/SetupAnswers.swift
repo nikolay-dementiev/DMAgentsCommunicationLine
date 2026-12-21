@@ -77,6 +77,12 @@ public struct AnswersRefusal: Error, Equatable, CustomStringConvertible, Sendabl
   public let reason: String
 
   public var description: String { "\(field): \(reason)" }
+
+  public init(code: Code, field: String, reason: String) {
+    self.code = code
+    self.field = field
+    self.reason = reason
+  }
 }
 
 extension SetupAnswers {

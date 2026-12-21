@@ -10,7 +10,9 @@ struct CommandCheckTests {
   private func line(for spec: CommandSpec, leaving: Set<String> = []) -> [String] {
     var arguments = spec.words + spec.positionals.map { _ in "x" }
     for option in spec.options where option.required && !leaving.contains(option.name) {
-      arguments += option.takesValue ? ["--\(option.name)", "agent"] : ["--\(option.name)"]
+      // The files of `setup plan` have to be absolute paths.
+      let value = ["answers", "out"].contains(option.name) ? "/agent" : "agent"
+      arguments += option.takesValue ? ["--\(option.name)", value] : ["--\(option.name)"]
     }
     for group in spec.exactlyOneOf where leaving.isDisjoint(with: group) {
       if let member = spec.options.first(where: { $0.name == group[0] }) {
