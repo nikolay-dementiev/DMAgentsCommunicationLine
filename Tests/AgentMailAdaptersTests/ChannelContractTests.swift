@@ -1,7 +1,6 @@
 import AgentMailApplication
 import AgentMailCommlineChannel
 import AgentMailDomain
-import AgentMailFileChannel
 import AgentMailShared
 import AgentMailTestSupport
 import Foundation
@@ -73,7 +72,8 @@ private final class MemoryMail: @unchecked Sendable {
   func with<T>(_ change: (inout [Entry]) -> T) -> T { lock.withLock { change(&entries) } }
 }
 
-/// The transport a test of the facade may stand on: it keeps its mail in memory.
+/// A third transport that keeps its mail in memory: it shows what the expectations ask of a
+/// channel without a file or a service in the way.
 private struct MemoryChannel: Channel {
   let id: ChannelID = .file
   let store: MemoryMail
@@ -145,6 +145,7 @@ private struct MemoryChannel: Channel {
     #expect(result == .delivered, "the first send is delivered")
     let copy = try #require(pending.first, "one copy waits")
     #expect(pending.count == 1, "and only one")
+    #expect(try await world.sender.pending().isEmpty, "nothing waits for the sender")
     #expect(copy.key.value == first, "the Mail-Id is the key")
     #expect(copy.from == "alice" && copy.fromResolved, "the sender is named")
     #expect(copy.tag == "INFO" && copy.subject == "Hello", "tag and subject are apart")
@@ -168,16 +169,20 @@ private struct MemoryChannel: Channel {
   @Test(arguments: Transport.allCases)
   func anAcknowledgedMailLeavesAndTheOtherStays(_ transport: Transport) async throws {
     let world = try await World(transport)
-    _ = try await world.sender.deliver(mail(first, subject: "One"), to: world.bob)
+    // Sent in the reverse of their Mail-Id order, so that "oldest first" is not a sort by id.
     _ = try await world.sender.deliver(mail(second, subject: "Two"), to: world.bob)
+    _ = try await world.sender.deliver(mail(first, subject: "One"), to: world.bob)
     #expect(
-      try await world.receiver.pending().map(\.key.value) == [first, second], "oldest first")
+      try await world.receiver.pending().map(\.key.value) == [second, first], "oldest first")
+    let none = try await world.receiver.acknowledge(handled: LedgerSnapshot(handled: []))
+    #expect(none.isEmpty, "nothing handled, nothing acknowledged")
+    #expect(try await world.receiver.pending().count == 2, "both still wait")
 
     let acknowledged = try await world.receiver.acknowledge(
-      handled: LedgerSnapshot(handled: ["mid:\(first)"]))
+      handled: LedgerSnapshot(handled: ["mid:\(second)"]))
 
-    #expect(acknowledged.map(\.value) == [first], "the handled one is acknowledged")
-    #expect(try await world.receiver.pending().map(\.key.value) == [second], "the other waits")
+    #expect(acknowledged.map(\.value) == [second], "the handled one is acknowledged")
+    #expect(try await world.receiver.pending().map(\.key.value) == [first], "the other waits")
     withExtendedLifetime(world.holds) {}
   }
 

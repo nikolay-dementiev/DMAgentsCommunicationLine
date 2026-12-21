@@ -77,7 +77,7 @@ struct PackageBoundaryTests {
       "the five mail programs are in the manifest, so their edges are checked")
     #expect(
       targets.contains { $0.name == "AgentMailStack" && !$0.dependencies.isEmpty },
-      "dependency edges were read: the mail adapters depend on the domain and application")
+      "dependency edges were read: the mail stack depends on the domain and application")
     #expect(
       targets.contains { $0.name == "CommunicationLineDomain" },
       "the commline targets are in the manifest too")
