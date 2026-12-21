@@ -7,7 +7,7 @@ import Foundation
 enum AddAgentTool {
   static let valued: Set<String> = [
     "--family", "--mailbox", "--role", "--arrow", "--state-dir", "--observer-token-file",
-    "--principal", "--token-file",
+    "--principal", "--token-file", "--store", "--binary",
   ]
   static let boolean: Set<String> = ["--create-mailbox", "--dry-run"]
 
@@ -38,7 +38,11 @@ enum AddAgentTool {
 
     var request: Request
     do {
-      request = try FileAgentRequest.make(name, family: family, options: options, master: master)
+      request =
+        mode == .file
+        ? try FileAgentRequest.make(name, family: family, options: options, master: master)
+        : try await CommlineAgentRequest.make(
+          name, family: family, options: options, master: master, dependencies: dependencies)
     } catch let refusal as KitFailure {
       return change.refuse(refusal.code, refusal.message)
     }
@@ -92,8 +96,15 @@ enum AddAgentTool {
     guard file != commline else {
       throw KitUsage("give either --mailbox and --role, or --principal and --token-file")
     }
-    guard file else { throw KitUsage("--principal is not supported yet") }
-    return .file
+    return file ? .file : .commline
+  }
+
+  static func stateDir(of name: String, options: KitArguments) throws -> String {
+    guard
+      let folder = options.values["--state-dir"]
+        ?? options.home.map({ "\($0)/.local/state/agent-mail/\(name)" })
+    else { throw KitUsage("give --state-dir, or set HOME") }
+    return folder
   }
 
   private static func unchangedOrTaken(

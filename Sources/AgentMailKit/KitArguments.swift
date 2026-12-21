@@ -10,6 +10,8 @@ struct KitUsage: Error {
 struct KitArguments {
   var json = false
   var settingsDir: String
+  /// The home folder of the environment, for the defaults of a tool.
+  var home: String?
   var channelTimeoutSeconds = 5
   var values: [String: String] = [:]
   var flags: Set<String> = []
@@ -37,7 +39,8 @@ struct KitArguments {
       default: parsed.positional.append(word)
       }
     }
-    if settingsDir == nil, let home = environment["HOME"], !home.isEmpty {
+    parsed.home = environment["HOME"].flatMap { $0.isEmpty ? nil : $0 }
+    if settingsDir == nil, let home = parsed.home {
       settingsDir = "\(home)/.config/agent-mail"
     }
     guard let settingsDir else {

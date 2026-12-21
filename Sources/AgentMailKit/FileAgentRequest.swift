@@ -48,8 +48,7 @@ enum FileAgentRequest {
         message: "\(mailbox) does not exist: create it, or give --create-mailbox")
     }
 
-    let home = ProcessInfo.processInfo.environment["HOME"] ?? NSHomeDirectory()
-    let stateDir = options.values["--state-dir"] ?? "\(home)/.local/state/agent-mail/\(name)"
+    let stateDir = try AddAgentTool.stateDir(of: name, options: options)
     let channel: [String: String] = [
       "format": "markdown-headers", "arrow": arrow, "mailbox": mailbox, "role": role,
       "seen": "\(folder)/\(role).seen", "lock": shared?.lock ?? "\(folder)/append.lock",
