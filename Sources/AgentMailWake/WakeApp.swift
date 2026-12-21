@@ -2,6 +2,7 @@ import AgentMailAdapters
 import AgentMailDomain
 import AgentMailHook
 import AgentMailKit
+import AgentMailNotifierExchange
 import AgentMailWakeState
 import Foundation
 
@@ -11,18 +12,22 @@ public struct WakeAppDependencies: Sendable {
   public var now: @Sendable () -> Date
   public var notifier: any Notifier
   public var loadMaster: @Sendable () throws -> MasterFile
+  /// What macOS was last seen to allow; nil when the notification program never ran.
+  public var permission: @Sendable () throws -> NotificationPermission?
   /// Starts the loop of `run`; nil where a test does not run one.
   public var runLoop: (@Sendable () async -> Int32)?
 
   public init(
     paths: WakePaths, now: @escaping @Sendable () -> Date, notifier: any Notifier,
     loadMaster: @escaping @Sendable () throws -> MasterFile,
+    permission: @escaping @Sendable () throws -> NotificationPermission? = { nil },
     runLoop: (@Sendable () async -> Int32)? = nil
   ) {
     self.paths = paths
     self.now = now
     self.notifier = notifier
     self.loadMaster = loadMaster
+    self.permission = permission
     self.runLoop = runLoop
   }
 }
@@ -72,6 +77,16 @@ public struct WakeApp: Sendable {
       : KitResult(stdout: "", stderr: text, status: exit.rawValue)
   }
 
+  private static func remedy(_ category: String) -> String {
+    switch category {
+    case "permission_not_asked": return "In a terminal, run: commline mail-wake enable"
+    case "permission_denied", "style_none", "quiet_only":
+      return "Change it in System Settings, Notifications, commline."
+    case "not_installed": return "Run: commline install"
+    default: return "Try again; status says what macOS allows."
+    }
+  }
+
   private func notifyTest() async -> KitResult {
     let outcome = await dependencies.notifier.show(
       WakeNotice(
@@ -83,7 +98,8 @@ public struct WakeApp: Sendable {
         "A test notification was sent. If you did not see it, check System Settings, "
           + "Notifications, commline.\n", .done)
     case .failed(let category):
-      return Self.say("The notification could not be shown (\(category)).\n", .failed)
+      return Self.say(
+        "The notification could not be shown (\(category)). \(Self.remedy(category))\n", .failed)
     }
   }
 }

@@ -70,7 +70,8 @@ let runLoop: @Sendable () async -> Int32 = {
 
 let app = WakeApp(
   WakeAppDependencies(
-    paths: paths, now: { Date() }, notifier: notifier, loadMaster: loadMaster, runLoop: runLoop))
+    paths: paths, now: { Date() }, notifier: notifier, loadMaster: loadMaster,
+    permission: { try notifier.permission() }, runLoop: runLoop))
 let result = await app.run(Array(CommandLine.arguments.dropFirst()))
 FileHandle.standardOutput.write(Data(result.stdout.utf8))
 FileHandle.standardError.write(Data(result.stderr.utf8))
