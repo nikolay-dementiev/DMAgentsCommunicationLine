@@ -82,6 +82,9 @@ struct Invocation: Sendable {
         refuse("--home must be an absolute path")
       }
     }
+    if ["projects", "mailbox"].contains(name), !value.hasPrefix("/") {
+      refuse("--\(name) must be an absolute path")
+    }
     values[name, default: []].append(value)
   }
 

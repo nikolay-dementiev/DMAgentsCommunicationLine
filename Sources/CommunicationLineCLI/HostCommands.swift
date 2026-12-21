@@ -1,4 +1,5 @@
 import CommunicationLineInstall
+import CommunicationLineSetup
 import CommunicationLineWire
 import Foundation
 
@@ -162,7 +163,34 @@ public struct SystemHostCommands: HostCommands {
   public func discover(
     home: String?, projects: [String], mailboxes: [String], asJSON: Bool
   ) throws -> [String] {
-    return []
+    let report = SetupDiscovery(
+      home: layout(for: home).home, userID: userID, launchd: launchd,
+      system: ProcessInfo.processInfo.operatingSystemVersion,
+      // The variables describe the account of the caller, not another home.
+      environment: home == nil ? environment : [:]
+    ).run(
+      DiscoveryRequest(
+        projects: projects.map { URL(fileURLWithPath: $0, isDirectory: true) },
+        mailboxes: mailboxes.map { URL(fileURLWithPath: $0) }))
+    if asJSON { return [try Self.line(report.jsonValue)] }
+    return Self.lines(report)
+  }
+
+  /// The short form of the report. Paths come from files of the machine, so they are escaped.
+  private static func lines(_ report: DiscoveryReport) -> [String] {
+    let found = report.clients.filter { $0.state == .found }.map(\.id.rawValue)
+    let mailKit = report.mailKit
+    return [
+      "platform: \(report.platform.os)\(report.platform.supported ? "" : " (not supported)")",
+      "commline: \(report.commline.state.rawValue)",
+      "mail kit: \(mailKit.state.rawValue), \(mailKit.agents.count) agent(s)",
+      "clients: \(found.isEmpty ? "none found" : found.joined(separator: ", "))",
+      "mailboxes: \(report.mailboxes.count)",
+      "channel: \(report.channel.recommended.rawValue) (\(report.channel.reason))",
+    ]
+      + report.unknown.map { Renderer.escaped("unknown: \($0.path): \($0.why)") }
+      + (report.truncated ? ["some folders were not looked through"] : [])
+      + ["for the whole report add --json"]
   }
 
   public func mailWake(enable: Bool, home: String?) throws -> [String] {

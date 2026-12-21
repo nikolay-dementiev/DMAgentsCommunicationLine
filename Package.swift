@@ -69,6 +69,7 @@ let package = Package(
       name: "CommunicationLineCLI",
       dependencies: [
         "CommunicationLineWire", "CommunicationLineInstall", "CommunicationLineDomain",
+        "CommunicationLineSetup",
       ]
     ),
     .testTarget(

@@ -156,6 +156,7 @@ public enum CommandSpecs {
     uniqueKeysWithValues: [
       "send", "inbox", "read", "wait", "whoami", "health", "setting list", "setting audit",
       "install", "uninstall", "owner recover", "agent add", "agent check", "family migrate",
+      "setup discover",
     ].map { ($0, $0) })
 
   /// The options every service command takes.
