@@ -26,8 +26,10 @@ public struct SetupDiscovery {
     var notes = Notes()
     let commline = commline(&notes)
     let mailKit = MailKitReader(home: layout.home, files: files).read(&notes)
+    let clients = ClientReader(home: layout.home, environment: environment, files: files)
+      .read(&notes)
     return DiscoveryReport(
-      platform: platform, commline: commline, mailKit: mailKit, clients: [],
+      platform: platform, commline: commline, mailKit: mailKit, clients: clients,
       unknown: notes.unknown)
   }
 

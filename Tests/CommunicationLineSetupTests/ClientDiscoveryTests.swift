@@ -76,7 +76,7 @@ struct ClientDiscoveryTests {
 
     let report = Self.run(fixture)
 
-    #expect(Self.client(id, in: report)?.state == .unknown, "the name it reads is not the usual one")
+    #expect(Self.client(id, in: report)?.state == .unknown, "it reads a file of another name")
     #expect(report.unknown.map(\.path) == [settings.path], "the setting is named")
   }
 }
