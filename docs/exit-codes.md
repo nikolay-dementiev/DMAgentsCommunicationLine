@@ -61,7 +61,7 @@ The facade. Details: [interface.md](agent-mail/interface.md).
 ## mail-settings, mail-flip, mail-status, mail-retire
 
 The switch kit. Its `3` is not the facade's `3`. Details: [kit.md](agent-mail/kit.md).
-`mail-settings init`, `add-agent` and `remove-agent` use it too: a master or an agent that is already as asked ends
+`mail-settings init`, `add-agent`, `apply` and `remove-agent` use it too: a master or an agent that is already as asked ends
 with 0.
 
 | Status | Meaning |
