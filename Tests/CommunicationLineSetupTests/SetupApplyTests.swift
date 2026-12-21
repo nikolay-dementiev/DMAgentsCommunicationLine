@@ -163,6 +163,24 @@ struct SetupApplyTests {
     #expect(prompt.asked.isEmpty && world.runner.calls.count == 2, "nothing shown or run")
   }
 
+  @Test func test_oneMailStepMarkedDone_stillShowsEveryMailStep() throws {
+    let world = try World()
+    let plan = try SavedPlan(world.planData)
+    do {
+      let journal = try ApplyJournal.open(planSHA256: plan.sha256, home: world.fixture.home)
+      for id in ["step-2", "step-3"] {
+        try journal.start(id, writes: [])
+        try journal.done(id, writes: [])
+      }
+    }
+    let prompt = Prompt("n")
+
+    #expect(world.code(prompt) == "declined", "it was asked")
+    let screen = try #require(prompt.asked.first, "the screen")
+    #expect(screen.contains("Create the mail settings."), "the tool may run it: \(screen)")
+    #expect(screen.contains("agents_settings_writer.sh"), "and write this: \(screen)")
+  }
+
   @Test func test_aRunThatCameInWhileTheQuestionStood_isRefused() throws {
     let world = try World()
     let plan = try SavedPlan(world.planData)
@@ -174,6 +192,19 @@ struct SetupApplyTests {
 
     #expect(world.code(prompt) == "plan_changed", "another run started a step")
     #expect(prompt.failure == nil && world.runner.calls.isEmpty, "nothing run here")
+  }
+
+  @Test func test_anAgentThatAppearedAfterTheMailToolRefused_stopsTheContinue() throws {
+    let world = try World()
+    world.runner.mailStatus = 3
+    _ = world.code(Prompt("y"))
+    try world.fixture.write(
+      #"{"version":1,"families":{"demo":{}},"agents":{"writer":{"family":"demo","mode":"file"}}}"#,
+      to: world.fixture.home.appendingPathComponent(".config/agent-mail/agents_settings.json"))
+    world.runner.mailStatus = 0
+
+    #expect(world.code(Prompt("y")) == "plan_changed", "the refused run did not add that agent")
+    #expect(world.runner.calls.count == 2, "nothing run")
   }
 
   @Test func test_afterARunThatFinished_aRemovedFileIsSaidAndNothingRuns() throws {

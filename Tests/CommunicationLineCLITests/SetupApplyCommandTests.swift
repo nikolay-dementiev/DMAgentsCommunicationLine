@@ -91,15 +91,16 @@ private final class ApplyWorld {
     return found
   }
 
-  func plan() throws -> [String: Any] {
+  func plan(home other: String? = nil) throws -> [String: Any] {
     let answers =
       #"{"version":1,"channel":"file","mailbox_folder":""# + root + #"/boxes","groups":["#
       + #"{"name":"demo","agents":[{"name":"writer","client":"claude-code","folder":"/tmp/p"},"#
       + #"{"name":"reader","client":"claude-code","folder":"/tmp/p"}]}]}"#
     try Data(answers.utf8).write(to: URL(fileURLWithPath: root + "/answers.json"))
-    let status = try run([
-      "setup", "plan", "--answers", root + "/answers.json", "--out", root + "/plan.json",
-    ])
+    let status = try run(
+      [
+        "setup", "plan", "--answers", root + "/answers.json", "--out", root + "/plan.json",
+      ] + (other.map { ["--home", $0] } ?? []))
     #expect(status == 0, "a plan: \(errors)")
     let data = try Data(contentsOf: URL(fileURLWithPath: root + "/plan.json"))
     return try #require(
@@ -143,6 +144,19 @@ struct SetupApplyCommandTests {
         == Data(contentsOf: URL(fileURLWithPath: world.root + "/plan.json")),
       "it reads the bytes that were approved")
     #expect(world.output.contains("applied"), "\(world.output)")
+  }
+
+  @Test func test_anotherHomeThanTheAccounts_isNamedOnTheScreen() throws {
+    let world = try ApplyWorld(answer: "n")
+    _ = try world.plan(home: world.root + "/other-home")
+
+    _ = try world.apply(["--home", world.root + "/other-home"])
+
+    let screen = try #require(world.asked.value.first, "the screen")
+    #expect(
+      screen.contains("This works in \(world.root)/other-home, not in your home folder."),
+      "named: \(screen)")
+    #expect(!screen.contains("~/"), "and no path looks like one of the account")
   }
 
   @Test func test_aSecondRun_saysItIsDone() throws {

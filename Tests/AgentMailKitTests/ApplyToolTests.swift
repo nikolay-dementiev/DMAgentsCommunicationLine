@@ -43,6 +43,16 @@ private struct Plan {
   }
 }
 
+/// Does something while the person is reading, then says yes.
+private struct MeddlingTerminal: Terminal {
+  let meddle: @Sendable () -> Void
+  var isInteractive: Bool { true }
+  func ask(_ question: String) -> String? {
+    meddle()
+    return "y"
+  }
+}
+
 @Suite struct ApplyToolTests {
   private func yes() -> ScriptedTerminal { ScriptedTerminal(answers: ["y"]) }
 
@@ -98,6 +108,80 @@ private struct Plan {
       if !isFolder.boolValue { found[path] = try Data(contentsOf: URL(fileURLWithPath: path)) }
     }
     return found
+  }
+
+  @Test func theQuestionNamesEveryFileAndStateFolder() async throws {
+    let world = try ToolWorld()
+    let terminal = ScriptedTerminal(answers: ["n"])
+
+    _ = await world.run(.settings, try twoAgents(world).command(), terminal: terminal)
+
+    let screen = terminal.asked.first ?? ""
+    #expect(screen.contains("state folder \(world.root)/state/carol"), "where: \(screen)")
+    #expect(screen.contains("agents_settings_carol.sh"), "the script: \(screen)")
+  }
+
+  @Test func aPathWithControlCharactersIsShownEscaped() async throws {
+    let world = try ToolWorld()
+    var command = try twoAgents(world).command()
+    let odd = "\(world.root)/pl\u{1B}[2Jan.json"
+    try FileManager.default.copyItem(atPath: command[2], toPath: odd)
+    command[2] = odd
+    let terminal = ScriptedTerminal(answers: ["n"])
+
+    _ = await world.run(.settings, command, terminal: terminal)
+
+    let screen = terminal.asked.first ?? ""
+    #expect(!screen.isEmpty && !screen.contains("\u{1B}"), "no terminal control: \(screen)")
+  }
+
+  @Test func aChangeWhileTheQuestionStandsStopsTheRun() async throws {
+    let world = try ToolWorld()
+    let box = "\(world.root)/new/demo.md"
+    let terminal = MeddlingTerminal { world.folder.write("new/demo.md", "someone's mail") }
+
+    let result = await world.run(.settings, try twoAgents(world).command(), terminal: terminal)
+
+    #expect(result.stderr.hasPrefix("file_changed"), "\(result.stderr)")
+    #expect(try world.mode(of: "carol") == nil, "nothing added")
+    #expect(FileManager.default.fileExists(atPath: box), "their file stays")
+  }
+
+  @Test func aFailureAfterTheMasterWasMadeIsNotCalledRefused() async throws {
+    let world = try ToolWorld()
+    try FileManager.default.removeItem(atPath: "\(world.settingsDir)/agents_settings.json")
+    var plan = Plan(world: world)
+    plan.steps = [
+      [
+        "program": "mail-settings", "arguments": ["init", "--settings-dir", world.settingsDir],
+        "writes": [["path": plan.master, "before": "absent"]],
+      ]
+    ]
+    plan.add("carol", role: "GAMMA", mailbox: "\(world.root)/none/MAILBOX.md")
+    plan.steps[1]["writes"] = [
+      ["path": plan.master, "before": "absent"],
+      ["path": "\(world.settingsDir)/agents_settings_carol.sh", "before": "absent"],
+    ]
+
+    let result = await world.run(.settings, try plan.command(), terminal: yes())
+
+    #expect(result.status == 1, "the master is there now: \(result.stderr)")
+  }
+
+  @Test func anAgentThatDiffersFromThePlanIsNotCalledUnchanged() async throws {
+    let world = try ToolWorld()
+    var plan = Plan(world: world)
+    plan.add("carol", role: "GAMMA")
+    let command = try plan.command()
+    _ = await world.run(.settings, command, terminal: yes())
+    let other = String(decoding: world.masterBytes, as: UTF8.self)
+      .replacingOccurrences(of: "state\\/carol", with: "state\\/elsewhere")
+      .replacingOccurrences(of: "state/carol", with: "state/elsewhere")
+    try Data(other.utf8).write(to: URL(fileURLWithPath: plan.master))
+
+    let result = await world.run(.settings, command, terminal: yes())
+
+    #expect(result.status == 3, "not as planned: \(result.stdout)")
   }
 
   @Test func aSecondRunChangesNothingAndAsksNothing() async throws {
