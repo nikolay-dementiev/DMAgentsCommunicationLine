@@ -175,3 +175,14 @@ struct SetupApplyCommandTests {
     #expect(world.errors.contains(#""reason":"plan_invalid""#), "\(world.errors)")
   }
 }
+
+struct ForegroundProgramTests {
+  @Test func test_theStatusOfTheProgramIsReturned() throws {
+    #expect(try ForegroundProgram.run("/bin/sh", ["-c", "exit 3"]) == 3, "its exit status")
+    #expect(try ForegroundProgram.run("/bin/sh", ["-c", "kill -9 $$"]) == 137, "ended by a signal")
+  }
+
+  @Test func test_aProgramThatIsNotThere_isAFailure() {
+    #expect(throws: (any Error).self) { try ForegroundProgram.run("/nonexistent/tool", []) }
+  }
+}
