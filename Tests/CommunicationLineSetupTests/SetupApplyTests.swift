@@ -7,6 +7,8 @@ import Testing
 private final class Prompt: ConsentPrompt {
   let isInteractive: Bool
   var answer: String?
+  var whileAsked: () throws -> Void = {}
+  private(set) var failure: Error?
   private(set) var asked: [String] = []
 
   init(_ answer: String?, interactive: Bool = true) {
@@ -16,6 +18,7 @@ private final class Prompt: ConsentPrompt {
 
   func ask(_ question: String) -> String? {
     asked.append(question)
+    do { try whileAsked() } catch { failure = error }
     return answer
   }
 }
@@ -24,14 +27,24 @@ private final class Prompt: ConsentPrompt {
 private final class Runner: ApplyRunner {
   let fixture: SetupFixture
   var mailStatus: Int32 = 0
+  /// The journal as it stood when each program was run.
+  private(set) var journalAtCall: [String] = []
   private(set) var calls: [String] = []
 
   init(_ fixture: SetupFixture) { self.fixture = fixture }
 
   private var settings: URL { fixture.home.appendingPathComponent(".config/agent-mail") }
 
+  private func journal() throws -> String {
+    let folder = fixture.layout.supportFolder.appendingPathComponent("setup")
+    let names = try FileManager.default.contentsOfDirectory(atPath: folder.path)
+    let name = try #require(names.first { $0.hasSuffix(".jsonl") }, "the journal")
+    return try String(contentsOf: folder.appendingPathComponent(name), encoding: .utf8)
+  }
+
   func installMail() throws {
     calls.append("install")
+    journalAtCall.append(try journal())
     let layout = MailLayout(home: fixture.home)
     try fixture.write("installed", to: layout.manifestURL)
     try fixture.write("", to: layout.binFolder.appendingPathComponent("mail-settings"), mode: 0o700)
@@ -39,6 +52,7 @@ private final class Runner: ApplyRunner {
 
   func mailSettings(planFile: String, sha256: String, settingsFolder: String) throws -> Int32 {
     calls.append("mail")
+    journalAtCall.append(try journal())
     guard mailStatus == 0 else { return mailStatus }
     let boxes = fixture.root.appendingPathComponent("boxes/demo.md")
     try fixture.write("", to: boxes)
@@ -124,6 +138,42 @@ struct SetupApplyTests {
     let again = Prompt(nil)
     #expect(try world.apply(again) == .alreadyApplied, "the journal says so")
     #expect(again.asked.isEmpty && world.runner.calls.count == 2, "nothing again")
+  }
+
+  @Test func test_eachStep_isRecordedBeforeItsProgramRuns() throws {
+    let world = try World()
+
+    _ = try world.apply(Prompt("y"))
+
+    let install = try #require(world.runner.journalAtCall.first, "install ran")
+    #expect(install.contains(#""step-1""#), "step 1 was written first: \(install)")
+    let mail = try #require(world.runner.journalAtCall.last, "the mail tool ran")
+    #expect(mail.contains(#""step-4""#), "and every mail step: \(mail)")
+  }
+
+  @Test func test_aFileOfAFinishedStepThatChanged_stopsTheContinue() throws {
+    let world = try World()
+    world.runner.mailStatus = 3
+    _ = world.code(Prompt("y"))
+    try world.fixture.write("other", to: MailLayout(home: world.fixture.home).manifestURL)
+    world.runner.mailStatus = 0
+    let prompt = Prompt("y")
+
+    #expect(world.code(prompt) == "plan_changed", "not the file the run left")
+    #expect(prompt.asked.isEmpty && world.runner.calls.count == 2, "nothing shown or run")
+  }
+
+  @Test func test_aRunThatCameInWhileTheQuestionStood_isRefused() throws {
+    let world = try World()
+    let plan = try SavedPlan(world.planData)
+    let prompt = Prompt("y")
+    let home = world.fixture.home
+    prompt.whileAsked = {
+      try ApplyJournal.open(planSHA256: plan.sha256, home: home).start("step-1", writes: [])
+    }
+
+    #expect(world.code(prompt) == "plan_changed", "another run started a step")
+    #expect(prompt.failure == nil && world.runner.calls.isEmpty, "nothing run here")
   }
 
   @Test func test_afterARunThatFinished_aRemovedFileIsSaidAndNothingRuns() throws {
