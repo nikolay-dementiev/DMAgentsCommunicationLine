@@ -37,12 +37,21 @@ public struct MailAgentFinding: Equatable, Sendable {
   public let mode: String
   /// Nil for an agent with no file mailbox.
   public let mailbox: String?
+  /// The address on that mailbox, and where the agent keeps its read position. The plan checks
+  /// them; the discover document does not print them.
+  public let role: String?
+  public let stateFolder: String?
 
-  public init(name: String, family: String, mode: String, mailbox: String?) {
+  public init(
+    name: String, family: String, mode: String, mailbox: String?, role: String? = nil,
+    stateFolder: String? = nil
+  ) {
     self.name = name
     self.family = family
     self.mode = mode
     self.mailbox = mailbox
+    self.role = role
+    self.stateFolder = stateFolder
   }
 }
 
