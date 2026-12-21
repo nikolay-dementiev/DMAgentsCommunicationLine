@@ -184,6 +184,19 @@ private struct MeddlingTerminal: Terminal {
     #expect(result.status == 3, "not as planned: \(result.stdout)")
   }
 
+  @Test func whatACutRunLeftBehindDoesNotStopTheNextOne() async throws {
+    let world = try ToolWorld()
+    let command = try twoAgents(world).command()
+    world.folder.write(
+      "settings/agents_settings_dave.sh", try ViewScript.text(agent: "dave"), mode: 0o700)
+    world.folder.write("new/demo.md", "")
+
+    let result = await world.run(.settings, command, terminal: yes())
+
+    #expect(result.status == 0, "finished: \(result.stderr)")
+    #expect(try world.mode(of: "dave") == .file, "dave")
+  }
+
   @Test func aSecondRunChangesNothingAndAsksNothing() async throws {
     let world = try ToolWorld()
     let plan = twoAgents(world)

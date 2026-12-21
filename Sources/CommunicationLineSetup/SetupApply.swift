@@ -9,6 +9,8 @@ public protocol ConsentPrompt {
 
 /// The programs that do the steps.
 public protocol ApplyRunner {
+  /// Whether the installed mail programs are those of this release.
+  func mailToolIsThisRelease() -> Bool
   func installMail() throws
   /// Runs `mail-settings apply` on the terminal of the person and returns its exit status.
   func mailSettings(planFile: String, sha256: String, settingsFolder: String) throws -> Int32

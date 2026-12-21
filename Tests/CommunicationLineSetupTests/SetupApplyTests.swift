@@ -27,6 +27,7 @@ private final class Prompt: ConsentPrompt {
 private final class Runner: ApplyRunner {
   let fixture: SetupFixture
   var mailStatus: Int32 = 0
+  var thisRelease = true
   /// The journal as it stood when each program was run.
   private(set) var journalAtCall: [String] = []
   private(set) var calls: [String] = []
@@ -41,6 +42,8 @@ private final class Runner: ApplyRunner {
     let name = try #require(names.first { $0.hasSuffix(".jsonl") }, "the journal")
     return try String(contentsOf: folder.appendingPathComponent(name), encoding: .utf8)
   }
+
+  func mailToolIsThisRelease() -> Bool { thisRelease }
 
   func installMail() throws {
     calls.append("install")
@@ -205,6 +208,59 @@ struct SetupApplyTests {
 
     #expect(world.code(Prompt("y")) == "plan_changed", "the refused run did not add that agent")
     #expect(world.runner.calls.count == 2, "nothing run")
+  }
+
+  @Test func test_aRefusalAfterAPartialRun_doesNotForgetWhatThatRunDid() throws {
+    let world = try World()
+    world.runner.mailStatus = 1
+    _ = world.code(Prompt("y"))
+    world.runner.mailStatus = 3
+    _ = world.code(Prompt("y"))
+    try world.fixture.write(
+      #"{"version":1,"families":{"demo":{}},"agents":{"writer":{"family":"demo","mode":"file"}}}"#,
+      to: world.fixture.home.appendingPathComponent(".config/agent-mail/agents_settings.json"))
+    world.runner.mailStatus = 0
+
+    #expect(try world.apply(Prompt("y")) == .applied, "the first run had added that agent")
+  }
+
+  @Test func test_whenEverythingItMadeIsGone_theSamePlanRunsAgain() throws {
+    let world = try World()
+    _ = try world.apply(Prompt("y"))
+    for path in [".config", "Library/Application Support/agent-mail"] {
+      try FileManager.default.removeItem(at: world.fixture.home.appendingPathComponent(path))
+    }
+    try FileManager.default.removeItem(at: world.fixture.root.appendingPathComponent("boxes"))
+    let prompt = Prompt("y")
+
+    #expect(try world.apply(prompt) == .applied, "asked and run again")
+    #expect(prompt.asked.count == 1, "with a new yes")
+    #expect(try world.apply(Prompt(nil)) == .alreadyApplied, "and recorded as done")
+  }
+
+  @Test func test_aDamagedRecord_isRefusedByItsPath() throws {
+    let world = try World()
+    let plan = try SavedPlan(world.planData)
+    let record = world.fixture.layout.supportFolder.appendingPathComponent(
+      "setup/\(plan.sha256).jsonl")
+    try world.fixture.write("not a record\n", to: record)
+
+    let refusal = #expect(throws: ApplyRefused.self) { try world.apply(Prompt("y")) }
+
+    #expect(
+      refusal?.reason.contains(record.path) == true,
+      "says which file: \(String(describing: refusal))")
+  }
+
+  @Test func test_mailProgramsOfAnotherRelease_areRefusedBeforeTheQuestion() throws {
+    let world = try World()
+    world.runner.mailStatus = 3
+    _ = world.code(Prompt("y"))
+    world.runner.thisRelease = false
+    let prompt = Prompt("y")
+
+    #expect(world.code(prompt) == "not_installed", "an older tool cannot apply")
+    #expect(prompt.asked.isEmpty, "not asked")
   }
 
   @Test func test_afterARunThatFinished_aRemovedFileIsSaidAndNothingRuns() throws {
