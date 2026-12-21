@@ -92,7 +92,7 @@ private struct SetupWorld {
 }
 
 struct SetupApplyServiceTests {
-  @Test(arguments: ["", "credential.issue", "grant.add", "rule.add"])
+  @Test(arguments: ["", "principal.create", "credential.issue", "grant.add", "rule.add"])
   func test_theStoreSteps_doneByTheService_areNotDoneTwice(lost: String) async throws {
     let world = try await SetupWorld()
 
@@ -112,7 +112,8 @@ struct SetupApplyServiceTests {
         #expect(enabled.filter { $0 == name }.count == 1, "one \(name): \(enabled)")
       }
       let off = principals.filter { $0["enabled"] == .bool(false) }.count
-      #expect(off == (lost == "credential.issue" ? 1 : 0), "only the cut one is off")
+      let cut = ["principal.create", "credential.issue"].contains(lost)
+      #expect(off == (cut ? 1 : 0), "only the cut one is off: \(principals)")
       let grants = try world.list("grant.list", "grants").filter {
         $0["target_kind"] == .string("principal") && $0["revoked"] != .bool(true)
       }
