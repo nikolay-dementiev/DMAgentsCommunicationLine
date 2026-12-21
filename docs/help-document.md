@@ -73,6 +73,7 @@ Without `--json` the help is the text of [cli.md](cli.md), unchanged.
 | `install` | [host commands](json.md#host-commands) |
 | `uninstall` | [host commands](json.md#host-commands) |
 | `owner recover` | [host commands](json.md#host-commands) |
+| `setup discover` | [the discover document](setup.md#the-discover-document-version-1) |
 | `agent add` | [host commands](json.md#host-commands) |
 | `agent check` | [the agent check document](agents.md#the-agent-check-document) |
 | `family migrate` | [family migrate](cli.md#family-migrate) |

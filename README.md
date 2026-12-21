@@ -156,6 +156,9 @@ commline mail-wake disable
 
 commline owner recover
 commline owner recover --json
+
+commline setup discover --projects <folder> --mailbox <mailbox file>
+commline setup discover --home <home folder> --projects <folder> --json
 ```
 
 
@@ -201,6 +204,7 @@ entry point.
 - [The help document](docs/help-document.md)
 - [The agent documents](docs/agent-documents.md)
 - [Install, upgrade, uninstall](docs/install.md)
+- [Setup: what is already on a machine](docs/setup.md)
 - [Agents](docs/agents.md)
 - [Moving an agent family to commline](docs/migration.md)
 - [Acceptance](docs/acceptance.md)

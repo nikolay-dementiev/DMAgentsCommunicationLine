@@ -24,6 +24,7 @@ let runner = CommandRunner(
   host: SystemHostCommands(
     executableFolder: executableFolder,
     defaultHome: FileManager.default.homeDirectoryForCurrentUser, launchd: SystemLaunchd(),
-    hasTerminal: { isatty(STDIN_FILENO) == 1 && isatty(STDOUT_FILENO) == 1 }))
+    hasTerminal: { isatty(STDIN_FILENO) == 1 && isatty(STDOUT_FILENO) == 1 },
+    environment: ProcessInfo.processInfo.environment))
 
 exit(runner.run(Array(CommandLine.arguments.dropFirst())))

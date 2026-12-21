@@ -1,4 +1,5 @@
 import CommunicationLineInstall
+import CommunicationLineSetup
 import CommunicationLineWire
 import Foundation
 
@@ -27,6 +28,11 @@ public protocol HostCommands {
   /// Loads (`enable`) or unloads (`disable`) the login item of `mail-wake` under `home`, or under
   /// the home folder of the caller when nil.
   func mailWake(enable: Bool, home: String?) throws -> [String]
+  /// Says what is already set up under `home`, in the named project folders and mailbox files. It
+  /// writes nothing. Returns the report as short lines, or as one JSON line when `asJSON`.
+  func discover(
+    home: String?, projects: [String], mailboxes: [String], asJSON: Bool
+  ) throws -> [String]
   /// Gives the owner a new token without the old one, for a lost or never written token file. It
   /// stops the service while the database changes and starts it again.
   func recoverOwner(home: String?, asJSON: Bool) throws -> [String]
@@ -62,6 +68,7 @@ public struct SystemHostCommands: HostCommands {
   private let connect: (String) -> any ServiceConnection
   private let pendingMail: any PendingMailCounter
   private let hasTerminal: @Sendable () -> Bool
+  private let environment: [String: String]
 
   public init(
     executableFolder: URL, userID: UInt32 = UInt32(geteuid()),
@@ -71,8 +78,10 @@ public struct SystemHostCommands: HostCommands {
       SocketServiceConnection(socketPath: $0)
     },
     pendingMail: any PendingMailCounter = StorePendingMailCounter(),
-    hasTerminal: @escaping @Sendable () -> Bool = { false }
+    hasTerminal: @escaping @Sendable () -> Bool = { false },
+    environment: [String: String] = [:]
   ) {
+    self.environment = environment
     self.executableFolder = executableFolder
     self.userID = userID
     self.defaultHome = defaultHome
@@ -149,6 +158,53 @@ public struct SystemHostCommands: HostCommands {
       // Uninstall cannot edit a client's configuration.
       + (report.removed.contains { $0.hasSuffix("/bin/mail-hook") }
         ? ["remove the client hook entries that name mail-hook"] : [])
+  }
+
+  public func discover(
+    home: String?, projects: [String], mailboxes: [String], asJSON: Bool
+  ) throws -> [String] {
+    let report = SetupDiscovery(
+      home: layout(for: home).home, userID: userID, launchd: launchd,
+      system: ProcessInfo.processInfo.operatingSystemVersion,
+      // The variables describe the account of the caller, not another home.
+      environment: home == nil ? environment : [:]
+    ).run(
+      DiscoveryRequest(
+        projects: projects.map { URL(fileURLWithPath: $0, isDirectory: true) },
+        mailboxes: mailboxes.map { URL(fileURLWithPath: $0) }))
+    if asJSON { return [Self.terminalSafe(try Self.line(report.jsonValue))] }
+    return Self.lines(report)
+  }
+
+  /// The encoder leaves DEL, the C1 controls, the direction marks and the line separators as they
+  /// are. They occur only inside strings, where their escape means the same.
+  private static func terminalSafe(_ json: String) -> String {
+    json.unicodeScalars.reduce(into: "") { out, scalar in
+      switch scalar.value {
+      case 0x7F...0x9F, 0x200E, 0x200F, 0x2028...0x202E, 0x2066...0x2069:
+        let hex = String(scalar.value, radix: 16, uppercase: true)
+        out += "\\u" + String(repeating: "0", count: 4 - hex.count) + hex
+      default:
+        out.unicodeScalars.append(scalar)
+      }
+    }
+  }
+
+  /// The short form of the report. Paths come from files of the machine, so they are escaped.
+  private static func lines(_ report: DiscoveryReport) -> [String] {
+    let found = report.clients.filter { $0.state == .found }.map(\.id.rawValue)
+    let mailKit = report.mailKit
+    return [
+      "platform: \(report.platform.os)\(report.platform.supported ? "" : " (not supported)")",
+      "commline: \(report.commline.state.rawValue)",
+      "mail kit: \(mailKit.state.rawValue), \(mailKit.agents.count) agent(s)",
+      "clients: \(found.isEmpty ? "none found" : found.joined(separator: ", "))",
+      "mailboxes: \(report.mailboxes.count)",
+      "channel: \(report.channel.recommended.rawValue) (\(report.channel.reason))",
+    ]
+      + report.unknown.map { Renderer.escaped("unknown: \($0.path): \($0.why)") }
+      + (report.truncated ? ["some folders were not looked through"] : [])
+      + ["for the whole report add --json"]
   }
 
   public func mailWake(enable: Bool, home: String?) throws -> [String] {

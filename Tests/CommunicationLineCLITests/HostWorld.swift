@@ -96,6 +96,13 @@ final class RecordingHost: HostCommands {
     return try host.uninstall(home: home, deleteData: deleteData, asJSON: asJSON)
   }
 
+  func discover(
+    home: String?, projects: [String], mailboxes: [String], asJSON: Bool
+  ) throws -> [String] {
+    calls.append("setup discover")
+    return try host.discover(home: home, projects: projects, mailboxes: mailboxes, asJSON: asJSON)
+  }
+
   func mailWake(enable: Bool, home: String?) throws -> [String] {
     calls.append(enable ? "mail-wake enable" : "mail-wake disable")
     return try host.mailWake(enable: enable, home: home)

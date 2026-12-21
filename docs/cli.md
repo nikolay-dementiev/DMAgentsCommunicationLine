@@ -78,6 +78,7 @@ These act on the machine, not on the service, and need no `--store`, `--socket` 
 | `uninstall` | `--home <folder>` (not empty), `--delete-data`, `--json` | Removes what the install wrote; keeps the store unless `--delete-data` and no mail is pending |
 | `mail-wake enable` | `--home <folder>` (not empty) | Starts the login item of `mail-wake` for the caller, now and at every login. `install` places the program and never starts it. See [wake](agent-mail/wake.md) |
 | `mail-wake disable` | `--home <folder>` (not empty) | Stops `mail-wake` and removes its login item; `uninstall` does this first and refuses to go on when it fails |
+| `setup discover` | `--home <folder>` (not empty), `--projects <folder>` (absolute, repeatable), `--mailbox <file>` (absolute, repeatable), `--json` | Says what is already set up, and writes nothing. See [setup](setup.md) |
 | `owner recover` | `--home <folder>` (not empty), `--json` | Gives the owner a new token when the token file is lost or was never written. See [install](install.md) |
 
 A `--home` that is empty, holds only whitespace, or is not an absolute path (it must start with `/`; `~` is not
