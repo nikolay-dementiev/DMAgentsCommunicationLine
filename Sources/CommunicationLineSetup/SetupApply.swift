@@ -222,6 +222,11 @@ public struct SetupApply {
         let unchanged = status == Self.kitRefused || status == Self.kitUnknownCommand
         let code = unchanged ? "refused" : "failed"
         for step in mail { try journal.failed(step.id, code: code) }
+        // Refused, and no run of this plan has done or begun anything else.
+        if status == Self.kitRefused, journal.state.done.isEmpty, journal.state.started.isEmpty {
+          throw ApplyRefused(
+            code: "mail_refused", reason: "mail-settings refused; its message is above")
+        }
         if status == Self.kitUnknownCommand {
           let older =
             "the installed mail programs are older and cannot apply a plan; run "

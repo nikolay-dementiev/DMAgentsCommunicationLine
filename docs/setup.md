@@ -145,7 +145,7 @@ To start over after a run that cannot go on, move its record aside; the message 
 In this version plans for the file channel run. A plan with agents on commline is refused (`not_supported_yet`).
 
 Exit status 0 when done. 13 when the file is not a plan. 15, code `apply_refused`, when nothing was run; `reason` is
-`plan_changed`, `not_supported_yet`, `not_installed`, `record_unusable`, `no_terminal` or `declined`. 16, code `apply_incomplete`, when
+`plan_changed`, `not_supported_yet`, `not_installed`, `record_unusable`, `no_terminal`, `declined` or `mail_refused` (`mail-settings` refused and nothing else was done). 16, code `apply_incomplete`, when
 it stopped after it had begun.
 
 ## The apply document, version 1
