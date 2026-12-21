@@ -18,6 +18,10 @@ public protocol ApplyRunner {
 public struct ApplyRefused: Error, Equatable {
   public let code: String
   public let reason: String
+  public init(code: String, reason: String) {
+    self.code = code
+    self.reason = reason
+  }
 }
 
 /// Something was done, and the journal says what.

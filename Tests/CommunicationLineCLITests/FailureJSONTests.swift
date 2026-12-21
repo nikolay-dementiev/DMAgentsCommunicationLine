@@ -14,6 +14,7 @@ struct FailureJSONTests {
   /// The codes whose error object holds more than the code and the message.
   private static let moreFields = [
     "answers_refused": ["field", "file", "reason"], "plan_checks_failed": ["failures"],
+    "apply_refused": ["file", "reason"], "apply_incomplete": ["file", "reason"],
   ]
 
   /// Runs a line that fails and returns the code and message of the one document it printed.
