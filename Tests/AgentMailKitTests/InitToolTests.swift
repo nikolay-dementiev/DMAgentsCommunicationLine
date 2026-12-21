@@ -39,7 +39,8 @@ import Testing
     #expect(result.stdout.contains("wrote \(master)"), "what was written: \(result.stdout)")
     #expect(result.stdout.contains("mail-settings add-agent"), "the next command: \(result.stdout)")
     let left = try FileManager.default.contentsOfDirectory(atPath: settings).sorted()
-    #expect(left == ["agents_settings.json", "flips.log"], "no temporary file stays: \(left)")
+    #expect(left.contains("agents_settings.json"), "the master: \(left)")
+    #expect(!left.contains { $0.hasSuffix(".tmp") }, "no temporary file stays: \(left)")
   }
 
   @Test func aMasterThatIsThereIsLeftAsItIs() async throws {

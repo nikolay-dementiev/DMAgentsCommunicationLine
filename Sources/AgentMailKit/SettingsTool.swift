@@ -22,12 +22,16 @@ enum SettingsTool {
       index += 1
     }
     guard let subcommandIndex else {
-      throw KitUsage("a subcommand is needed: generate, mark-facade or contact")
+      throw KitUsage("a subcommand is needed: init, generate, mark-facade or contact")
     }
     let subcommand = arguments[subcommandIndex]
     var rest = arguments
     rest.remove(at: subcommandIndex)
     switch subcommand {
+    case "init":
+      let options = try KitArguments.parse(rest, environment: environment)
+      guard options.positional.isEmpty else { throw KitUsage("init takes no arguments") }
+      return try InitTool.run(options, dependencies: dependencies)
     case "generate":
       let options = try KitArguments.parse(rest, environment: environment)
       guard options.positional.isEmpty else { throw KitUsage("generate takes no arguments") }
