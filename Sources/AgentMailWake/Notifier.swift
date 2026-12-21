@@ -113,7 +113,7 @@ public struct ProgramNotifier: Notifier {
   private func start(_ id: UUID, timeout: Duration) async throws -> NotifyOutcome {
     let opened = try await runner.run(
       ProcessSpec(
-        executable: "/usr/bin/open", arguments: ["-n", "-g", "-j", "-a", paths.app],
+        executable: "/usr/bin/open", arguments: ["-n", "-g", "-j", "-a", paths.app, "--args", "--handle-request"],
         environment: [:], outputLimit: WakeLimits.childErrorBytes),
       timeout: WakeLimits.notifierTimeout)
     guard !opened.timedOut, opened.status == 0 else { return .failed(category: "not_started") }

@@ -15,7 +15,7 @@ struct PackageBoundaryTests {
   private static let commlinePrograms: Set<String> = ["commline", "commline-service"]
   private static let mailPrograms: Set<String> = [
     "agent-mail", "mail-settings", "mail-flip", "mail-status", "mail-retire", "mail-hook",
-    "mail-wake",
+    "mail-wake", "commline-notifier",
   ]
 
   /// The programs each test target may depend on, and nothing else outside its own family.

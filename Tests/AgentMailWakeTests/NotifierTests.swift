@@ -78,7 +78,9 @@ struct NotifierTests {
     let spec = try #require(rig.program.specs.first, "one program was run")
     #expect(outcome == .shown, "the program said shown")
     #expect(spec.executable == "/usr/bin/open", "the system program by its full path")
-    #expect(spec.arguments == ["-n", "-g", "-j", "-a", rig.paths.app], "nothing of the notice")
+    #expect(
+      spec.arguments == ["-n", "-g", "-j", "-a", rig.paths.app, "--args", "--handle-request"],
+      "a fixed word and nothing of the notice")
     let request = try #require(rig.program.requests.first, "a request was there to take")
     #expect(request.body == "secret body", "the text went by the file")
     #expect(request.countsTitle == "Mail waits for 1 agent", "with the title without names")

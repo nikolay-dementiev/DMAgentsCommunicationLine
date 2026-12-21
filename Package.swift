@@ -20,6 +20,7 @@ let package = Package(
     .executable(name: "mail-retire", targets: ["mail-retire"]),
     .executable(name: "mail-hook", targets: ["mail-hook"]),
     .executable(name: "mail-wake", targets: ["mail-wake"]),
+    .executable(name: "commline-notifier", targets: ["commline-notifier"]),
   ],
   targets: [
     .target(name: "CommunicationLineDomain"),
@@ -127,6 +128,9 @@ let package = Package(
     .target(name: "AgentMailNotifierExchange"),
     .target(
       name: "AgentMailNotifier", dependencies: ["AgentMailNotifierExchange", "AgentMailWakeState"]),
+    .executableTarget(
+      name: "commline-notifier",
+      dependencies: ["AgentMailNotifier", "AgentMailNotifierExchange"]),
     .testTarget(
       name: "AgentMailNotifierTests",
       dependencies: ["AgentMailNotifier", "AgentMailNotifierExchange"]),
