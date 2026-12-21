@@ -83,6 +83,9 @@ public struct WakeApp: Sendable {
     case "permission_denied", "style_none", "quiet_only":
       return "Change it in System Settings, Notifications, commline."
     case "not_installed": return "Run: commline install"
+    case "exchange_untrusted", "exchange_failed":
+      return "Look at the folder agent-mail/notifier in Library/Application Support: it and its "
+        + "exchange folder must be yours alone (mode 0700)."
     default: return "Try again; status says what macOS allows."
     }
   }

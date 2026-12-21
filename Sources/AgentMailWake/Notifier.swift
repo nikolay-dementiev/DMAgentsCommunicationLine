@@ -84,9 +84,14 @@ public struct ProgramNotifier: Notifier {
     do {
       try folder.create()
       try folder.sweep(now: now())
-      try folder.write(snapshot, to: ExchangeFolder.windowName)
+      // A notice about nobody leaves the rows of the last one for its click.
+      if !snapshot.agents.isEmpty { try folder.write(snapshot, to: ExchangeFolder.windowName) }
       try folder.write(request, to: ExchangeFolder.requestName(id))
       outcome = try await start(id)
+    } catch ExchangeError.untrusted {
+      outcome = .failed(category: "exchange_untrusted")
+    } catch is ExchangeError {
+      outcome = .failed(category: "exchange_failed")
     } catch {
       outcome = .failed(category: "not_started")
     }

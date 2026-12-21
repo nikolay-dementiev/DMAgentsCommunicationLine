@@ -214,7 +214,7 @@ public struct Uninstaller {
     do {
       // No tool is run by a removal.
       notifier = try NotifierBundle(mail: mailLayout, tools: ProcessRunner())
-        .remove(listed: mail.notifier ?? [])
+        .remove(listed: mail.notifier)
     } catch {
       throw UninstallError.filesystem("commline.app could not be removed: \(error)")
     }

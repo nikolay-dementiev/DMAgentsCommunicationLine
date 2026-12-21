@@ -83,6 +83,7 @@ public enum WakePlanner {
     _ planned: WakeState, before: WakeState, notice: WakeNotice
   ) -> WakeState {
     var state = planned
+    state.heldBack = before.heldBack
     state.notificationTimes = Array(planned.notificationTimes.dropLast())
     for key in notice.keys {
       let old = before.agents[key] ?? AgentState()

@@ -145,10 +145,8 @@ public actor WakeEngine {
     state = next
     if let notice {
       report.notice = notice
-      if let held = before.notifier, Self.holds(held, at: now),
-        !dependencies.notifier.allowedSince(held.at)
-      {
-        // The system refuses until the person changes it: the program is not started every tick.
+      if let held = before.notifier, holds(held, at: now) {
+        // The program is not started again at every tick.
         state = WakePlanner.unshown(next, before: before, notice: notice)
       } else {
         let outcome = await dependencies.notifier.show(notice)
@@ -156,7 +154,8 @@ public actor WakeEngine {
         if case .failed(let category) = outcome {
           report.problems.append(SourceProblem(source: "notifier", category: category, detail: ""))
           state = WakePlanner.unshown(next, before: before, notice: notice)
-          state.notifier = NotifierFailure(category: category, at: now)
+          let earlier = before.notifier.flatMap { $0.category == category ? $0.times ?? 1 : nil }
+          state.notifier = NotifierFailure(category: category, at: now, times: (earlier ?? 0) + 1)
         } else {
           state.notifier = nil
         }
@@ -171,13 +170,20 @@ public actor WakeEngine {
     return report
   }
 
-  /// Whether a refusal of this kind needs the person, and is still young enough to be believed.
-  private static func holds(_ failure: NotifierFailure, at now: Date) -> Bool {
+  /// Whether the last failure still stands. A refusal that only the person can lift stands for an
+  /// hour, or until the system is seen to allow notifications. Any other failure is tried again at
+  /// the next tick and then every quarter of an hour: a post can reach the screen and still be
+  /// reported as failed.
+  private func holds(_ failure: NotifierFailure, at now: Date) -> Bool {
     let needsThePerson = [
       "permission_not_asked", "permission_denied", "style_none", "quiet_only", "not_installed",
     ]
-    return needsThePerson.contains(failure.category) && failure.at <= now
-      && now.timeIntervalSince(failure.at) < 3600
+    let age = now.timeIntervalSince(failure.at)
+    guard age >= 0 else { return false }
+    if needsThePerson.contains(failure.category) {
+      return age < 3600 && !dependencies.notifier.allowedSince(failure.at)
+    }
+    return (failure.times ?? 1) >= 2 && age < 900
   }
 
   /// A problem that lasts is written once an hour, not once a tick.

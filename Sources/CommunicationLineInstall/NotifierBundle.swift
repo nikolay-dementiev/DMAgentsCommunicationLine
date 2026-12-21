@@ -160,47 +160,79 @@ struct NotifierBundle {
     for inner in Self.innerFolders { rmdir(bundle.appendingPathComponent(inner).path) }
   }
 
-  /// Removes what the manifest lists and the files the two programs write. What is left of the
-  /// folder is returned.
-  func remove(listed: [MailManifest.File]) throws -> (removed: [String], left: [String]) {
-    guard try FileKind(at: folder) == .folder else { return ([], []) }
+  /// Removes what the manifest lists and the files the two programs write. Everything else that
+  /// is in the folder is returned.
+  func remove(listed: [MailManifest.File]?) throws -> (removed: [String], left: [String]) {
+    guard try FileKind(at: folder) != .absent else { return ([], []) }
+    guard try FileKind(at: folder) == .folder else { return ([], [folder.path]) }
     var removed: [String] = []
     var left: [String] = []
-    if try FileKind(at: app) == .folder {
-      for name in Self.files {
-        let url = app.appendingPathComponent(name)
-        guard try FileKind(at: url) == .file else { continue }
-        let file = MailManifest.File(
-          name: name, sha256: MailInstall.sha256(try Data(contentsOf: url)))
-        if listed.contains(file) {
-          try unlinkFile(url)
-          removed.append(url.path)
-        } else {
-          left.append(url.path)
+    if try FileKind(at: app) == .folder, let listed {
+      for path in try FileManager.default.subpathsOfDirectory(atPath: app.path).sorted() {
+        let url = app.appendingPathComponent(path)
+        let kind = try FileKind(at: url)
+        if kind == .folder, Self.innerFolders.contains(path) { continue }
+        if kind == .file, Self.files.contains(path) {
+          let hash = MailInstall.sha256(try Data(contentsOf: url))
+          if listed.contains(MailManifest.File(name: path, sha256: hash)) {
+            try unlinkFile(url)
+            removed.append(url.path)
+            continue
+          }
         }
+        left.append(url.path)
       }
       for inner in Self.innerFolders { rmdir(app.appendingPathComponent(inner).path) }
+    } else if try FileKind(at: app) != .absent {
+      left.append(app.path)
     }
-    for place in [staged, earlier] {
-      try removeBundle(place)
+    // A half-made or retired copy is ours only when an install recorded that it places the bundle.
+    for place in [staged, earlier] where try FileKind(at: place) != .absent {
+      if listed != nil, try FileKind(at: place) == .folder, holdsOnlyOurNames(place) {
+        try removeBundle(place)
+      }
       if try FileKind(at: place) != .absent { left.append(place.path) }
     }
-    let exchange = folder.appendingPathComponent("exchange", isDirectory: true)
-    if try FileKind(at: exchange) == .folder {
-      for name in try FileManager.default.contentsOfDirectory(atPath: exchange.path).sorted() {
-        let url = exchange.appendingPathComponent(name)
-        let ours =
-          Self.runtimeNames.contains(name) || Self.runtimeSuffixes.contains { name.hasSuffix($0) }
-        if ours, try FileKind(at: url) == .file {
-          try unlinkFile(url)
-        } else {
-          left.append(url.path)
-        }
-      }
-      rmdir(exchange.path)
+    if try FileKind(at: iconset) != .absent {
+      if listed != nil, try FileKind(at: iconset) == .folder { try removeIcons() }
+      if try FileKind(at: iconset) != .absent { left.append(iconset.path) }
     }
+    left += try removeExchange()
     rmdir(folder.path)
     return (removed, left)
+  }
+
+  /// The drawn pictures of an install that stopped before it removed them.
+  private func removeIcons() throws {
+    for name in try FileManager.default.contentsOfDirectory(atPath: iconset.path)
+    where name.hasPrefix("icon_") && name.hasSuffix(".png") {
+      try unlinkFile(iconset.appendingPathComponent(name))
+    }
+    rmdir(iconset.path)
+  }
+
+  private func holdsOnlyOurNames(_ bundle: URL) -> Bool {
+    do {
+      try requireOnlyListed(bundle, [], allowing: true)
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  private func removeExchange() throws -> [String] {
+    let exchange = folder.appendingPathComponent("exchange", isDirectory: true)
+    guard try FileKind(at: exchange) != .absent else { return [] }
+    guard try FileKind(at: exchange) == .folder else { return [exchange.path] }
+    var left: [String] = []
+    for name in try FileManager.default.contentsOfDirectory(atPath: exchange.path).sorted() {
+      let url = exchange.appendingPathComponent(name)
+      let ours =
+        Self.runtimeNames.contains(name) || Self.runtimeSuffixes.contains { name.hasSuffix($0) }
+      if ours, try FileKind(at: url) == .file { try unlinkFile(url) } else { left.append(url.path) }
+    }
+    rmdir(exchange.path)
+    return left
   }
 
   private func unlinkFile(_ url: URL) throws {

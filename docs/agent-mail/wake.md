@@ -132,11 +132,13 @@ run never asks. Change it in System Settings, Notifications, commline; choose Ba
 and macOS lists it as delivered. Otherwise nobody is marked told, it takes no place in the hourly limit and it
 goes out once notifications work. When only you can change the reason (not asked, refused, style None, quiet
 delivery, the program not installed), the program is not started again for an hour, or until it has been seen that
-notifications are allowed. A program that did not answer in time is tried again at the next tick.
+notifications are allowed. Any other failure, such as a program that did not answer in time, is tried again at the
+next tick and then every quarter of an hour.
 
 **The window.** A click on a notification opens a small window: each agent with waiting mail, its family, the count
 and since when, as of the time the notice went out, and what to ask the session. It shows no sender, subject or
-text and nothing in it can be pressed.
+text and nothing in it can be pressed. The window names the agents and their families also with `detail minimal`,
+which governs what the notification says.
 
 ## What it watches
 

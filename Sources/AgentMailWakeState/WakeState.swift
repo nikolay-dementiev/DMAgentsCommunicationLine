@@ -97,10 +97,13 @@ public struct WakeState: Equatable, Codable, Sendable {
 public struct NotifierFailure: Equatable, Codable, Sendable {
   public var category: String
   public var at: Date
+  /// How many attempts in a row ended this way; nil in a state written before it was counted.
+  public var times: Int?
 
-  public init(category: String, at: Date) {
+  public init(category: String, at: Date, times: Int = 1) {
     self.category = category
     self.at = at
+    self.times = times
   }
 }
 

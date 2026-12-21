@@ -65,7 +65,7 @@ every file of your account, another program that runs as you can change them.
   or names. Choose it with `mail-wake detail minimal` when the names are private.
 - When macOS hides previews, the title holds counts only.
 - It never holds the text, the sender or the subject of a message. The window of a click holds names, families,
-  counts and times only.
+  counts and times only, and names them also with `detail minimal`.
 
 Each name and each count passes one filter: control characters and line breaks are dropped and the text is cut.
 See [what the notification says](agent-mail/wake.md#what-the-notification-says) and

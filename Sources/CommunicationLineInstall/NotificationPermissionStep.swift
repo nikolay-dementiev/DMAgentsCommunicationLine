@@ -59,7 +59,7 @@ public struct NotificationPermissionStep {
     case ("authorized", _), ("provisional", _):
       return "notifications: allowed, but nothing is shown on screen: \(settingsPlace), "
         + "choose Banners or Alerts"
-    default: return "notifications: not asked yet: run \(MailWakeJob.enableCommand)"
+    default: return "notifications: macOS did not record an answer; see \(settingsPlace)"
     }
   }
 }

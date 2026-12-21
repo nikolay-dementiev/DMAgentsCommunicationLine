@@ -36,12 +36,15 @@ public struct ExchangeFolder: Sendable {
   public static func requestName(_ id: UUID) -> String { id.uuidString + requestSuffix }
   public static func resultName(_ id: UUID) -> String { id.uuidString + resultSuffix }
 
+  /// The folder around the exchange and the exchange itself, each private to this user.
   public func create() throws {
-    do {
-      try FileManager.default.createDirectory(
-        atPath: path, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-    } catch {
-      throw ExchangeError.failed("create \(path): \(error)", code: 0)
+    for folder in [parent, path] {
+      do {
+        try FileManager.default.createDirectory(
+          atPath: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+      } catch {
+        throw ExchangeError.failed("create \(folder): \(error)", code: 0)
+      }
     }
     try check()
   }
@@ -164,12 +167,16 @@ public struct ExchangeFolder: Sendable {
     return "\(path)/\(name)"
   }
 
+  private var parent: String { (path as NSString).deletingLastPathComponent }
+
   private func check() throws {
-    var info = stat()
-    guard lstat(path, &info) == 0 else {
-      throw ExchangeError.failed("look at \(path)", code: errno)
+    for folder in [parent, path] {
+      var info = stat()
+      guard lstat(folder, &info) == 0 else {
+        throw ExchangeError.failed("look at \(folder)", code: errno)
+      }
+      guard info.st_mode & S_IFMT == S_IFDIR, info.st_uid == geteuid(), info.st_mode & 0o077 == 0
+      else { throw ExchangeError.untrusted("\(folder) is not a private folder of this user") }
     }
-    guard info.st_mode & S_IFMT == S_IFDIR, info.st_uid == geteuid(), info.st_mode & 0o077 == 0
-    else { throw ExchangeError.untrusted("\(path) is not a private folder of this user") }
   }
 }
