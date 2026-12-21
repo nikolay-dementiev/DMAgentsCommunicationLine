@@ -6,9 +6,8 @@ import Foundation
 /// `commline agent add`; the kit holds no owner token, changes no store and only looks.
 enum CommlineAgentRequest {
   static func make(
-    _ name: String, family: String, options: KitArguments, master: MasterFile,
-    dependencies: KitDependencies
-  ) async throws -> AddAgentTool.Request {
+    _ name: String, family: String, options: KitArguments, master: MasterFile
+  ) throws -> AddAgentTool.Request {
     guard let principal = options.values["--principal"],
       let tokenFile = options.values["--token-file"]
     else { throw KitUsage("a commline agent needs --principal and --token-file") }
@@ -28,16 +27,10 @@ enum CommlineAgentRequest {
       throw KitFailure(code: problem.code, message: problem.message)
     }
 
-    let channel = AgentSettings.CommlineChannel(
-      binary: binary, store: store, principalID: principal, tokenFile: tokenFile)
     var notes: [String] = []
     let observer =
       options.values["--observer-token-file"] ?? master.families[family]?.observerTokenFile
-    if let observer {
-      try await look(
-        for: channel, family: family, observer: observer, options: options,
-        dependencies: dependencies)
-    } else {
+    if observer == nil {
       notes.append("commline was not asked about \(principal): not checked, no observer token file")
     }
     return AddAgentTool.Request(
@@ -51,10 +44,17 @@ enum CommlineAgentRequest {
       ], notes: notes)
   }
 
-  private static func look(
-    for channel: AgentSettings.CommlineChannel, family: String, observer: String,
-    options: KitArguments, dependencies: KitDependencies
+  /// Asks commline about the principal. It runs the named program, so only after the person agreed.
+  static func look(
+    for fields: [String: Any], family: String, observer: String, options: KitArguments,
+    dependencies: KitDependencies
   ) async throws {
+    guard let values = fields["commline"] as? [String: String], let binary = values["binary"],
+      let store = values["store"], let principal = values["principal_id"],
+      let tokenFile = values["token_file"]
+    else { throw KitFailure(code: "agent_invalid", message: "no commline channel to look at") }
+    let channel = AgentSettings.CommlineChannel(
+      binary: binary, store: store, principalID: principal, tokenFile: tokenFile)
     let directory = dependencies.commlineDirectory(
       timeout: .seconds(options.channelTimeoutSeconds))
     let list: [PrincipalInfo]

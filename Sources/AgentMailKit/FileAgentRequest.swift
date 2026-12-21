@@ -11,8 +11,13 @@ enum FileAgentRequest {
     guard let mailbox = options.values["--mailbox"], let role = options.values["--role"] else {
       throw KitUsage("a file agent needs --mailbox and --role")
     }
+    guard !role.contains("/") else {
+      throw KitFailure(code: "agent_invalid", message: "a role is a name, not a path: \(role)")
+    }
     let others = master.agents.values.filter { $0.name != name }.sorted { $0.name < $1.name }
-    let users = others.filter { agent in agent.file.map { same($0.mailbox, mailbox) } ?? false }
+    let users = others.filter { agent in
+      agent.file.map { AgentOwnership.samePath($0.mailbox, mailbox) } ?? false
+    }
     if let stranger = users.first(where: { $0.family != family }) {
       throw KitFailure(
         code: "mailbox_of_another_family",
@@ -57,16 +62,5 @@ enum FileAgentRequest {
       mode: .file,
       fields: ["family": family, "mode": "file", "state_dir": stateDir, "file": channel],
       createMailbox: create, notes: notes)
-  }
-
-  /// One file under two names is one mailbox.
-  private static func same(_ first: String, _ second: String) -> Bool {
-    if (first as NSString).standardizingPath == (second as NSString).standardizingPath {
-      return true
-    }
-    var one = stat()
-    var two = stat()
-    return stat(first, &one) == 0 && stat(second, &two) == 0 && one.st_dev == two.st_dev
-      && one.st_ino == two.st_ino
   }
 }

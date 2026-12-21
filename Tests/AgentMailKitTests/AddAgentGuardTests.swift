@@ -108,8 +108,8 @@ import Testing
     let master = "\(world.settingsDir)/agents_settings.json"
     // Another tool adds to the master while this one reads its own change back.
     let dependencies = KitDependencies(
-      clock: TickClock(), writer: AppendingWriter(), terminal: ScriptedTerminal(answers: ["y"]),
-      runner: FailingRunner(), directory: world.directory)
+      clock: TickClock(), writer: AtomicMasterWriter(), terminal: ScriptedTerminal(answers: ["y"]),
+      runner: MeddlingRunner(master: master), directory: world.directory)
 
     let result = await KitMain.execute(
       tool: .settings, arguments: file(world) + ["--settings-dir", world.settingsDir],
@@ -195,13 +195,18 @@ import Testing
   }
 }
 
-/// Writes the change, then has another writer change the master once more.
-private struct AppendingWriter: MasterWriter {
-  func replace(master path: String, with data: Data) throws {
+/// Another writer changes the master while the script is read back, and the read back fails.
+private struct MeddlingRunner: ProcessRunner {
+  let master: String
+
+  func run(_ spec: ProcessSpec, timeout: Duration) async throws -> ProcessResult {
+    let data = try Data(contentsOf: URL(fileURLWithPath: master))
     var root = try JSONSerialization.jsonObject(with: data) as? [String: Any] ?? [:]
     root["later"] = true
     try AtomicMasterWriter().replace(
-      master: path, with: try JSONSerialization.data(withJSONObject: root))
+      master: master, with: try JSONSerialization.data(withJSONObject: root))
+    return ProcessResult(
+      status: 1, stdout: Data(), stderr: Data("no".utf8), timedOut: false, truncated: false)
   }
 }
 

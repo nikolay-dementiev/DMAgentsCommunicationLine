@@ -26,6 +26,12 @@ enum AddAgentTool {
       throw KitUsage("add-agent needs one agent name")
     }
     guard let family = options.values["--family"] else { throw KitUsage("--family is needed") }
+    let control = CharacterSet.controlCharacters
+    guard
+      !([name] + options.values.values).contains(where: {
+        $0.unicodeScalars.contains(where: control.contains)
+      })
+    else { throw KitUsage("a value holds control characters") }
     let store = MasterStore(
       directory: options.settingsDir, writer: dependencies.writer, clock: dependencies.clock)
     let (master, bytes) = try store.load()
@@ -43,18 +49,28 @@ enum AddAgentTool {
       request =
         mode == .file
         ? try FileAgentRequest.make(name, family: family, options: options, master: master)
-        : try await CommlineAgentRequest.make(
-          name, family: family, options: options, master: master, dependencies: dependencies)
+        : try CommlineAgentRequest.make(name, family: family, options: options, master: master)
     } catch let refusal as KitFailure {
       return change.refuse(refusal.code, refusal.message)
     }
-    if let existing = (master.raw["agents"] as? [String: Any])?[name] as? [String: Any] {
-      return unchangedOrTaken(change, existing: existing, request: request)
-    }
-
     let observer = options.values["--observer-token-file"]
-    if let observer, let set = master.families[family]?.observerTokenFile, set != observer {
-      return change.refuse("observer_token_differs", "family \(family) already names \(set)")
+    let known = master.families[family]?.observerTokenFile
+    if let observer, let known, known != observer {
+      return change.refuse("observer_token_differs", "family \(family) already names \(known)")
+    }
+    if let existing = (master.raw["agents"] as? [String: Any])?[name] as? [String: Any] {
+      // The same agent is left alone, unless its family gets the observer token it lacks.
+      guard isSame(existing, as: request.fields, family: family), observer != nil, known == nil
+      else { return unchangedOrTaken(change, existing: existing, request: request) }
+      request.fields = existing
+      request.createMailbox = nil
+    }
+    if let refusal = AgentOwnership.refusal(of: name, fields: request.fields, in: master) {
+      return change.refuse(refusal.code, refusal.message)
+    }
+    if try NoFollow.exists(change.scriptPath), !isGenerated(change.scriptPath, for: name) {
+      return change.refuse(
+        "script_exists", "\(change.scriptPath) is not a script of this kit: move it away first")
     }
     let new = try MasterEdit.adding(
       name, fields: request.fields, family: family, observerToken: observer, to: master)
@@ -66,7 +82,7 @@ enum AddAgentTool {
     guard MasterEdit.changesOnly(agent: name, family: family, from: bytes, to: new) else {
       return change.refuse("unexpected_change", "the change would touch more than \(name)")
     }
-    if observer == nil, master.families[family]?.observerTokenFile == nil, request.mode == .file {
+    if observer == nil, known == nil, request.mode == .file {
       request.notes.append(
         "family \(family) has no observer token file: its agents cannot flip to commline "
           + "until one is added (--observer-token-file)")
@@ -83,10 +99,20 @@ enum AddAgentTool {
     }
     let question =
       "Add \(name) to family \(family) (\(request.mode.rawValue))\n"
+      + recorded(request.fields, observer: observer).map { "  \($0)\n" }.joined()
       + planned.map { "  write \($0)\n" }.joined() + "Add it? [y/N] "
     let answer = dependencies.terminal.ask(question)?.lowercased()
     guard answer == "y" || answer == "yes" else {
       return change.refuse("declined", "not confirmed")
+    }
+    if request.mode == .commline, let token = observer ?? known {
+      do {
+        try await CommlineAgentRequest.look(
+          for: request.fields, family: family, observer: token, options: options,
+          dependencies: dependencies)
+      } catch let refusal as KitFailure {
+        return change.refuse(refusal.code, refusal.message)
+      }
     }
     let warning = try await write(new, change: change, request: request)
     return KitRender.warning(report(change, request, result: "added", paths: planned), warning)
@@ -109,13 +135,37 @@ enum AddAgentTool {
     return folder
   }
 
+  /// Every value the master gets, for the person to read before agreeing.
+  private static func recorded(_ fields: [String: Any], observer: String?) -> [String] {
+    var lines = ["state_dir: \(fields["state_dir"] as? String ?? "")"]
+    for channel in ["file", "commline"] {
+      let values = fields[channel] as? [String: String] ?? [:]
+      lines += values.keys.sorted().map { "\(channel).\($0): \(values[$0] ?? "")" }
+    }
+    if let observer { lines.append("observer_token_file: \(observer)") }
+    return lines
+  }
+
+  private static func isSame(_ existing: [String: Any], as fields: [String: Any], family: String)
+    -> Bool
+  {
+    existing["family"] as? String == family
+      && fields.allSatisfy { key, value in (existing[key] as? NSObject)?.isEqual(value) == true }
+  }
+
+  private static func isGenerated(_ path: String, for name: String) -> Bool {
+    do {
+      return try NoFollow.readData(path) == Data(ViewScript.text(agent: name).utf8)
+    } catch {
+      // Unreadable: not known to be ours.
+      return false
+    }
+  }
+
   private static func unchangedOrTaken(
     _ change: AgentChange, existing: [String: Any], request: Request
   ) -> KitResult {
-    let same = request.fields.allSatisfy { key, value in
-      (existing[key] as? NSObject)?.isEqual(value) == true
-    }
-    guard same, existing["family"] as? String == change.family else {
+    guard isSame(existing, as: request.fields, family: change.family) else {
       return change.refuse("agent_exists", "\(change.name) is there with other values")
     }
     if change.options.json { return change.document("unchanged") }
@@ -125,12 +175,60 @@ enum AddAgentTool {
   private static func write(_ new: Data, change: AgentChange, request: Request) async throws
     -> String?
   {
-    if let mailbox = request.createMailbox { try createMailbox(mailbox) }
+    var madeMailbox: String?
     let script = change.scriptPath
     let hadScript = try NoFollow.exists(script)
     do {
+      if let mailbox = request.createMailbox {
+        try createMailbox(mailbox)
+        madeMailbox = mailbox
+      }
+      return try await commit(new, change: change, request: request)
+    } catch {
+      let leftovers = takeBack(
+        change, script: hadScript ? nil : script, mailbox: madeMailbox)
+      guard leftovers.isEmpty else {
+        throw KitFailure(
+          code: "write_failed", message: "\(error); \(leftovers.joined(separator: ", ")) stays")
+      }
+      throw error
+    }
+  }
+
+  /// Removes what was made for an agent the master does not hold, and names what could not go.
+  private static func takeBack(_ change: AgentChange, script: String?, mailbox: String?) -> [String]
+  {
+    let master: MasterFile
+    do {
+      master = try change.store.load().file
+    } catch {
+      // Unknown whether the agent is there: nothing of it is removed.
+      return [script, mailbox].compactMap { $0 }
+    }
+    guard master.agents[change.name] == nil else { return [] }
+    var stays: [String] = []
+    if let script, unlink(script) != 0, errno != ENOENT { stays.append(script) }
+    if let mailbox,
+      !master.agents.values.contains(where: {
+        $0.file.map { AgentOwnership.samePath($0.mailbox, mailbox) } ?? false
+      })
+    {
+      // Only while it is still empty: mail someone wrote into it is not thrown away.
+      var info = stat()
+      if lstat(mailbox, &info) == 0, info.st_size == 0, unlink(mailbox) != 0, errno != ENOENT {
+        stays.append(mailbox)
+      }
+    }
+    return stays
+  }
+
+  private static func commit(_ new: Data, change: AgentChange, request: Request) async throws
+    -> String?
+  {
+    do {
       try AtomicFile.replace(
-        path: script, with: Data(try ViewScript.text(agent: change.name).utf8), mode: 0o700)
+        path: change.scriptPath, with: Data(try ViewScript.text(agent: change.name).utf8),
+        mode: 0o700)
     } catch {
       throw KitFailure(code: "write_failed", message: "\(error)")
     }
@@ -138,29 +236,20 @@ enum AddAgentTool {
     let timeout = Duration.seconds(change.options.channelTimeoutSeconds)
     let directory = change.options.settingsDir
     let (family, mode) = (change.family, request.mode)
-    do {
-      return try await change.store.commit(new, entry: change.entry, basedOn: change.basedOn) {
-        name in
-        let source = ScriptSettingsSource(directory: directory, runner: runner, timeout: timeout)
-        let settings: AgentSettings
-        do {
-          settings = try AgentSettings.parse(try await source.run(agent: name))
-        } catch {
-          throw KitFailure(
-            code: "readback_failed", message: "the view script of \(name) failed: \(error)")
-        }
-        guard settings.family == family, settings.mode == mode else {
-          throw KitFailure(
-            code: "readback_mismatch", message: "the view script of \(name) shows something else")
-        }
-      }
-    } catch {
-      // The script of an agent the master does not hold is only a leftover.
-      if !hadScript, unlink(script) != 0, errno != ENOENT {
+    return try await change.store.commit(new, entry: change.entry, basedOn: change.basedOn) {
+      name in
+      let source = ScriptSettingsSource(directory: directory, runner: runner, timeout: timeout)
+      let settings: AgentSettings
+      do {
+        settings = try AgentSettings.parse(try await source.run(agent: name))
+      } catch {
         throw KitFailure(
-          code: "write_failed", message: "\(error); \(script) stays (errno \(errno))")
+          code: "readback_failed", message: "the view script of \(name) failed: \(error)")
       }
-      throw error
+      guard settings.family == family, settings.mode == mode else {
+        throw KitFailure(
+          code: "readback_mismatch", message: "the view script of \(name) shows something else")
+      }
     }
   }
 

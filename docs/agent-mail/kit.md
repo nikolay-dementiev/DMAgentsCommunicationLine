@@ -231,7 +231,7 @@ mail-settings add-agent <name> --family <family> --principal <id> --token-file <
 
 Both forms take `[--state-dir <dir>] [--observer-token-file <path>] [--dry-run] [--json]`. It adds
 one agent and writes its view script; no other agent and no mail is changed. It shows what it
-would write and asks `[y/N]`. `--dry-run` writes nothing and needs no terminal. Paths are
+would write, with every value it records, and asks `[y/N]`. `--dry-run` writes nothing and needs no terminal. Paths are
 absolute. The state folder defaults to `~/.local/state/agent-mail/<name>`.
 
 A file agent takes the lock and the arrow of the agents already on the mailbox; its cursor is
@@ -240,8 +240,13 @@ The mailbox is never opened for writing.
 
 A commline agent is made of a principal and a token file that exist already (`commline agent
 add`). The kit holds no owner token and never reads a token. The program and the token file are
-checked; with an observer token of the family the principal must be listed there and be enabled.
-Without one the output says that it was not checked.
+checked. With an observer token of the family the principal must be listed there and be enabled;
+commline is asked after your answer, so the named program does not run before it, and not on a dry
+run. Without an observer token the output says that the principal was not checked.
+
+Nothing of another agent is taken: a name that differs from one only in case, a state folder, a
+cursor or a token file (an observer token included) that is in use are refused, as is a view script
+of that name that the kit did not write. A value with control characters is a usage error.
 
 The observer token is issued by you (`commline observer issue`); `--observer-token-file` records
 its path for a family that has none. A family of file agents without one cannot flip to commline
@@ -249,6 +254,7 @@ until one is added.
 
 The same name with the same values is `unchanged`. Refusals: `agent_exists`, `agent_invalid`,
 `mailbox_missing`, `mailbox_unusable`, `mailbox_of_another_family`, `role_taken`,
+`state_dir_taken`, `token_file_taken`, `script_exists`,
 `binary_untrusted`, `token_file_missing`, `token_file_mode`, `principal_unknown`,
 `principal_disabled`, `commline_unreadable`, `observer_token_differs`, `unexpected_change`,
 `no_terminal`, `declined`, and the codes of a change of the master.
