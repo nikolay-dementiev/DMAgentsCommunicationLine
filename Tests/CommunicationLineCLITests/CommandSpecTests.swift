@@ -11,22 +11,23 @@ struct CommandSpecTests {
 
   private func words(_ spec: CommandSpec) -> String { spec.words.joined(separator: " ") }
 
-  @Test func test_theCatalog_listsTheThirtyNineCommands_sixOfThemOnTheHost() {
-    #expect(Self.specs.count == 39, "30 service commands and 9 that are not sent as a request")
+  @Test func test_theCatalog_listsTheFortyCommands_sevenOfThemOnTheHost() {
+    #expect(Self.specs.count == 40, "30 service commands and 10 that are not sent as a request")
     #expect(
       Self.specs.filter { $0.audience == .host }.map(words).sorted()
         == [
           "install", "mail-wake disable", "mail-wake enable", "owner recover", "setup discover",
-          "uninstall",
+          "setup plan", "uninstall",
         ],
       "the host commands, which need no service")
     #expect(
       Self.specs.filter { !$0.takesGlobalOptions }.map(words).sorted()
         == [
           "agent add", "agent check", "family migrate", "install", "mail-wake disable",
-          "mail-wake enable", "owner recover", "setup discover", "uninstall",
+          "mail-wake enable", "owner recover", "setup discover", "setup plan",
+          "uninstall",
         ],
-      "the nine commands that declare their own options")
+      "the ten commands that declare their own options")
   }
 
   @Test func test_everyCommand_hasASummaryAndAnAudience_andNoTwoShareTheirWords() {

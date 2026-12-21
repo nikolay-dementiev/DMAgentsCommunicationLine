@@ -26,6 +26,10 @@ public enum CommandExitStatus: Int32, Sendable, CaseIterable {
   /// `agent check` found a file that differs, is missing or cannot be read. An outcome, like the
   /// timeout of `wait`: the report is on standard output and nothing is on standard error.
   case filesDiffer = 12
+  /// `setup plan` refused its answers file.
+  case answersRefused = 13
+  /// `setup plan` found that this machine cannot take the answers. Every failed check is listed.
+  case planChecksFailed = 14
 
   /// The status of a failure of the given class. Never `success`.
   public init(failureClass: WireErrorClass) {
@@ -58,6 +62,8 @@ extension CommandExitStatus {
     case .tokenInput: return "the token could not be read from the file or standard input"
     case .notInstalled: return "wait --until-mail found no store folder: not installed here"
     case .filesDiffer: return "agent check found a file that differs, is missing or cannot be read"
+    case .answersRefused: return "setup plan refused the answers file"
+    case .planChecksFailed: return "setup plan: this machine did not pass a check"
     }
   }
 }
@@ -80,6 +86,8 @@ extension CommandExitStatus {
     case .tokenInput: return "token_input"
     case .notInstalled: return "not_installed"
     case .filesDiffer: return "files_differ"
+    case .answersRefused: return "answers_refused"
+    case .planChecksFailed: return "plan_checks_failed"
     }
   }
 }

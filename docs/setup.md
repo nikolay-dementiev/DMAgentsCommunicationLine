@@ -57,3 +57,66 @@ made, 1 when it was not, 2 for a usage error.
 
 `channel` is what a new agent should get: `file` where commline cannot run, `keep` where agents are
 already set up, `unknown` where something could not be read, and `commline` otherwise.
+
+## Setup plan
+
+`commline setup plan --answers <file> --out <file>` reads the answers, looks at the machine as `setup discover`
+does, and writes the plan to `--out`: a new file with mode 0600. It changes nothing else. When the service runs it
+asks for the owner token (`--token-file` or standard input) to list the rights the store already holds; it only
+reads them.
+
+## The answers document, version 1
+
+Unknown fields, repeated keys and wrong types are refused.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `version` | integer | `1` |
+| `channel` | string | `commline` or `file`: the channel of the new agents |
+| `groups` | array | `name` and `agents`; a group is a family |
+| `groups[].agents[]` | object | `name`, `client` (`claude-code`, `codex`, `gemini-cli`, `qwen-code`, `copilot-cli`), `folder` (absolute), and optionally `label` and `instruction_file` |
+| `reads` | array, optional | `reader` and exactly one of `agent` and `group`: who may read whose mail |
+| `sends_across` | array, optional | `from_group` and `to_group`: who may write to another group |
+| `mailboxes` | array, optional | `path`, `group`, `use` (`register` or `leave`) and `roles` (agent name to address) |
+| `mailbox_folder` | string, optional | where new mailbox files go with the `file` channel, one for each group |
+| `round_trip` | boolean, optional | ask for one message to be sent and read back when the plan is applied |
+
+Names use ASCII letters, digits, `.`, `_` and `-`, do not start with a dot and do not differ only by case.
+No name, label or role starts with a dash, and a label or a role holds no `/`, `:`, bracket or arrow. A read may not
+name an agent that stays on a mailbox file. The answers file is UTF-8.
+A grant or a rule comes only from `reads` and `sends_across`, and both need the `commline` channel. Agents of one
+family write to each other without a rule, and agents on one mailbox file read all of it; `access` lists both.
+
+## The plan document, version 1
+
+The same answers on the same machine give the same bytes and the same hash; the file name given to `--out` shows
+only in `commands_for_you`.
+
+| Field | Meaning |
+|---|---|
+| `version` | `1` |
+| `answers_sha256` | the hash of the answers file |
+| `discover` | `platform`, the state of `commline`, `master_sha256` (or `absent`) |
+| `steps` | `id`, `program`, `arguments` and `writes` (`path` and `before`: the hash of the file now, or `absent`). `<principal:name>` and `<token:name>` are filled by the run |
+| `access` | `kind` (`grant`, `send_rule`, `mailbox_reader`; an enabled principal already in a group is a `send_rule` to it). A read of a group is listed as the family itself, each
+enabled principal already in it and each new agent; a note says that agents who join later are read too, `who`, `whose`, `source`: a field of the answers, or `existing` for a right that is there already and reaches a new agent |
+| `notes` | what the person should know before agreeing |
+| `commands_for_you` | the one command the person runs, `commline setup apply --plan <file>`. This version of commline does not have `setup apply` yet |
+| `plan_sha256` | SHA-256 of the document without this field and without `commands_for_you`, keys sorted, no spaces |
+
+What `access` holds beyond the answers: a `send_rule` of a family to itself when it has two agents or more; a held
+grant on everyone, on a family whose mail reaches a group, or on an agent whose mail a group sends or receives; and
+for an agent that joins a mailbox file, one line for all the mail already in it, with the addresses found there.
+
+## Refused answers
+
+Exit status 13, code `answers_refused`; `reason` is one of `answers_invalid`, `unknown_field`, `name_refused`,
+`label_refused`, `unknown_group_or_agent`, `channel_mixed`, `cursor_shared`. Nothing is written.
+
+## Failed checks
+
+Exit status 14, code `plan_checks_failed`; every failed check is in `failures`: `platform_unsupported`,
+`commline_unreadable`, `master_unreadable`, `discovery_truncated`, `agent_exists`, `role_taken`, `state_dir_taken`,
+`instruction_file_linked`, `mailbox_unsupported`, `mailbox_of_another_group`, `mailbox_named_twice`,
+`mailbox_folder_needed`, `command_file_exists`, `plan_file_exists`. Nothing is written. With the `commline` channel,
+a store that is there while the service does not run is `commline_unreadable`: the rights it holds cannot be listed.

@@ -41,8 +41,10 @@ struct MailKitDiscoveryTests {
     #expect(
       mailKit.agents == [
         MailAgentFinding(
-          name: "reader", family: "demo", mode: "file", mailbox: "/tmp/demo/mailbox.md"),
-        MailAgentFinding(name: "writer", family: "demo", mode: "commline", mailbox: nil),
+          name: "reader", family: "demo", mode: "file", mailbox: "/tmp/demo/mailbox.md",
+          stateFolder: "/tmp/r"),
+        MailAgentFinding(
+          name: "writer", family: "demo", mode: "commline", mailbox: nil, stateFolder: "/tmp/w"),
       ], "sorted by name")
   }
 

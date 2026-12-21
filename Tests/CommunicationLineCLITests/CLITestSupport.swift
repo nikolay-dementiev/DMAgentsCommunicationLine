@@ -132,6 +132,26 @@ final class FakeHost: HostCommands, @unchecked Sendable {
     return try result.get()
   }
 
+  struct PlanCall: Equatable {
+    let home: String?
+    let answersFile: String
+    let planFile: String
+    let asJSON: Bool
+  }
+  private var planRecords: [PlanCall] = []
+  var plans: [PlanCall] { lock.withLock { planRecords } }
+
+  func plan(
+    home: String?, answersFile: String, planFile: String, ownerToken: () throws -> String,
+    asJSON: Bool
+  ) throws -> [String] {
+    lock.withLock {
+      planRecords.append(
+        PlanCall(home: home, answersFile: answersFile, planFile: planFile, asJSON: asJSON))
+    }
+    return try result.get()
+  }
+
   func mailWake(enable: Bool, home: String?) throws -> [String] {
     lock.withLock { mailWakeRecords.append(MailWakeCall(enable: enable, home: home)) }
     return try result.get()

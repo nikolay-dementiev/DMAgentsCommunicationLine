@@ -53,6 +53,14 @@ extension CommandSpecs {
         jsonFlag,
       ]),
     .local(
+      ["setup", "plan"], .host,
+      "turn an answers file into a plan of what would be set up; changes nothing but the plan file",
+      options: [
+        .value("answers", "file", "the answers file", required: true),
+        .value("out", "file", "where the plan is written; it must not exist", required: true),
+        ownerTokenFile, home, jsonFlag,
+      ]),
+    .local(
       ["agent", "add"], .owner,
       "create an agent with its token file, instruction file and mail command",
       options: [

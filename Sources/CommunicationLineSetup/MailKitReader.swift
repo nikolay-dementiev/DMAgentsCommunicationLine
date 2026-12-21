@@ -33,7 +33,7 @@ struct MailKitReader {
     } else {
       state = programs == nil || found == nil ? .unknown : .absent
     }
-    return MailKitFinding(state: state, master: master, agents: agents)
+    return MailKitFinding(state: state, master: master, agents: agents, masterPath: masterPath)
   }
 
   private func master(
@@ -81,7 +81,11 @@ struct MailKitReader {
         }
         mailbox = path
       }
-      agents.append(MailAgentFinding(name: name, family: family, mode: mode, mailbox: mailbox))
+      agents.append(
+        MailAgentFinding(
+          name: name, family: family, mode: mode, mailbox: mailbox,
+          role: (object["file"] as? [String: Any])?["role"] as? String,
+          stateFolder: object["state_dir"] as? String))
     }
     return agents
   }

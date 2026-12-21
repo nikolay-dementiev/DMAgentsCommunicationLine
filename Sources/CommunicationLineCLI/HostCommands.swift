@@ -33,6 +33,13 @@ public protocol HostCommands {
   func discover(
     home: String?, projects: [String], mailboxes: [String], asJSON: Bool
   ) throws -> [String]
+  /// Turns the answers file into a plan of what `setup apply` will do and writes it to `planFile`,
+  /// which must not be there. `ownerToken` is asked only when the service runs, to list the rights
+  /// it holds. Returns the plan as short lines, or as one JSON line when `asJSON`.
+  func plan(
+    home: String?, answersFile: String, planFile: String, ownerToken: () throws -> String,
+    asJSON: Bool
+  ) throws -> [String]
   /// Gives the owner a new token without the old one, for a lost or never written token file. It
   /// stops the service while the database changes and starts it again.
   func recoverOwner(home: String?, asJSON: Bool) throws -> [String]
@@ -65,7 +72,7 @@ public struct SystemHostCommands: HostCommands {
   private let defaultHome: URL
   private let launchd: any LaunchdControl
   private let readiness: any ServiceReadiness
-  private let connect: (String) -> any ServiceConnection
+  let connect: (String) -> any ServiceConnection
   private let pendingMail: any PendingMailCounter
   private let hasTerminal: @Sendable () -> Bool
   private let environment: [String: String]
@@ -94,7 +101,7 @@ public struct SystemHostCommands: HostCommands {
 
   /// The one place that decides which home a command works in. `defaultHome` is injected, so a
   /// test never has to reach the home of the account that runs it.
-  private func layout(for home: String?) -> HostLayout {
+  func layout(for home: String?) -> HostLayout {
     HostLayout(home: home.map { URL(fileURLWithPath: $0, isDirectory: true) } ?? defaultHome)
   }
 
@@ -163,7 +170,13 @@ public struct SystemHostCommands: HostCommands {
   public func discover(
     home: String?, projects: [String], mailboxes: [String], asJSON: Bool
   ) throws -> [String] {
-    let report = SetupDiscovery(
+    let report = discovery(home: home, projects: projects, mailboxes: mailboxes)
+    if asJSON { return [Self.terminalSafe(try Self.line(report.jsonValue))] }
+    return Self.lines(report)
+  }
+
+  func discovery(home: String?, projects: [String], mailboxes: [String]) -> DiscoveryReport {
+    SetupDiscovery(
       home: layout(for: home).home, userID: userID, launchd: launchd,
       system: ProcessInfo.processInfo.operatingSystemVersion,
       // The variables describe the account of the caller, not another home.
@@ -172,13 +185,11 @@ public struct SystemHostCommands: HostCommands {
       DiscoveryRequest(
         projects: projects.map { URL(fileURLWithPath: $0, isDirectory: true) },
         mailboxes: mailboxes.map { URL(fileURLWithPath: $0) }))
-    if asJSON { return [Self.terminalSafe(try Self.line(report.jsonValue))] }
-    return Self.lines(report)
   }
 
   /// The encoder leaves DEL, the C1 controls, the direction marks and the line separators as they
   /// are. They occur only inside strings, where their escape means the same.
-  private static func terminalSafe(_ json: String) -> String {
+  static func terminalSafe(_ json: String) -> String {
     json.unicodeScalars.reduce(into: "") { out, scalar in
       switch scalar.value {
       case 0x7F...0x9F, 0x200E, 0x200F, 0x2028...0x202E, 0x2066...0x2069:
@@ -268,7 +279,7 @@ public struct SystemHostCommands: HostCommands {
     return [try Self.line(report.jsonValue)]
   }
 
-  private static func line(_ document: WireValue) throws -> String {
+  static func line(_ document: WireValue) throws -> String {
     String(decoding: try WireCoding.encode(document), as: UTF8.self)
   }
 }

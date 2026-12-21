@@ -15,7 +15,7 @@ final class HostWorld {
 
   var home: String { root + "/home" }
 
-  init() throws {
+  init(service: @escaping @Sendable () -> FakeConnection = { FakeConnection() }) throws {
     let programs = URL(fileURLWithPath: root + "/programs", isDirectory: true)
     try FileManager.default.createDirectory(at: programs, withIntermediateDirectories: true)
     // An install that did run would then get as far as launchd.
@@ -28,7 +28,7 @@ final class HostWorld {
       forwardingTo: SystemHostCommands(
         executableFolder: programs, userID: 501,
         defaultHome: URL(fileURLWithPath: root + "/home", isDirectory: true), launchd: launchd,
-        readiness: ImmediateReadiness(), connect: { _ in FakeConnection() }))
+        readiness: ImmediateReadiness(), connect: { _ in service() }))
   }
 
   deinit { try? FileManager.default.removeItem(atPath: root) }
@@ -101,6 +101,16 @@ final class RecordingHost: HostCommands {
   ) throws -> [String] {
     calls.append("setup discover")
     return try host.discover(home: home, projects: projects, mailboxes: mailboxes, asJSON: asJSON)
+  }
+
+  func plan(
+    home: String?, answersFile: String, planFile: String, ownerToken: () throws -> String,
+    asJSON: Bool
+  ) throws -> [String] {
+    calls.append("setup plan")
+    return try host.plan(
+      home: home, answersFile: answersFile, planFile: planFile, ownerToken: ownerToken,
+      asJSON: asJSON)
   }
 
   func mailWake(enable: Bool, home: String?) throws -> [String] {

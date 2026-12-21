@@ -5,7 +5,8 @@ import Testing
 /// The codes a `--json` failure carries when the service did not name one. Scripts test them.
 struct CLIErrorCodeTests {
   private static let contract: [(code: String, status: CommandExitStatus)] = [
-    ("usage", .usage), ("plan_refused", .usage), ("token_input", .tokenInput),
+    ("usage", .usage), ("plan_refused", .usage), ("answers_refused", .answersRefused),
+    ("plan_checks_failed", .planChecksFailed), ("token_input", .tokenInput),
     ("token_file_not_created", .failure), ("token_not_saved", .failure),
     ("service_unreachable", .unreachable), ("invalid_response", .protocolError),
     ("mail_id_not_honoured", .protocolError), ("socket_path_too_long", .failure),
