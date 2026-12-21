@@ -11,6 +11,7 @@ public enum NotificationDetail: String, Codable, Sendable {
 public struct AgentRow: Equatable, Sendable {
   public var key: String
   public var name: String
+  public var family: String
   public var client: String?
   public var folder: String?
   public var sessionOpen: Bool
@@ -19,11 +20,12 @@ public struct AgentRow: Equatable, Sendable {
   public var observation: AgentObservation
 
   public init(
-    key: String, name: String, client: String?, folder: String?, sessionOpen: Bool,
+    key: String, name: String, family: String, client: String?, folder: String?, sessionOpen: Bool,
     busySince: Date?, observation: AgentObservation
   ) {
     self.key = key
     self.name = name
+    self.family = family
     self.client = client
     self.folder = folder
     self.sessionOpen = sessionOpen
@@ -34,8 +36,39 @@ public struct AgentRow: Equatable, Sendable {
 
 public struct WakeNotice: Equatable, Sendable {
   public var title: String
+  /// The title for a Mac that hides previews: counts, never a name.
+  public var countsTitle: String
   public var body: String
   public var keys: [String]
+  /// A later notice with the same id replaces the earlier one.
+  public var id: String
+  /// Everyone whose mail nothing delivers, for the window a click opens.
+  public var waiting: [WaitingRow] = []
+
+  public init(
+    title: String, countsTitle: String, body: String, keys: [String], id: String
+  ) {
+    self.title = title
+    self.countsTitle = countsTitle
+    self.body = body
+    self.keys = keys
+    self.id = id
+  }
+}
+
+/// One agent with mail that waits, and since when.
+public struct WaitingRow: Equatable, Sendable {
+  public var name: String
+  public var family: String
+  public var count: Int
+  public var since: Date
+
+  public init(name: String, family: String, count: Int, since: Date) {
+    self.name = name
+    self.family = family
+    self.count = count
+    self.since = since
+  }
 }
 
 /// Everything `mail-wake` keeps between ticks: counts and times, nothing that was in a message.
@@ -64,10 +97,13 @@ public struct WakeState: Equatable, Codable, Sendable {
 public struct NotifierFailure: Equatable, Codable, Sendable {
   public var category: String
   public var at: Date
+  /// How many attempts in a row ended this way; nil in a state written before it was counted.
+  public var times: Int?
 
-  public init(category: String, at: Date) {
+  public init(category: String, at: Date, times: Int = 1) {
     self.category = category
     self.at = at
+    self.times = times
   }
 }
 

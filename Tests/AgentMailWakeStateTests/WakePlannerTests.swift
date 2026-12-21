@@ -9,7 +9,8 @@ private func row(
   paused: Bool = false
 ) -> AgentRow {
   AgentRow(
-    key: key, name: name ?? key, client: nil, folder: nil, sessionOpen: false, busySince: nil,
+    key: key, name: name ?? key, family: "fam", client: nil, folder: nil, sessionOpen: false,
+    busySince: nil,
     observation: AgentObservation(
       pending: ["commline": pending], delivery: delivery, paused: paused))
 }
@@ -24,13 +25,27 @@ private func plan(
 }
 
 struct WakePlannerTests {
+  @Test func test_aNoticeThatIsNotShown_keepsTheCountOfTheHeldBack() {
+    var before = plan([row("a")], WakeState(), at: 0).1
+    before.heldBack = 3
+    let (notice, planned) = plan([row("a")], before, at: 120)
+    guard let notice else {
+      Issue.record("nothing was due")
+      return
+    }
+
+    let kept = WakePlanner.unshown(planned, before: before, notice: notice)
+
+    #expect(kept.heldBack == 3, "the next attempt says it again")
+  }
+
   @Test func test_oneAgentThatIsRipe_isToldInOneNotification() {
     var state = WakeState()
     state = plan([row("a")], state, at: 0).1
     let (notice, next) = plan([row("a")], state, at: 120)
 
     #expect(notice?.keys == ["a"], "the agent that is ripe")
-    #expect(notice?.title == "Mail for a", "the title names the agent")
+    #expect(notice?.title == "a has 1 unhandled mail", "the title names the agent")
     #expect(next.notificationTimes.count == 1, "the notification is counted")
   }
 
@@ -42,7 +57,7 @@ struct WakePlannerTests {
 
     #expect(notice?.keys.sorted() == ["a", "b", "c", "d", "e"], "all five are in it")
     #expect(next.notificationTimes.count == 1, "one notification, however many agents")
-    #expect(notice?.title == "Mail for 5 agents", "the title counts them")
+    #expect(notice?.title == "Mail waits for 5 agents", "the title counts them")
     #expect(notice?.body.contains("and 2 more") == true, "three names, then the rest")
   }
 
@@ -104,7 +119,7 @@ struct WakePlannerTests {
     state = plan([row("secret-name")], state, at: 0, detail: .minimal).1
     let (notice, _) = plan([row("secret-name")], state, at: 120, detail: .minimal)
 
-    #expect(notice?.title == "Mail waiting", "a fixed title")
+    #expect(notice?.title == "Mail waiting for 1 agent", "a fixed title")
     #expect(notice?.body == "1 agent has unhandled mail", "a count only")
     #expect(
       notice?.title.contains("secret") == false && notice?.body.contains("secret") == false,
@@ -117,6 +132,6 @@ struct WakePlannerTests {
     state = plan([row("a")], state, at: 120).1
     let (reminder, _) = plan([row("a")], state, at: 120 + 1800)
 
-    #expect(reminder?.title == "Still waiting: mail for a", "a reminder says so")
+    #expect(reminder?.title == "Still waiting: a (1 mail)", "a reminder says so")
   }
 }

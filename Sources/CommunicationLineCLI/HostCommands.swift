@@ -61,6 +61,7 @@ public struct SystemHostCommands: HostCommands {
   private let readiness: any ServiceReadiness
   private let connect: (String) -> any ServiceConnection
   private let pendingMail: any PendingMailCounter
+  private let hasTerminal: @Sendable () -> Bool
 
   public init(
     executableFolder: URL, userID: UInt32 = UInt32(geteuid()),
@@ -69,7 +70,8 @@ public struct SystemHostCommands: HostCommands {
     connect: @escaping (String) -> any ServiceConnection = {
       SocketServiceConnection(socketPath: $0)
     },
-    pendingMail: any PendingMailCounter = StorePendingMailCounter()
+    pendingMail: any PendingMailCounter = StorePendingMailCounter(),
+    hasTerminal: @escaping @Sendable () -> Bool = { false }
   ) {
     self.executableFolder = executableFolder
     self.userID = userID
@@ -78,6 +80,7 @@ public struct SystemHostCommands: HostCommands {
     self.readiness = readiness
     self.connect = connect
     self.pendingMail = pendingMail
+    self.hasTerminal = hasTerminal
   }
 
   /// The one place that decides which home a command works in. `defaultHome` is injected, so a
@@ -120,6 +123,16 @@ public struct SystemHostCommands: HostCommands {
   private static func lines(_ mail: MailInstallReport) -> [String] {
     ["mail programs: \(mail.programsFolder)"]
       + (mail.rollbackFolder.map { ["mail rollback: \($0)"] } ?? [])
+      + [Self.notifierLine(mail.notifier)]
+  }
+
+  private static func notifierLine(_ notifier: NotifierInstall) -> String {
+    switch notifier {
+    case .installed(let path):
+      return "notification program: \(path) (allow it with: \(MailWakeJob.enableCommand))"
+    case .notInstalled(let reason):
+      return "notification program not installed, so mail-wake can show nothing: \(reason)"
+    }
   }
 
   public func uninstall(home: String?, deleteData: Bool, asJSON: Bool) throws -> [String] {
@@ -132,6 +145,7 @@ public struct SystemHostCommands: HostCommands {
     }
     return ["uninstalled"] + [store].compactMap { $0 }
       + report.mailRollbacks.map { "mail rollback kept: \($0)" }
+      + report.left.map { "left in place: \($0)" }
       // Uninstall cannot edit a client's configuration.
       + (report.removed.contains { $0.hasSuffix("/bin/mail-hook") }
         ? ["remove the client hook entries that name mail-hook"] : [])
@@ -139,7 +153,11 @@ public struct SystemHostCommands: HostCommands {
 
   public func mailWake(enable: Bool, home: String?) throws -> [String] {
     let job = MailWakeJob(home: layout(for: home).home, userID: userID, launchd: launchd)
-    return enable ? try job.enable() : try job.disable()
+    guard enable else { return try job.disable() }
+    let lines = try job.enable()
+    // The program asks and answers in the account's own home, so another home is not asked about.
+    guard home == nil else { return lines }
+    return lines + NotificationPermissionStep(home: defaultHome).run(hasTerminal: hasTerminal())
   }
 
   public func recoverOwner(home: String?, asJSON: Bool) throws -> [String] {

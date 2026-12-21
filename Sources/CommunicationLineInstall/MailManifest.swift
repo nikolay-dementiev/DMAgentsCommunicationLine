@@ -45,7 +45,7 @@ struct MailManifest: Codable, Equatable {
   }
 
   private enum CodingKeys: String, CodingKey {
-    case version, programs, rollbacks
+    case version, programs, rollbacks, notifier
     case productVersion = "product_version"
   }
 
@@ -55,12 +55,17 @@ struct MailManifest: Codable, Equatable {
   var productVersion: String
   var programs: [File]
   var rollbacks: [Rollback]
+  /// The files of `commline.app` by their paths inside it; nil when none was ever placed.
+  var notifier: [File]?
 
   /// Why this install did not write the manifest, or nil when it may have.
   var refusal: String? {
     if version != Self.currentVersion { return "version \(version) is not one this release knows" }
     if let file = programs.first(where: { !MailLayout.programNames.contains($0.name) }) {
       return "it names \"\(file.name)\", which is not a mail program"
+    }
+    if let file = notifier?.first(where: { !NotifierBundle.files.contains($0.name) }) {
+      return "it names \"\(file.name)\", which is not a file of commline.app"
     }
     for rollback in rollbacks {
       if !rollback.folder.hasPrefix(Rollback.folderPrefix) || rollback.folder.contains("/") {

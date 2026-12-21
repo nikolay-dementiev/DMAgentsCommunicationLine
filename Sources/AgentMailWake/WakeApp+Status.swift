@@ -1,6 +1,7 @@
 import AgentMailAdapters
 import AgentMailHook
 import AgentMailKit
+import AgentMailNotifierExchange
 import AgentMailWakeState
 import Foundation
 
@@ -59,7 +60,8 @@ extension WakeApp {
           : (beat == .fresh || held)
             && !(beat == .fresh && state.lastTick != nil && state.watch.agents == 0),
         heartbeat: beat, state: state, settings: settings,
-        note: settingsNote, reasons: missing + state.watch.reasons, unreadable: unreadable)
+        note: settingsNote, reasons: missing + state.watch.reasons, unreadable: unreadable,
+        permission: readPermission())
     }
     var lines = ["mail-wake: \(running)"]
     if let last = state.lastTick {
@@ -82,10 +84,38 @@ extension WakeApp {
     for (source, failure) in state.failures.sorted(by: { $0.key < $1.key }) {
       lines.append("failing since \(Self.stamp(failure.since)): \(source)")
     }
+    lines.append(permissionLine())
     lines += Self.pauseLines(settings.pruned(now: now))
     lines.append("notifications say: \(settings.detail.rawValue)")
     if let settingsNote { lines.append(settingsNote) }
     return Self.say(lines.joined(separator: "\n") + "\n", .done)
+  }
+
+  /// The JSON form leaves it out when it cannot be read; the text form says why.
+  private func readPermission() -> NotificationPermission? {
+    do { return try dependencies.permission() } catch { return nil }
+  }
+
+  private func permissionLine() -> String {
+    let read: NotificationPermission?
+    do { read = try dependencies.permission() } catch {
+      return "notifications: what macOS allows cannot be read (\(error))"
+    }
+    let place = "System Settings, Notifications, commline"
+    let notAsked = "notifications: not asked yet: run `commline mail-wake enable`"
+    guard let read else { return notAsked }
+    let words: String
+    switch (read.authorization, read.shows) {
+    case (.notDetermined, _): words = notAsked
+    case (.denied, _): words = "notifications: refused: \(place)"
+    case (_, true): words = "notifications: allowed"
+    default:
+      words =
+        "notifications: allowed, but nothing is shown on screen: \(place), "
+        + "choose Banners or Alerts"
+    }
+    let at = Date(timeIntervalSince1970: Double(read.readAtMs) / 1000)
+    return "\(words) (read \(Self.stamp(at)))"
   }
 
   /// Why nobody may be watched: the settings file of the mail programs is missing or unreadable,
@@ -135,7 +165,7 @@ extension WakeApp {
   private static func document(
     running: Bool?, heartbeat: HeartbeatFile.State, state: WakeState,
     settings: NotificationSettings,
-    note: String?, reasons: [String], unreadable: [String]
+    note: String?, reasons: [String], unreadable: [String], permission: NotificationPermission?
   ) -> KitResult {
     var object: [String: Any] = [
       "version": 1, "running": running as Any? ?? NSNull(), "heartbeat": "\(heartbeat)",
@@ -151,6 +181,13 @@ extension WakeApp {
     ]
     if let last = state.lastTick { object["last_tick_ms"] = Int(last.timeIntervalSince1970 * 1000) }
     if let note { object["settings_error"] = note }
+    if let permission {
+      object["permission"] =
+        [
+          "authorization": permission.authorization.rawValue, "style": permission.style.rawValue,
+          "previews": permission.previews.rawValue, "read_at_ms": permission.readAtMs,
+        ] as [String: Any]
+    }
     if let failure = state.notifier {
       object["notifier"] =
         [

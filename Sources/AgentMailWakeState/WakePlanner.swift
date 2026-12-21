@@ -60,7 +60,45 @@ public enum WakePlanner {
       return (nil, next)
     }
     next.notificationTimes.append(now)
-    return (notification(ripe, detail: detail, wording: wording, held: state.heldBack), next)
+    var notice = notification(ripe, detail: detail, wording: wording, held: state.heldBack)
+    notice.waiting = waiting(rows, next)
+    return (notice, next)
+  }
+
+  private static func waiting(_ rows: [AgentRow], _ state: WakeState) -> [WaitingRow] {
+    rows.compactMap { row in
+      guard row.observation.total > 0, let since = state.agents[row.key]?.epochStart else {
+        return nil
+      }
+      return WaitingRow(
+        name: Display.safe(row.name), family: Display.safe(row.family),
+        count: row.observation.total, since: since)
+    }
+    .sorted { ($0.since, $0.name) < ($1.since, $1.name) }
+  }
+
+  /// `planned` as it must be kept when `notice` reached nobody: its agents are not marked told and
+  /// it takes no place in the hourly limit, so that they are told once notifications work.
+  public static func unshown(
+    _ planned: WakeState, before: WakeState, notice: WakeNotice
+  ) -> WakeState {
+    var state = planned
+    state.heldBack = before.heldBack
+    state.notificationTimes = Array(planned.notificationTimes.dropLast())
+    for key in notice.keys {
+      let old = before.agents[key] ?? AgentState()
+      state.agents[key]?.told = old.told
+      state.agents[key]?.reminders = old.reminders
+      state.agents[key]?.noticed = old.noticed
+      state.agents[key]?.risenAt = old.risenAt
+    }
+    for source in state.failures.keys {
+      state.failures[source]?.told = before.failures[source]?.told ?? false
+    }
+    if state.pausedAllSince != nil {
+      state.pausedAllSince = before.pausedAllSince ?? state.pausedAllSince
+    }
+    return state
   }
 
   /// One fixed text for every source that has been failing for an hour and was not told yet. It
@@ -79,8 +117,9 @@ public enum WakePlanner {
     next.notificationTimes.append(now)
     return WakeNotice(
       title: "Mail notifications are not working",
+      countsTitle: "Mail notifications are not working",
       body: "A mail source has failed for an hour. In a terminal, run: mail-wake status",
-      keys: [])
+      keys: [], id: "system")
   }
 
   /// Pausing everything is the everyday switch; a week of it is worth one line, and the same
@@ -93,9 +132,9 @@ public enum WakePlanner {
     next.pausedAllSince = now
     next.notificationTimes.append(now)
     return WakeNotice(
-      title: "Mail notifications are paused",
+      title: "Mail notifications are paused", countsTitle: "Mail notifications are paused",
       body: "They have been paused for a week. In a terminal, run: mail-wake status",
-      keys: [])
+      keys: [], id: "system")
   }
 
   private static func notification(
@@ -119,6 +158,13 @@ public enum WakePlanner {
     }
     body = Display.safe(body + suffix, limit: Display.bodyLimit)
     title = Display.safe(title, limit: Display.titleLimit)
-    return WakeNotice(title: title, body: body, keys: rows.map(\.key).sorted())
+    let keys = rows.map(\.key).sorted()
+    let counts =
+      reminder && detail == .names
+      ? wording.mergedTitle(count: rows.count, reminder: true)
+      : wording.minimal(count: rows.count).title
+    return WakeNotice(
+      title: title, countsTitle: counts, body: body, keys: keys,
+      id: keys.count == 1 ? "agent.\(keys[0])" : "merged")
   }
 }

@@ -22,7 +22,16 @@ struct MailWorld {
   var bin: URL { folder.appendingPathComponent("bin", isDirectory: true) }
   var manifest: URL { folder.appendingPathComponent("commline-mail-manifest.json") }
 
-  init(userID: UInt32 = 501, files: any MailFiles = HostMailFiles()) throws {
+  var uninstaller: Uninstaller {
+    Uninstaller(
+      layout: HostLayout(home: home.url), userID: 501, launchd: launchd,
+      pendingMail: ScriptedPendingCount([0]))
+  }
+
+  init(
+    userID: UInt32 = 501, files: any MailFiles = HostMailFiles(),
+    tools: any CommandRunning = ProcessRunner()
+  ) throws {
     home = try TemporaryHome()
     executables = try TemporaryHome()
     for name in Self.names + ["commline", "commline-service"] {
@@ -31,7 +40,8 @@ struct MailWorld {
     let service = FakeOwnerService()
     installer = Installer(
       layout: HostLayout(home: home.url), executableFolder: executables.url, userID: userID,
-      launchd: launchd, readiness: AlwaysReady(), connect: { _ in service }, mailFiles: files)
+      launchd: launchd, readiness: AlwaysReady(), connect: { _ in service }, mailFiles: files,
+      tools: tools)
   }
 
   /// Every entry under the home folder with its mode and contents, to show that nothing changed.

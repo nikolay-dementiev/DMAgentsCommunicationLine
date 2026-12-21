@@ -1,5 +1,6 @@
 import AgentMailHook
 import AgentMailKit
+import AgentMailNotifierExchange
 import AgentMailTestSupport
 import AgentMailWake
 import AgentMailWakeState
@@ -8,7 +9,9 @@ import Testing
 
 private struct ShownNotifier: Notifier {
   var outcome: NotifyOutcome = .shown
-  func show(title: String, body: String) async -> NotifyOutcome { outcome }
+  func allowedSince(_ date: Date) -> Bool { false }
+
+  func show(_ notice: WakeNotice) async -> NotifyOutcome { outcome }
 }
 
 private let now = Date(timeIntervalSince1970: 1_800_000_000)
@@ -31,7 +34,7 @@ private struct World {
 
   func app(
     agents: String = "", families: String = #""f":{},"g":{}"#,
-    notifier: ShownNotifier = ShownNotifier()
+    notifier: ShownNotifier = ShownNotifier(), permission: NotificationPermission? = nil
   ) throws -> WakeApp {
     let master = try MasterFile.parse(
       Data(#"{"version":1,"families":{\#(families)},"agents":{\#(agents)}}"#.utf8))
@@ -40,7 +43,8 @@ private struct World {
       attributes: [.posixPermissions: 0o700])
     return WakeApp(
       WakeAppDependencies(
-        paths: paths, now: { now }, notifier: notifier, loadMaster: { master }))
+        paths: paths, now: { now }, notifier: notifier, loadMaster: { master },
+        permission: { permission }))
   }
 
   func config() throws -> WakeConfig {
@@ -49,6 +53,51 @@ private struct World {
 }
 
 struct WakeAppTests {
+  @Test func test_status_saysWhatMacOSAllows_andWhatToDo() async throws {
+    let cases: [(NotificationPermission.Authorization?, NotificationPermission.Style, String)] = [
+      (nil, .none, "not asked yet: run `commline mail-wake enable`"),
+      (.notDetermined, .none, "not asked yet"),
+      (.denied, .none, "refused: System Settings, Notifications, commline"),
+      (.authorized, .none, "nothing is shown on screen"),
+      (.provisional, .banner, "choose Banners or Alerts"),
+      (.authorized, .alert, "notifications: allowed (read "),
+    ]
+    for (authorization, style, expected) in cases {
+      let read = authorization.map {
+        NotificationPermission(authorization: $0, style: style, previews: .never, readAtMs: 0)
+      }
+
+      let result = try await World().app(permission: read).run(["status"])
+
+      #expect(result.stdout.contains(expected), "\(String(describing: read)): \(result.stdout)")
+    }
+  }
+
+  @Test func test_statusAsJSON_carriesThePermission() async throws {
+    let read = NotificationPermission(
+      authorization: .denied, style: .none, previews: .whenUnlocked, readAtMs: 5)
+
+    let result = try await World().app(permission: read).run(["status", "--json"])
+
+    #expect(result.stdout.contains(#""authorization":"denied""#), "what: \(result.stdout)")
+    #expect(result.stdout.contains(#""read_at_ms":5"#), "and when")
+  }
+
+  @Test func test_notifyTest_thatFails_saysWhatToDo() async throws {
+    let cases = [
+      ("permission_not_asked", "commline mail-wake enable"),
+      ("permission_denied", "System Settings, Notifications, commline"),
+      ("not_installed", "commline install"),
+    ]
+    for (category, expected) in cases {
+      let app = try World().app(notifier: ShownNotifier(outcome: .failed(category: category)))
+
+      let result = await app.run(["notify-test"])
+
+      #expect(result.stderr.contains(expected), "\(category): \(result.stderr)")
+    }
+  }
+
   @Test func test_pausingEverythingForever_isWrittenToWakeJson() async throws {
     let world = World()
 

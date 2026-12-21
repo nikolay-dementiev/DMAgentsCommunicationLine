@@ -34,6 +34,7 @@ public struct MailInstallReport: Equatable, Sendable {
   /// Where the files of an install made by hand were kept, when this run took one over.
   public let rollbackFolder: String?
   public let home: String
+  public let notifier: NotifierInstall
 }
 
 /// Places the mail programs. Everything is checked in `plan`, before the first write.
@@ -49,6 +50,7 @@ struct MailInstall {
   let layout: MailLayout
   let executableFolder: URL
   let files: any MailFiles
+  let tools: any CommandRunning
   /// Names the rollback folder.
   let now: @Sendable () -> Date
 
@@ -96,11 +98,11 @@ struct MailInstall {
       rollbacks.append(record)
       kept = layout.folder.appendingPathComponent(record.folder).path
     }
-    let manifest = MailManifest(
+    var manifest = MailManifest(
       productVersion: ProductVersion.current,
       programs: plan.programs.map {
         MailManifest.File(name: $0.name, sha256: MailInstall.sha256($0.data))
-      }, rollbacks: rollbacks)
+      }, rollbacks: rollbacks, notifier: plan.earlier?.notifier)
     // Listed before the old manifest moves and before anything is copied, so that a run which
     // stops half way is one of ours and the next one finishes it.
     try files.write(try manifest.encoded(), to: layout.manifestURL, mode: 0o600)
@@ -109,9 +111,32 @@ struct MailInstall {
     for program in plan.programs {
       try files.write(program.data, to: layout.program(program.name), mode: 0o755)
     }
+    let notifier = placeNotifier(&manifest)
     return MailInstallReport(
       upgraded: plan.earlier != nil, programsFolder: layout.binFolder.path,
-      manifestPath: layout.manifestURL.path, rollbackFolder: kept, home: layout.home.path)
+      manifestPath: layout.manifestURL.path, rollbackFolder: kept, home: layout.home.path,
+      notifier: notifier)
+  }
+
+  /// A failure here leaves the mail programs installed: notifications are one part of them, and
+  /// the reason is told to the person.
+  private func placeNotifier(_ manifest: inout MailManifest) -> NotifierInstall {
+    let source = executableFolder.appendingPathComponent(NotifierBundle.programName)
+    guard FileManager.default.fileExists(atPath: source.path) else {
+      return .notInstalled("\(NotifierBundle.programName) is not beside commline")
+    }
+    let bundle = NotifierBundle(mail: layout, tools: tools)
+    do {
+      try bundle.install(
+        source: source, version: manifest.productVersion, listed: manifest.notifier
+      ) { listed in
+        manifest.notifier = listed
+        try files.write(try manifest.encoded(), to: layout.manifestURL, mode: 0o600)
+      }
+    } catch {
+      return .notInstalled("\(error)")
+    }
+    return .installed(bundle.app.path)
   }
 
   /// Copies the programs of the install made by hand into a new folder. Its manifest follows by

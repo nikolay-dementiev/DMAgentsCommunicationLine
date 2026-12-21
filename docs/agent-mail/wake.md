@@ -57,7 +57,7 @@ mail-wake notify-test
 - `run` is what launchd runs. One copy only: a second one exits at once.
 - `status` says whether it runs, when it last looked at mail, how many agents it watches (by source and by
   family), every reason something is not watched, which sources are failing, what is paused and the `detail`
-  setting, the last notification the system would not show (category and time, kept until one is shown) and every
+  setting, what macOS allows the notification program as last read (with the time), the last notification it would not show (category and time, kept until one is shown) and every
   file it cannot read (lock, heartbeat, state), each as a `problem:` line. With `--json` the same as one
   document. A program that runs and watches no agent says so in its first line: it is not "running".
 - `pause --all --forever` is the everyday switch. A pause is written to `wake.json` by principal id (or
@@ -65,7 +65,7 @@ mail-wake notify-test
   days and at most 365 days. Ended pauses are dropped.
 - `detail names` (the default) puts the name of the agent and the count in the notification. `minimal` says only
   that mail waits and how many agents have it, and builds no text from your folders or names.
-- `notify-test` shows one fixed notification. It reads no mail.
+- `notify-test` shows one fixed notification. It reads no mail and asks for no permission.
 
 Exit status: 0 done, 1 failed, 2 usage error (nothing was changed), 3 refused (for example a `notifications` field
 of `wake.json` that cannot be read is left as it is).
@@ -103,15 +103,42 @@ the source worked again and failed anew. `pause --all` silences it. It counts to
 
 ## What the notification says
 
-With `detail names` the title names the agent and the count, and the body says what to do: when the client and
-the folder of the agent are known, it names them ("Open <client> in <folder> and ask: check mail"). `minimal`
-names neither.
+With `detail names` the title carries the news: "ann has 3 unhandled mails", "Still waiting: ann (3 mails)" for a
+reminder, "Mail waits for 3 agents" for several. The body says what to do: when the client and the folder of the
+agent are known, it names them ("Open <client> in <folder> and ask: check mail"). `minimal` names neither.
+
+When macOS is set to hide previews, always or while the screen is locked, the title carries counts only, never a
+name. A later notice about one agent replaces the earlier one.
 
 Names go through one filter: control characters and line breaks are dropped and the text is cut (80 characters
 for the title, 200 for the body). The text of a message, its sender and its subject are never read into a
-notification, a log, the state file, `status` or a child's command line. The title starts with a fixed word, so no
-argument begins with a dash. The notification is shown by `/usr/bin/osascript` with a constant script; the text
-reaches it as two arguments.
+notification, a log, the state file, `status` or a child's command line.
+
+## The notification program
+
+Notifications come from `commline.app`, which `commline install` assembles and signs on your Mac in
+`<home>/Library/Application Support/agent-mail/notifier/`. No paid certificate is used and nothing is downloaded.
+It needs `/usr/bin/codesign` and `/usr/bin/iconutil`; when it cannot be built, the install says why, the mail
+programs are installed anyway and `mail-wake` shows nothing.
+
+`mail-wake` writes what to show into a private file of `notifier/exchange/`, starts the program with
+`/usr/bin/open` and waits 5 seconds for its answer. No name and no count is in a command line.
+
+**Permission.** macOS asks once whether commline may show notifications. It is asked only by
+`commline mail-wake enable` run in a terminal (and without `--home`), which says what macOS answered. A background
+run never asks. Change it in System Settings, Notifications, commline; choose Banners or Alerts.
+
+**Shown means shown.** A notice counts as shown only when the permission is given, the style is Banners or Alerts
+and macOS lists it as delivered. Otherwise nobody is marked told, it takes no place in the hourly limit and it
+goes out once notifications work. When only you can change the reason (not asked, refused, style None, quiet
+delivery, the program not installed), the program is not started again for an hour, or until it has been seen that
+notifications are allowed. Any other failure, such as a program that did not answer in time, is tried again at the
+next tick and then every quarter of an hour.
+
+**The window.** A click on a notification opens a small window: each agent with waiting mail, its family, the count
+and since when, as of the time the notice went out, and what to ask the session. It shows no sender, subject or
+text and nothing in it can be pressed. The window names the agents and their families also with `detail minimal`,
+which governs what the notification says.
 
 ## What it watches
 
@@ -163,14 +190,11 @@ There are no settings for them.
 
 ## Limits of what it can promise
 
-- A notification that macOS refuses is not retried in a loop: the batch counts as
-  told and the first reminder follows after 30 minutes. `status` and `mail-wake.log` say so, and the log names
-  the cause as `notifier_failed`.
-- macOS attributes a notification shown by `osascript` to Script Editor. The permission, the style and the Focus
-  rules that apply are those of Script Editor, so allow it in System Settings, Notifications. A click opens
-  Script Editor, so the text carries the instruction and never depends on a click.
+- Focus and Do Not Disturb may hold back a notification that counts as shown.
+- After an upgrade macOS may ask for the permission again: the program is signed only for your Mac.
 - Any process of your user can post a look-alike notification. A notification is not authenticated.
-- With `detail names` a locked screen may show agent names. Choose `minimal` if that matters.
+- With `detail names` and previews shown on a locked screen, agent names are visible there. Choose `minimal` or
+  hide previews if that matters.
 - `mail-status` says `notify` for an agent only when `mail-wake` is alive (a fresh heartbeat), sees the agent,
   has not paused it, and nothing else delivers its mail.
 - Downgrading to a release without `mail-wake` is refused by the check of the mail manifest.
@@ -179,10 +203,10 @@ There are no settings for them.
 
 These need your Mac and are not done by any test:
 
-1. `commline mail-wake enable`, then `mail-wake notify-test`: a notification appears. The first run may ask for
-   the permission of Script Editor.
+1. In a terminal, `commline mail-wake enable`: macOS asks for the permission of commline. Then
+   `mail-wake notify-test`: a notification with the icon of commline appears.
 2. Put mail in front of an agent with no session open: one notification after about two minutes, a reminder after
-   half an hour.
+   half an hour. A click opens the window.
 3. Start `wait` for that agent: no notification.
 4. `mail-wake pause --all --forever`: nothing is shown; `mail-wake resume --all`.
 5. `commline mail-wake disable`; the plist is gone and the program does not run.

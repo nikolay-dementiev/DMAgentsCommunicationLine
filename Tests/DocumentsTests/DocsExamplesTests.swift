@@ -223,7 +223,9 @@ struct DocsExamplesTests {
   }
 
   private struct Silent: Notifier {
-    func show(title: String, body: String) async -> NotifyOutcome { .shown }
+    func allowedSince(_ date: Date) -> Bool { false }
+
+    func show(_ notice: WakeNotice) async -> NotifyOutcome { .shown }
   }
 
   /// Why the arguments are not a command of the catalog, or nil.

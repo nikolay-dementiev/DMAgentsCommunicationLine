@@ -20,6 +20,7 @@ let package = Package(
     .executable(name: "mail-retire", targets: ["mail-retire"]),
     .executable(name: "mail-hook", targets: ["mail-hook"]),
     .executable(name: "mail-wake", targets: ["mail-wake"]),
+    .executable(name: "commline-notifier", targets: ["commline-notifier"]),
   ],
   targets: [
     .target(name: "CommunicationLineDomain"),
@@ -88,7 +89,7 @@ let package = Package(
       dependencies: [
         "commline", "commline-service", "CommunicationLineService", "CommunicationLineDomain",
         "CommunicationLineInstall", "CommunicationLineWire", "agent-mail", "mail-settings",
-        "mail-flip", "mail-status", "mail-retire", "mail-hook",
+        "mail-flip", "mail-status", "mail-retire", "mail-hook", "mail-wake", "commline-notifier",
       ]
     ),
     .testTarget(
@@ -124,6 +125,17 @@ let package = Package(
     ),
     .target(name: "AgentMailTestSupport"),
     .target(name: "AgentMailWakeState"),
+    .target(name: "AgentMailNotifierExchange"),
+    .target(
+      name: "AgentMailNotifier", dependencies: ["AgentMailNotifierExchange", "AgentMailWakeState"]),
+    .executableTarget(
+      name: "commline-notifier",
+      dependencies: ["AgentMailNotifier", "AgentMailNotifierExchange"]),
+    .testTarget(
+      name: "AgentMailNotifierTests",
+      dependencies: ["AgentMailNotifier", "AgentMailNotifierExchange"]),
+    .testTarget(
+      name: "AgentMailNotifierExchangeTests", dependencies: ["AgentMailNotifierExchange"]),
     .testTarget(name: "AgentMailWakeStateTests", dependencies: ["AgentMailWakeState"]),
     .target(
       name: "AgentMailHook",
@@ -169,24 +181,28 @@ let package = Package(
     .target(
       name: "AgentMailWake",
       dependencies: [
+        "AgentMailNotifierExchange",
         "AgentMailDomain", "AgentMailApplication", "AgentMailAdapters", "AgentMailKit",
         "AgentMailHook", "AgentMailWakeState",
       ]),
     .executableTarget(
       name: "mail-wake",
       dependencies: [
+        "AgentMailNotifierExchange",
         "AgentMailWake", "AgentMailWakeState", "AgentMailKit", "AgentMailHook",
         "AgentMailAdapters",
       ]),
     .testTarget(
       name: "AgentMailWakeTests",
       dependencies: [
+        "AgentMailNotifierExchange",
         "AgentMailWake", "AgentMailWakeState", "AgentMailKit", "AgentMailAdapters",
         "AgentMailApplication", "AgentMailDomain", "AgentMailTestSupport",
       ]),
     .testTarget(
       name: "DocumentsTests",
       dependencies: [
+        "AgentMailNotifierExchange",
         "CommunicationLineCLI", "CommunicationLineService", "AgentMailDomain", "AgentMailKit",
         "AgentMailCLI", "AgentMailHook", "AgentMailWake", "AgentMailWakeState",
         "AgentMailTestSupport",
@@ -194,6 +210,7 @@ let package = Package(
     .testTarget(
       name: "AgentMailKitTests",
       dependencies: [
+        "AgentMailNotifierExchange",
         "AgentMailKit", "AgentMailAdapters", "AgentMailApplication", "AgentMailDomain",
         "AgentMailTestSupport", "AgentMailHook", "AgentMailWake", "AgentMailWakeState",
         "agent-mail",

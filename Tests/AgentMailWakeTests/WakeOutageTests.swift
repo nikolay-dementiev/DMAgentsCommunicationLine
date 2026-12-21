@@ -17,7 +17,12 @@ private final class Source: RowSource, @unchecked Sendable {
 private final class Screen: Notifier, @unchecked Sendable {
   var shown: [String] = []
   var outcome: NotifyOutcome = .shown
-  func show(title: String, body: String) async -> NotifyOutcome {
+  var allowed = false
+  func allowedSince(_ date: Date) -> Bool { allowed }
+
+  func show(_ notice: WakeNotice) async -> NotifyOutcome {
+    let title = notice.title
+    let body = notice.body
     shown.append(title + " | " + body)
     return outcome
   }
@@ -103,8 +108,42 @@ struct WakeOutageTests {
     list.reading = SourceReading(rows: [row()])
     await drive(engine, 0..<4)
     let data = try String(contentsOfFile: folder.file("w/state.json"), encoding: .utf8)
-    #expect(screen.shown.count == 1, "one attempt: \(screen.shown)")
+    #expect(screen.shown.count > 1, "nobody was told, so it is tried again: \(screen.shown)")
     #expect(data.contains("notifier"), "status can only show what the state holds: \(data)")
+  }
+
+  /// A refusal only the person can lift does not start the program at every tick, and the mail is
+  /// told once the system allows it.
+  @Test func test_aRefusedPermission_isAskedOnce_thenToldOnceItIsAllowed() async throws {
+    let deps = try dependencies()
+    screen.outcome = .failed(category: "permission_denied")
+    let engine = WakeEngine(deps)
+    list.reading = SourceReading(rows: [row()])
+    await drive(engine, 0..<6)
+    #expect(screen.shown.count == 1, "one attempt within the hour: \(screen.shown)")
+
+    screen.outcome = .shown
+    screen.allowed = true
+    await drive(engine, 6..<12)
+
+    #expect(screen.shown.count == 2, "told once it works, and once only: \(screen.shown)")
+  }
+
+  /// A post can reach the screen and still be reported as failed, so it is not repeated at
+  /// every tick.
+  @Test func test_aNotificationThatKeepsFailing_isTriedTwice_thenAfterAQuarterOfAnHour()
+    async throws
+  {
+    let deps = try dependencies()
+    screen.outcome = .failed(category: "not_started")
+    let engine = WakeEngine(deps)
+    list.reading = SourceReading(rows: [row()])
+    await drive(engine, 0..<12)
+    #expect(screen.shown.count == 2, "one retry at the next tick: \(screen.shown)")
+
+    await drive(engine, 12..<22)
+
+    #expect(screen.shown.count == 3, "and one more after a quarter of an hour: \(screen.shown)")
   }
 
   /// A person who uses commline without the settings file of the mail programs.

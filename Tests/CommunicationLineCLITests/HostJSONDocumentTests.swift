@@ -172,6 +172,8 @@ struct HostJSONDocumentTests {
     #expect(
       world.output
         == "installed\nmail programs: \(mail.binFolder.path)\n"
+        + "notification program not installed, so mail-wake can"
+        + " show nothing: commline-notifier is not beside commline\n"
         + "to start mail-wake, run: commline mail-wake enable --home \(world.home)\n",
       "the programs and the line that says how to start mail-wake")
   }
@@ -201,6 +203,8 @@ struct HostJSONDocumentTests {
         store: \(world.layout.storeFolder.path)
         owner token file: \(world.layout.ownerTokenURL.path)
         mail programs: \(MailLayout(home: URL(fileURLWithPath: world.home)).binFolder.path)
+        notification program not installed, so mail-wake can show nothing: \
+        commline-notifier is not beside commline
         to start mail-wake, run: commline mail-wake enable --home \(world.home)
 
         """, "the text lines as before, and how to start mail-wake")

@@ -14,7 +14,10 @@ private final class Screen: Notifier, @unchecked Sendable {
   private var titles: [String] = []
   var shown: [String] { lock.withLock { titles } }
 
-  func show(title: String, body: String) async -> NotifyOutcome {
+  func allowedSince(_ date: Date) -> Bool { false }
+
+  func show(_ notice: WakeNotice) async -> NotifyOutcome {
+    let title = notice.title
     lock.withLock { titles.append(title) }
     return .shown
   }
@@ -90,7 +93,8 @@ struct WakeRealServiceTests {
 
     _ = await stack.drive(0..<6)
 
-    #expect(stack.screen.shown == ["Mail for alice"], "told once: \(stack.screen.shown)")
+    #expect(
+      stack.screen.shown == ["alice has 1 unhandled mail"], "told once: \(stack.screen.shown)")
   }
 
   @Test func test_aDisabledPrincipal_givesNone() async throws {
