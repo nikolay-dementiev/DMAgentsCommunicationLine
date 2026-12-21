@@ -19,7 +19,9 @@ enum ApplyTool {
       options.positional.isEmpty
     else { throw KitUsage("apply needs --plan <file> and --plan-sha256 <hash>") }
     do {
-      let plan = try ApplyPlan.read(path: path, sha256: sha, settingsDir: options.settingsDir)
+      let plan = try ApplyPlan.read(
+        path: path, sha256: sha, settingsDir: options.settingsDir,
+        binds: options.lists["--bind"] ?? [])
       let master = try load(options, dependencies: dependencies)
       let present = plan.adds.indices.filter { isThere(plan.adds[$0], in: master) }
       let pending = plan.adds.indices.filter { !present.contains($0) }
@@ -78,10 +80,18 @@ enum ApplyTool {
   }
 
   private static func isThere(_ add: ApplyPlan.Add, in master: MasterFile?) -> Bool {
-    guard let agent = master?.agents[add.name], let file = agent.file else { return false }
-    return agent.family == add.family && file.role == add.role && agent.mode == .file
-      && agent.commline == nil && AgentOwnership.samePath(agent.stateDir, add.stateDir)
-      && AgentOwnership.samePath(file.mailbox, add.mailbox)
+    guard let agent = master?.agents[add.name], agent.family == add.family,
+      AgentOwnership.samePath(agent.stateDir, add.stateDir)
+    else { return false }
+    switch add.channel {
+    case .file(let seat):
+      guard agent.mode == .file, agent.commline == nil, let file = agent.file else { return false }
+      return file.role == seat.role && AgentOwnership.samePath(file.mailbox, seat.mailbox)
+    case .commline(let principal):
+      return agent.mode == .commline && agent.file == nil
+        && agent.commline?.principalID == principal.id
+        && agent.commline?.tokenFile == principal.tokenFile
+    }
   }
 
   /// Every file of a step still to run is as the plan saw it. After an earlier run of the same plan
@@ -114,7 +124,9 @@ enum ApplyTool {
     _ path: String, hash: String, _ plan: ApplyPlan, _ pending: [Int], _ options: KitArguments
   ) -> Bool {
     pending.map { plan.adds[$0] }.contains { add in
-      if add.createsMailbox, path == add.mailbox { return hash == ApplyPlan.hex(Data()) }
+      if case .file(let seat) = add.channel, seat.createsMailbox, path == seat.mailbox {
+        return hash == ApplyPlan.hex(Data())
+      }
       guard path.hasSuffix("/agents_settings_\(add.name).sh"),
         let script = try? ViewScript.text(agent: add.name)
       else { return false }
@@ -126,8 +138,10 @@ enum ApplyTool {
   private static func rehearse(
     _ plan: ApplyPlan, pending: [Int], options: KitArguments, dependencies: KitDependencies
   ) async throws {
-    let created = Set(pending.filter { plan.adds[$0].createsMailbox }.map { plan.adds[$0].mailbox })
-    for add in pending.map({ plan.adds[$0] }) where !created.contains(add.mailbox) {
+    let seats = pending.compactMap { plan.adds[$0].fileSeat }
+    let created = Set(seats.filter(\.createsMailbox).map(\.mailbox))
+    for add in pending.map({ plan.adds[$0] })
+    where !(add.fileSeat.map { created.contains($0.mailbox) } ?? false) {
       let result = try await addAgent(
         add, extra: ["--dry-run"], options: options, dependencies: dependencies)
       if let refusal = refusal(of: result) { throw refusal }

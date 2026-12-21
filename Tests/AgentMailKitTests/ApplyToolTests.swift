@@ -320,6 +320,11 @@ private struct MeddlingTerminal: Terminal {
   private func world() throws -> ToolWorld {
     let world = try ToolWorld()
     world.folder.write("commline/store/agents/p-carol.token", "secret", mode: 0o600)
+    // The family has an observer token file, so commline is asked about the principal.
+    world.directory.principals.append(
+      PrincipalInfo(
+        id: "p-carol", family: "fam", role: "agent", name: "carol", enabled: true, pending: 0,
+        listeningSinceMs: nil))
     return world
   }
 
@@ -342,6 +347,14 @@ private struct MeddlingTerminal: Terminal {
       agent?.commline?.binary == "\(world.root)/commline/bin/commline", "the program of that store")
     let screen = terminal.asked.first ?? ""
     #expect(screen.contains("mails through commline as principal p-carol"), "\(screen)")
+
+    let made = world.masterBytes
+    let again = ScriptedTerminal(answers: [])
+    let second = await world.run(.settings, command, terminal: again)
+
+    #expect(second.status == 0, "nothing left to do: \(second.stderr)")
+    #expect(again.asked.isEmpty, "not asked again")
+    #expect(world.masterBytes == made, "unchanged")
   }
 
   @Test(arguments: [[], ["--bind", "carol=../../x"], ["--bind", "other=p-carol"]])

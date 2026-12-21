@@ -16,25 +16,44 @@ extension ApplyTool {
     }
     lines.append("Agents to add to the mail settings (\(folder)):")
     for add in pending.map({ plan.adds[$0] }) {
-      let there = (master?.agents.values ?? [:].values).filter { agent in
-        agent.file.map { AgentOwnership.samePath($0.mailbox, add.mailbox) } ?? false
-      }.map(\.name)
-      let coming = pending.map { plan.adds[$0] }.filter {
-        $0.name != add.name && AgentOwnership.samePath($0.mailbox, add.mailbox)
-      }.map(\.name)
-      let readers = Set(there + coming).subtracting([add.name]).sorted().map(printable)
-      lines.append(
-        "  \(printable(add.name)) (family \(printable(add.family))): mailbox "
-          + "\(printable(add.mailbox)), role \(printable(add.role)); "
-          + (readers.isEmpty
-            ? "no one else reads the file"
-            : "the file is also read by: \(readers.joined(separator: ", "))"))
+      let agent = "  \(printable(add.name)) (family \(printable(add.family))): "
+      switch add.channel {
+      case .file(let seat):
+        let others = readers(of: seat.mailbox, but: add.name, plan, pending, master)
+        lines.append(
+          agent + "mailbox \(printable(seat.mailbox)), role \(printable(seat.role)); "
+            + (others.isEmpty
+              ? "no one else reads the file"
+              : "the file is also read by: \(others.joined(separator: ", "))"))
+      case .commline(let principal):
+        lines.append(agent + "mails through commline as principal \(printable(principal.id))")
+        lines.append("    token file \(printable(principal.tokenFile))")
+      }
       lines.append(
         "    state folder \(printable(add.stateDir)), script agents_settings_"
           + "\(printable(add.name)).sh")
-      if add.createsMailbox { lines.append("    new file: \(printable(add.mailbox))") }
+      if let seat = add.fileSeat, seat.createsMailbox {
+        lines.append("    new file: \(printable(seat.mailbox))")
+      }
     }
     return lines.joined(separator: "\n") + "\nAdd them? [y/N] "
+  }
+
+  /// Who else is, or is about to be, on one mailbox file.
+  private static func readers(
+    of mailbox: String, but name: String, _ plan: ApplyPlan, _ pending: [Int], _ master: MasterFile?
+  ) -> [String] {
+    let there = (master?.agents.values ?? [:].values).filter { agent in
+      agent.file.map { AgentOwnership.samePath($0.mailbox, mailbox) } ?? false
+    }.map(\.name)
+    let coming = pending.compactMap { index -> String? in
+      let add = plan.adds[index]
+      guard let seat = add.fileSeat, AgentOwnership.samePath(seat.mailbox, mailbox) else {
+        return nil
+      }
+      return add.name
+    }
+    return Set(there + coming).subtracting([name]).sorted().map(printable)
   }
 
   /// Controls, direction marks and line separators are written out, so that no text from a file

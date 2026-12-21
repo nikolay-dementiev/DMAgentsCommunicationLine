@@ -272,7 +272,7 @@ The same name with the same values is `unchanged`. Refusals: `agent_exists`, `ag
 ## mail-settings apply
 
 ```
-mail-settings apply --plan <file> --plan-sha256 <hash> [--json]
+mail-settings apply --plan <file> --plan-sha256 <hash> [--bind <name>=<principal-id>]... [--json]
 ```
 
 Runs the mail steps of a plan of [`commline setup plan`](../setup.md) on one question. It takes only the file whose
@@ -280,10 +280,17 @@ bytes hash to `--plan-sha256`, and from it only `init` and `add-agent` with the 
 folder in use. Any other step, option or listed file is refused (`plan_invalid`), as is a file that changed since the
 plan was made (`file_changed`). Each agent is rehearsed first where its mailbox is there, so that a refusal comes before
 the question. The question names, for each agent, its mailbox, its role and who else reads that file, read from the
-master. An agent that is already there as planned is left alone, so a second run finishes an interrupted one.
+master.
 
-Exit 0 when done or nothing is left to do, 3 when refused and nothing was changed, 1 when an agent failed after another
-was added. `--json` prints `added`, `unchanged` and, on a failure, `failed` with its `name` and `code`.
+An agent on commline is written in a plan with placeholders, because its principal is made only when the plan is run.
+`--bind <name>=<principal-id>` names it, once for each such agent; the token file is `<store>/agents/<id>.token`. A plan
+that writes a principal or a token file itself, a missing binding and a binding the plan has no agent for are refused.
+`commline setup apply` passes these.
+
+An agent that is already there as planned is left alone, so a second run finishes an interrupted one.
+
+Exit 0 when done or nothing is left to do, 3 when refused and nothing was changed, 1 when an agent failed after the
+question. `--json` prints `added`, `unchanged` and, on a failure, `failed` with its `name` and `code`.
 
 ## mail-settings remove-agent
 

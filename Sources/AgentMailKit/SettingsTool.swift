@@ -41,7 +41,8 @@ enum SettingsTool {
         boolean: AddAgentTool.boolean)
       return try await AddAgentTool.run(options, dependencies: dependencies)
     case "apply":
-      let options = try KitArguments.parse(rest, environment: environment, valued: ApplyTool.valued)
+      let options = try KitArguments.parse(
+        rest, environment: environment, valued: ApplyTool.valued, repeatable: ["--bind"])
       return try await ApplyTool.run(options, dependencies: dependencies)
     case "remove-agent":
       let options = try KitArguments.parse(
