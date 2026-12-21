@@ -162,16 +162,18 @@ struct EventsEndToEndTests {
     let bob = try await world.enrol(family: "A", name: "bob")
     let commline = try builtExecutable("commline")
     let script =
-      "'\(commline.path)' --store '\(world.store.path)' --token-file '\(world.tokenFile(holding: bob.token))' "
-      + "events --json --follow | head -n 1; echo finished"
+      "{ '\(commline.path)' --store '\(world.store.path)' --token-file '\(world.tokenFile(holding: bob.token))' "
+      + "events --json --follow; echo \"follower $?\" >&2; } | head -n 1; echo finished"
     let shell = try Child(URL(fileURLWithPath: "/bin/sh"), ["-c", script])
 
-    let status = await shell.waitForExit(seconds: 20)
+    let status = await shell.waitForExit()
 
+    #expect(status == 0, "the shell finished: \(shell.standardError)")
+    // A follower that only fails on its next quiet line dies of the closed pipe and says another
+    // status; 0 means it looked, found the reader gone and ended.
     #expect(
-      status == 0,
-      "the shell finished within 20 seconds: the follower noticed the closed pipe before its first quiet half minute"
-    )
+      shell.standardError.contains("follower 0\n"),
+      "the follower ended by its own check: \(shell.standardError)")
     #expect(
       shell.standardOutput.hasSuffix("finished\n"),
       "head ended and so did the follower: \(shell.standardOutput)")

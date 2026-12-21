@@ -228,8 +228,8 @@ struct EventsDeliveryEndToEndTests {
     #expect(set.status == 0, "one place for each principal: \(set.err)")
     let commline = try builtExecutable("commline")
     let script =
-      "'\(commline.path)' --store '\(world.store.path)' --token-file '\(world.tokenFile(holding: bob.token))' "
-      + "events --json --follow | head -n 2; echo finished"
+      "{ '\(commline.path)' --store '\(world.store.path)' --token-file '\(world.tokenFile(holding: bob.token))' "
+      + "events --json --follow; echo \"follower $?\" >&2; } | head -n 2; echo finished"
     let shell = try Child(URL(fileURLWithPath: "/bin/sh"), ["-c", script])
     // The run holds its place once it is parked: bob then counts as listening.
     for _ in 0..<600 {
@@ -238,12 +238,17 @@ struct EventsDeliveryEndToEndTests {
       await offPool { pause(milliseconds: 50) }
     }
     _ = try await world.send(from: alice, to: bob, subject: "wakes the run")
-    let status = await shell.waitForExit(seconds: 40)
-    #expect(status == 0, "the first follower ended by itself: \(shell.standardOutput)")
+    let status = await shell.waitForExit()
+    #expect(status == 0, "the shell finished: \(shell.standardOutput)")
+    // Only a follower that ends by its own check gives the place back; one that dies writing into
+    // the closed pipe does not.
+    #expect(
+      shell.standardError.contains("follower 0\n"),
+      "the first follower ended by its own check: \(shell.standardError)")
 
     let second = try world.spawn(["events", "--json", "--follow"], token: bob.token)
     let printed = await waitForLines(second, count: 1)
-    let refused = second.isRunning ? nil : await second.waitForExit(seconds: 1)
+    let refused = second.isRunning ? nil : await second.waitForExit()
     second.terminate()
 
     #expect(refused == nil, "the second follower was not refused with too_many_followers")
