@@ -1,4 +1,5 @@
 import CommunicationLineInstall
+import CommunicationLineWire
 import Foundation
 
 /// The person at the keyboard. An agent that runs apply from a script has no terminal.
@@ -10,8 +11,12 @@ public protocol ConsentPrompt {
 /// The programs that do the steps.
 public protocol ApplyRunner {
   func installMail() throws
+  /// `commline install`: the programs, the store and the service.
+  func installService() throws
   /// Runs `mail-settings apply` on the terminal of the person and returns its exit status.
-  func mailSettings(planFile: String, sha256: String, settingsFolder: String) throws -> Int32
+  func mailSettings(
+    planFile: String, sha256: String, settingsFolder: String, bindings: [String]
+  ) throws -> Int32
 }
 
 /// Nothing was changed.
@@ -45,15 +50,19 @@ public struct SetupApply {
   private let otherHome: Bool
   private let prompt: any ConsentPrompt
   private let runner: any ApplyRunner
+  private let connect: (String) -> any ServiceConnection
+  private let ownerToken: () throws -> String
   private let clean: (String) -> String
   private let discover: ([String]) -> DiscoveryReport
   private let existing: (DiscoveryReport) throws -> ExistingAccess
   private let files: any FileProbe = DiskFileProbe()
 
-  /// `discover` looks at the machine with the mailboxes of the answers; `existing` asks a running
+  /// `ownerToken` is asked only when a step or a check needs the service. `discover` looks at the machine with the mailboxes of the answers; `existing` asks a running
   /// service which rights it holds.
   public init(
     home: URL, otherHome: Bool = false, prompt: any ConsentPrompt, runner: any ApplyRunner,
+    connect: @escaping (String) -> any ServiceConnection,
+    ownerToken: @escaping () throws -> String,
     clean: @escaping (String) -> String,
     discover: @escaping ([String]) -> DiscoveryReport,
     existing: @escaping (DiscoveryReport) throws -> ExistingAccess
@@ -62,6 +71,8 @@ public struct SetupApply {
     self.otherHome = otherHome
     self.prompt = prompt
     self.runner = runner
+    self.connect = connect
+    self.ownerToken = ownerToken
     self.clean = clean
     self.discover = discover
     self.existing = existing
@@ -133,7 +144,7 @@ public struct SetupApply {
   private func rebuild(_ saved: SavedPlan, after journal: ApplyJournal.State) throws -> SetupPlan {
     let answers = try SetupAnswers.parse(saved.answers)
     var report = discover(answers.mailboxes.map(\.path))
-    let held = try existing(report)
+    var held = try existing(report)
     var probe = files
     let resumes = !journal.started.isEmpty
     if resumes {
@@ -147,6 +158,7 @@ public struct SetupApply {
         )
       }
       report = resumed.asBefore(report)
+      held = resumed.asBefore(held)
       probe = resumed.files(files)
     }
     let plan: SetupPlan
@@ -172,25 +184,22 @@ public struct SetupApply {
     saved.steps.flatMap(\.writes).allSatisfy { files.kind(of: $0.path) != .absent }
   }
 
-  /// This version runs the mail programs only.
   private func requireRunnable(_ plan: SetupPlan, done: Set<String>) throws {
-    let runs = plan.steps.allSatisfy { step in
-      step.program == "mail-settings"
-        ? !step.arguments.contains("--principal")
-        : step.arguments.starts(with: ["install", "--mail-only"])
-    }
-    guard runs else {
-      throw ApplyRefused(
-        code: "not_supported_yet",
-        reason: "this version applies plans for the file channel only")
-    }
-    let installs = plan.steps.enumerated().contains {
-      $0.element.program == "commline" && !done.contains("step-\($0.offset + 1)")
-    }
+    let left = plan.steps.enumerated().filter { !done.contains("step-\($0.offset + 1)") }
+      .map(\.element)
+    let installs = left.contains { $0.arguments.first == "install" }
     let tool = MailLayout(home: home).binFolder.appendingPathComponent("mail-settings").path
     let needed = plan.steps.contains { $0.program == "mail-settings" }
     guard !needed || installs || files.kind(of: tool) != .absent else {
       throw ApplyRefused(code: "not_installed", reason: "\(tool) is not there")
+    }
+    // After an install the token is there; without one it has to be there now.
+    let asks = left.contains { $0.program == "commline" && $0.arguments.first != "install" }
+    guard asks, !installs else { return }
+    do {
+      _ = try ownerToken()
+    } catch {
+      throw ApplyRefused(code: "no_owner_token", reason: "\(error)")
     }
   }
 
@@ -200,7 +209,7 @@ public struct SetupApply {
     let done = finished(saved, journal.state)
     let left = saved.steps.filter { !done.contains($0.id) }
     for step in left where step.program == "commline" {
-      try record(journal, [step]) { try runner.installMail() }
+      try run(step, of: saved, journal: journal)
     }
     let mail = left.filter { $0.program == "mail-settings" }
     if let first = mail.first,
@@ -214,10 +223,18 @@ public struct SetupApply {
         FileManager.default.createFile(
           atPath: copy.path, contents: data, attributes: [.posixPermissions: 0o600])
       else { throw ApplyIncomplete(reason: "\(copy.path) cannot be written") }
+      let principals = principals(saved, journal.state)
+      let bindings = try mail.filter { $0.arguments.contains("--principal") }.map { step in
+        let name = step.arguments.dropFirst().first ?? ""
+        guard let id = principals[name] else {
+          throw ApplyIncomplete(reason: "no principal was recorded for \(name)")
+        }
+        return name + "=" + id
+      }
       for step in mail { try journal.start(step.id, writes: step.writes) }
       let status = try runner.mailSettings(
         planFile: copy.path, sha256: PlanSteps.hex(data),
-        settingsFolder: first.arguments[option + 1])
+        settingsFolder: first.arguments[option + 1], bindings: bindings)
       guard status == 0 else {
         let unchanged = status == Self.kitRefused || status == Self.kitUnknownCommand
         let code = unchanged ? "refused" : "failed"
@@ -244,21 +261,64 @@ public struct SetupApply {
     try journal.finish()
   }
 
-  private func record(
-    _ journal: ApplyJournal, _ steps: [SavedPlan.Step], _ work: () throws -> Void
-  ) throws {
-    for step in steps { try journal.start(step.id, writes: step.writes) }
+  /// One step of `commline`, written down before it runs.
+  private func run(_ step: SavedPlan.Step, of saved: SavedPlan, journal: ApplyJournal) throws {
+    let words = step.arguments
+    if words.starts(with: ["agent", "add"]) { try refuseUnseenRights(saved, journal.state) }
+    let again = journal.state.started.contains(step.id)
+    try journal.start(step.id, writes: step.writes)
+    var made: String?
     do {
-      try work()
+      if words.first == "install" {
+        try words.contains("--mail-only") ? runner.installMail() : runner.installService()
+      } else {
+        let store = ApplyStoreSteps(
+          layout: HostLayout(home: home), connect: connect, token: try ownerToken())
+        if words.starts(with: ["agent", "add"]) {
+          made = try store.addAgent(words, again: again)
+        } else if words.starts(with: ["grant", "add"]) {
+          try store.grant(words, principals: principals(saved, journal.state))
+        } else {
+          try store.allow(words)
+        }
+      }
     } catch {
       do {
-        for step in steps { try journal.failed(step.id, code: "failed") }
+        try journal.failed(step.id, code: "failed")
       } catch let unrecorded {
         throw ApplyIncomplete(reason: "\(error); and it could not be recorded: \(unrecorded)")
       }
-      throw ApplyIncomplete(reason: "\(error); run the command again to go on")
+      let why = (error as? ApplyIncomplete)?.reason ?? "\(error)"
+      throw ApplyIncomplete(reason: "\(why); run the command again to go on")
     }
-    for step in steps { try journal.done(step.id, writes: try after(step)) }
+    try journal.done(step.id, writes: try after(step), made: made)
+  }
+
+  /// A plan made while the service was off shows no right of an older store. Such a right would
+  /// reach the new agents unseen, so the run stops before it makes the first one.
+  private func refuseUnseenRights(_ saved: SavedPlan, _ journal: ApplyJournal.State) throws {
+    let adds = saved.steps.filter { $0.arguments.starts(with: ["agent", "add"]) }
+    guard saved.commline != "running", !adds.contains(where: { journal.started.contains($0.id) })
+    else { return }
+    let answers = try SetupAnswers.parse(saved.answers)
+    let report = discover(answers.mailboxes.map(\.path))
+    let access = PlanAccess(discovery: report)
+      .access(answers, seats: MailboxSeats(answers), existing: try existing(report))
+    guard !access.contains(where: { $0.source == "existing" }) else {
+      throw ApplyIncomplete(
+        reason: "the store already holds rights on these groups that the plan did not show; "
+          + "make a new plan")
+    }
+  }
+
+  private func principals(_ saved: SavedPlan, _ journal: ApplyJournal.State) -> [String: String] {
+    var principals: [String: String] = [:]
+    for step in saved.steps {
+      if let id = journal.made[step.id] {
+        principals[ApplyStoreSteps.value("--name", step.arguments)] = id
+      }
+    }
+    return principals
   }
 
   private func after(_ step: SavedPlan.Step) throws -> [SetupPlan.Write] {

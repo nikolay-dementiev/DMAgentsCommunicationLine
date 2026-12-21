@@ -36,22 +36,35 @@ private struct Person: ConsentPrompt {
 
 private struct Programs: ApplyRunner {
   let installer: () throws -> Void
+  let serviceInstaller: () throws -> Void
   let tool: String
   let run: @Sendable (String, [String]) throws -> Int32
 
   func installMail() throws { try installer() }
 
-  func mailSettings(planFile: String, sha256: String, settingsFolder: String) throws -> Int32 {
+  func installService() throws { try serviceInstaller() }
+
+  func mailSettings(
+    planFile: String, sha256: String, settingsFolder: String, bindings: [String]
+  ) throws -> Int32 {
     try run(
       tool,
       [
         "apply", "--plan", planFile, "--plan-sha256", sha256, "--settings-dir", settingsFolder,
-      ])
+      ] + bindings.flatMap { ["--bind", $0] })
   }
 }
 
 extension SystemHostCommands {
   private static let planLimit = 1 << 20
+
+  private func read(_ token: (String) throws -> String, _ path: String) throws -> String {
+    do {
+      return try token(path)
+    } catch {
+      throw ApplyRefused(code: "no_owner_token", reason: "\(error)")
+    }
+  }
 
   public func apply(
     home: String?, planFile: String, ownerToken: (String) throws -> String, asJSON: Bool
@@ -68,21 +81,24 @@ extension SystemHostCommands {
       readiness: probe, connect: connect)
     let runner = Programs(
       installer: { _ = try installer.installMailPrograms() },
+      serviceInstaller: { _ = try installer.install() },
       tool: MailLayout(home: layout.home).binFolder.appendingPathComponent("mail-settings").path,
       run: runTool)
     let ownerTokenPath = layout.ownerTokenURL.path
-    // The token is read inside the closure and lives only as long as the three questions.
+    // The token is read when it is needed and is kept nowhere.
     let outcome = try withoutActuallyEscaping(ownerToken) { ownerToken in
       try SetupApply(
         home: layout.home,
         otherHome: layout.home.standardizedFileURL.path
           != self.layout(for: nil).home.standardizedFileURL.path,
         prompt: Person(isInteractive: interactive, answer: askPerson),
-        runner: runner, clean: { Renderer.escaped($0) },
+        runner: runner, connect: connect,
+        ownerToken: { try read(ownerToken, ownerTokenPath) },
+        clean: { Renderer.escaped($0) },
         discover: { discovery(home: home, projects: [], mailboxes: $0) },
         existing: { report in
           report.commline.state == .running
-            ? try held(by: layout, token: ownerToken(ownerTokenPath)) : ExistingAccess()
+            ? try held(by: layout, token: read(ownerToken, ownerTokenPath)) : ExistingAccess()
         }
       ).run(data, path: planFile)
     }
