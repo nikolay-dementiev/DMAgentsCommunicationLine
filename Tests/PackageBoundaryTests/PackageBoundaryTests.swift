@@ -76,7 +76,7 @@ struct PackageBoundaryTests {
       Self.mailPrograms.allSatisfy { name in targets.contains { $0.name == name } },
       "the five mail programs are in the manifest, so their edges are checked")
     #expect(
-      targets.contains { $0.name == "AgentMailAdapters" && !$0.dependencies.isEmpty },
+      targets.contains { $0.name == "AgentMailStack" && !$0.dependencies.isEmpty },
       "dependency edges were read: the mail adapters depend on the domain and application")
     #expect(
       targets.contains { $0.name == "CommunicationLineDomain" },
@@ -105,17 +105,17 @@ struct PackageBoundaryTests {
 
   @Test func test_aMailTargetDependingOnACommlineTarget_isAViolation() {
     let found = Self.violations(in: [
-      ManifestTarget(name: "AgentMailAdapters", dependencies: ["CommunicationLineDomain"])
+      ManifestTarget(name: "AgentMailStack", dependencies: ["CommunicationLineDomain"])
     ])
 
     #expect(found.count == 1, "one edge, one violation: \(found)")
-    #expect(found.first?.contains("AgentMailAdapters") == true, "names the target: \(found)")
+    #expect(found.first?.contains("AgentMailStack") == true, "names the target: \(found)")
   }
 
   @Test func test_aCommlineTargetDependingOnAMailTarget_isAViolation() {
     let found = Self.violations(in: [
       ManifestTarget(name: "CommunicationLineStore", dependencies: ["AgentMailDomain"]),
-      ManifestTarget(name: "commline", dependencies: ["AgentMailAdapters"]),
+      ManifestTarget(name: "commline", dependencies: ["AgentMailStack"]),
     ])
 
     #expect(found.count == 2, "a library and a program are both caught: \(found)")
@@ -123,7 +123,7 @@ struct PackageBoundaryTests {
 
   @Test func test_aMailTargetWithoutAProgramExemption_dependingOnACommlineProgram_isAViolation() {
     let found = Self.violations(in: [
-      ManifestTarget(name: "AgentMailAdapters", dependencies: ["commline"]),
+      ManifestTarget(name: "AgentMailStack", dependencies: ["commline"]),
       ManifestTarget(name: "AgentMailApplicationTests", dependencies: ["commline-service"]),
     ])
 
@@ -134,7 +134,7 @@ struct PackageBoundaryTests {
     let found = Self.violations(in: [
       ManifestTarget(
         name: "AgentMailAdaptersTests",
-        dependencies: ["AgentMailAdapters", "commline", "commline-service"])
+        dependencies: ["AgentMailStack", "commline", "commline-service"])
     ])
 
     #expect(found == [], "the build-order edge is the one allowed link: \(found)")
