@@ -1,0 +1,108 @@
+import CommunicationLineWire
+import Foundation
+
+/// The rights the store already holds, as `grant list` and `rule list` say them.
+public struct ExistingAccess: Equatable, Sendable {
+  public struct Grant: Equatable, Sendable {
+    public let readerKind: String
+    public let reader: String
+    public let targetKind: String
+    public let target: String?
+
+    public init(readerKind: String, reader: String, targetKind: String, target: String?) {
+      self.readerKind = readerKind
+      self.reader = reader
+      self.targetKind = targetKind
+      self.target = target
+    }
+  }
+
+  public struct Rule: Equatable, Sendable {
+    public let from: String
+    public let to: String
+
+    public init(from: String, to: String) {
+      self.from = from
+      self.to = to
+    }
+  }
+
+  public let grants: [Grant]
+  public let rules: [Rule]
+
+  public init(grants: [Grant] = [], rules: [Rule] = []) {
+    self.grants = grants
+    self.rules = rules
+  }
+}
+
+/// A check the machine did not pass (exit status 14).
+public struct CheckFailure: Equatable, Sendable {
+  public enum Code: String, Sendable {
+    case platformUnsupported = "platform_unsupported"
+    case commlineUnreadable = "commline_unreadable"
+    case masterUnreadable = "master_unreadable"
+    case agentExists = "agent_exists"
+    case mailboxUnsupported = "mailbox_unsupported"
+    case mailboxOfAnotherGroup = "mailbox_of_another_group"
+    case roleTaken = "role_taken"
+    case stateFolderTaken = "state_dir_taken"
+    case instructionFileLinked = "instruction_file_linked"
+    case discoveryTruncated = "discovery_truncated"
+    case mailboxFolderNeeded = "mailbox_folder_needed"
+    case planFileExists = "plan_file_exists"
+  }
+
+  public let code: Code
+  public let field: String
+  public let reason: String
+}
+
+public struct PlanRefused: Error, Equatable, Sendable {
+  public let failures: [CheckFailure]
+}
+
+/// What `setup apply` will do, version 1.
+public struct SetupPlan: Equatable, Sendable {
+  public struct Write: Equatable, Sendable {
+    public let path: String
+    /// The hash of the file as it is now; nil when there is none.
+    public let before: String?
+  }
+
+  public struct Step: Equatable, Sendable {
+    public let program: String
+    public let arguments: [String]
+    public let writes: [Write]
+  }
+
+  public struct Access: Equatable, Hashable, Sendable {
+    public enum Kind: String, Sendable {
+      case grant
+      case sendRule = "send_rule"
+      case mailboxReader = "mailbox_reader"
+    }
+
+    public let kind: Kind
+    public let who: String
+    public let whose: String
+    /// The field of the answers that asks for it, or `existing`.
+    public let source: String
+
+    public init(kind: Kind, who: String, whose: String, source: String) {
+      self.kind = kind
+      self.who = who
+      self.whose = whose
+      self.source = source
+    }
+  }
+
+  public let answersSHA256: String
+  public let steps: [Step]
+  public let access: [Access]
+  public let notes: [String]
+  public let commandsForYou: [String]
+
+  public var sha256: String { "" }
+  public var jsonValue: WireValue { .object([:]) }
+}

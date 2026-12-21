@@ -1,0 +1,246 @@
+import CommunicationLineSetup
+import CommunicationLineWire
+import CryptoKit
+import Foundation
+import Testing
+
+private func agentText(_ name: String, _ extra: String = "") -> String {
+  #"{"name":""# + name + #"","client":"claude-code","folder":"/tmp/p""# + extra + "}"
+}
+
+private func answersText(
+  channel: String = "commline", agents: String = agentText("writer") + "," + agentText("reader"),
+  rest: String = ""
+) -> String {
+  #"{"version":1,"channel":""# + channel + #"","groups":[{"name":"demo","agents":["# + agents
+    + "]}]" + rest + "}"
+}
+
+private func makePlan(
+  _ fixture: SetupFixture, _ text: String, existing: ExistingAccess = ExistingAccess(),
+  macOS: Int = 26, walkLimit: Int = 10_000
+) throws -> SetupPlan {
+  let data = Data(text.utf8)
+  let answers = try SetupAnswers.parse(data)
+  let report = SetupDiscovery(
+    home: fixture.home, userID: 501, launchd: fixture.launchd,
+    system: OperatingSystemVersion(majorVersion: macOS, minorVersion: 0, patchVersion: 0),
+    walkLimit: walkLimit
+  ).run(
+    DiscoveryRequest(
+      projects: walkLimit == 10_000 ? [] : [fixture.root],
+      mailboxes: answers.mailboxes.map { URL(fileURLWithPath: $0.path) }))
+  return try SetupPlanner(home: fixture.home, discovery: report)
+    .plan(answers, data: data, existing: existing, planPath: "/tmp/plan.json")
+}
+
+private func master(_ fixture: SetupFixture, _ agents: String) throws {
+  try fixture.write(
+    #"{"version":1,"families":{},"agents":{"# + agents + "}}",
+    to: fixture.home.appendingPathComponent(".config/agent-mail/agents_settings.json"))
+}
+
+private func codes(_ work: () throws -> SetupPlan) -> [CheckFailure.Code] {
+  do {
+    _ = try work()
+    return []
+  } catch let refused as PlanRefused {
+    return refused.failures.map(\.code)
+  } catch {
+    return []
+  }
+}
+
+struct SetupPlanCheckTests {
+  @Test func test_anOldSystem_isRefused() throws {
+    let fixture = try SetupFixture()
+
+    #expect(
+      codes { try makePlan(fixture, answersText(), macOS: 25) } == [.platformUnsupported],
+      "nothing runs there")
+  }
+
+  @Test func test_everyFailedCheck_isListedAtOnce() throws {
+    let fixture = try SetupFixture()
+    try master(fixture, #""writer":{"family":"demo","mode":"file"}"#)
+    let mailbox = fixture.root.appendingPathComponent("plain.md")
+    try fixture.write("no header", to: mailbox)
+    let linked = fixture.root.appendingPathComponent("CLAUDE.md")
+    try FileManager.default.createSymbolicLink(
+      atPath: linked.path, withDestinationPath: mailbox.path)
+    let rest =
+      #","mailboxes":[{"path":""# + mailbox.path
+      + #"","group":"demo","use":"register","roles":{}}]"#
+    let agents =
+      agentText("writer") + "," + agentText("b", #","instruction_file":""# + linked.path + "\"")
+
+    let found = codes { try makePlan(fixture, answersText(agents: agents, rest: rest)) }
+
+    #expect(
+      Set(found) == [.agentExists, .mailboxUnsupported, .instructionFileLinked],
+      "\(found)")
+  }
+
+  @Test func test_aMailboxOfAnotherGroup_isRefused() throws {
+    let fixture = try SetupFixture()
+    let mailbox = fixture.root.appendingPathComponent("mailbox.md")
+    try fixture.write("## 2026-01-01 00:00 [A -> B: T] s\n", to: mailbox)
+    try master(
+      fixture,
+      #""x":{"family":"elsewhere","mode":"file","file":{"mailbox":""# + mailbox.path + #""}}"#)
+    let rest =
+      #","mailboxes":[{"path":""# + mailbox.path
+      + #"","group":"demo","use":"register","roles":{}}]"#
+
+    #expect(
+      codes { try makePlan(fixture, answersText(rest: rest)) } == [.mailboxOfAnotherGroup],
+      "it would join two groups in one file")
+  }
+
+  @Test func test_whatDiscoveryCouldNotRead_stopsThePlan() throws {
+    let fixture = try SetupFixture()
+    try fixture.write("x", to: fixture.root.appendingPathComponent("a"))
+    try fixture.write("x", to: fixture.root.appendingPathComponent("b"))
+    #expect(
+      codes { try makePlan(fixture, answersText(), walkLimit: 1) } == [.discoveryTruncated],
+      "not found is not the same as not there")
+    try fixture.write(
+      "no json",
+      to: fixture.home.appendingPathComponent(".config/agent-mail/agents_settings.json"))
+    #expect(codes { try makePlan(fixture, answersText()) } == [.masterUnreadable], "broken master")
+    fixture.launchd.failure = .launchdNotRun("no")
+    #expect(
+      codes { try makePlan(fixture, answersText()) }.contains(.commlineUnreadable),
+      "commline state unknown")
+  }
+
+  @Test func test_aFileAgentWithNowhereToGo_isRefused() throws {
+    let fixture = try SetupFixture()
+
+    #expect(
+      codes { try makePlan(fixture, answersText(channel: "file")) } == [.mailboxFolderNeeded],
+      "no mailbox to create")
+  }
+}
+
+struct SetupPlanSharedValueTests {
+  @Test func test_aRoleOrAStateFolderInUse_isRefused() throws {
+    let fixture = try SetupFixture()
+    let mailbox = fixture.root.appendingPathComponent("mailbox.md")
+    try fixture.write("## 2026-01-01 00:00 [A -> B: T] s\n", to: mailbox)
+    let state = fixture.home.appendingPathComponent(".local/state/agent-mail/writer").path
+    try master(
+      fixture,
+      #""x":{"family":"demo","mode":"file","state_dir":""# + state
+        + #"","file":{"mailbox":""# + mailbox.path + #"","role":"R"}}"#)
+    let rest =
+      #","mailboxes":[{"path":""# + mailbox.path
+      + #"","group":"demo","use":"register","roles":{"reader":"R"}}]"#
+
+    let found = codes { try makePlan(fixture, answersText(rest: rest)) }
+
+    #expect(Set(found) == [.roleTaken, .stateFolderTaken], "\(found)")
+  }
+
+  @Test func test_anAgentJoiningAMailbox_isListedBothWaysWithItsHolder() throws {
+    let fixture = try SetupFixture()
+    let mailbox = fixture.root.appendingPathComponent("mailbox.md")
+    try fixture.write("## 2026-01-01 00:00 [A -> B: T] s\n", to: mailbox)
+    try master(
+      fixture,
+      #""x":{"family":"demo","mode":"file","file":{"mailbox":""# + mailbox.path
+        + #"","role":"X"}}"#)
+    let rest =
+      #","mailboxes":[{"path":""# + mailbox.path
+      + #"","group":"demo","use":"register","roles":{}}]"#
+
+    let plan = try makePlan(fixture, answersText(agents: agentText("writer"), rest: rest))
+
+    #expect(
+      Set(plan.access.map { "\($0.who)>\($0.whose)" }) == ["writer>x", "x>writer"],
+      "the holder and the new agent read each other")
+    #expect(
+      plan.steps.map(\.program).last == "mail-settings"
+        && plan.steps.flatMap(\.arguments).contains(mailbox.path),
+      "the agent goes on the mailbox that is there, not on commline")
+    #expect(!plan.steps.contains { $0.arguments.first == "agent" }, "no principal for it")
+  }
+}
+
+struct SetupPlanContentTests {
+  @Test func test_aNewSetup_givesNoRightNobodyAskedFor() throws {
+    let plan = try makePlan(try SetupFixture(), answersText())
+
+    #expect(plan.access.isEmpty, "no grant, no rule, no shared mailbox")
+    #expect(
+      plan.steps.map(\.program) == [
+        "commline", "commline", "commline", "mail-settings", "mail-settings", "mail-settings",
+      ], "install, two agents, init, two mail entries")
+    #expect(plan.steps.first?.arguments.first == "install", "commline first")
+    #expect(
+      plan.commandsForYou == ["commline setup apply --plan /tmp/plan.json"], "one command")
+  }
+
+  @Test func test_askedRights_areListedOneByOne() throws {
+    let rest =
+      #","reads":[{"reader":"reader","agent":"writer"},{"reader":"writer","group":"demo"}]"#
+
+    let plan = try makePlan(try SetupFixture(), answersText(rest: rest))
+
+    #expect(
+      Set(plan.access) == [
+        SetupPlan.Access(kind: .grant, who: "reader", whose: "writer", source: "reads[0]"),
+        SetupPlan.Access(kind: .grant, who: "writer", whose: "reader", source: "reads[1]"),
+      ], "a group is written out per agent, and nobody reads themselves")
+  }
+
+  @Test func test_aSharedMailbox_namesEveryReader() throws {
+    let fixture = try SetupFixture()
+    let rest = #","mailbox_folder":"/tmp/boxes""#
+
+    let plan = try makePlan(fixture, answersText(channel: "file", rest: rest))
+
+    #expect(
+      Set(plan.access.map { "\($0.who)>\($0.whose)" }) == ["reader>writer", "writer>reader"],
+      "everyone on one file reads all of it")
+    #expect(plan.access.allSatisfy { $0.kind == .mailboxReader }, "not a grant")
+    #expect(plan.notes.contains { $0.contains("every process") }, "and says what that means")
+  }
+
+  @Test func test_rightsAlreadyHeld_areNamedToo() throws {
+    let fixture = try SetupFixture()
+    try fixture.installCommline()
+    fixture.loadOwnService()
+    let existing = ExistingAccess(
+      grants: [
+        .init(readerKind: "principal", reader: "p1", targetKind: "family", target: "demo"),
+        .init(readerKind: "family", reader: "other", targetKind: "family", target: "unrelated"),
+      ], rules: [.init(from: "outside", to: "demo")])
+
+    let plan = try makePlan(fixture, answersText(), existing: existing)
+
+    #expect(
+      Set(plan.access) == [
+        SetupPlan.Access(kind: .grant, who: "p1", whose: "family demo", source: "existing"),
+        SetupPlan.Access(
+          kind: .sendRule, who: "family outside", whose: "family demo", source: "existing"),
+      ], "a new agent of demo would be read and written to")
+  }
+
+  @Test func test_theHash_coversTheWholeDocumentAndNothingElseChangesIt() throws {
+    let fixture = try SetupFixture()
+    let first = try makePlan(fixture, answersText())
+
+    #expect(try makePlan(fixture, answersText()) == first, "same input, same plan")
+    #expect(
+      try makePlan(fixture, answersText(rest: #","round_trip":true"#)).sha256 != first.sha256,
+      "one changed answer changes the hash")
+    guard case .object(var fields) = first.jsonValue else {
+      Issue.record("the plan is an object")
+      return
+    }
+    #expect(fields.removeValue(forKey: "plan_sha256") == .string(first.sha256), "carried")
+    let digest = SHA256.hash(data: try WireCoding.encode(WireValue.object(fields)))
+    #expect(digest.map { String(format: "%02x", $0) }.joined() == first.sha256, "over the rest")
+  }
+}
