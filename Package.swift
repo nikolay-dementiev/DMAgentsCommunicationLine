@@ -48,6 +48,16 @@ let package = Package(
         "CommunicationLineApplication",
       ]
     ),
+    .target(
+      name: "CommunicationLineSetup",
+      dependencies: ["CommunicationLineInstall", "CommunicationLineWire"]
+    ),
+    .testTarget(
+      name: "CommunicationLineSetupTests",
+      dependencies: [
+        "CommunicationLineSetup", "CommunicationLineInstall", "CommunicationLineWire",
+      ]
+    ),
     .testTarget(
       name: "CommunicationLineInstallTests",
       dependencies: [
