@@ -478,7 +478,8 @@ struct DoctorTests {
     let record = folder.appendingPathComponent(old + ".jsonl")
     try Data(cut.replacingOccurrences(of: sha, with: old).utf8).write(to: record)
     let plan = try Data(contentsOf: folder.appendingPathComponent(sha + ".plan.json"))
-    try plan.write(to: folder.appendingPathComponent(old + ".plan.json"))
+    try Data(String(decoding: plan, as: UTF8.self).replacingOccurrences(of: sha, with: old).utf8)
+      .write(to: folder.appendingPathComponent(old + ".plan.json"))
     try FileManager.default.setAttributes(
       [.modificationDate: Date(timeIntervalSinceNow: -3600)], ofItemAtPath: record.path)
 
