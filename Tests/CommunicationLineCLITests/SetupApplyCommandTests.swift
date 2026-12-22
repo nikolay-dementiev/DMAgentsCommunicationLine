@@ -5,7 +5,7 @@ import CryptoKit
 import Foundation
 import Testing
 
-private final class Box<Value>: @unchecked Sendable {
+final class Box<Value>: @unchecked Sendable {
   var value: Value
   init(_ value: Value) { self.value = value }
 }
@@ -37,7 +37,7 @@ private func sha256(_ data: Data) -> String {
 }
 
 /// A temporary folder with a home in it, and the real host commands on that home.
-private final class ApplyWorld {
+final class ApplyWorld {
   let root = "/tmp/cla-" + UUID().uuidString.prefix(8).lowercased()
   let asked = Box<[String]>([])
   let tools = Box<[[String]]>([])
@@ -139,15 +139,19 @@ private final class ApplyWorld {
     return found
   }
 
-  func plan(home other: String? = nil, commline: Bool = false) throws -> [String: Any] {
+  func plan(
+    home other: String? = nil, commline: Bool = false, instructionFile: String? = nil
+  ) throws -> [String: Any] {
     let channel =
       commline
       ? #""commline","reads":[{"reader":"reader","agent":"writer"}]"#
       : #""file","mailbox_folder":""# + root + #"/boxes""#
+    let file = instructionFile.map { #","instruction_file":""# + $0 + #"""# } ?? ""
     let answers =
       #"{"version":1,"channel":"# + channel + #","groups":["#
-      + #"{"name":"demo","agents":[{"name":"writer","client":"claude-code","folder":"/tmp/p"},"#
-      + #"{"name":"reader","client":"claude-code","folder":"/tmp/p"}]}]}"#
+      + #"{"name":"demo","agents":[{"name":"writer","client":"claude-code","folder":"/tmp/p""#
+      + file
+      + #"},{"name":"reader","client":"claude-code","folder":"/tmp/p"}]}]}"#
     try Data(answers.utf8).write(to: URL(fileURLWithPath: root + "/answers.json"))
     let status = try run(
       [
