@@ -1,0 +1,180 @@
+import CommunicationLineInstall
+import CommunicationLineSetup
+import Foundation
+import Testing
+
+private struct Untracked: TrackingProbe {
+  func state(of path: String) -> TrackingState { .free }
+}
+
+/// Stands for `mail-hook bind` and `unbind`: keeps `wake.json` as the program would.
+final class FakeHook: HookRunner {
+  let home: URL
+  private(set) var calls: [[String]] = []
+  var bindStatus: Int32 = 0
+
+  init(_ home: URL) { self.home = home }
+
+  var bindings: URL { home.appendingPathComponent(".config/agent-mail/wake.json") }
+
+  var entries: [[String: Any]] {
+    guard let data = FileManager.default.contents(atPath: bindings.path),
+      let document = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+    else { return [] }
+    return document["agents"] as? [[String: Any]] ?? []
+  }
+
+  func mailHook(_ arguments: [String]) throws -> Int32 {
+    calls.append(arguments)
+    func value(_ name: String) -> String {
+      arguments.firstIndex(of: name).map { arguments[$0 + 1] } ?? ""
+    }
+    var agents = entries
+    let same = { (entry: [String: Any]) in
+      entry["client"] as? String == value("--client")
+        && entry["folder"] as? String == value("--folder")
+        && (entry["commline"] as? [String: String])?["name"] == value("--name")
+    }
+    if arguments.first == "bind" {
+      guard bindStatus == 0 else { return bindStatus }
+      if !agents.contains(where: same) {
+        agents.append([
+          "client": value("--client"), "folder": value("--folder"),
+          "commline": ["name": value("--name")],
+        ])
+      }
+    } else {
+      guard agents.contains(where: same) else { return 1 }
+      agents.removeAll(where: same)
+    }
+    try FileManager.default.createDirectory(
+      at: bindings.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try JSONSerialization.data(withJSONObject: ["version": 1, "agents": agents])
+      .write(to: bindings)
+    return 0
+  }
+}
+
+/// A home where a plan that asks for the hook was applied.
+struct Hooked {
+  let world: CommlineWorld
+  let hook: FakeHook
+  let prompt = ApplyFakePrompt()
+  let settings: URL
+  static let before = "{\n  \"model\": \"x\"\n}\n"
+
+  init(settingsHad: String? = Hooked.before) throws {
+    world = try CommlineWorld(hooks: true)
+    hook = FakeHook(world.fixture.home)
+    let home = world.fixture.home
+    settings = home.appendingPathComponent(".claude/settings.json")
+    if let settingsHad { try world.fixture.write(settingsHad, to: settings) }
+    _ = try world.apply()
+    for id in ["p1", "p2"] {
+      try world.fixture.write(
+        "instructions\n",
+        to: world.fixture.layout.storeFolder.appendingPathComponent("agents/\(id).md"))
+    }
+    try world.fixture.write(
+      "", to: MailLayout(home: home).binFolder.appendingPathComponent("mail-hook"), mode: 0o700)
+  }
+
+  func link(print: Bool = false) throws -> SetupLink.Outcome {
+    let home = world.fixture.home
+    return try SetupLink(
+      home: home, prompt: prompt, target: LinkTarget(home: home, tracking: Untracked()),
+      hooks: hook, clean: { $0 }
+    ).run(world.planData, path: "/tmp/plan.json", print: print)
+  }
+
+  var settingsText: String? { try? String(contentsOf: settings, encoding: .utf8) }
+
+  var hookEvents: [String] {
+    guard let data = FileManager.default.contents(atPath: settings.path),
+      let document = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+      let hooks = document["hooks"] as? [String: [Any]]
+    else { return [] }
+    return hooks.keys.sorted()
+  }
+}
+
+struct HookLinkTests {
+  @Test func test_link_bindsEachAgent_thenAddsOneHookToTheClientFile() throws {
+    let hooked = try Hooked()
+
+    let outcome = try hooked.link()
+
+    #expect(hooked.hook.entries.count == 2, "both agents are bound")
+    #expect(
+      hooked.hookEvents
+        == ["Interrupt", "SessionEnd", "SessionStart", "Stop", "StopFailure", "UserPromptSubmit"],
+      "one entry per event")
+    #expect(hooked.settingsText?.hasPrefix("{\n  \"model\": \"x\"") == true, "the rest stays")
+    guard case .linked(let files) = outcome else {
+      Issue.record("linked: \(outcome)")
+      return
+    }
+    #expect(files.contains(hooked.settings.path), "the client file is named")
+  }
+
+  @Test func test_theScreen_showsTheBindingsTheEntriesAndTheWarning() throws {
+    let hooked = try Hooked()
+    hooked.prompt.answer = "n"
+
+    #expect(throws: ApplyRefused.self) { try hooked.link() }
+
+    let screen = try #require(hooked.prompt.asked.first)
+    #expect(screen.contains("A hook is a program your client runs by itself."), "\(screen)")
+    #expect(screen.contains("already open"), "an open session keeps the old hook: \(screen)")
+    #expect(screen.contains("mail-hook"), "the entry itself: \(screen)")
+    #expect(screen.contains("writer"), "who is bound: \(screen)")
+    #expect(hooked.settingsText == Hooked.before, "nothing was written")
+    #expect(hooked.hook.calls.isEmpty, "and nothing bound")
+  }
+
+  @Test func test_aSecondRun_findsItDone() throws {
+    let hooked = try Hooked()
+    _ = try hooked.link()
+    let text = hooked.settingsText
+
+    #expect(try hooked.link() == .alreadyLinked, "nothing to do")
+    #expect(hooked.settingsText == text, "nothing changed")
+    #expect(hooked.prompt.asked.count == 1, "nobody is asked again")
+  }
+
+  @Test func test_aBindingThatIsRefused_leavesTheClientFileAlone() throws {
+    let hooked = try Hooked()
+    hooked.hook.bindStatus = 1
+
+    #expect(throws: ApplyIncomplete.self) { try hooked.link() }
+
+    #expect(hooked.settingsText == Hooked.before, "no hook without its binding")
+  }
+
+  @Test func test_aClientFileThatChangesDuringTheQuestion_isNotWritten() throws {
+    let hooked = try Hooked()
+    hooked.prompt.whileAsked = {
+      try? hooked.world.fixture.write("{\"model\":\"y\"}", to: hooked.settings)
+    }
+
+    let refused = #expect(throws: ApplyRefused.self) { try hooked.link() }
+
+    #expect(refused?.code == "target_changed", "what was shown is not what is there")
+    #expect(hooked.settingsText == "{\"model\":\"y\"}", "left as the person has it")
+    #expect(hooked.hook.calls.isEmpty, "nothing bound either")
+  }
+
+  @Test func test_print_writesNothing() throws {
+    let hooked = try Hooked()
+
+    let outcome = try hooked.link(print: true)
+
+    guard case .printed(let lines) = outcome else {
+      Issue.record("it prints: \(outcome)")
+      return
+    }
+    #expect(lines.contains { $0.contains("mail-hook") }, "the entries")
+    #expect(hooked.settingsText == Hooked.before, "nothing written")
+    #expect(hooked.hook.calls.isEmpty, "nothing bound")
+  }
+}

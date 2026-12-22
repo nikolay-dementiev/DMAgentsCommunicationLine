@@ -8,6 +8,11 @@ public protocol PersonFiles: Sendable {
 
 extension PersonFileWriter: PersonFiles {}
 
+/// Runs `mail-hook` with `arguments` and returns its exit status.
+public protocol HookRunner {
+  func mailHook(_ arguments: [String]) throws -> Int32
+}
+
 /// Adds the mail section to the instruction files a plan names, after one question.
 public struct SetupLink {
   public enum Outcome: Equatable, Sendable {
@@ -22,11 +27,14 @@ public struct SetupLink {
   private let prompt: any ConsentPrompt
   private let writer: any PersonFiles
   private let target: LinkTarget
+  private let hooks: (any HookRunner)?
+  private let moved: Set<ClientID>
   private let clean: (String) -> String
 
   public init(
     home: URL, otherHome: Bool = false, prompt: any ConsentPrompt,
     writer: any PersonFiles = PersonFileWriter(), target: LinkTarget,
+    hooks: (any HookRunner)? = nil, moved: Set<ClientID> = [],
     clean: @escaping (String) -> String
   ) {
     self.home = home.standardizedFileURL
@@ -34,6 +42,8 @@ public struct SetupLink {
     self.prompt = prompt
     self.writer = writer
     self.target = target
+    self.hooks = hooks
+    self.moved = moved
     self.clean = clean
   }
 

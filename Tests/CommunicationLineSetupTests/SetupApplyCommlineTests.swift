@@ -169,7 +169,8 @@ struct CommlineWorld {
   /// With `linked`, both agents name an instruction file under `work/` in the home.
   /// With `onFile`, the agents use a mailbox file of their own instead of commline.
   init(
-    running: Bool = false, linked: Bool = false, onFile: Bool = false, sends: Bool = false
+    running: Bool = false, linked: Bool = false, onFile: Bool = false, sends: Bool = false,
+    hooks: Bool = false
   ) throws {
     fixture = try SetupFixture()
     runner = ApplyFakeRunner(fixture)
@@ -184,6 +185,15 @@ struct CommlineWorld {
           atPath: home + "/work/" + name, withIntermediateDirectories: true)
       }
     }
+    if hooks {
+      for name in ["writer", "reader"] {
+        try FileManager.default.createDirectory(
+          atPath: home + "/hooked/" + name, withIntermediateDirectories: true)
+      }
+    }
+    let folder = { (name: String) in
+      hooks ? #"\#(home)/hooked/\#(name)","hook":true"# : #"/tmp/p""#
+    }
     let file = { (name: String) in
       linked ? #","instruction_file":""# + home + "/work/\(name)/CLAUDE.local.md\"" : ""
     }
@@ -191,8 +201,10 @@ struct CommlineWorld {
       (#"{"version":1,"channel":"#
         + (onFile ? #""file","mailbox_folder":""# + home + #"/boxes""# : #""commline""#)
         + #","groups":[{"name":"demo","agents":["#
-        + #"{"name":"writer","client":"claude-code","folder":"/tmp/p""# + file("writer") + "},"
-        + #"{"name":"reader","client":"claude-code","folder":"/tmp/p""# + file("reader") + "}]}"
+        + #"{"name":"writer","client":"claude-code","folder":""# + folder("writer") + file("writer")
+        + "},"
+        + #"{"name":"reader","client":"claude-code","folder":""# + folder("reader") + file("reader")
+        + "}]}"
         + (sends
           ? #",{"name":"other","agents":[{"name":"helper","client":"codex","folder":"/tmp/r"}]}]"#
           : "]")
