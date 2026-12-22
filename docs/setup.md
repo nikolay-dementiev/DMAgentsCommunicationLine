@@ -228,8 +228,9 @@ Refused, with nothing written: a client that is not listed (`hook_unsupported_cl
 (`hook_folder_wide`), a folder that is not there (`hook_folder_missing`), two agents of one client in one folder
 (`hook_shared_folder`), a folder bound to another agent (`hook_bound`), a home with a quote, a backslash or a control
 character for Codex and Copilot (`hook_home_not_quotable`), a client file that is not plain JSON
-(`hook_file_unreadable`), hooks turned off (`hooks_off`), managed settings (`hook_managed`), and a file that already
-runs `mail-hook` with an entry of its own (`hook_present`). `setup plan` says the same in its notes. A binding that
+(`hook_file_unreadable`), hooks turned off (`hooks_off`), managed settings (`hook_managed`), and a file where any
+hook runs `mail-hook` in an entry of its own, however it is written, such as one added by hand (`hook_present`: remove
+that entry, or leave the hook out of the answers). `setup plan` says the same in its notes. A binding that
 `mail-hook` refuses stops the run (`apply_incomplete`) before any client file is touched.
 
 ## The link document, version 1

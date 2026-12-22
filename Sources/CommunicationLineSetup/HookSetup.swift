@@ -119,7 +119,7 @@ struct HookSetup {
       return Problem(
         code: "hooks_off", why: "hooks are turned off in it", wayOut: "turn them on")
     }
-    return others(in: document, than: entries, by: client)
+    return others(in: document, than: entries)
       ? Problem(
         code: "hook_present", why: "it already names mail-hook in an entry of its own",
         wayOut: "remove that entry")
@@ -128,7 +128,7 @@ struct HookSetup {
 
   /// Whether an entry that is not one of ours runs `mail-hook`.
   private func others(
-    in document: [String: Any], than entries: [HookEntries.Entry], by client: HookClient
+    in document: [String: Any], than entries: [HookEntries.Entry]
   ) -> Bool {
     var hooks = document["hooks"] as? [String: Any] ?? [:]
     for entry in entries {
@@ -139,7 +139,7 @@ struct HookSetup {
     }
     do {
       return HookEntries.named(
-        in: try JSONSerialization.data(withJSONObject: ["hooks": hooks]), by: client)
+        in: try JSONSerialization.data(withJSONObject: ["hooks": hooks]))
     } catch {
       return true
     }

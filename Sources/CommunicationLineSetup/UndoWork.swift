@@ -391,7 +391,7 @@ struct UndoWork {
       guard !removed.contains(path), undo.files.kind(of: path) == .file else { continue }
       do {
         let data = try undo.files.contents(of: path, limit: LinkTarget.limit)
-        if HookEntries.named(in: data, by: client) { users.append(undo.clean(path)) }
+        if HookEntries.named(in: data) { users.append(undo.clean(path)) }
       } catch {
         users.append(undo.clean(path))
       }

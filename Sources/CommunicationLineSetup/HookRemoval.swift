@@ -13,7 +13,7 @@ enum HookRemoval: Equatable {
   ) throws -> HookRemoval {
     let untouched = PlanSteps.hex(current) == intent.after
     if record.client == .copilot {
-      return untouched ? .delete : (HookEntries.named(in: current, by: .copilot) ? .keep : .nothing)
+      return untouched ? .delete : (HookEntries.named(in: current) ? .keep : .nothing)
     }
     if untouched, record.created { return .delete }
     let entries = try HookEntries.of(record.client, home: home)
@@ -29,7 +29,7 @@ enum HookRemoval: Equatable {
         missing = true
       }
     }
-    if missing, HookEntries.named(in: data, by: record.client) { return .keep }
+    if missing, HookEntries.named(in: data) { return .keep }
     return data == current ? .nothing : .replace(data)
   }
 }

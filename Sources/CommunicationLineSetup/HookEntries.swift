@@ -93,20 +93,15 @@ public enum HookEntries {
     "'\(program)' \(word) --client \(client.rawValue) --config '\(config)'"
   }
 
-  /// Whether a settings file of the client has an entry that runs `mail-hook`.
-  public static func named(in data: Data, by client: HookClient) -> Bool {
-    let key = client == .copilot ? "bash" : "command"
-    func runs(_ command: String) -> Bool {
-      switch client {
-      case .claudeCode: command.hasSuffix("/agent-mail/bin/mail-hook")
-      case .codex, .copilot: command.contains("/agent-mail/bin/mail-hook' ")
-      }
-    }
+  /// Whether any hook of a settings file of the client runs `mail-hook`, in whatever form it was
+  /// written: a string below `hooks` that holds the name as a path component or a word. Whether
+  /// the entry is the one setup writes is another question, answered by its parsed value.
+  public static func named(in data: Data) -> Bool {
     func holds(_ value: Any) -> Bool {
-      if let object = value as? [String: Any] {
-        if let command = object[key] as? String, runs(command) { return true }
-        return object.values.contains(where: holds)
+      if let text = value as? String {
+        return text.split { " \t\r\n/'\";|&()=<>`".contains($0) }.contains("mail-hook")
       }
+      if let object = value as? [String: Any] { return object.values.contains(where: holds) }
       return (value as? [Any])?.contains(where: holds) ?? false
     }
     let document = JSONSpans.value(data) as? [String: Any]

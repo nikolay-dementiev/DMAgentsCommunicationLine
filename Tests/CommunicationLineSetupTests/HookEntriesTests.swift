@@ -49,12 +49,12 @@ struct HookEntriesTests {
     let list = entries.map { "\"\($0.event)\":[\(String(decoding: $0.entry, as: UTF8.self))]" }
     let file = Data("{\"hooks\":{\(list.joined(separator: ","))}}".utf8)
 
-    #expect(HookEntries.named(in: file, by: client), "it runs mail-hook")
+    #expect(HookEntries.named(in: file), "it runs mail-hook")
     #expect(
-      !HookEntries.named(in: Data(#"{"note":"mail-hook"}"#.utf8), by: client), "a word is not")
+      !HookEntries.named(in: Data(#"{"note":"mail-hook"}"#.utf8)), "a word is not")
     let elsewhere = "{\"other\":{\(list.joined(separator: ","))}}"
     #expect(
-      !HookEntries.named(in: Data(elsewhere.utf8), by: client), "outside hooks it runs nothing")
+      !HookEntries.named(in: Data(elsewhere.utf8)), "outside hooks it runs nothing")
   }
 
   @Test(arguments: [
@@ -68,13 +68,13 @@ struct HookEntriesTests {
       client == .copilot ? #"{"\#(key)":"\#(line)"}"# : #"{"hooks":[{"\#(key)":"\#(line)"}]}"#
     let file = Data(#"{"hooks":{"Stop":[\#(entry)]}}"#.utf8)
 
-    #expect(HookEntries.named(in: file, by: client), "some hook here runs mail-hook")
+    #expect(HookEntries.named(in: file), "some hook here runs mail-hook")
   }
 
   @Test(arguments: ["/tools/mail-hook-notes/run.sh", "/x/my-mail-hooks", "echo mailhook"])
   func test_aNameThatOnlyHoldsTheWord_isNotTheHook(command: String) {
     let file = Data(#"{"hooks":{"Stop":[{"hooks":[{"command":"\#(command)"}]}]}}"#.utf8)
 
-    #expect(!HookEntries.named(in: file, by: .claudeCode), "it runs something else")
+    #expect(!HookEntries.named(in: file), "it runs something else")
   }
 }
