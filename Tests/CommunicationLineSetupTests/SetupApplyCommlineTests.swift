@@ -234,6 +234,21 @@ struct SetupApplyCommlineTests {
     #expect(world.store.principals.count == 2, "nothing made twice")
   }
 
+  @Test func test_theRecord_holdsWhatUndoNeeds() throws {
+    let world = try World()
+
+    _ = try world.apply()
+
+    let folder = world.fixture.layout.supportFolder.appendingPathComponent("setup")
+    let copy = try #require(
+      try FileManager.default.contentsOfDirectory(atPath: folder.path).first {
+        $0.hasSuffix(".plan.json")
+      }, "the approved plan is kept beside the record")
+    #expect(
+      try Data(contentsOf: folder.appendingPathComponent(copy)) == world.planData, "byte for byte")
+    #expect(world.journal.contains(#""added":true"#), "the grant was added by this run")
+  }
+
   @Test(arguments: ["principal.create", "credential.issue", "grant.add"])
   func test_aLostAnswer_isContinuedWithoutADouble(operation: String) throws {
     let world = try World()
@@ -244,6 +259,7 @@ struct SetupApplyCommlineTests {
 
     #expect(world.enabled.sorted() == ["reader", "writer"], "one enabled principal each")
     #expect(world.store.grants.count == 1, "the grant once")
+    #expect(world.journal.contains(#""added":true"#), "and it is this run's")
     #expect(world.runner.calls.filter { $0 == "install" }.count == 1, "no second install")
   }
 
