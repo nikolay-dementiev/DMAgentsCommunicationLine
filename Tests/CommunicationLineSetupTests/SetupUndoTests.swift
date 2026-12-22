@@ -186,6 +186,17 @@ struct SetupUndoTests {
     #expect(done.text(done.writerFile) == edited, "not touched")
   }
 
+  @Test func test_aSectionThatIsThereTwice_isKept() throws {
+    let done = try Done()
+    let once = done.text(done.writerFile) ?? ""
+    let twice = once + once.dropFirst("my notes\n".count)
+    try done.world.fixture.write(twice, to: done.writerFile)
+
+    _ = try done.undo()
+
+    #expect(done.text(done.writerFile) == twice, "which one is ours cannot be told")
+  }
+
   @Test func test_anAgentTheMailToolKeeps_keepsItsPrincipalAndThePrograms() throws {
     let done = try Done()
     done.remover.keeps = ["writer"]
