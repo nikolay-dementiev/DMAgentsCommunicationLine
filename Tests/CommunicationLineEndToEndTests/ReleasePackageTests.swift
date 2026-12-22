@@ -70,6 +70,36 @@ struct ReleasePackageTests {
     #expect(made.1.split(separator: "\n", omittingEmptySubsequences: false).count < 60, "short")
   }
 
+  @Test(arguments: ["link", "home"])
+  func test_whatMustNotLeaveTheMachine_isNotPacked(what: String) async throws {
+    let keptBuild = ShortFolder()
+    let kept = ShortFolder()
+    let build = keptBuild.url
+    let out = kept.url
+    try await offPool {
+      let files = FileManager.default
+      let bundle = build.appendingPathComponent("CommunicationLine_CommunicationLineStore.bundle")
+      try files.createDirectory(at: bundle, withIntermediateDirectories: true)
+      for name in Self.expected where name != "LICENSE" && !name.hasSuffix(".bundle") {
+        try files.copyItem(atPath: try built + "/" + name, toPath: build.path + "/" + name)
+      }
+      if what == "link" {
+        try files.createSymbolicLink(
+          atPath: bundle.path + "/elsewhere", withDestinationPath: "/etc/hosts")
+      } else {
+        // Put together here, so that no home folder stands in the sources.
+        let foreign = ["", "Users", "somebody-else", "secret"].joined(separator: "/")
+        try Data(foreign.utf8).write(to: bundle.appendingPathComponent("note"))
+      }
+
+      let made = try script("package-release.sh", [build.path, out.path, Self.version])
+
+      #expect(made.0 != 0, "\(what) is refused: \(made.1)")
+      #expect(!files.fileExists(atPath: out.path + "/\(Self.name).tar.gz"), "\(what): nothing")
+    }
+    withExtendedLifetime((keptBuild, kept)) {}
+  }
+
   @Test func test_aBuildWithAProgramMissing_isNotPacked() async throws {
     let keptPartial = ShortFolder()
     let kept = ShortFolder()
