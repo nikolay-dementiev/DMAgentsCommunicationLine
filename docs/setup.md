@@ -288,6 +288,50 @@ something was kept.
 With `--json`, the last line of standard output: `version` `1`, `result` (`undone`, `nothing` or `planned`), `kept`
 (what was kept, each with its reason), and for `planned` `lines` (the screen).
 
+## Setup doctor
+
+```
+commline setup doctor [--round-trip] [--token-file <path>] [--home <path>] [--json]
+```
+
+Says, for every agent the records of `setup apply` and `link` name, whether mail reaches it, and for each problem the
+command that mends it. It repairs nothing, sends no notification and prints no token, message text or content of a
+settings file. Without `--round-trip` it needs no terminal. Every check is `ok`, `problem` or `not_checked`, and what
+could not be looked at is never `ok`.
+
+| `id` | What is checked |
+|---|---|
+| `records` | a record of setup can be read |
+| `programs` | the programs are there, runnable and of one version |
+| `service` | the service of this home answers the owner |
+| `agent.principal` | the principal is in the store and enabled |
+| `agent.token` | the token file is private and the service takes it as that agent's |
+| `agent.files` | the instruction and command files, as `agent check` sees them |
+| `agent.rights` | the grants and send rules of the plan are held |
+| `agent.reach` | whether a session is listening now; a fact, not a problem |
+| `agent.mail_settings` | `mail-status` lists the agent and reports nothing wrong with it |
+| `agent.mailbox` | the mailbox file is there, yours to write and nobody else's |
+| `agent.instructions` | the mail section is in the instruction file once and unchanged |
+| `instructions.unknown_marker` | no mail section that no record knows is in the files a client reads |
+| `agent.hook` | the hook is not turned off or managed, the folder is bound, the entries are there and `mail-hook check` answers |
+| `hook.trust` | always `not_checked` for Codex: open Codex and type `/hooks` |
+| `agent.recent_error` | no failure in the agent's event logs in the last day |
+| `agent.round_trip` | with `--round-trip`: a test message arrived |
+
+With no record at all it says that nothing was set up and what `setup discover` finds.
+
+`--round-trip` shows what it will send and asks `[y/N]`; a mailbox file keeps the lines for good, and an open session
+may be woken. An agent on commline sends to itself; an agent on a mailbox file gets its message from another agent of
+its group on that channel. Each is read and acknowledged with the agent's own token, so nothing stays pending.
+
+Exit status 0 when no problem was found, 18 (`problems_found`) when one was; 15 when `--round-trip` was not confirmed
+or has no terminal.
+
+## The doctor document, version 1
+
+With `--json`: `version` `1`, `result` (`ok` or `problems`) and `checks`, each with `id`, `subject`, `state` (`ok`,
+`problem` or `not_checked`), `text` and `fix` (empty when there is nothing to run).
+
 ## The apply document, version 1
 
 With `--json`, the last line of standard output:

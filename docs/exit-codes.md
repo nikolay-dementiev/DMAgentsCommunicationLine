@@ -28,9 +28,10 @@ The same table for every command that talks to the service. It is stable.
 | 12 | files differ | `agent check` found a file that differs, is missing or cannot be read. An outcome: the report is on standard output and standard error is empty |
 | 13 | answers refused | `setup plan` refused the answers file, or `setup apply`, `setup link` or `setup undo` the plan file. Nothing was written |
 | 14 | plan checks failed | `setup plan`: this machine did not pass a check; every failed one is listed |
-| 15 | apply refused | `setup apply`, `setup link` or `setup undo`: nothing was run or written; the message says why |
+| 15 | apply refused | `setup apply`, `setup link`, `setup undo` or `setup doctor --round-trip`: nothing was run or written; the message says why |
 | 16 | apply incomplete | `setup apply`, `setup link` or `setup undo` stopped part of the way; run it again to go on |
 | 17 | undo kept | `setup undo` is done and kept something it was to take back; the report on standard output names it, and nothing is on standard error |
+| 18 | problems found | `setup doctor` found a problem; the report on standard output names it, and nothing is on standard error |
 
 `install`, `uninstall`, `owner recover`, `mail-wake enable` and `mail-wake disable` use 0 (done), 1 (failed, with
 the reason on standard error) and 2 (usage error), see [install.md](install.md#exit-statuses) for what the message says when launchd is involved.

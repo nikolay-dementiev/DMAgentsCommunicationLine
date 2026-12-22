@@ -25,6 +25,9 @@ last release.
 - **`commline setup link --plan <file>`** adds one short mail section to the instruction file of each agent that names
   one, after the plan was applied: it shows every line, asks once in your terminal and writes nothing else. `--print`
   writes nothing and prints what to paste. See [setup](setup.md#setup-link).
+- **`commline setup doctor`** says whether mail reaches every agent `setup` made, and for each problem what to run. It
+  changes nothing; `--round-trip` sends one test message to each agent after one question. New exit status 18
+  (`problems_found`). See [setup](setup.md#setup-doctor).
 - **The hook** for an agent whose answers ask for it (`"hook": true`): `setup link` binds it and adds the entry to
   Claude Code's, Codex's or Copilot CLI's file, `setup undo` takes both back. See [setup](setup.md#the-hook).
 - **`mail-hook unbind`** with the agent named removes only an equal binding, and the same `bind` again succeeds.

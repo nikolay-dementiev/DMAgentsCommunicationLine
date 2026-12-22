@@ -168,6 +168,8 @@ commline setup link --plan <plan file>
 commline setup link --plan <plan file> --json
 commline setup undo --plan <plan file>
 commline setup undo --plan <plan file> --json
+commline setup doctor
+commline setup doctor --json
 ```
 
 
