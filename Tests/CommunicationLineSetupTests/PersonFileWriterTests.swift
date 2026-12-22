@@ -2,6 +2,27 @@ import CommunicationLineSetup
 import Foundation
 import Testing
 
+/// Saves over the file once, just before the first exchange, as an editor of the person would.
+private final class Editor: @unchecked Sendable {
+  private var saved = false
+  let answer: Int32?
+
+  /// `answer` is returned instead of exchanging, as a volume without the exchange does.
+  init(answer: Int32? = nil) { self.answer = answer }
+
+  func exchange(_ beside: String, _ path: String) -> Int32 {
+    if !saved {
+      saved = true
+      do {
+        try Data("saved meanwhile\n".utf8).write(to: URL(fileURLWithPath: path))
+      } catch {
+        return EIO
+      }
+    }
+    return answer ?? PersonFileWriter.swap(beside, path)
+  }
+}
+
 struct PersonFileWriterTests {
   private let fixture: SetupFixture
   private let file: URL
@@ -67,6 +88,19 @@ struct PersonFileWriterTests {
 
     #expect(try text() == "new\n", "replaced by a rename")
     #expect(try mode(file) == 0o644, "with its mode")
+    #expect(try names() == ["CLAUDE.local.md"], "nothing is left beside it")
+  }
+
+  @Test(arguments: [nil, ENOTSUP] as [Int32?])
+  func test_aSaveJustBeforeTheWrite_isKept(answer: Int32?) throws {
+    let editor = Editor(answer: answer)
+    let writer = PersonFileWriter(exchange: { editor.exchange($0, $1) })
+
+    #expect(throws: PersonFileWriter.Failure.changed(file.path), "not what was read") {
+      try write("new\n", over: "old\n", to: file, with: writer)
+    }
+
+    #expect(try text() == "saved meanwhile\n", "what the person saved is at the path")
     #expect(try names() == ["CLAUDE.local.md"], "nothing is left beside it")
   }
 
