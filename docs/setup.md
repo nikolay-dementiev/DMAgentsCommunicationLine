@@ -292,6 +292,7 @@ Undo takes back what a run made and keeps what holds mail or history:
 - the programs and their service, until `commline uninstall`;
 - the mail database, with the principals of the run disabled and its rights revoked;
 - mailbox files that hold mail, and the agents' read positions and event logs;
+- an agent with mail nobody has read, in the mail settings, until the mail is read and `setup undo` is run again;
 - the records of the runs, in `~/Library/Application Support/commline/setup/`;
 - earlier copies of the mail settings and the settings file itself;
 - an empty `wake.json`, and folders that were made for a file that is gone.

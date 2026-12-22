@@ -121,7 +121,9 @@ and then run it in their own terminal:
 .build/release/commline setup undo --plan <repository>/work/plan.json
 ```
 
-It takes back what this run made and keeps the mail. It does not remove the programs; it names the command for that:
+It takes back what this run made and keeps the mail. It may keep something and say why, for example a mailbox
+file that holds mail, or an agent with mail nobody has read: tell the person what it named. Until then
+`setup doctor` calls the run partly undone, and running undo again keeps the same things. It does not remove the programs; it names the command for that:
 
 ```
 .build/release/commline uninstall
