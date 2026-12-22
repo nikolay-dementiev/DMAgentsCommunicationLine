@@ -13,6 +13,9 @@ public enum HookLimits {
   /// One presence report, which runs before the state is written and the answer is printed.
   public static let presenceTimeout = Duration.milliseconds(500)
 
+  /// Each slow part of a command that a person typed and waits for: `bind` and `check`.
+  public static let personTimeout = Duration.seconds(10)
+
   public static let inputBytes = 1_048_576
   public static let mailboxBytes = 8 * 1_048_576
   /// What recording a forced turn and saying it may take after the deadline was put aside.

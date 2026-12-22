@@ -79,6 +79,14 @@ public struct HookApp: Sendable {
     ) { complaints.add($0) }
   }
 
+  /// For a command that a person waits for, which no hook deadline bounds.
+  func patientCounter(_ complaints: Complaints) -> MailCounter {
+    MailCounter(
+      home: home, runner: runner, scriptTimeout: HookLimits.personTimeout,
+      channelTimeout: HookLimits.personTimeout
+    ) { complaints.add($0) }
+  }
+
   // MARK: - stop
 
   /// Leaves the reason a turn was not forced in the log beside the configuration, for the caller
