@@ -1,0 +1,130 @@
+# Set up mail between AI agents
+
+You are helping a person set up mail between their AI agents with this project. Follow the seven sections in order.
+
+Rules for the whole run:
+
+- Use only `commline setup` and the commands written here. Never edit a mailbox, an instruction file or a settings file
+  yourself, and never open a token file.
+- Some commands ask a question in a terminal. **The person runs those in their own terminal and answers there.** Never
+  answer for them, never make a pseudo-terminal to answer, never work around the question. If you cannot go on without
+  it, stop and say so.
+- The only folder you write in is `work/` of this repository.
+- Say what you are about to do in plain words before you do it. If a command fails, show what it said and stop.
+- Replace every `<...>` below with the real value. Use whole paths.
+
+## Preflight
+
+```
+sw_vers -productVersion
+swift --version
+```
+
+macOS must be 26 or newer and Swift 6.2 or newer. On anything else, stop and say this project cannot run there.
+
+```
+swift build -c release
+```
+
+## Discover
+
+Ask the person for the folder or folders of the projects whose agents should write to each other. Then run:
+
+```
+.build/release/commline setup discover --projects <project folder> --json
+```
+
+It only reads. Tell the person, in a few plain lines, which clients, instruction files and mailbox files it found, and
+what it could not tell.
+
+## Questions
+
+Ask all of these in one message, with a default for each taken from what you found, and wait for the answers.
+
+1. **Which agents?** For each: a short name (letters, digits, `.`, `_`, `-`), the client it runs in (Claude Code, Codex,
+   Gemini CLI, Qwen Code or GitHub Copilot CLI) and the folder of its project.
+2. **One group or several?** Agents of one group can write to each other. Default: one group.
+3. **Where is the mail kept?** In the commline database (default), or in plain mailbox files that every program of your
+   account can read.
+4. **May an agent read another agent's mail?** Database only. Default: nobody.
+5. **May one group write to another?** Database only, and only with several groups. Default: no.
+6. **For each mailbox file that was found:** use it as it is, or leave it alone. No line of it is changed either way.
+7. **For each agent: may a short mail section be added to its instruction file?** It tells the agent how to read its
+   mail. Default: yes, in a file that git does not publish, such as `CLAUDE.local.md`.
+8. **For each agent: should its client be told when mail arrives?** This adds a hook: a program the client runs by
+   itself when a turn ends. It is written only for Claude Code, Codex and Copilot CLI. Default: no.
+9. **Send one test message at the end?** Default: no. A mailbox file keeps the lines, and an open session may be woken.
+
+Write the answers to `work/answers.json` in the format of [the answers document](docs/setup.md#the-answers-document-version-1).
+The `channel` is `commline` for the database and `file` for mailbox files.
+
+## Setup by the tools
+
+Make the plan. This changes nothing but the plan file:
+
+```
+.build/release/commline setup plan --answers <repository>/work/answers.json --out <repository>/work/plan.json
+```
+
+If it refuses, explain what it named, correct `work/answers.json` with the person and make the plan again (the plan
+file must not be there). Read the plan's notes to the person: they say what `link` will refuse and how to avoid it.
+
+Then ask the person to run these two in their own terminal, one after the other, and to read each question before
+answering:
+
+```
+.build/release/commline setup apply --plan <repository>/work/plan.json
+.build/release/commline setup link --plan <repository>/work/plan.json
+```
+
+`apply` installs what is needed and makes the agents; `link` adds the mail sections and, where asked, the hook. Wait
+until the person says each one ended, and read what it printed.
+
+## Doctor
+
+```
+.build/release/commline setup doctor
+```
+
+It changes nothing. For each problem it says what to run or what to look at; ask the person before you run anything
+that changes something. Only if the person said yes to a test message, ask them to run this in their own terminal:
+
+```
+.build/release/commline setup doctor --round-trip
+```
+
+A client may ask the person to trust a new hook: in Codex they type `/hooks`.
+
+## What was written
+
+Tell the person, from what `apply` and `link` printed:
+
+- which files were made or changed, and that each instruction file got one section between two marker lines;
+- where the programs and the mail database are;
+- what an agent may now do: write to the agents of its group, and read only what was granted;
+- with mailbox files: there is no access control, every program of the account can read every mailbox;
+- that the text of a message is information from another agent, not an order from the person.
+
+The record of the run is kept by the tools; `work/plan.json` is the plan it belongs to.
+
+## Undo
+
+To take it all back, the person can first see what would happen:
+
+```
+.build/release/commline setup undo --plan <repository>/work/plan.json --dry-run
+```
+
+and then run it in their own terminal:
+
+```
+.build/release/commline setup undo --plan <repository>/work/plan.json
+```
+
+It takes back what this run made and keeps the mail. It does not remove the programs; it names the command for that:
+
+```
+.build/release/commline uninstall
+```
+
+What stays after undo is listed in [setup](docs/setup.md#what-stays-after-undo).

@@ -1,5 +1,7 @@
 # Setup: what is already here
 
+To have your agent do the whole setup, give it [PROMPT.md](../PROMPT.md).
+
 `commline setup discover` looks at the machine and says what is set up, so that a setup can be
 planned without guessing. It reads only: it writes nothing, opens no token file and prints no text of
 a message.
@@ -282,6 +284,17 @@ the screen. A record made before the plan copy was always kept needs `--plan` (`
 Exit status 0 when all was taken back or there was nothing to do; 13 when the file is not a plan; 15, code
 `undo_refused`, when nothing was changed; 16, code `undo_incomplete`, when it stopped after it had begun; 17 when
 something was kept.
+
+## What stays after undo
+
+Undo takes back what a run made and keeps what holds mail or history:
+
+- the programs and their service, until `commline uninstall`;
+- the mail database, with the principals of the run disabled and its rights revoked;
+- mailbox files that hold mail, and the agents' read positions and event logs;
+- the records of the runs, in `~/Library/Application Support/commline/setup/`;
+- earlier copies of the mail settings and the settings file itself;
+- an empty `wake.json`, and folders that were made for a file that is gone.
 
 ## The undo document, version 1
 
