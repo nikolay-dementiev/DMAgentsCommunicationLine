@@ -37,6 +37,8 @@ public enum CommandExitStatus: Int32, Sendable, CaseIterable {
   /// `setup undo` is done and kept something it was to take back. The report names it, on
   /// standard output, and nothing is on standard error.
   case undoKept = 17
+  /// `setup doctor` found a problem. The report is on standard output, nothing on standard error.
+  case problemsFound = 18
 
   /// The status of a failure of the given class. Never `success`.
   public init(failureClass: WireErrorClass) {
@@ -73,6 +75,7 @@ extension CommandExitStatus {
     case .applyRefused: return "setup apply, link or undo changed nothing"
     case .applyIncomplete: return "setup apply, link or undo stopped part of the way"
     case .undoKept: return "setup undo is done and kept something, which it names"
+    case .problemsFound: return "setup doctor found a problem, which it names"
     case .planChecksFailed: return "setup plan: this machine did not pass a check"
     }
   }
@@ -100,6 +103,7 @@ extension CommandExitStatus {
     case .applyRefused: return "apply_refused"
     case .applyIncomplete: return "apply_incomplete"
     case .undoKept: return "undo_kept"
+    case .problemsFound: return "problems_found"
     case .planChecksFailed: return "plan_checks_failed"
     }
   }
