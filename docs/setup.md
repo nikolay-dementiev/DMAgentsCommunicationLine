@@ -205,7 +205,7 @@ not written (move the record aside to start over). The plan is `not_applied` unt
 
 Exit status 0 when linked, already linked or printed. 13 when the file is not a plan. 15, code `apply_refused`, when
 nothing was written: `reason` is one of the reasons above or `not_applied`, `record_unusable`, `no_terminal`,
-`declined`, `target_changed`, `record_differs`. 16, code `apply_incomplete`, when it stopped after it had begun.
+`declined`, `target_changed`, `record_differs`, `partly_undone` (finish `setup undo` first). 16, code `apply_incomplete`, when it stopped after it had begun.
 
 ## The link document, version 1
 
