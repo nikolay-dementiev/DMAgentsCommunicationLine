@@ -121,6 +121,7 @@ struct DoctorTests {
     ("files", "agent.files", "writer"), ("hooksOff", "agent.hook", "writer"),
     ("drift", "agent.mail_settings", "writer"),
     ("grantExpired", "agent.rights", "reader"), ("grantOfAFamily", "agent.rights", "reader"),
+    ("bindingToken", "agent.hook", "writer"), ("bindingStore", "agent.hook", "writer"),
   ])
   func test_eachThingThatIsBroken_isNamed(what: String, id: String, subject: String) throws {
     let well = try Well()
@@ -143,6 +144,13 @@ struct DoctorTests {
         $0.merging(["reader_kind": .string("family")]) { $1 }
       }
     case "section": try fixture.write("notes only\n", to: well.instruction("writer"))
+    case "bindingToken", "bindingStore":
+      let key = what == "bindingToken" ? "token_file" : "store"
+      let bindings = well.hooked.hook.bindings
+      let text = try String(contentsOf: bindings, encoding: .utf8)
+      let changed = text.replacing(try Regex("\"\(key)\":\"[^\"]*\""), with: "\"\(key)\":\"/nowhere\"")
+      try #require(changed != text, "the line has a \(key)")
+      try fixture.write(changed, to: bindings)
     case "marker":
       try fixture.write(
         "<!-- commline-mail:begin -->\n", to: well.home.appendingPathComponent(".claude/CLAUDE.md"))

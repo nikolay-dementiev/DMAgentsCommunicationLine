@@ -39,6 +39,17 @@ final class FakeHook: HookRunner {
       let found = arguments.firstIndex(of: name).map { arguments[$0 + 1] } ?? ""
       return name == "--folder" ? resolved(found) : found
     }
+    // The fields of the line, as `mail-hook` writes them from its options.
+    func reached(_ name: String) -> [String: String] {
+      var fields = ["name": name]
+      for (option, key) in [
+        ("--store", "store"), ("--token-file", "token_file"), ("--commline", "binary"),
+        ("--state-dir", "state_dir"), ("--settings-dir", "settings_dir"),
+      ] where arguments.contains(option) {
+        fields[key] = value(option)
+      }
+      return fields
+    }
     var agents = entries
     let kind = arguments.contains("--as") ? "facade" : "commline"
     let name = value(arguments.contains("--as") ? "--as" : "--name")
@@ -51,7 +62,7 @@ final class FakeHook: HookRunner {
       guard bindStatus == 0 else { return bindStatus }
       if !agents.contains(where: same) {
         agents.append([
-          "client": value("--client"), "folder": value("--folder"), kind: ["name": name],
+          "client": value("--client"), "folder": value("--folder"), kind: reached(name),
         ])
       }
     } else {
