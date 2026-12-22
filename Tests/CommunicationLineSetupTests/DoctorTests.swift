@@ -138,7 +138,9 @@ struct DoctorTests {
         ofItemAtPath: fixture.layout.storeFolder.appendingPathComponent("agents/p1.token").path)
     case "grant": well.store.grants = []
     case "grantExpired":
-      well.store.grants = well.store.grants.map { $0.merging(["expires_at_ms": .integer(1)]) { $1 } }
+      well.store.grants = well.store.grants.map {
+        $0.merging(["expires_at_ms": .integer(1)]) { $1 }
+      }
     case "grantOfAFamily":
       well.store.grants = well.store.grants.map {
         $0.merging(["reader_kind": .string("family")]) { $1 }
@@ -148,7 +150,8 @@ struct DoctorTests {
       let key = what == "bindingToken" ? "token_file" : "store"
       let bindings = well.hooked.hook.bindings
       let text = try String(contentsOf: bindings, encoding: .utf8)
-      let changed = text.replacing(try Regex("\"\(key)\":\"[^\"]*\""), with: "\"\(key)\":\"/nowhere\"")
+      let changed = text.replacing(
+        try Regex("\"\(key)\":\"[^\"]*\""), with: "\"\(key)\":\"/nowhere\"")
       try #require(changed != text, "the line has a \(key)")
       try fixture.write(changed, to: bindings)
     case "marker":
@@ -320,6 +323,19 @@ struct DoctorTests {
     #expect(QuietPrograms().status(of: "/bin/sh", ["-c", fix]) == 0, "it runs: \(fix)")
 
     #expect(well.state(try well.run(), "agent.token") == .ok, "\(fix)")
+  }
+
+  /// Where a hook keeps what it has told is no part of which mail it reaches.
+  @Test func test_aBindingThatDiffersOnlyInItsStateFolder_isOk() throws {
+    let well = try Well()
+    let bindings = well.hooked.hook.bindings
+    let text = try String(contentsOf: bindings, encoding: .utf8)
+    let changed = text.replacing(
+      try Regex("\"state_dir\":\"[^\"]*\""), with: "\"state_dir\":\"/own\"")
+    try #require(changed != text, "the line has a state_dir")
+    try well.hooked.world.fixture.write(changed, to: bindings)
+
+    #expect(well.state(try well.run(), "agent.hook") == .ok, "set up by hand is set up")
   }
 
   @Test(arguments: ["section", "hookEntry", "binding"])
