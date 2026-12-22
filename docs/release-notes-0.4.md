@@ -37,7 +37,9 @@ Version 0.4 lets your AI agent set mail up for you, with every decision left to 
 
 ## Known limits
 
-- You build from source: macOS 26 or newer and Swift 6.2 or newer.
+- macOS 26 or newer. To build from source you need Swift 6.2 or newer.
+- The ready build of the release page is not signed through Apple's developer program and not notarised. See
+  [install](install.md#install-a-ready-build).
 - `commline.app` is signed on your Mac for your Mac only; it is not notarised by Apple.
 - `setup` adds hooks for Claude Code, Codex and Copilot CLI only. The hook entries follow each client's
   documentation; [the hook page](agent-mail/hooks.md) says which are not checked by hand yet.

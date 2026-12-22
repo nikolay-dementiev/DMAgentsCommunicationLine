@@ -41,6 +41,19 @@ In this order:
    hold the install.
 10. Places the mail programs and their manifest.
 
+## Install a ready build
+
+A release may carry a ready build for macOS 26. It is not signed through Apple's developer program and not notarised:
+the release page says how to download it with `curl` or `gh`, and how to check it. Do not download it with a browser.
+
+```
+tar -xzf commline-<version>-macos.tar.gz
+./commline-<version>-macos/commline install
+```
+
+The same command upgrades an earlier installation. To set up with [PROMPT.md](../PROMPT.md) from a ready build, skip
+its build step and use the `commline` of the unpacked folder.
+
 ## The mail programs
 
 `agent-mail`, `mail-settings`, `mail-flip`, `mail-status`, `mail-retire`, `mail-hook` and `mail-wake` are placed
