@@ -56,4 +56,25 @@ struct HookEntriesTests {
     #expect(
       !HookEntries.named(in: Data(elsewhere.utf8), by: client), "outside hooks it runs nothing")
   }
+
+  @Test(arguments: [
+    (HookClient.claudeCode, "~/Library/x/agent-mail/bin/mail-hook stop --client claude-code"),
+    (.codex, "/x/agent-mail/bin/mail-hook stop --client codex"),
+    (.copilot, "mail-hook stop --client copilot-cli"),
+  ])
+  func test_anEntryWrittenByHand_isSeen(client: HookClient, line: String) throws {
+    let key = client == .copilot ? "bash" : "command"
+    let entry =
+      client == .copilot ? #"{"\#(key)":"\#(line)"}"# : #"{"hooks":[{"\#(key)":"\#(line)"}]}"#
+    let file = Data(#"{"hooks":{"Stop":[\#(entry)]}}"#.utf8)
+
+    #expect(HookEntries.named(in: file, by: client), "some hook here runs mail-hook")
+  }
+
+  @Test(arguments: ["/tools/mail-hook-notes/run.sh", "/x/my-mail-hooks", "echo mailhook"])
+  func test_aNameThatOnlyHoldsTheWord_isNotTheHook(command: String) {
+    let file = Data(#"{"hooks":{"Stop":[{"hooks":[{"command":"\#(command)"}]}]}}"#.utf8)
+
+    #expect(!HookEntries.named(in: file, by: .claudeCode), "it runs something else")
+  }
 }
