@@ -46,6 +46,13 @@ final class ProcessLaunchd: LaunchdControl, @unchecked Sendable {
     stop()
   }
 
+  /// The account already runs the commline of some other home.
+  func holdsAnotherHome() {
+    lock.withLock {
+      job = LoadedJob(plistPath: "/elsewhere/service.plist", programPath: "/elsewhere/service")
+    }
+  }
+
   /// Ends the service this job started, if one runs.
   func stopService() { stop() }
 

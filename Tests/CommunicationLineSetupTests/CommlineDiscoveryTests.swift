@@ -60,8 +60,8 @@ struct CommlineDiscoveryTests {
 
     let report = Self.run(fixture)
 
-    #expect(report.commline.state == .unknown, "a service exists that this home did not install")
-    #expect(report.unknown.first?.path == "/tmp/other.plist", "names what is loaded")
+    #expect(report.commline.state.rawValue == "other_home", "this home did not install it")
+    #expect(report.unknown.isEmpty, "a known fact, not something left unread")
   }
 
   @Test(arguments: [(25, false), (26, true), (27, true)])
