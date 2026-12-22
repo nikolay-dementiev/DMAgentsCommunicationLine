@@ -37,7 +37,201 @@ public struct SetupLink {
     self.clean = clean
   }
 
-  public func run(_ data: Data, path: String, print: Bool) throws -> Outcome {
-    throw ApplyRefused(code: "link_refused", reason: "not written yet")
+  private struct Section {
+    let link: SetupPlan.Link
+    let block: String
   }
+
+  private struct Reading {
+    let section: Section
+    let data: Data?
+    let state: MailBlock.State
+  }
+
+  public func run(_ data: Data, path: String, print: Bool) throws -> Outcome {
+    let saved = try SavedPlan(data)
+    guard saved.isIntact else { throw PlanInvalid(reason: "does not hash to its name") }
+    let sections = try sections(saved)
+    let screen = LinkScreen(
+      home: home.path, otherHome: otherHome, clean: clean)
+    if print {
+      return .printed(
+        screen.printed(
+          sections.map {
+            .init(path: $0.link.path, agent: $0.link.agent, isNew: false, block: $0.block)
+          }))
+    }
+    let first = try read(sections)
+    let pending = first.filter { $0.state == .absent }
+    guard !pending.isEmpty else { return .alreadyLinked }
+    guard prompt.isInteractive else {
+      throw ApplyRefused(code: "no_terminal", reason: "run it yourself in a terminal")
+    }
+    let items = pending.map {
+      LinkScreen.Item(
+        path: $0.section.link.path, agent: $0.section.link.agent, isNew: $0.data == nil,
+        block: $0.section.block)
+    }
+    let answer = prompt.ask(
+      screen.text(plan: path, sha256: saved.sha256, items: items))?.lowercased()
+    guard answer == "y" || answer == "yes" else {
+      throw ApplyRefused(code: "declined", reason: "not confirmed")
+    }
+    // The question may have stood for long: what was shown has to be true still.
+    let second = try read(sections)
+    guard second.map(\.data) == first.map(\.data) else {
+      let moved = zip(first, second).filter { $0.data != $1.data }.map(\.0.section.link.path)
+      throw ApplyRefused(
+        code: "target_changed",
+        reason: "changed while you read the question: \(moved.map(clean).joined(separator: ", ")); "
+          + "run it again")
+    }
+    return .linked(try write(pending, planSHA256: saved.sha256))
+  }
+
+  // MARK: - What goes where
+
+  private func sections(_ saved: SavedPlan) throws -> [Section] {
+    let answers = try SetupAnswers.parse(saved.answers)
+    let applied: ApplyJournal.State
+    do {
+      applied = try ApplyJournal.read(planSHA256: saved.sha256, home: home)
+    } catch {
+      throw ApplyRefused(code: "record_unusable", reason: "the record of apply: \(error)")
+    }
+    guard applied.finished else {
+      throw ApplyRefused(
+        code: "not_applied", reason: "this plan was not applied; run `commline setup apply` first")
+    }
+    let layout = HostLayout(home: home)
+    let onFile = Set(MailboxSeats(answers).boxes.flatMap(\.seats).map(\.agent.name))
+    let groups = Dictionary(
+      answers.groups.flatMap { group in group.agents.map { ($0.name, group.name) } },
+      uniquingKeysWith: { first, _ in first })
+    let principals = Dictionary(
+      saved.steps.compactMap { step -> (String, String)? in
+        guard step.arguments.starts(with: ["agent", "add"]),
+          let id = applied.made[step.id]
+        else { return nil }
+        return (ApplyStoreSteps.value("--name", step.arguments), id)
+      }, uniquingKeysWith: { first, _ in first })
+    return try saved.links.map { link in
+      let group = groups[link.agent] ?? ""
+      if onFile.contains(link.agent) {
+        let program = MailLayout(home: home).binFolder.appendingPathComponent("agent-mail").path
+        return Section(
+          link: link,
+          block: MailBlock.mailbox(agent: link.agent, group: group, program: program))
+      }
+      guard let id = principals[link.agent] else {
+        throw ApplyRefused(
+          code: "not_applied", reason: "no principal was recorded for \(clean(link.agent))")
+      }
+      let file = layout.storeFolder.appendingPathComponent("agents/\(id).md")
+      guard DiskFileProbe().kind(of: file.path) == .file else {
+        throw ApplyRefused(
+          code: "not_applied", reason: "\(clean(file.path)) is not there; run apply again")
+      }
+      return Section(
+        link: link,
+        block: MailBlock.commline(agent: link.agent, group: group, instructions: file.path))
+    }
+  }
+
+  private func read(_ sections: [Section]) throws -> [Reading] {
+    try sections.map { section in
+      let path = section.link.path
+      do {
+        let data = try target.read(path)
+        let state = data.map { MailBlock.state(of: section.block, in: $0) } ?? .absent
+        guard state != .differs else {
+          throw ApplyRefused(
+            code: "block_differs",
+            reason: "\(clean(path)) holds a mail marker and not the section this writes; "
+              + "nothing was changed")
+        }
+        return Reading(section: section, data: data, state: state)
+      } catch let refusal as LinkTarget.Refusal {
+        throw ApplyRefused(
+          code: refusal.code.rawValue,
+          reason: "\(clean(path)): \(refusal.reason); \(refusal.wayOut); nothing was changed")
+      }
+    }
+  }
+
+  // MARK: - The run
+
+  private func write(_ pending: [Reading], planSHA256: String) throws -> [String] {
+    let journal: LinkJournal
+    do {
+      journal = try LinkJournal.open(planSHA256: planSHA256, home: home)
+    } catch ApplyJournal.Failure.busy {
+      throw ApplyRefused(code: "record_unusable", reason: "another run holds this plan")
+    } catch {
+      throw ApplyRefused(code: "record_unusable", reason: "\(error)")
+    }
+    // A run that was cut off knows which file it meant to write; any other state is not its own.
+    for reading in pending {
+      let path = reading.section.link.path
+      guard let earlier = journal.state.intents[path], !journal.state.done.contains(path) else {
+        continue
+      }
+      let now = reading.data.map(Self.hash) ?? "absent"
+      guard now == earlier.before || now == earlier.after else {
+        throw ApplyRefused(
+          code: "record_differs",
+          reason: "\(clean(path)) is neither as it was before the run that stopped nor as that run "
+            + "left it; the record is \(journal.url.path); nothing was changed")
+      }
+    }
+    var written: [String] = []
+    for reading in pending {
+      do {
+        try add(reading, journal: journal)
+        written.append(reading.section.link.path)
+      } catch let refused as ApplyRefused where written.isEmpty {
+        throw refused
+      } catch let refused as ApplyRefused {
+        throw ApplyIncomplete(reason: "\(refused.reason); run it again to go on")
+      } catch {
+        throw ApplyIncomplete(
+          reason: "\(error); the record of the run is \(journal.url.path); run it again to go on")
+      }
+    }
+    return written
+  }
+
+  private func add(_ reading: Reading, journal: LinkJournal) throws {
+    let link = reading.section.link
+    guard let added = MailBlock.addition(of: reading.section.block, to: reading.data) else {
+      throw ApplyRefused(code: "target_line_endings", reason: "\(clean(link.path)) mixes line ends")
+    }
+    let temporary = ".commline-link-\(UUID().uuidString.prefix(8)).tmp"
+    for name in journal.state.temporaries[link.path] ?? [] {
+      let left = ((link.path as NSString).deletingLastPathComponent as NSString)
+        .appendingPathComponent(name)
+      // Only a plain file of ours that an earlier run named.
+      if DiskFileProbe().kind(of: left) == .file { unlink(left) }
+    }
+    let new = (reading.data ?? Data()) + added
+    try journal.intend(
+      .init(
+        path: link.path, agent: link.agent, added: added,
+        before: reading.data.map(Self.hash) ?? "absent", after: Self.hash(new),
+        temporary: temporary))
+    do {
+      try writer.write(new, to: link.path, over: reading.data, temporary: temporary)
+    } catch PersonFileWriter.Failure.changed {
+      throw ApplyRefused(
+        code: "target_changed",
+        reason: "\(clean(link.path)) changed before it was written; run it again")
+    }
+    // What is there now is read again: the write is believed only when it can be seen.
+    guard try target.read(link.path) == new else {
+      throw ApplyIncomplete(reason: "\(clean(link.path)) is not as it was written")
+    }
+    try journal.done(link.path)
+  }
+
+  private static func hash(_ data: Data) -> String { PlanSteps.hex(data) }
 }

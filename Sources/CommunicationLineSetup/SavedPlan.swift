@@ -20,6 +20,8 @@ public struct SavedPlan: Sendable {
   /// The `plan_sha256` the file names.
   public private(set) var sha256 = ""
   public private(set) var steps: [Step] = []
+  /// The files `setup link` adds to.
+  public private(set) var links: [SetupPlan.Link] = []
   /// True when the file hashes to the `plan_sha256` it names, so that it is the plan of that name.
   public private(set) var isIntact = false
   private let data: Data
@@ -38,6 +40,7 @@ public struct SavedPlan: Sendable {
     answers = Data(text.utf8)
     self.data = data
     steps = try Self.steps(document)
+    links = try Self.links(document)
     sha256 = named
     commline = (document["discover"] as? [String: Any])?["commline"] as? String ?? ""
     for line in document["access"] as? [[String: Any]] ?? []
@@ -88,6 +91,18 @@ public struct SavedPlan: Sendable {
       var step = step
       step["writes"] = (step["writes"] as? [[String: Any]])?.compactMap { $0["path"] }
       return step
+    }
+  }
+
+  private static func links(_ document: [String: Any]) throws -> [SetupPlan.Link] {
+    guard let list = document["links"] as? [[String: Any]] else {
+      throw PlanInvalid(reason: "has no links")
+    }
+    return try list.map { link in
+      guard let agent = link["agent"] as? String, let path = link["path"] as? String,
+        let kind = (link["kind"] as? String).flatMap(SetupPlan.Link.Kind.init)
+      else { throw PlanInvalid(reason: "has a link that cannot be read") }
+      return SetupPlan.Link(agent: agent, kind: kind, path: path)
     }
   }
 

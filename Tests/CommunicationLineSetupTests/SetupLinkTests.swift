@@ -47,6 +47,10 @@ private struct World {
     fixture = try SetupFixture()
     writerFile = fixture.home.appendingPathComponent("work/writer/CLAUDE.local.md")
     readerFile = fixture.home.appendingPathComponent("work/reader/CLAUDE.local.md")
+    for file in [writerFile, readerFile] {
+      try FileManager.default.createDirectory(
+        at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+    }
     let answers =
       #"{"version":1,"channel":"\#(channel)","mailbox_folder":"\#(fixture.home.path)/boxes","#
       + #""groups":[{"name":"demo","agents":["#
@@ -65,16 +69,17 @@ private struct World {
     planData = try WireCoding.encode(plan.jsonValue)
     if applied {
       let journal = try ApplyJournal.open(planSHA256: plan.sha256, home: fixture.home)
+      var ids: [String] = []
       for (index, step) in plan.steps.enumerated() {
         let id = "step-\(index + 1)"
         try journal.start(id, writes: step.writes)
         let made = step.arguments.starts(with: ["agent", "add"]) ? "principal-\(index + 1)" : nil
+        if let made { ids.append(made) }
         try journal.done(id, writes: step.writes, made: made)
       }
       try journal.finish()
-      for index in 1...2 {
-        let instructions = fixture.layout.storeFolder
-          .appendingPathComponent("agents/principal-\(index).md")
+      for id in ids {
+        let instructions = fixture.layout.storeFolder.appendingPathComponent("agents/\(id).md")
         try fixture.write("instructions\n", to: instructions)
       }
     }
@@ -139,8 +144,8 @@ struct SetupLinkTests {
       outcome == .linked([world.writerFile.path, world.readerFile.path]), "both, in plan order")
     let written = try #require(world.text(world.writerFile))
     #expect(written.hasPrefix("my notes\n\n<!-- commline-mail:begin -->\n"), "after the old bytes")
-    #expect(written.contains("principal-1.md"), "where the instructions of this agent are")
-    #expect(world.text(world.readerFile)?.contains("principal-2.md") == true, "and of the other")
+    #expect(written.contains("principal-2.md"), "where the instructions of this agent are")
+    #expect(world.text(world.readerFile)?.contains("principal-3.md") == true, "and of the other")
     let after = world.tree()
     let changed = Set(after.keys).union(before.keys).filter { after[$0] != before[$0] }
     #expect(
@@ -225,7 +230,11 @@ struct SetupLinkTests {
     #expect(
       refusal { try world.link() } == "target_changed", "the lines shown are not what is there")
 
-    #expect(world.tree() == before, "no file was written, and no record was begun")
+    let edited = "fixture-home/work/writer/CLAUDE.local.md"
+    #expect(world.text(world.writerFile) == "mine, edited\n", "the edit of the person stands")
+    #expect(
+      world.tree().filter { $0.key != edited } == before.filter { $0.key != edited },
+      "no other file was written, and no record was begun")
   }
 
   @Test func test_oneRefusedFile_refusesTheRun() throws {
