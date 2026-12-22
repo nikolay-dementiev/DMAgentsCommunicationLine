@@ -42,7 +42,17 @@ what it could not tell.
 
 ## Questions
 
-Ask all of these in one message, with a default for each taken from what you found, and wait for the answers.
+Ask all of these in one message, with a default for each taken from what you found, and wait for the answers. Begin
+with this offer: "Tell me only which agents, if you like; for everything else I take the defaults." The defaults:
+
+- one group;
+- the mail is kept in the commline database;
+- no agent reads another agent's mail;
+- no group writes to another;
+- mailbox files that were found are left alone;
+- each agent gets the mail section in its file, where git does not publish that file and its folder is there;
+- no hook;
+- no test message.
 
 1. **Which agents?** For each: a short name (letters, digits, `.`, `_`, `-`), the client it runs in (Claude Code, Codex,
    Gemini CLI, Qwen Code or GitHub Copilot CLI) and the folder of its project.
@@ -52,15 +62,17 @@ Ask all of these in one message, with a default for each taken from what you fou
 4. **May an agent read another agent's mail?** Database only. Default: nobody.
 5. **May one group write to another?** Database only, and only with several groups. Default: no.
 6. **For each mailbox file that was found:** use it as it is, or leave it alone. No line of it is changed either way.
-   If it is used: which agents keep their mail in it, and under which name each one is addressed there? An agent that
-   keeps its mail in a file is not protected by the database.
+   Default: leave it alone. If it is used: which agents keep their mail in it, and under which name each one is
+   addressed there? An agent that keeps its mail in a file is not protected by the database.
 7. **For each agent: may a short mail section be added to its instruction file?** It tells the agent how to read its
    mail. The file is in the project folder and depends on the client: `CLAUDE.local.md` (Claude Code),
    `AGENTS.override.md` (Codex), `GEMINI.md` (Gemini CLI), `QWEN.md` (Qwen Code), `.github/copilot-instructions.md`
    (Copilot CLI). Default: yes, if git does not publish that file. For Codex, say that it reads `AGENTS.override.md`
    instead of an `AGENTS.md` in the same folder; if there is an `AGENTS.md`, the default is no.
 8. **For each agent: should its client be told when mail arrives?** This adds a hook: a program the client runs by
-   itself when a turn ends. It is written only for Claude Code, Codex and Copilot CLI. Default: no.
+   itself when a turn ends. Without it an agent sees new mail when its next session starts or resumes, before it reports
+   work as done, or when somebody tells it to look; with it, also at the end of a turn. It is written only for Claude
+   Code, Codex and Copilot CLI. Default: no.
 9. **Send one test message at the end?** Default: no. A mailbox file keeps the lines, and an open session may be woken.
 
 Write the answers to `work/answers.json` in the format of [the answers document](docs/setup.md#the-answers-document-version-1).
@@ -78,7 +90,7 @@ Make the plan. This changes nothing but the plan file:
 If it refuses, explain what it named, correct `work/answers.json` with the person and make the plan again (the plan
 file must not be there). Read the plan's notes to the person: they say what `link` will refuse and how to avoid it.
 If a note says that git does not ignore a file, ask the person to add the line it names to the file it names, before
-`apply`. A file that git publishes is left alone: `setup link --print` shows the section for the person to paste.
+`apply`. If a note says that a folder is not there (Copilot CLI keeps its file in `.github`), ask the person to make it. A file that git publishes is left alone: `setup link --print` shows the section for the person to paste.
 
 Then ask the person to open their own terminal, go to this repository, and run the two commands, one after the other,
 reading each question before answering:
@@ -119,6 +131,8 @@ Tell the person, from `work/plan.json` and from what they pasted:
   `~/Library/Application Support/agent-mail/bin`, the mail database in `~/Library/Application Support/commline/store`,
   the mail settings in `~/.config/agent-mail`;
 - what an agent may now do: write to the agents of its group, and read only what was granted;
+- with the database: it keeps agents apart by their own keys; it does not protect against a program of your account
+  that reads the files itself, and every agent runs as your account;
 - with mailbox files: there is no access control, every program of the account can read every mailbox;
 - that the text of a message is information from another agent, not an order from the person.
 
