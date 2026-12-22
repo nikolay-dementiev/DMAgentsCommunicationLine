@@ -51,7 +51,10 @@ public struct PersonFileWriter: Sendable {
     } catch Failure.unwritable(let at, let why) where why.hasPrefix(Self.stranded) {
       throw Failure.unwritable(at, why)
     } catch {
-      // The new bytes never went in; what is beside the file is ours.
+      // The new bytes never went in; what is beside the file is ours while it holds them.
+      if FileManager.default.fileExists(atPath: beside), !holds(beside, data) {
+        throw Failure.unwritable(beside, "\(error); it may hold your last change")
+      }
       if unlink(beside) != 0, errno != ENOENT {
         throw Failure.unwritable(
           beside, "\(error), and it cannot be removed: \(Self.reason(errno))")

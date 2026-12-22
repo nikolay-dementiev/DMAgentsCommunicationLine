@@ -28,11 +28,18 @@ public final class LinkJournal {
     }
   }
 
+  /// A file beside a file of the person, named by an intent, and what it may hold that is ours.
+  public struct Left: Equatable, Sendable {
+    public let name: String
+    public let before: String
+    public let after: String
+  }
+
   public struct State: Equatable, Sendable {
     /// The last intent of each file.
     public var intents: [String: Intent] = [:]
     /// Every temporary name an intent used, in order, for the files that have no `done` line.
-    public var temporaries: [String: [String]] = [:]
+    public var temporaries: [String: [Left]] = [:]
     public var done: Set<String> = []
 
     public init() {}
@@ -43,6 +50,8 @@ public final class LinkJournal {
   public private(set) var state = State()
   public let url: URL
   private let descriptor: Int32
+  /// Set for a reader that must leave the file as it is.
+  private var readOnly = false
 
   private init(url: URL, descriptor: Int32) {
     self.url = url
@@ -87,11 +96,22 @@ public final class LinkJournal {
   }
 
   /// What was written of the plan, without making a record for a plan that has none.
-  public static func read(planSHA256: String, home: URL) throws -> State {
-    guard FileManager.default.fileExists(atPath: url(planSHA256, home: home).path) else {
-      return State()
-    }
-    return try open(planSHA256: planSHA256, home: home).state
+  public static func read(planSHA256: String, home: URL, kind: String = "link") throws -> State {
+    guard FileManager.default.fileExists(atPath: url(planSHA256, home: home, kind: kind).path)
+    else { return State() }
+    return try open(planSHA256: planSHA256, home: home, kind: kind).state
+  }
+
+  /// What the record says, without a lock and without writing a byte: for `setup doctor`.
+  static func snapshot(planSHA256: String, home: URL, kind: String = "link") throws -> State {
+    let url = url(planSHA256, home: home, kind: kind)
+    guard FileManager.default.fileExists(atPath: url.path) else { return State() }
+    let descriptor = Darwin.open(url.path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC)
+    guard descriptor >= 0 else { throw ApplyJournal.Failure.unwritable(Self.reason()) }
+    let journal = LinkJournal(url: url, descriptor: descriptor)
+    journal.readOnly = true
+    try journal.load(planSHA256: planSHA256)
+    return journal.state
   }
 
   /// Written down, and on disk, before the file is touched.
@@ -123,13 +143,14 @@ public final class LinkJournal {
     }
     // A line without its end was cut by a crash: the write it spoke of did not begin.
     let whole = data.lastIndex(of: UInt8(ascii: "\n")).map { data[...$0] } ?? Data()
-    if whole.count < data.count {
+    if whole.count < data.count, !readOnly {
       guard ftruncate(descriptor, off_t(whole.count)) == 0 else {
         throw ApplyJournal.Failure.unwritable(Self.reason())
       }
     }
     let lines = whole.split(separator: UInt8(ascii: "\n"))
     guard !lines.isEmpty else {
+      guard !readOnly else { return }
       try append(["event": "begin", "plan_sha256": planSHA256])
       return
     }
@@ -155,7 +176,8 @@ public final class LinkJournal {
       state.intents[path] = Intent(
         path: path, agent: agent, added: added, before: before, after: after,
         temporary: temporary)
-      state.temporaries[path, default: []].append(temporary)
+      state.temporaries[path, default: []].append(
+        .init(name: temporary, before: before, after: after))
       state.done.remove(path)
     case "done":
       guard let path = entry["path"] as? String, state.intents[path] != nil else { throw damaged }

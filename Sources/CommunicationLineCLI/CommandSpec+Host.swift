@@ -87,6 +87,14 @@ extension CommandSpecs {
         ownerTokenFile, home, jsonFlag,
       ], atMostOneOf: [["plan", "journal"]]),
     .local(
+      ["setup", "doctor"], .host,
+      "say whether mail reaches every agent setup made, and what to run for each problem; changes "
+        + "nothing",
+      options: [
+        .flag("round-trip", "send one test message to each agent, after one question"),
+        ownerTokenFile, home, jsonFlag,
+      ]),
+    .local(
       ["agent", "add"], .owner,
       "create an agent with its token file, instruction file and mail command",
       options: [

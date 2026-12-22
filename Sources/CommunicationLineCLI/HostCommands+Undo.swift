@@ -4,7 +4,12 @@ import CommunicationLineWire
 import Foundation
 
 /// The same mail tool as apply uses.
-extension Programs: UndoRunner {}
+extension Programs: UndoRunner {
+  /// Next to `mail-settings` in the folder of the mail programs.
+  func mailHook(_ arguments: [String]) throws -> Int32 {
+    try run((tool as NSString).deletingLastPathComponent + "/mail-hook", arguments)
+  }
+}
 
 extension SystemHostCommands {
   public func undo(

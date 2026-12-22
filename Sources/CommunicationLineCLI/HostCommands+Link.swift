@@ -19,7 +19,11 @@ extension SystemHostCommands {
       otherHome: layout.home.standardizedFileURL.path
         != self.layout(for: nil).home.standardizedFileURL.path,
       prompt: Person(isInteractive: interactive, answer: askPerson),
-      target: LinkTarget(home: layout.home), clean: { Renderer.escaped($0) }
+      target: LinkTarget(home: layout.home),
+      hooks: MailHook(
+        program: MailLayout(home: layout.home).binFolder.appendingPathComponent("mail-hook").path,
+        run: runTool),
+      moved: moved(home), clean: { Renderer.escaped($0) }
     ).run(data, path: planFile, print: printOnly)
     switch outcome {
     case .linked(let files):
@@ -51,4 +55,12 @@ extension SystemHostCommands {
       "written": .array(files.map { .string($0) }),
     ])
   }
+}
+
+/// The installed `mail-hook`, run on the terminal of the person.
+struct MailHook: HookRunner {
+  let program: String
+  let run: @Sendable (String, [String]) throws -> Int32
+
+  func mailHook(_ arguments: [String]) throws -> Int32 { try run(program, arguments) }
 }

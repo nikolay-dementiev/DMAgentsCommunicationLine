@@ -7,8 +7,9 @@ to read the mail. The text never holds anything that came with the mail.
 It also tells `commline` what the session is doing (see [What is reported](#what-is-reported-and-to-whom)), so
 a sender can see in `health` that mail will be shown when the turn ends.
 
-It does nothing until you add an entry to the client's configuration and bind a folder to an agent. No program
-of this project writes a client's configuration.
+It does nothing until a client's configuration has its entry and a folder is bound to an agent. `commline setup
+link` does both for an agent whose answers ask for it, after one question, and `setup undo` takes them back (see
+[setup](../setup.md#the-hook)); nothing else of this project writes a client's configuration.
 
 | Client | State |
 |---|---|
@@ -41,7 +42,7 @@ For an agent that has only `commline`:
 ```
 
 `bind` asks the agent's mail first and writes nothing when it does not answer, or when the token file belongs to
-another name. It refuses `/`, your home folder and a second entry for one client and folder.
+another name. It refuses `/`, your home folder and a different second entry for one client and folder.
 
 ## 2. Add the entry to the client
 
@@ -487,6 +488,25 @@ it is known: one line for one cause in an hour. Look there first. The ceiling is
 
 Every event always exits 0, except for a wrong command line, which is 1. It never exits 2.
 
+## Where a client turns hooks off
+
+`setup link` looks before it writes and refuses with `hooks_off` or `hook_managed`. Read on 2026-12-22; no page named a
+minimum client version for hooks or for `args`.
+
+Claude Code ([hooks](https://code.claude.com/docs/en/hooks), [settings](https://code.claude.com/docs/en/settings),
+[managed settings](https://code.claude.com/docs/en/managed-settings)): `disableAllHooks` in the user's, the project's
+or the local settings, and managed settings, which may allow managed hooks only (`allowManagedHooksOnly`). On a Mac
+they are `managed-settings.json` and `managed-settings.d/` in the folder `ClaudeCode` of the system's Application
+Support, a `com.anthropic.claudecode` profile of a device manager, or settings a server pushes.
+
+Codex ([hooks](https://learn.chatgpt.com/docs/hooks),
+[configuration](https://learn.chatgpt.com/docs/config-file/config-reference)): `[features] hooks = false` in
+`config.toml` (`codex_hooks` is the older name), and in `requirements.toml`, which may also allow managed hooks only.
+Codex also runs a hook only after you trust it with `/hooks`.
+
+Not checked, and said on the screen of `setup link`: settings a server pushes, and a `requirements.toml`, whose place
+on a Mac the pages do not give.
+
 ## Remove
 
 Delete the entry from the client's configuration, then:
@@ -494,6 +514,10 @@ Delete the entry from the client's configuration, then:
 ```bash
 '<home>/Library/Application Support/agent-mail/bin/mail-hook' unbind --config '<home>/.config/agent-mail/wake.json' --client claude-code --folder '<home>/project'
 ```
+
+With the agent named as for `bind` (`--as`, or `--name --store --token-file --commline`), `unbind` removes the entry only
+when it binds exactly that agent; another agent's entry stays and the command fails. A `bind` of an entry that is there
+already, the same in every part, succeeds and writes nothing new.
 
 ## Manual check before a release
 

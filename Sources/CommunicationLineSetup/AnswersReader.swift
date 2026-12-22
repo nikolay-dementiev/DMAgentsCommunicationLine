@@ -86,7 +86,7 @@ struct AnswersReader {
   private func agent(_ value: Any, at field: String) throws -> SetupAnswers.Agent {
     let fields = try object(value, at: field)
     try allow(
-      fields, ["name", "client", "folder", "label", "instruction_file"], at: field + ".")
+      fields, ["name", "client", "folder", "label", "instruction_file", "hook"], at: field + ".")
     guard let client = (fields["client"] as? String).flatMap(ClientID.init) else {
       let known = ClientID.allCases.map(\.rawValue).joined(separator: ", ")
       throw invalid(field + ".client", "must be one of \(known)")
@@ -97,7 +97,15 @@ struct AnswersReader {
       label: try fields["label"].map { try label($0, at: field + ".label") },
       instructionFile: try fields["instruction_file"].map {
         try path($0, at: field + ".instruction_file")
-      })
+      }, hook: try fields["hook"].map { try flag($0, at: field + ".hook") } ?? false)
+  }
+
+  private func flag(_ value: Any, at field: String) throws -> Bool {
+    // A number is not taken for yes or no.
+    guard let number = value as? NSNumber, CFGetTypeID(number) == CFBooleanGetTypeID() else {
+      throw invalid(field, "must be true or false")
+    }
+    return number.boolValue
   }
 
   private func read(

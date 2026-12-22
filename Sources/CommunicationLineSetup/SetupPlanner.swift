@@ -6,11 +6,13 @@ public struct SetupPlanner {
   private let discovery: DiscoveryReport
   private let files: any FileProbe
   private let tracking: (any TrackingProbe)?
+  private let moved: Set<ClientID>
 
   public init(
     home: URL, discovery: DiscoveryReport, files: any FileProbe = DiskFileProbe(),
-    tracking: (any TrackingProbe)? = nil
+    tracking: (any TrackingProbe)? = nil, moved: Set<ClientID> = []
   ) {
+    self.moved = moved
     self.tracking = tracking
     self.home = home.standardizedFileURL
     self.discovery = discovery
@@ -44,6 +46,7 @@ public struct SetupPlanner {
   /// How each note on an instruction file begins. `apply` does not compare these notes: it changes
   /// no such file.
   static let linkNote = "Instruction file of "
+  static let hookNote = "Hook of "
 
   /// The files `setup link` adds to, and what it would not accept of them as they are now.
   private func links(_ answers: SetupAnswers) throws -> (links: [SetupPlan.Link], notes: [String]) {
@@ -67,6 +70,18 @@ public struct SetupPlanner {
             + "it: \(problem.wayOut), before `setup apply`.")
       }
       links.append(.init(agent: agent.name, kind: .instruction, path: path))
+    }
+    let setup = HookSetup(home: home, files: files, moved: moved)
+    let asking = answers.groups.flatMap(\.agents).filter(\.hook)
+    for agent in asking {
+      let client = HookSetup.client(agent.client)
+      let path = client.map(setup.path(of:))
+      if let problem = setup.problem(of: agent, among: asking) {
+        notes.append(
+          "\(Self.hookNote)\(agent.name): \(path.map { $0 + ": " } ?? "")\(problem.why). "
+            + "`commline setup link` will refuse it: \(problem.wayOut).")
+      }
+      if let path { links.append(.init(agent: agent.name, kind: .hook, path: path)) }
     }
     return (links, notes)
   }

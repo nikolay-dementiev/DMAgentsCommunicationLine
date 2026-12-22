@@ -4,6 +4,17 @@ import CommunicationLineWire
 import Foundation
 
 /// What `agent check` found: the lines to print and whether every checked file is the same.
+/// What `setup doctor` says; `problems` when it found one.
+public struct DoctorOutput: Equatable, Sendable {
+  public let lines: [String]
+  public let problems: Bool
+
+  public init(lines: [String], problems: Bool) {
+    self.lines = lines
+    self.problems = problems
+  }
+}
+
 /// What `setup undo` says; `kept` when it left something it was to take back.
 public struct UndoOutput: Equatable, Sendable {
   public let lines: [String]
@@ -48,7 +59,7 @@ public protocol HostCommands {
   /// which must not be there. `ownerToken` is asked only when the service runs, to list the rights
   /// it holds. Returns the plan as short lines, or as one JSON line when `asJSON`.
   func plan(
-    home: String?, answersFile: String, planFile: String, ownerToken: () throws -> String,
+    home: String?, answersFile: String, planFile: String, ownerToken: (String) throws -> String,
     asJSON: Bool
   ) throws -> [String]
   /// Runs an approved plan after one question on the terminal of the person. `ownerToken` reads
@@ -65,6 +76,11 @@ public protocol HostCommands {
     home: String?, planFile: String?, journalFile: String?, dryRun: Bool,
     ownerToken: (String) throws -> String, asJSON: Bool
   ) throws -> UndoOutput
+  /// Says whether mail reaches every agent `setup` made, and changes nothing. With `roundTrip`
+  /// it sends a test message to each after one question.
+  func doctor(
+    home: String?, roundTrip: Bool, ownerToken: (String) throws -> String, asJSON: Bool
+  ) throws -> DoctorOutput
   /// Gives the owner a new token without the old one, for a lost or never written token file. It
   /// stops the service while the database changes and starts it again.
   func recoverOwner(home: String?, asJSON: Bool) throws -> [String]
@@ -211,6 +227,11 @@ public struct SystemHostCommands: HostCommands {
     return Self.lines(report)
   }
 
+  /// The variables describe the account of the caller, not another home.
+  func moved(_ home: String?) -> Set<ClientID> {
+    home == nil ? ClientID.moved(in: environment) : []
+  }
+
   func discovery(home: String?, projects: [String], mailboxes: [String]) -> DiscoveryReport {
     SetupDiscovery(
       home: layout(for: home).home, userID: userID, launchd: launchd,
@@ -238,7 +259,7 @@ public struct SystemHostCommands: HostCommands {
   }
 
   /// The short form of the report. Paths come from files of the machine, so they are escaped.
-  private static func lines(_ report: DiscoveryReport) -> [String] {
+  static func lines(_ report: DiscoveryReport) -> [String] {
     let found = report.clients.filter { $0.state == .found }.map(\.id.rawValue)
     let mailKit = report.mailKit
     return [

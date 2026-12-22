@@ -44,7 +44,16 @@ final class CommlineStore: ServiceConnection, @unchecked Sendable {
       let id = "p\(principals.count + 1)"
       principals.append(.init(id: id, family: text("family"), name: text("name")))
       return .object(["id": .string(id)])
-    case "credential.issue": return .object(["token": .string("agent-credential")])
+    case "credential.issue":
+      return .object(["token": .string("agent-credential-" + text("principal"))])
+    case "whoami":
+      let id = String((request.token ?? "").dropFirst("agent-credential-".count))
+      guard let found = principals.first(where: { $0.id == id }) else { return .object([:]) }
+      return .object([
+        "principal_id": .string(found.id), "name": .string(found.name),
+        "family": .string(found.family),
+        "role": .null, "kind": .string("principal"),
+      ])
     case "principal.disable":
       for index in principals.indices where principals[index].id == text("principal") {
         principals[index].enabled = false
@@ -169,9 +178,10 @@ struct CommlineWorld {
   /// With `linked`, both agents name an instruction file under `work/` in the home.
   /// With `onFile`, the agents use a mailbox file of their own instead of commline.
   init(
-    running: Bool = false, linked: Bool = false, onFile: Bool = false, sends: Bool = false
+    running: Bool = false, linked: Bool = false, onFile: Bool = false, sends: Bool = false,
+    hooks: Bool = false, client: String = "claude-code", homeName: String = "fixture-home"
   ) throws {
-    fixture = try SetupFixture()
+    fixture = try SetupFixture(homeName: homeName)
     runner = ApplyFakeRunner(fixture)
     if running {
       try runner.installService()
@@ -184,6 +194,15 @@ struct CommlineWorld {
           atPath: home + "/work/" + name, withIntermediateDirectories: true)
       }
     }
+    if hooks {
+      for name in ["writer", "reader"] {
+        try FileManager.default.createDirectory(
+          atPath: home + "/hooked/" + name, withIntermediateDirectories: true)
+      }
+    }
+    let folder = { (name: String) in
+      hooks ? #"\#(home)/hooked/\#(name)","hook":true"# : #"/tmp/p""#
+    }
     let file = { (name: String) in
       linked ? #","instruction_file":""# + home + "/work/\(name)/CLAUDE.local.md\"" : ""
     }
@@ -191,8 +210,12 @@ struct CommlineWorld {
       (#"{"version":1,"channel":"#
         + (onFile ? #""file","mailbox_folder":""# + home + #"/boxes""# : #""commline""#)
         + #","groups":[{"name":"demo","agents":["#
-        + #"{"name":"writer","client":"claude-code","folder":"/tmp/p""# + file("writer") + "},"
-        + #"{"name":"reader","client":"claude-code","folder":"/tmp/p""# + file("reader") + "}]}"
+        + #"{"name":"writer","client":""# + client + #"","folder":""# + folder("writer")
+        + file("writer")
+        + "},"
+        + #"{"name":"reader","client":""# + client + #"","folder":""# + folder("reader")
+        + file("reader")
+        + "}]}"
         + (sends
           ? #",{"name":"other","agents":[{"name":"helper","client":"codex","folder":"/tmp/r"}]}]"#
           : "]")

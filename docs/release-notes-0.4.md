@@ -12,6 +12,8 @@ last release.
 
 ## New
 
+- **[PROMPT.md](../PROMPT.md)** is what you give your AI agent to set mail up: one list of questions, then the
+  `setup` commands, with every question of theirs answered by you. [AGENTS.md](../AGENTS.md) is the guide for agents.
 - **`commline setup discover`** says what is already set up on a machine: the version of macOS, commline, the mail
   kit, five clients' instruction files and mailbox files. It writes nothing. See [setup](setup.md).
 - **`commline setup plan`** turns the answers of a setup into a plan: the commands, the files they write, and every
@@ -25,6 +27,12 @@ last release.
 - **`commline setup link --plan <file>`** adds one short mail section to the instruction file of each agent that names
   one, after the plan was applied: it shows every line, asks once in your terminal and writes nothing else. `--print`
   writes nothing and prints what to paste. See [setup](setup.md#setup-link).
+- **`commline setup doctor`** says whether mail reaches every agent `setup` made, and for each problem what to run. It
+  changes nothing; `--round-trip` sends one test message to each agent after one question. New exit status 18
+  (`problems_found`). See [setup](setup.md#setup-doctor).
+- **The hook** for an agent whose answers ask for it (`"hook": true`): `setup link` binds it and adds the entry to
+  Claude Code's, Codex's or Copilot CLI's file, `setup undo` takes both back. See [setup](setup.md#the-hook).
+- **`mail-hook unbind`** with the agent named removes only an equal binding, and the same `bind` again succeeds.
 - **`commline setup undo`** takes back what apply and link made of one plan: the added sections, the mail settings
   entries, grants and rules, the agents (disabled, never deleted), their command files and an empty mailbox it made.
   The programs stay; `commline uninstall` removes them. It shows one list and asks once. Exit status 17 (`undo_kept`) says that

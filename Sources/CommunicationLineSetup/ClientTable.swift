@@ -46,3 +46,11 @@ struct ClientPaths {
       projectFiles: [".github/copilot-instructions.md"], renamingSettings: nil),
   ]
 }
+
+extension ClientID {
+  /// The clients whose config folder a variable of this environment moves.
+  public static func moved(in environment: [String: String]) -> Set<ClientID> {
+    Set(
+      ClientPaths.all.filter { environment[$0.mover].map { !$0.isEmpty } ?? false }.map(\.id))
+  }
+}

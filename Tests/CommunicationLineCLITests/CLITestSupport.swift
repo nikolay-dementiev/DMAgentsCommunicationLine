@@ -142,7 +142,7 @@ final class FakeHost: HostCommands, @unchecked Sendable {
   var plans: [PlanCall] { lock.withLock { planRecords } }
 
   func plan(
-    home: String?, answersFile: String, planFile: String, ownerToken: () throws -> String,
+    home: String?, answersFile: String, planFile: String, ownerToken: (String) throws -> String,
     asJSON: Bool
   ) throws -> [String] {
     lock.withLock {
@@ -165,6 +165,12 @@ final class FakeHost: HostCommands, @unchecked Sendable {
     ownerToken: (String) throws -> String, asJSON: Bool
   ) throws -> UndoOutput {
     UndoOutput(lines: try result.get(), kept: false)
+  }
+
+  func doctor(
+    home: String?, roundTrip: Bool, ownerToken: (String) throws -> String, asJSON: Bool
+  ) throws -> DoctorOutput {
+    DoctorOutput(lines: try result.get(), problems: false)
   }
 
   func mailWake(enable: Bool, home: String?) throws -> [String] {

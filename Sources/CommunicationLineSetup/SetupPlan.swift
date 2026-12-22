@@ -126,6 +126,7 @@ public struct SetupPlan: Equatable, Sendable {
   public struct Link: Equatable, Sendable {
     public enum Kind: String, Sendable {
       case instruction
+      case hook
     }
 
     public let agent: String

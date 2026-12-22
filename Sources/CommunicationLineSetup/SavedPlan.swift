@@ -83,7 +83,9 @@ public struct SavedPlan: Sendable {
   }
 
   private static func withoutLinkNotes(_ notes: Any?) -> Any? {
-    (notes as? [String])?.filter { !$0.hasPrefix(SetupPlanner.linkNote) } ?? notes
+    (notes as? [String])?.filter {
+      !$0.hasPrefix(SetupPlanner.linkNote) && !$0.hasPrefix(SetupPlanner.hookNote)
+    } ?? notes
   }
 
   private static func withoutHashes(_ steps: Any?) -> Any? {

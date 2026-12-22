@@ -7,7 +7,7 @@ extension SystemHostCommands {
   private static let answersLimit = 1 << 20
 
   public func plan(
-    home: String?, answersFile: String, planFile: String, ownerToken: () throws -> String,
+    home: String?, answersFile: String, planFile: String, ownerToken: (String) throws -> String,
     asJSON: Bool
   ) throws -> [String] {
     let data: Data
@@ -22,8 +22,8 @@ extension SystemHostCommands {
       home: home, projects: [], mailboxes: answers.mailboxes.map(\.path))
     let existing =
       report.commline.state == .running
-      ? try held(by: layout, token: ownerToken()) : ExistingAccess()
-    let plan = try SetupPlanner(home: layout.home, discovery: report)
+      ? try held(by: layout, token: ownerToken(layout.ownerTokenURL.path)) : ExistingAccess()
+    let plan = try SetupPlanner(home: layout.home, discovery: report, moved: moved(home))
       .plan(answers, data: data, existing: existing, planPath: planFile)
     let document = Self.terminalSafe(try Self.line(plan.jsonValue))
     guard try PlanFile.create(Data((document + "\n").utf8), at: planFile) else {

@@ -3,7 +3,7 @@ import CommunicationLineWire
 import Foundation
 
 /// The programs undo needs.
-public protocol UndoRunner {
+public protocol UndoRunner: HookRunner {
   /// Runs `mail-settings apply` on the terminal of the person and returns its exit status.
   func mailSettings(
     planFile: String, sha256: String, settingsFolder: String, bindings: [String]
@@ -120,20 +120,28 @@ public struct SetupUndo {
   /// since the first look, so the record is held and everything is read again under it.
   private func nothingToAsk(_ saved: SavedPlan, found: UndoWork, dryRun: Bool) throws -> Outcome {
     var work = found
+    var left: [String] = []
     if !dryRun {
       let record = try hold(saved)
       work = try read(saved, journal: record.state)
       guard work.items.isEmpty else {
         throw ApplyRefused(code: "undo_refused", reason: "changed just now; run it again")
       }
-      if work.kept.isEmpty {
+      // A run that stopped may have left a file beside a file of the person, with no item to
+      // ask about.
+      for kind in ["link", "hook", "undo", "hook-undo"] {
+        let state = try LinkJournal.read(planSHA256: saved.sha256, home: home, kind: kind)
+        left += try Temporaries.remove(state, clean: clean)
+      }
+      if work.kept.isEmpty, left.isEmpty {
         try retire(saved)
       } else {
         for key in work.gone { try record.undone(key) }
       }
       withExtendedLifetime(record) {}
     }
-    return work.kept.isEmpty ? .nothing : .undone(kept: work.kept)
+    let kept = work.kept + left
+    return kept.isEmpty ? .nothing : .undone(kept: kept)
   }
 
   /// The records of a plan that is taken back are kept under another name, so that the plan can
@@ -149,10 +157,13 @@ public struct SetupUndo {
     try FileManager.default.moveItem(
       at: ApplyJournal.url(saved.sha256, home: home),
       to: base.appendingPathComponent("\(saved.sha256).undone-\(number).jsonl"))
-    let link = LinkJournal.url(saved.sha256, home: home)
-    if FileManager.default.fileExists(atPath: link.path) {
-      try FileManager.default.moveItem(
-        at: link, to: base.appendingPathComponent("\(saved.sha256).link-undone-\(number).jsonl"))
+    for kind in ["link", "hook"] {
+      let record = LinkJournal.url(saved.sha256, home: home, kind: kind)
+      if FileManager.default.fileExists(atPath: record.path) {
+        try FileManager.default.moveItem(
+          at: record,
+          to: base.appendingPathComponent("\(saved.sha256).\(kind)-undone-\(number).jsonl"))
+      }
     }
   }
 }

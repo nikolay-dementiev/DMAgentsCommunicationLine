@@ -10,6 +10,14 @@ what 0.2.0 changed is in [docs/release-notes-0.2.md](docs/release-notes-0.2.md) 
 The mail commands that sit on top of this store (`agent-mail` and the kit programs) are described in
 [docs/agent-mail/](docs/agent-mail/interface.md).
 
+## Start here
+
+Set up mail between your AI agents in one of two ways:
+
+- **With your agent.** Give [PROMPT.md](PROMPT.md) to it. It asks you one list of questions, runs the tools and asks you
+  to answer each question of theirs in your own terminal.
+- **By hand.** Follow [Quick start](#quick-start), then [setup](docs/setup.md).
+
 ## The `commline` command
 
 **Everything the store and the service do is reachable through the `commline` command, for people and for agents.** The mail programs of [docs/agent-mail/](docs/agent-mail/interface.md) are separate commands that use `commline` underneath.
@@ -168,6 +176,8 @@ commline setup link --plan <plan file>
 commline setup link --plan <plan file> --json
 commline setup undo --plan <plan file>
 commline setup undo --plan <plan file> --json
+commline setup doctor
+commline setup doctor --json
 ```
 
 

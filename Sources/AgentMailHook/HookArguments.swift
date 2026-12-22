@@ -37,6 +37,7 @@ public struct HookArguments: Sendable, Equatable {
                      (--as <name> [--settings-dir <d>] [--state-dir <d>]
                       | --name <n> --store <dir> --token-file <f> --commline <bin> [--state-dir <d>])
            mail-hook unbind --config <wake.json> --client <c> --folder <dir>
+                     [the agent options of bind: then only an equal entry goes]
            mail-hook check --config <wake.json> --client <c> --folder <dir>
            mail-hook --version
     """
@@ -45,8 +46,8 @@ public struct HookArguments: Sendable, Equatable {
     let shared: Set<String> = ["--client", "--config"]
     switch command {
     case .stop, .sessionStart, .prompt, .sessionEnd, .turnEnded: return shared
-    case .unbind, .check: return shared.union(["--folder"])
-    case .bind:
+    case .check: return shared.union(["--folder"])
+    case .bind, .unbind:
       return shared.union([
         "--folder", "--as", "--settings-dir", "--state-dir", "--name", "--store", "--token-file",
         "--commline",

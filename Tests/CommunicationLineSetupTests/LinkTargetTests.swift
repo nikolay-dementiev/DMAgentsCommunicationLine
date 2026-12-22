@@ -10,6 +10,7 @@ private struct Tracked: TrackingProbe {
 private struct OfAnother: AccessProbe {
   func access(of path: String) -> PathAccess? { .init(isOwn: false, isWritableByOthers: false) }
   func untrustedFolder(above path: String) -> String? { nil }
+  func canWrite(_ path: String) -> Bool { true }
 }
 
 struct LinkTargetTests {
@@ -100,6 +101,7 @@ extension LinkTargetTests {
     struct Strangers: AccessProbe {
       func access(of path: String) -> PathAccess? { DiskAccessProbe().access(of: path) }
       func untrustedFolder(above path: String) -> String? { "/some/folder" }
+      func canWrite(_ path: String) -> Bool { true }
     }
 
     #expect(

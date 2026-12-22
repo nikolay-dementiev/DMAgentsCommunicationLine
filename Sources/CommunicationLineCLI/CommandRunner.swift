@@ -178,7 +178,9 @@ public struct CommandRunner {
       lines = {
         try host.plan(
           home: invocation.single("home"), answersFile: answers, planFile: out,
-          ownerToken: { try readToken(invocation) }, asJSON: asJSON)
+          ownerToken: { path in
+            try tokenReader.read(tokenFile: invocation.single("token-file") ?? path)
+          }, asJSON: asJSON)
       }
     case ["setup", "apply"]:
       try check(invocation, positionals: [])
@@ -202,6 +204,8 @@ public struct CommandRunner {
       }
     case ["setup", "undo"]:
       return try runUndo(invocation)
+    case ["setup", "doctor"]:
+      return try runDoctor(invocation)
     case ["owner", "recover"]:
       try check(invocation, positionals: [])
       let asJSON = invocation.flags.contains("json")
@@ -261,6 +265,26 @@ public struct CommandRunner {
       throw HostFailure.command(invocation.words, error)
     }
     return CommandExitStatus.success.rawValue
+  }
+
+  /// `setup doctor` ends with 18 when it found a problem. The report is the output of either end.
+  private func runDoctor(_ invocation: Invocation) throws -> Int32 {
+    try check(invocation, positionals: [])
+    let output: DoctorOutput
+    do {
+      output = try host.doctor(
+        home: invocation.single("home"), roundTrip: invocation.flags.contains("round-trip"),
+        ownerToken: { path in
+          try tokenReader.read(tokenFile: invocation.single("token-file") ?? path)
+        }, asJSON: invocation.flags.contains("json"))
+    } catch let error as ApplyRefused {
+      throw SetupFailure.refused(error, file: "doctor", command: invocation.words)
+    } catch {
+      throw HostFailure.command(invocation.words, error)
+    }
+    output.lines.forEach(standardOutput)
+    return output.problems
+      ? CommandExitStatus.problemsFound.rawValue : CommandExitStatus.success.rawValue
   }
 
   /// `setup undo` ends with 17 when something was kept. The report is the output of either ending.

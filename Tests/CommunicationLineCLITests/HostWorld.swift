@@ -104,7 +104,7 @@ final class RecordingHost: HostCommands {
   }
 
   func plan(
-    home: String?, answersFile: String, planFile: String, ownerToken: () throws -> String,
+    home: String?, answersFile: String, planFile: String, ownerToken: (String) throws -> String,
     asJSON: Bool
   ) throws -> [String] {
     calls.append("setup plan")
@@ -133,6 +133,14 @@ final class RecordingHost: HostCommands {
     return try host.undo(
       home: home, planFile: planFile, journalFile: journalFile, dryRun: dryRun,
       ownerToken: ownerToken, asJSON: asJSON)
+  }
+
+  func doctor(
+    home: String?, roundTrip: Bool, ownerToken: (String) throws -> String, asJSON: Bool
+  ) throws -> DoctorOutput {
+    calls.append("setup doctor")
+    return try host.doctor(
+      home: home, roundTrip: roundTrip, ownerToken: ownerToken, asJSON: asJSON)
   }
 
   func mailWake(enable: Bool, home: String?) throws -> [String] {
