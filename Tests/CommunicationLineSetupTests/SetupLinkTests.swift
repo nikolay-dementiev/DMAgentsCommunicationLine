@@ -324,6 +324,28 @@ struct SetupLinkTests {
     #expect(left.isEmpty, "no copy of the old bytes is kept once the run is taken up again")
   }
 
+  @Test func test_aLeftoverThatHoldsSomethingElse_isKeptAndNamed() throws {
+    let world = try World()
+    try world.fixture.write("my private notes\n", to: world.writerFile)
+    _ = refusal { try world.link(files: CutAfterExchange()) }
+    let folder = world.writerFile.deletingLastPathComponent()
+    let name = try #require(
+      try FileManager.default.contentsOfDirectory(atPath: folder.path).first {
+        $0.hasSuffix(".tmp")
+      })
+    // The client saved between the two exchanges: the newer bytes are beside the file.
+    try Data("saved by the client\n".utf8).write(to: folder.appendingPathComponent(name))
+    world.prompt.isInteractive = false
+
+    let said = refusal { try world.link() }
+
+    #expect(
+      said?.contains("may hold your last change") == true, "named: \(String(describing: said))")
+    #expect(
+      try String(contentsOf: folder.appendingPathComponent(name), encoding: .utf8)
+        == "saved by the client\n", "the only copy is not deleted")
+  }
+
   @Test func test_aFileEditedAfterACutRun_isNotWritten() throws {
     let world = try World()
     try world.fixture.write("mine\n", to: world.writerFile)

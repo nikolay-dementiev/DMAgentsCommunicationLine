@@ -12,6 +12,8 @@ final class FakeHook: HookRunner {
   let home: URL
   private(set) var calls: [[String]] = []
   var bindStatus: Int32 = 0
+  /// This many binds are made and then reported as failed, as a run cut right after them.
+  var failsAfterBinding = 0
 
   init(_ home: URL) { self.home = home }
 
@@ -59,6 +61,10 @@ final class FakeHook: HookRunner {
       at: bindings.deletingLastPathComponent(), withIntermediateDirectories: true)
     try JSONSerialization.data(withJSONObject: ["version": 1, "agents": agents])
       .write(to: bindings)
+    if arguments.first == "bind", failsAfterBinding > 0 {
+      failsAfterBinding -= 1
+      return 1
+    }
     return 0
   }
 }

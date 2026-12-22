@@ -1,3 +1,4 @@
+import CommunicationLineInstall
 import CommunicationLineSetup
 import Foundation
 import Testing
@@ -164,4 +165,141 @@ struct HookUndoTests {
     #expect(hooked.hook.entries.count == 1, "it may be theirs")
     #expect(kept(outcome).contains { $0.contains("unbind") }, "and it is named: \(outcome)")
   }
+
+  @Test func test_aCopyOfOurEntryWithAnotherTimeout_isNamed_andOursGo() throws {
+    let hooked = try Hooked()
+    _ = try hooked.link()
+    var document = try #require(
+      try JSONSerialization.jsonObject(with: Data((hooked.settingsText ?? "").utf8))
+        as? [String: Any])
+    var hooks = try #require(document["hooks"] as? [String: [Any]])
+    let copy = try #require((hooks["Stop"]?.first as? [String: Any]))
+    var inner = try #require(copy["hooks"] as? [[String: Any]])
+    inner[0]["timeout"] = 99
+    hooks["Stop"]?.append(["hooks": inner])
+    document["hooks"] = hooks
+    try JSONSerialization.data(withJSONObject: document).write(to: hooked.settings)
+
+    let outcome = try undo(hooked)
+
+    #expect(kept(outcome).contains { $0.contains("still runs mail-hook") }, "\(outcome)")
+    #expect(hooked.hookEvents == ["Stop"], "ours are cut, the copy stays")
+  }
+
+  @Test func test_aBindingWhoseRunStoppedBeforeItsDoneLine_isTheRunsAgain() throws {
+    let hooked = try Hooked()
+    hooked.hook.failsAfterBinding = 1
+    #expect(throws: ApplyIncomplete.self) { try hooked.link() }
+
+    _ = try hooked.link()
+    let outcome = try undo(hooked)
+
+    #expect(hooked.hook.entries.isEmpty, "both bindings are taken back: \(outcome)")
+    #expect(kept(outcome).isEmpty, "\(outcome)")
+  }
+
+  @Test(arguments: ["writable", "linked", "folder"])
+  func test_aClientFileThatCannotBeTrustedOrWritten_isRefusedBeforeTheQuestion(how: String) throws {
+    let hooked = try Hooked()
+    let manager = FileManager.default
+    let folder = hooked.settings.deletingLastPathComponent()
+    switch how {
+    case "writable":
+      try manager.setAttributes([.posixPermissions: 0o666], ofItemAtPath: hooked.settings.path)
+    case "linked":
+      try manager.linkItem(at: hooked.settings, to: folder.appendingPathComponent("second"))
+    default:
+      try manager.setAttributes([.posixPermissions: 0o500], ofItemAtPath: folder.path)
+    }
+    defer { try? manager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path) }
+
+    #expect(throws: ApplyRefused.self, "\(how)") { try hooked.link() }
+
+    #expect(hooked.prompt.asked.isEmpty, "said before the question: \(how)")
+    #expect(hooked.hook.calls.isEmpty, "and nothing was bound: \(how)")
+  }
+
+  @Test(arguments: ["[]", #"{"hooks":null}"#, #"{"hooks":{"Stop":{}}}"#])
+  func test_aClientFileOfAnotherShape_isRefusedWithACode(text: String) throws {
+    let hooked = try Hooked()
+    try hooked.world.fixture.write(text, to: hooked.settings)
+
+    let refused = #expect(throws: ApplyRefused.self, "\(text)") { try hooked.link() }
+
+    #expect(refused?.code == "hook_file_unreadable", "\(String(describing: refused))")
+    #expect(hooked.prompt.asked.isEmpty, "before the question")
+  }
+
+  @Test(arguments: [".claude/settings.json", ".claude/settings.local.json"])
+  func test_hooksTurnedOffInTheProject_areSaid(file: String) throws {
+    let hooked = try Hooked()
+    let folder = hooked.world.fixture.home.appendingPathComponent("hooked/writer")
+    try hooked.world.fixture.write(
+      #"{"disableAllHooks":true}"#, to: folder.appendingPathComponent(file))
+
+    let refused = #expect(throws: ApplyRefused.self) { try hooked.link() }
+
+    #expect(refused?.code == "hooks_off", "\(String(describing: refused))")
+  }
+
+  @Test(arguments: [
+    "[features]\nhooks = false\n", "features.hooks = false\n", "features = { hooks = false }\n",
+    "\"features\".\"hooks\" = false\n", "hooks=false # off\n",
+  ])
+  func test_hooksTurnedOffForCodex_areSaid(config: String) throws {
+    let hooked = try Hooked(client: "codex")
+    try hooked.world.fixture.write(
+      config, to: hooked.world.fixture.home.appendingPathComponent(".codex/config.toml"))
+
+    let refused = #expect(throws: ApplyRefused.self) { try hooked.link() }
+
+    #expect(refused?.code == "hooks_off", "\(config): \(String(describing: refused))")
+  }
+
+  @Test func test_theRecordHoldsTheEntriesAsTheyWereAdded() throws {
+    let hooked = try Hooked()
+    _ = try hooked.link()
+    let folder = hooked.world.fixture.layout.supportFolder.appendingPathComponent("setup")
+    let name = try #require(
+      try FileManager.default.contentsOfDirectory(atPath: folder.path).first {
+        $0.hasSuffix(".hook.jsonl")
+      })
+    let text = try String(contentsOf: folder.appendingPathComponent(name), encoding: .utf8)
+
+    #expect(text.contains("hooked"), "the binding is there")
+    let records = text.split(separator: "\n").compactMap { line in
+      ((try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? [String: Any])?["added"]
+        .flatMap { ($0 as? String).flatMap { Data(base64Encoded: $0) } }
+    }
+    #expect(
+      records.contains { String(decoding: $0, as: UTF8.self).contains(#""entry":"#) },
+      "undo cuts these bytes, not what a later version would write")
+  }
+
+  @Test(arguments: [HookClientName.copilot])
+  func test_theCopilotFile_isWrittenAndTakenBack(client: HookClientName) throws {
+    let hooked = try Hooked(client: client.rawValue)
+    let file = hooked.world.fixture.home.appendingPathComponent(".copilot/hooks/agent-mail.json")
+
+    _ = try hooked.link()
+    #expect(FileManager.default.fileExists(atPath: file.path), "a file of its own")
+    let outcome = try undo(hooked)
+
+    #expect(!FileManager.default.fileExists(atPath: file.path), "and gone again: \(outcome)")
+    #expect(hooked.hook.entries.isEmpty, "with the bindings")
+  }
+
+  @Test func test_withoutTheHookProgram_undoNamesTheBindingAndGoesOn() throws {
+    let hooked = try Hooked()
+    _ = try hooked.link()
+    try FileManager.default.removeItem(
+      at: MailLayout(home: hooked.world.fixture.home).binFolder.appendingPathComponent("mail-hook"))
+
+    let outcome = try undo(hooked)
+
+    #expect(kept(outcome).contains { $0.contains("mail-hook") }, "\(outcome)")
+    #expect(hooked.world.enabled == [], "the rest is taken back")
+  }
 }
+
+enum HookClientName: String, CaseIterable { case copilot = "copilot-cli" }
