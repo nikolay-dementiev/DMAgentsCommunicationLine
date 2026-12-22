@@ -110,4 +110,62 @@ struct HookUndoTests {
     let line = screen.split(separator: "\n").first { $0.contains("commline uninstall") } ?? ""
     #expect(line.contains("wake.json"), "removing them would break it: \(screen)")
   }
+
+  @Test func test_aFileThePersonAddedTo_isNotDeletedAfterARerun() throws {
+    let hooked = try Hooked(settingsHad: nil)
+    _ = try hooked.link()
+    // The person adds a setting of their own and drops one of our entries; link puts it back.
+    var text = hooked.settingsText ?? ""
+    let stop = try #require(text.range(of: #""StopFailure""#), "an entry of ours")
+    text.replaceSubrange(stop, with: #""Other""#)
+    text = text.replacingOccurrences(of: #"{"hooks""#, with: #"{"model":"mine","hooks""#)
+    try hooked.world.fixture.write(text, to: hooked.settings)
+    _ = try hooked.link()
+
+    _ = try undo(hooked)
+
+    #expect(hooked.settingsText?.contains("mine") == true, "what the person added stays")
+  }
+
+  @Test func test_aClientFileEditedAfterACutRun_doesNotStopTheRerun() throws {
+    let hooked = try Hooked()
+    hooked.hook.bindStatus = 1
+    #expect(throws: ApplyIncomplete.self) { try hooked.link() }
+    hooked.hook.bindStatus = 0
+    _ = try hooked.link()
+    let edited = (hooked.settingsText ?? "").replacingOccurrences(of: "\"x\"", with: "\"z\"")
+    try hooked.world.fixture.write(edited, to: hooked.settings)
+
+    #expect(try hooked.link() == .alreadyLinked, "an edit beside the hook is no obstacle")
+  }
+
+  @Test func test_aClientFileThatIsNoLongerPlainJSON_isKept_andTheRestIsTakenBack() throws {
+    let hooked = try Hooked()
+    _ = try hooked.link()
+    let commented = "// mine\n" + (hooked.settingsText ?? "")
+    try hooked.world.fixture.write(commented, to: hooked.settings)
+
+    let outcome = try undo(hooked)
+
+    #expect(kept(outcome).contains { $0.contains("may still run") }, "\(outcome)")
+    #expect(hooked.hook.entries.isEmpty, "the bindings are taken back")
+    #expect(hooked.settingsText == commented, "the file is as the person has it")
+  }
+
+  @Test func test_aBindingTheRunDidNotFinish_isNotRemoved() throws {
+    let hooked = try Hooked()
+    hooked.hook.bindStatus = 1
+    #expect(throws: ApplyIncomplete.self) { try hooked.link() }
+    hooked.hook.bindStatus = 0
+    // The person binds the same agent to the same folder by hand.
+    let folder = hooked.world.fixture.home.appendingPathComponent("hooked/writer").path
+    _ = try hooked.hook.mailHook([
+      "bind", "--client", "claude-code", "--folder", folder, "--name", "writer",
+    ])
+
+    let outcome = try undo(hooked)
+
+    #expect(hooked.hook.entries.count == 1, "it may be theirs")
+    #expect(kept(outcome).contains { $0.contains("unbind") }, "and it is named: \(outcome)")
+  }
 }

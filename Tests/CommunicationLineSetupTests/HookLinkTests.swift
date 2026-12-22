@@ -24,10 +24,18 @@ final class FakeHook: HookRunner {
     return document["agents"] as? [[String: Any]] ?? []
   }
 
+  /// The path as the system resolves it, which is how `mail-hook` keeps a folder.
+  private func resolved(_ path: String) -> String {
+    var buffer = [CChar](repeating: 0, count: Int(PATH_MAX))
+    guard realpath(path, &buffer) != nil else { return path }
+    return String(decoding: buffer.prefix { $0 != 0 }.map(UInt8.init(bitPattern:)), as: UTF8.self)
+  }
+
   func mailHook(_ arguments: [String]) throws -> Int32 {
     calls.append(arguments)
     func value(_ name: String) -> String {
-      arguments.firstIndex(of: name).map { arguments[$0 + 1] } ?? ""
+      let found = arguments.firstIndex(of: name).map { arguments[$0 + 1] } ?? ""
+      return name == "--folder" ? resolved(found) : found
     }
     var agents = entries
     let same = { (entry: [String: Any]) in
@@ -63,8 +71,8 @@ struct Hooked {
   let settings: URL
   static let before = "{\n  \"model\": \"x\"\n}\n"
 
-  init(settingsHad: String? = Hooked.before) throws {
-    world = try CommlineWorld(hooks: true)
+  init(settingsHad: String? = Hooked.before, client: String = "claude-code") throws {
+    world = try CommlineWorld(hooks: true, client: client)
     hook = FakeHook(world.fixture.home)
     let home = world.fixture.home
     settings = home.appendingPathComponent(".claude/settings.json")
@@ -162,6 +170,28 @@ struct HookLinkTests {
     #expect(refused?.code == "target_changed", "what was shown is not what is there")
     #expect(hooked.settingsText == "{\"model\":\"y\"}", "left as the person has it")
     #expect(hooked.hook.calls.isEmpty, "nothing bound either")
+  }
+
+  @Test func test_aHookOfAnotherClient_isPrintedToo_andHasNoFile() throws {
+    let hooked = try Hooked(client: "gemini-cli")
+
+    let outcome = try hooked.link(print: true)
+
+    guard case .printed(let lines) = outcome else {
+      Issue.record("print is the way out it names: \(outcome)")
+      return
+    }
+    #expect(lines.contains { $0.contains("writer") }, "it says which agent has none")
+  }
+
+  @Test func test_theScreenOfHooksAlone_doesNotSpeakOfMailSections() throws {
+    let hooked = try Hooked()
+    hooked.prompt.answer = "n"
+
+    #expect(throws: ApplyRefused.self) { try hooked.link() }
+
+    let screen = try #require(hooked.prompt.asked.first)
+    #expect(!screen.contains("mail section"), "there is none: \(screen)")
   }
 
   @Test func test_print_writesNothing() throws {

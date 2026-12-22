@@ -170,7 +170,7 @@ struct CommlineWorld {
   /// With `onFile`, the agents use a mailbox file of their own instead of commline.
   init(
     running: Bool = false, linked: Bool = false, onFile: Bool = false, sends: Bool = false,
-    hooks: Bool = false
+    hooks: Bool = false, client: String = "claude-code"
   ) throws {
     fixture = try SetupFixture()
     runner = ApplyFakeRunner(fixture)
@@ -201,9 +201,11 @@ struct CommlineWorld {
       (#"{"version":1,"channel":"#
         + (onFile ? #""file","mailbox_folder":""# + home + #"/boxes""# : #""commline""#)
         + #","groups":[{"name":"demo","agents":["#
-        + #"{"name":"writer","client":"claude-code","folder":""# + folder("writer") + file("writer")
+        + #"{"name":"writer","client":""# + client + #"","folder":""# + folder("writer")
+        + file("writer")
         + "},"
-        + #"{"name":"reader","client":"claude-code","folder":""# + folder("reader") + file("reader")
+        + #"{"name":"reader","client":""# + client + #"","folder":""# + folder("reader")
+        + file("reader")
         + "}]}"
         + (sends
           ? #",{"name":"other","agents":[{"name":"helper","client":"codex","folder":"/tmp/r"}]}]"#
