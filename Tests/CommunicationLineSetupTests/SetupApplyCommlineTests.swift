@@ -100,7 +100,7 @@ final class CommlineStore: ServiceConnection, @unchecked Sendable {
 }
 
 final class ApplyFakePrompt: ConsentPrompt {
-  let isInteractive = true
+  var isInteractive = true
   private(set) var asked: [String] = []
   var whileAsked: () -> Void = {}
   var answer: String? = "y"

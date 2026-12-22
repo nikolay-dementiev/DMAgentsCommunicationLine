@@ -52,14 +52,21 @@ private struct Done {
   let writerFile: URL
   let readerFile: URL
 
-  init(writerHad: String? = "my notes\n") throws {
+  /// With `loses`, apply stops at that operation and nothing is linked.
+  init(writerHad: String? = "my notes\n", loses: String? = nil) throws {
     world = try CommlineWorld(linked: true)
     remover = Remover(world.fixture)
     let home = world.fixture.home
     writerFile = home.appendingPathComponent("work/writer/CLAUDE.local.md")
     readerFile = home.appendingPathComponent("work/reader/CLAUDE.local.md")
     if let writerHad { try world.fixture.write(writerHad, to: writerFile, mode: 0o644) }
-    _ = try world.apply()
+    world.store.loses = loses
+    if loses == nil {
+      _ = try world.apply()
+    } else {
+      #expect(throws: ApplyIncomplete.self) { try world.apply() }
+      return
+    }
     for id in ["p1", "p2"] {
       try world.fixture.write(
         "instructions\n",
@@ -228,7 +235,11 @@ struct SetupUndoTests {
     #expect(done.liveGrants == 1, "and their grant")
     #expect(done.world.store.rules.count == 1, "and their rule")
     #expect(!done.remover.calls.contains("uninstall"), "they use the programs")
-    #expect(outcome != .undone(kept: []), "which is said")
+    guard case .undone(let kept) = outcome else {
+      Issue.record("done, with the programs kept: \(outcome)")
+      return
+    }
+    #expect(!kept.isEmpty, "which is said")
   }
 
   @Test func test_aHookOrBinding_keepsThePrograms() throws {
@@ -245,6 +256,78 @@ struct SetupUndoTests {
       return
     }
     #expect(kept.contains { $0.contains(".claude/settings.json") }, "named: \(kept)")
+  }
+
+  @Test func test_whileSomethingIsKept_theRecordStays_andALaterRunFinishes() throws {
+    let done = try Done()
+    done.remover.keeps = ["writer"]
+    _ = try done.undo()
+    #expect(done.records.filter { $0.hasSuffix(".undone-1.jsonl") }.isEmpty, "not put away")
+
+    done.remover.keeps = []
+    let outcome = try done.undo()
+
+    #expect(outcome == .undone(kept: []), "the rest is taken back: \(outcome)")
+    #expect(done.world.enabled == [], "both agents are disabled now")
+  }
+
+  @Test func test_aDryRun_ofOnlyKeptThings_putsNoRecordAway() throws {
+    let done = try Done()
+    let edited = (done.text(done.writerFile) ?? "").replacingOccurrences(
+      of: "## Mail", with: "## My mail")
+    try done.world.fixture.write(edited, to: done.writerFile)
+    _ = try done.undo()
+    let records = done.records.sorted()
+    done.prompt.isInteractive = false
+
+    _ = try done.undo(dryRun: true)
+    _ = try done.undo()
+
+    #expect(done.records.sorted() == records, "nothing is asked, so nothing is put away")
+  }
+
+  @Test func test_withoutTheService_theAgentsAreNamed_andTheRecordStays() throws {
+    let done = try Done()
+    try FileManager.default.removeItem(at: done.world.fixture.layout.manifestURL)
+
+    let outcome = try done.undo()
+
+    guard case .undone(let kept) = outcome else {
+      Issue.record("something is kept: \(outcome)")
+      return
+    }
+    #expect(kept.contains { $0.contains("writer") }, "the agents are named: \(kept)")
+    #expect(done.records.filter { $0.hasSuffix(".undone-1.jsonl") }.isEmpty, "not put away")
+  }
+
+  @Test func test_anEditedCommandFile_isKept() throws {
+    let done = try Done()
+    let edited = (done.text(done.commandFile) ?? "") + "my own line\n"
+    try done.world.fixture.write(edited, to: done.commandFile)
+
+    _ = try done.undo()
+
+    #expect(done.text(done.commandFile) == edited, "the edit of the person stays")
+  }
+
+  @Test func test_whatAStoppedRunLeft_isNamedByItsPrincipalOnTheScreen() throws {
+    let done = try Done(loses: "credential.issue")
+
+    _ = try done.undo()
+
+    let screen = try #require(done.prompt.asked.first)
+    #expect(screen.contains("p1"), "the person sees which principal goes: \(screen)")
+  }
+
+  @Test func test_anAgentTheRunNeverAdded_keepsThePrograms_alsoBeforeAnyMailStep() throws {
+    let done = try Done(loses: "credential.issue")
+    try done.world.fixture.write(
+      #"{"version":1,"families":{},"agents":{"stranger":{}}}"#,
+      to: done.world.fixture.home.appendingPathComponent(".config/agent-mail/agents_settings.json"))
+
+    _ = try done.undo()
+
+    #expect(!done.remover.calls.contains("uninstall"), "someone else uses them")
   }
 
   @Test func test_aSecondUndo_hasNothingToDo() throws {
