@@ -50,6 +50,8 @@ public final class LinkJournal {
   public private(set) var state = State()
   public let url: URL
   private let descriptor: Int32
+  /// Set for a reader that must leave the file as it is.
+  private var readOnly = false
 
   private init(url: URL, descriptor: Int32) {
     self.url = url
@@ -100,6 +102,18 @@ public final class LinkJournal {
     return try open(planSHA256: planSHA256, home: home, kind: kind).state
   }
 
+  /// What the record says, without a lock and without writing a byte: for `setup doctor`.
+  static func snapshot(planSHA256: String, home: URL, kind: String = "link") throws -> State {
+    let url = url(planSHA256, home: home, kind: kind)
+    guard FileManager.default.fileExists(atPath: url.path) else { return State() }
+    let descriptor = Darwin.open(url.path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC)
+    guard descriptor >= 0 else { throw ApplyJournal.Failure.unwritable(Self.reason()) }
+    let journal = LinkJournal(url: url, descriptor: descriptor)
+    journal.readOnly = true
+    try journal.load(planSHA256: planSHA256)
+    return journal.state
+  }
+
   /// Written down, and on disk, before the file is touched.
   public func intend(_ intent: Intent) throws {
     try append([
@@ -129,13 +143,14 @@ public final class LinkJournal {
     }
     // A line without its end was cut by a crash: the write it spoke of did not begin.
     let whole = data.lastIndex(of: UInt8(ascii: "\n")).map { data[...$0] } ?? Data()
-    if whole.count < data.count {
+    if whole.count < data.count, !readOnly {
       guard ftruncate(descriptor, off_t(whole.count)) == 0 else {
         throw ApplyJournal.Failure.unwritable(Self.reason())
       }
     }
     let lines = whole.split(separator: UInt8(ascii: "\n"))
     guard !lines.isEmpty else {
+      guard !readOnly else { return }
       try append(["event": "begin", "plan_sha256": planSHA256])
       return
     }

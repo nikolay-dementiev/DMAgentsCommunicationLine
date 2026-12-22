@@ -56,9 +56,9 @@ struct DoctorRecords {
     let copy = record.deletingPathExtension().appendingPathExtension("plan.json")
     let saved = try SavedPlan(try Data(contentsOf: copy))
     let answers = try SetupAnswers.parse(saved.answers)
-    let applied = try ApplyJournal.read(planSHA256: saved.sha256, home: home)
-    let link = try LinkJournal.read(planSHA256: saved.sha256, home: home)
-    let hooks = try LinkJournal.read(planSHA256: saved.sha256, home: home, kind: "hook")
+    let applied = try ApplyJournal.snapshot(planSHA256: saved.sha256, home: home)
+    let link = try LinkJournal.snapshot(planSHA256: saved.sha256, home: home)
+    let hooks = try LinkJournal.snapshot(planSHA256: saved.sha256, home: home, kind: "hook")
     let onFile = Set(MailboxSeats(answers).boxes.flatMap(\.seats).map(\.agent.name))
     return answers.groups.flatMap { group in
       group.agents.map { agent in

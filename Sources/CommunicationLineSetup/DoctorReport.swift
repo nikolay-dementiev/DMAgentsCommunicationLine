@@ -50,9 +50,13 @@ public struct DoctorReport: Equatable, Sendable {
   /// Said above the checks, such as that nothing was set up by `setup`.
   public let notes: [String]
 
-  public init(checks: [DoctorCheck], notes: [String] = []) {
+  /// A round trip sent test messages, so "nothing was changed" would not be true.
+  public let sent: Bool
+
+  public init(checks: [DoctorCheck], notes: [String] = [], sent: Bool = false) {
     self.checks = checks
     self.notes = notes
+    self.sent = sent
   }
 
   public var problems: Int { checks.filter { $0.state == .problem }.count }
@@ -102,7 +106,11 @@ public struct DoctorReport: Equatable, Sendable {
     if !skipped.isEmpty {
       found += ", \(skipped.count) thing\(skipped.count == 1 ? "" : "s") not checked"
     }
-    lines += ["", found + ". Nothing was changed."]
+    lines += [
+      "",
+      found
+        + (sent ? ". Test messages were sent and acknowledged." : ". Nothing was changed."),
+    ]
     return lines
   }
 }

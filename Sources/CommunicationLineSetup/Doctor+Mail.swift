@@ -63,7 +63,7 @@ extension Doctor {
           .problem(
             "agent.mail_settings", name, reasons.joined(separator: "; "), fix: "mail-status"))
       } else {
-        checks.append(.ok("agent.mail_settings", name, "mail settings"))
+        checks.append(entry(agent))
       }
     case .failure(let why):
       checks.append(.problem("agent.mail_settings", name, why.description, fix: "mail-status"))
@@ -73,6 +73,41 @@ extension Doctor {
     }
     if agent.onFile { checks.append(mailbox(agent)) }
     return checks
+  }
+
+  /// The entry has to be the one the plan gave: a healthy one that points elsewhere gets mail
+  /// that nobody sends to.
+  private func entry(_ agent: DoctorRecords.Agent) -> DoctorCheck {
+    let name = agent.name
+    let path = settingsFolder(agent) + "/agents_settings.json"
+    let apply = "commline setup apply --plan \(agent.plan)"
+    let document: [String: Any]?
+    do {
+      document = JSONSpans.value(try files.contents(of: path, limit: 8 << 20)) as? [String: Any]
+    } catch {
+      return .problem(
+        "agent.mail_settings", name, "\(path) cannot be read: \(error)", fix: "mail-status")
+    }
+    guard let found = (document?["agents"] as? [String: Any])?[name] as? [String: Any] else {
+      return .problem("agent.mail_settings", name, "not in the mail settings", fix: apply)
+    }
+    let words =
+      agent.steps.first { $0.arguments.starts(with: ["add-agent", name]) }?.arguments ?? []
+    var same = found["family"] as? String == agent.group
+    if agent.onFile {
+      let file = found["file"] as? [String: Any]
+      same =
+        same && file?["mailbox"] as? String == ApplyStoreSteps.option("--mailbox", words)
+        && file?["role"] as? String == ApplyStoreSteps.option("--role", words)
+    } else {
+      let commline = found["commline"] as? [String: Any]
+      same = same && commline?["principal_id"] as? String == agent.principal
+    }
+    return same
+      ? .ok("agent.mail_settings", name, "mail settings")
+      : .problem(
+        "agent.mail_settings", name, "the mail settings now point elsewhere than the plan did",
+        fix: "mail-status")
   }
 
   private func mailbox(_ agent: DoctorRecords.Agent) -> DoctorCheck {
@@ -216,15 +251,11 @@ extension Doctor {
             fix: link)
         ]
       }
-      let answer = try programs.output(
-        of: mailProgram("mail-hook"),
-        [
-          "check", "--config", WakeBindings.url(home: home).path, "--client", client.rawValue,
-          "--folder", folder,
-        ])
-      guard answer.status == 0 else {
+      // `mail-hook check` is not run: it writes into the agent's state folder.
+      guard files.kind(of: mailProgram("mail-hook")) == .file else {
         return checks + [
-          .problem("agent.hook", name, "mail-hook cannot count its mail", fix: link)
+          .problem(
+            "agent.hook", name, "mail-hook is not there", fix: "commline install --mail-only")
         ]
       }
       checks.append(.ok("agent.hook", name, "hook"))

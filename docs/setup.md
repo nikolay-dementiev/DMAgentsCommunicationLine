@@ -311,11 +311,12 @@ both.
 | `agent.files` | the instruction and command files, as `agent check` sees them |
 | `agent.rights` | the grants and send rules of the plan are held |
 | `agent.reach` | whether a session is listening now; a fact, not a problem |
-| `agent.mail_settings` | `mail-status` lists the agent and reports nothing wrong with it |
+| `agent.mail_settings` | `mail-status` lists the agent, reports nothing wrong, and its entry is the one the plan gave |
+| `agent.delivery` | `not_checked` for an agent that has neither a mail section nor a hook |
 | `agent.mailbox` | the mailbox file is there, yours to write and nobody else's |
 | `agent.instructions` | the mail section is in the instruction file once and unchanged |
 | `instructions.unknown_marker` | no mail section that no record knows is in the files a client reads |
-| `agent.hook` | the hook is not turned off or managed, the folder is bound, the entries are there and `mail-hook check` answers |
+| `agent.hook` | the hook is not turned off or managed, the folder is bound, the entries and `mail-hook` are there; `mail-hook check` is not run, because it writes into the agent's state folder |
 | `hook.trust` | always `not_checked` for Codex: open Codex and type `/hooks` |
 | `agent.recent_error` | no failure in the agent's event logs in the last day |
 | `agent.round_trip` | with `--round-trip`: a test message arrived |

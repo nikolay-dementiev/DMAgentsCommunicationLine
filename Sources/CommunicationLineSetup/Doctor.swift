@@ -50,7 +50,9 @@ public struct Doctor {
     }
     guard !records.agents.isEmpty else {
       return DoctorReport(
-        checks: checks, notes: ["Nothing was set up by `commline setup` on this Mac."])
+        checks: checks,
+        notes: records.unreadable.isEmpty
+          ? ["Nothing was set up by `commline setup` on this Mac."] : [])
     }
     checks += installed(records.agents)
     let commline = records.agents.filter { !$0.onFile }
@@ -62,6 +64,12 @@ public struct Doctor {
       checks += instructions(agent)
       checks += hook(agent)
       checks.append(recentError(agent))
+      if agent.answers.instructionFile == nil, !agent.answers.hook {
+        checks.append(
+          .notChecked(
+            "agent.delivery", agent.name,
+            "whether it looks for mail: setup gave it no mail section and no hook"))
+      }
     }
     checks += unknownMarkers(records.agents)
     return DoctorReport(checks: checks)

@@ -18,7 +18,9 @@ extension SystemHostCommands {
         let sent = try doctor.roundTrip(
           prompt: Person(isInteractive: interactive, answer: askPerson),
           clean: { Renderer.escaped($0) })
-        checked = DoctorReport(checks: checked.checks + sent, notes: checked.notes)
+        checked = DoctorReport(
+          checks: checked.checks + sent, notes: checked.notes,
+          sent: sent.contains { $0.state != .notChecked })
       }
       return checked
     }
@@ -51,7 +53,11 @@ struct CapturedPrograms: DoctorPrograms {
     process.standardOutput = pipe
     process.standardError = FileHandle.nullDevice
     try process.run()
-    let watchdog = DispatchWorkItem { if process.isRunning { process.terminate() } }
+    let watchdog = DispatchWorkItem {
+      guard process.isRunning else { return }
+      // A program that does not heed the polite signal must not keep the doctor waiting.
+      kill(process.processIdentifier, SIGKILL)
+    }
     DispatchQueue.global().asyncAfter(deadline: .now() + Self.limit, execute: watchdog)
     defer { watchdog.cancel() }
     let data = try pipe.fileHandleForReading.readToEnd() ?? Data()
