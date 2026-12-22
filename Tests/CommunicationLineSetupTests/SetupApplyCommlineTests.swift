@@ -167,7 +167,10 @@ struct CommlineWorld {
 
   /// With `running`, commline is installed and its service runs when the plan is made.
   /// With `linked`, both agents name an instruction file under `work/` in the home.
-  init(running: Bool = false, linked: Bool = false) throws {
+  /// With `onFile`, the agents use a mailbox file of their own instead of commline.
+  init(
+    running: Bool = false, linked: Bool = false, onFile: Bool = false, sends: Bool = false
+  ) throws {
     fixture = try SetupFixture()
     runner = ApplyFakeRunner(fixture)
     if running {
@@ -185,10 +188,19 @@ struct CommlineWorld {
       linked ? #","instruction_file":""# + home + "/work/\(name)/CLAUDE.local.md\"" : ""
     }
     let data = Data(
-      (#"{"version":1,"channel":"commline","groups":[{"name":"demo","agents":["#
+      (#"{"version":1,"channel":"#
+        + (onFile ? #""file","mailbox_folder":""# + home + #"/boxes""# : #""commline""#)
+        + #","groups":[{"name":"demo","agents":["#
         + #"{"name":"writer","client":"claude-code","folder":"/tmp/p""# + file("writer") + "},"
-        + #"{"name":"reader","client":"claude-code","folder":"/tmp/p""# + file("reader") + "}]}],"
-        + #""reads":[{"reader":"reader","agent":"writer"}]}"#).utf8)
+        + #"{"name":"reader","client":"claude-code","folder":"/tmp/p""# + file("reader") + "}]}"
+        + (sends
+          ? #",{"name":"other","agents":[{"name":"helper","client":"codex","folder":"/tmp/r"}]}]"#
+          : "]")
+        + (onFile
+          ? "}"
+          : #","reads":[{"reader":"reader","agent":"writer"}]"#
+            + (sends ? #","sends_across":[{"from_group":"demo","to_group":"other"}]}"# : "}")))
+        .utf8)
     let plan = try SetupPlanner(home: fixture.home, discovery: Self.discover(fixture))
       .plan(
         SetupAnswers.parse(data), data: data, existing: ExistingAccess(), planPath: "/tmp/plan.json"
