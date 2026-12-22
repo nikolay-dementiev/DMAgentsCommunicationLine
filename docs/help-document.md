@@ -75,6 +75,7 @@ Without `--json` the help is the text of [cli.md](cli.md), unchanged.
 | `owner recover` | [host commands](json.md#host-commands) |
 | `setup discover` | [the discover document](setup.md#the-discover-document-version-1) |
 | `setup apply` | [the apply document](setup.md#the-apply-document-version-1) |
+| `setup link` | [the link document](setup.md#the-link-document-version-1) |
 | `setup plan` | [the plan document](setup.md#the-plan-document-version-1) |
 | `agent add` | [host commands](json.md#host-commands) |
 | `agent check` | [the agent check document](agents.md#the-agent-check-document) |

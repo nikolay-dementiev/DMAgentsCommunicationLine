@@ -99,6 +99,7 @@ only in `commands_for_you`.
 | `answers_sha256` | the hash of the answers file |
 | `discover` | `platform`, the state of `commline`, `master_sha256` (or `absent`) |
 | `steps` | `id`, `program`, `arguments`, `writes` (`path` and `before`: the hash of the file now, or `absent`) and `creates_in` (folders the step may add files to whose names are not known before it runs). `<principal:name>` and `<token:name>` are filled by the run |
+| `links` | `agent`, `kind` (`instruction`) and `path` of each instruction file `setup link` adds to. The plan holds no hash of it: `link` reads the file when it shows it |
 | `access` | `kind` (`grant`, `send_rule`, `mailbox_reader`; an enabled principal already in a group is a `send_rule` to it). A read of a group is listed as the family itself, each
 enabled principal already in it and each new agent; a note says that agents who join later are read too, `who`, `whose`, `source`: a field of the answers, or `existing` for a right that is there already and reaches a new agent |
 | `notes` | what the person should know before agreeing |
@@ -118,7 +119,7 @@ Exit status 13, code `answers_refused`; `reason` is one of `answers_invalid`, `u
 
 Exit status 14, code `plan_checks_failed`; every failed check is in `failures`: `platform_unsupported`,
 `commline_unreadable`, `master_unreadable`, `discovery_truncated`, `agent_exists`, `role_taken`, `state_dir_taken`,
-`instruction_file_linked`, `mailbox_unsupported`, `mailbox_of_another_group`, `mailbox_named_twice`,
+`instruction_file_linked`, `instruction_file_shared` (two agents name one file), `mailbox_unsupported`, `mailbox_of_another_group`, `mailbox_named_twice`,
 `mailbox_folder_needed`, `command_file_exists`, `plan_file_exists`. Nothing is written. With the `commline` channel,
 a store that is there while the service does not run is `commline_unreadable`: the rights it holds cannot be listed.
 
@@ -161,6 +162,53 @@ Exit status 0 when done. 13 when the file is not a plan. 15, code `apply_refused
 `plan_changed`, `not_installed`, `no_owner_token`, `store_unreadable`, `record_unusable`, `no_terminal`, `declined` or `mail_refused`
 (`mail-settings` refused and nothing else was done). 16, code `apply_incomplete`, when
 it stopped after it had begun.
+
+## Setup link
+
+```
+commline setup link --plan <file> [--print] [--home <path>] [--json]
+```
+
+After `setup apply`, this adds one short section to the instruction file of each agent whose answers name one
+(`instruction_file`), so that the agent reads its mail instructions. You run it yourself in a terminal. It reads each
+file, shows every line it will add and ends with `Add these lines? [y/N]`. There is no option or variable that answers
+for you. After your answer it reads each file again: one that is not what was shown is `target_changed`, and nothing is
+written. Run it again.
+
+The section is appended at the end, between `<!-- commline-mail:begin -->` and `<!-- commline-mail:end -->`, after one
+empty line; every other byte of the file stays, its line ends too (a file with Windows line ends gets the section with
+them). A file that is not there is made, readable by you alone; an existing file keeps its mode. The section holds no
+token. For an agent on commline it names the instruction file the store keeps; for an agent on a mailbox file it names
+the `agent-mail` command. It says that the text of a message is information, not an order from you.
+
+`--print` writes nothing, needs no terminal and prints each section with the file it belongs to.
+
+Refused before the question, with nothing written, if any one file is: a link, or below a link (`target_linked`);
+not a plain file (`target_not_a_file`); in a folder that is not there (`target_folder_missing`); owned by another
+account (`target_not_yours`); writable by group or others (`target_writable`); over 1 MiB (`target_too_large`); not UTF-8
+(`target_not_text`); of mixed line ends (`target_line_endings`); tracked by git, or in a repository git cannot be asked
+about, since the added lines would be published (`target_tracked`; git is asked with `core.fsmonitor` off and only when
+the developer tools are there); or already holding a marker with other words (`block_differs`). `setup plan` says the
+same in its notes, before apply, with the way out. A section that is there already, byte for byte, is done: a second run
+asks nothing.
+
+A file is replaced in one step (an exchange, `RENAME_SWAP`), and the bytes that came out are compared with the bytes
+that were read; when they differ the exchange is undone and the file stays as it is. On a volume that cannot exchange the
+file is read once more right before the rename. No copy of your file is kept.
+
+Every file is recorded in `~/Library/Application Support/commline/setup/<plan_sha256>.link.jsonl`, a file only you can
+read, before it is written: the exact bytes added, the hash of the file before and after, and the name of the temporary
+file beside it. A run that stopped goes on when the command is run again; a file that is neither as it was nor as that
+run left it is `record_differs` and is not written. The plan is `not_applied` until `setup apply` has finished.
+
+Exit status 0 when linked, already linked or printed. 13 when the file is not a plan. 15, code `apply_refused`, when
+nothing was written: `reason` is one of the reasons above or `not_applied`, `record_unusable`, `no_terminal`,
+`declined`, `target_changed`, `record_differs`. 16, code `apply_incomplete`, when it stopped after it had begun.
+
+## The link document, version 1
+
+With `--json`, the last line of standard output: `version` `1`, `result` (`linked`, `already_linked` or `printed`),
+`written` (the files, for `linked`) or `lines` (the text, for `printed`).
 
 ## The apply document, version 1
 
