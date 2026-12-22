@@ -16,24 +16,30 @@ enum SetupFailure {
     return failure
   }
 
-  static func plan(_ invalid: PlanInvalid, file: String) -> CommandFailure {
-    applyFailure(.answersRefused, "plan_invalid", invalid.reason, file)
+  /// `command` is the words of the command that failed: `setup apply` or `setup link`.
+  static func plan(_ invalid: PlanInvalid, file: String, command: [String]) -> CommandFailure {
+    applyFailure(.answersRefused, "plan_invalid", invalid.reason, file, command)
   }
 
-  static func refused(_ refusal: ApplyRefused, file: String) -> CommandFailure {
-    applyFailure(.applyRefused, refusal.code, refusal.reason + "; nothing was changed", file)
+  static func refused(_ refusal: ApplyRefused, file: String, command: [String]) -> CommandFailure {
+    applyFailure(
+      .applyRefused, refusal.code, refusal.reason + "; nothing was changed", file, command)
   }
 
-  static func incomplete(_ failure: ApplyIncomplete, file: String) -> CommandFailure {
-    applyFailure(.applyIncomplete, "step_failed", failure.reason, file)
+  static func incomplete(_ failure: ApplyIncomplete, file: String, command: [String])
+    -> CommandFailure
+  {
+    applyFailure(.applyIncomplete, "step_failed", failure.reason, file, command)
   }
 
   private static func applyFailure(
-    _ code: CLIErrorCode, _ reason: String, _ detail: String, _ file: String
+    _ code: CLIErrorCode, _ reason: String, _ detail: String, _ file: String, _ command: [String]
   ) -> CommandFailure {
     let message = "\(file): \(detail)"
     var failure = CommandFailure(
-      code, message, text: ["commline: setup apply: \(reason): \(Renderer.escaped(message))"])
+      code, message,
+      text: ["commline: \(command.joined(separator: " ")): \(reason): \(Renderer.escaped(message))"]
+    )
     failure.fields = ["reason": .string(reason), "file": .string(file)]
     return failure
   }
