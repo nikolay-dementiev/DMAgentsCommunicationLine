@@ -234,6 +234,9 @@ hook runs `mail-hook` in an entry of its own, however it is written, such as one
 that entry, or leave the hook out of the answers). `setup plan` says the same in its notes. A binding that
 `mail-hook` refuses stops the run (`apply_incomplete`) before any client file is touched.
 
+Two plans that share one client file, where the second added nothing to it: undo the second first. Undone in the other
+order, the first plan's entry stays unused until `setup undo` of the first plan is run again.
+
 ## The link document, version 1
 
 With `--json`, the last line of standard output: `version` `1`, `result` (`linked`, `already_linked` or `printed`),
