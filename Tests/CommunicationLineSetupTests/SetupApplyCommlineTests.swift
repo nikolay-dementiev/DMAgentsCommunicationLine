@@ -332,6 +332,21 @@ struct SetupApplyCommlineTests {
     #expect(try String(contentsOf: command, encoding: .utf8) != "principal p1 writes here", "new")
   }
 
+  @Test func test_aCutRun_isNotContinuedBesideAServiceOfAnotherHome() throws {
+    let world = try CommlineWorld()
+    world.store.loses = "credential.issue"
+    #expect(throws: ApplyIncomplete.self) { try world.apply() }
+    world.fixture.launchd.job = LoadedJob(plistPath: "/tmp/other.plist", programPath: "/tmp/other")
+    let calls = world.runner.calls
+    let prompt = ApplyFakePrompt()
+
+    let refused = #expect(throws: ApplyRefused.self) { try world.apply(prompt) }
+
+    #expect(refused?.reason.contains("another home") == true, "\(String(describing: refused))")
+    #expect(prompt.asked.isEmpty, "said before the question")
+    #expect(world.runner.calls == calls, "and nothing is run")
+  }
+
   @Test func test_withoutTheOwnerToken_aRunningServiceRefusesBeforeTheScreen() throws {
     let world = try CommlineWorld()
     world.store.loses = "grant.add"
