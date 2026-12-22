@@ -254,6 +254,20 @@ extension Doctor {
     return checks
   }
 
+  /// Where the bound line has to lead for the hook to reach this agent's mail.
+  private func reach(of agent: DoctorRecords.Agent) -> [String: String] {
+    if let id = agent.principal, !agent.onFile {
+      return HookLink.commlineReach(of: agent.name, principal: id, home: home)
+    }
+    guard
+      let added = agent.steps.first(where: { $0.arguments.starts(with: ["add-agent", agent.name]) })
+    else { return [:] }
+    return [
+      "settings_dir": ApplyStoreSteps.value("--settings-dir", added.arguments),
+      "state_dir": ApplyStoreSteps.value("--state-dir", added.arguments),
+    ]
+  }
+
   func hook(_ agent: DoctorRecords.Agent) -> [DoctorCheck] {
     guard agent.answers.hook, let client = HookSetup.client(agent.answers.client) else { return [] }
     let name = agent.name
@@ -296,6 +310,17 @@ extension Doctor {
               "agent.hook", name, "\(folder) is bound to \($0.name)",
               look: "unbind that folder with mail-hook, then run \(ShellLine.of(link))")
           } ?? .problem("agent.hook", name, "\(folder) is not bound to it", fix: link)
+        ]
+      }
+      let wrong = reach(of: agent).filter { key, wanted in
+        line?.fields[key].map(RealFolder.path) != RealFolder.path(wanted)
+      }.keys.sorted()
+      guard wrong.isEmpty else {
+        return checks + [
+          .problem(
+            "agent.hook", name,
+            "the binding of \(folder) names another \(wrong.joined(separator: ", ")) than set up",
+            look: "unbind that folder with mail-hook, then run \(ShellLine.of(link))")
         ]
       }
       let data = try files.contents(of: path, limit: 1 << 20)

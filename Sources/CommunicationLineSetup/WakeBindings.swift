@@ -10,6 +10,8 @@ struct WakeBindings: Equatable {
     /// The token file of a commline agent or the state folder of a file agent, where the line
     /// says it.
     var reaches: String? = nil
+    /// Every word of the agent of the line, by the name the file gives it.
+    var fields: [String: String] = [:]
 
     /// Two lines are the same binding when client, folder and name are.
     static func == (one: Line, other: Line) -> Bool {
@@ -40,7 +42,8 @@ struct WakeBindings: Equatable {
         }
         return Line(
           client: client, folder: folder, name: name,
-          reaches: (agent?["token_file"] ?? agent?["state_dir"]) as? String)
+          reaches: (agent?["token_file"] ?? agent?["state_dir"]) as? String,
+          fields: agent?.compactMapValues { $0 as? String } ?? [:])
       })
   }
 }
