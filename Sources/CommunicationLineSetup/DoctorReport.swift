@@ -16,13 +16,13 @@ public struct DoctorCheck: Equatable, Sendable {
   public let state: State
   /// What was found, or why it was not looked at.
   public let text: String
-  /// The command that mends a problem; empty when no command does.
-  public let fix: String
+  /// The commands that mend a problem, in the order to run them; empty when none does.
+  public let fix: [String]
   /// Where no command mends it: what to look at, in words or with a command that only shows.
   public let look: String
 
   public init(
-    id: String, subject: String, state: State, text: String, fix: String = "", look: String = ""
+    id: String, subject: String, state: State, text: String, fix: [String] = [], look: String = ""
   ) {
     self.look = look
     self.id = id
@@ -36,12 +36,14 @@ public struct DoctorCheck: Equatable, Sendable {
     .init(id: id, subject: subject, state: .ok, text: text)
   }
 
+  /// `fix` is the words of one command; `then` holds those that follow it.
   static func problem(
-    _ id: String, _ subject: String, _ text: String, fix: [String] = [], look: String = ""
+    _ id: String, _ subject: String, _ text: String, fix: [String] = [], then: [[String]] = [],
+    look: String = ""
   ) -> DoctorCheck {
     .init(
       id: id, subject: subject, state: .problem, text: text,
-      fix: fix.isEmpty ? "" : ShellLine.of(fix), look: look)
+      fix: ([fix] + then).filter { !$0.isEmpty }.map(ShellLine.of), look: look)
   }
 
   /// What is said of it in one piece, as the JSON document holds it.
@@ -78,7 +80,8 @@ public struct DoctorReport: Equatable, Sendable {
         checks.map {
           .object([
             "id": .string($0.id), "subject": .string($0.subject),
-            "state": .string($0.state.rawValue), "text": .string($0.full), "fix": .string($0.fix),
+            "state": .string($0.state.rawValue), "text": .string($0.full),
+            "fix": .array($0.fix.map { .string($0) }),
           ])
         }),
     ])
@@ -102,7 +105,9 @@ public struct DoctorReport: Equatable, Sendable {
         lines.append(head + "\(bad.count) problem\(bad.count == 1 ? "" : "s")")
         for check in bad {
           lines.append("      " + clean(check.text))
-          if !check.fix.isEmpty { lines.append("      To fix: " + clean(check.fix)) }
+          for (index, command) in check.fix.enumerated() {
+            lines.append((index == 0 ? "      To fix: " : "      then:   ") + clean(command))
+          }
           if !check.look.isEmpty { lines.append("      To look at it: " + clean(check.look)) }
         }
       }

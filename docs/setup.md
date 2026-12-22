@@ -321,7 +321,7 @@ both.
 | `agent.recent_error` | no failure in the agent's event logs in the last day |
 | `agent.round_trip` | with `--round-trip`: a test message arrived |
 
-A problem is followed by `To fix:` and a command that mends it, or, where no command does, by `To look at it:`; in the
+A problem is followed by `To fix:` and the commands that mend it, in order, or, where no command does, by `To look at it:`; in the
 JSON document those words are part of `text` and `fix` is empty. A plan that is partly undone, or whose apply did not
 finish, is one problem of `records`, and its agents are not judged one by one. An error in an event log is a fact with
 its time while the agent is fine again, and a problem only while it is degraded. A test message that was sent and not
@@ -339,7 +339,7 @@ or has no terminal.
 ## The doctor document, version 1
 
 With `--json`: `version` `1`, `result` (`ok` or `problems`) and `checks`, each with `id`, `subject`, `state` (`ok`,
-`problem` or `not_checked`), `text` and `fix` (empty when there is nothing to run).
+`problem` or `not_checked`), `text` and `fix`, a list of commands to run in order (empty when none mends it).
 
 ## The apply document, version 1
 

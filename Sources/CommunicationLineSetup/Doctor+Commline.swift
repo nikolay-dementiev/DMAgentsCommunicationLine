@@ -70,6 +70,17 @@ extension Doctor {
     ]
   }
 
+  private func tokenFile(_ id: String) -> String {
+    layout.storeFolder.appendingPathComponent("agents/\(id).token").path
+  }
+
+  /// `credential issue` writes no file that is there, so a dead one is moved aside first.
+  private func newToken(for id: String) -> [[String]] {
+    let file = tokenFile(id)
+    let aside = files.kind(of: file) == .absent ? [] : [["/bin/mv", file, file + ".old"]]
+    return aside + [owner(["credential", "issue", id, "--token-out", file])]
+  }
+
   func onCommline(_ agent: DoctorRecords.Agent, store: Store?) -> [DoctorCheck] {
     let name = agent.name
     let why = "the service could not be asked"
@@ -96,9 +107,10 @@ extension Doctor {
         .problem(
           "agent.principal", name,
           listed == nil ? "the store has no principal \(id)" : "its principal is disabled",
-          look:
-            "a disabled principal cannot be enabled and its name stays taken; set the agent up "
-            + "again under a new name"))
+          fix: listed == nil ? [] : owner(["principal", "enable", id]),
+          // Enabling revives no token, so a new one is issued where the agent reads it.
+          then: listed == nil ? [] : newToken(for: id),
+          look: listed == nil ? "set the agent up under a new name" : ""))
     }
     checks += tokenAndFiles(agent, id: id, serviceAnswers: store != nil)
     checks.append(rights(agent, store: store))
@@ -113,8 +125,10 @@ extension Doctor {
     guard let found = access.access(of: file), files.kind(of: file) == .file else {
       return [
         .problem(
-          "agent.token", name, "its token file is not there: \(file)",
-          look: "no command makes it again; set the agent up under a new name")
+          "agent.token", name,
+          "its token file is not there: \(file). An earlier token of the agent that is still live "
+            + "stays valid",
+          then: newToken(for: id))
       ]
     }
     var info = stat()
@@ -136,15 +150,19 @@ extension Doctor {
       guard Self.text(who["principal_id"]) == id else {
         return [
           .problem(
-            "agent.token", name, "its token is another agent's",
-            look: "the file \(file) was overwritten; set the agent up under a new name")
+            "agent.token", name,
+            "its token is another agent's. An earlier token of this agent that is still live stays "
+              + "valid",
+            then: newToken(for: id))
         ]
       }
     } catch {
       return [
         .problem(
-          "agent.token", name, "the service refuses its token: \(error)",
-          look: "set the agent up under a new name")
+          "agent.token", name,
+          "the service refuses its token: \(error). An earlier token of the agent that is still "
+            + "live stays valid",
+          then: newToken(for: id))
       ]
     }
     var checks: [DoctorCheck] = [.ok("agent.token", name, "token")]
