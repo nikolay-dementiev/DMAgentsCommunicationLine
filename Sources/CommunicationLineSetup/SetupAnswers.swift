@@ -12,6 +12,8 @@ public struct SetupAnswers: Equatable, Sendable {
     public let folder: String
     public let label: String?
     public let instructionFile: String?
+    /// Whether its client gets the hook that tells it of mail when a turn ends.
+    public let hook: Bool
   }
 
   public struct Group: Equatable, Sendable {

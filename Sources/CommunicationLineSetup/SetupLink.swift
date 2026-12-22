@@ -126,7 +126,7 @@ public struct SetupLink {
         else { return nil }
         return (ApplyStoreSteps.value("--name", step.arguments), id)
       }, uniquingKeysWith: { first, _ in first })
-    return try saved.links.map { link in
+    return try saved.links.filter { $0.kind == .instruction }.map { link in
       let group = groups[link.agent] ?? ""
       if onFile.contains(link.agent) {
         let program = MailLayout(home: home).binFolder.appendingPathComponent("agent-mail").path
