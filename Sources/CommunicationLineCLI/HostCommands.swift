@@ -211,6 +211,11 @@ public struct SystemHostCommands: HostCommands {
     return Self.lines(report)
   }
 
+  /// The variables describe the account of the caller, not another home.
+  func moved(_ home: String?) -> Set<ClientID> {
+    home == nil ? ClientID.moved(in: environment) : []
+  }
+
   func discovery(home: String?, projects: [String], mailboxes: [String]) -> DiscoveryReport {
     SetupDiscovery(
       home: layout(for: home).home, userID: userID, launchd: launchd,
