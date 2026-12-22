@@ -9,7 +9,14 @@ private struct Untracked: TrackingProbe {
 }
 
 /// Stands for `mail-settings apply` with remove steps, and for uninstall.
-private final class Remover: UndoRunner {
+final class Remover: UndoRunner {
+  var hook: FakeHook?
+
+  func mailHook(_ arguments: [String]) throws -> Int32 {
+    calls.append("mail-hook")
+    return try hook?.mailHook(arguments) ?? 0
+  }
+
   let fixture: SetupFixture
   private(set) var calls: [String] = []
   private(set) var removed: [String] = []
