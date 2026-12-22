@@ -1,0 +1,121 @@
+import CommunicationLineInstall
+import CommunicationLineWire
+import Foundation
+
+/// The programs undo needs.
+public protocol UndoRunner {
+  /// Runs `mail-settings apply` on the terminal of the person and returns its exit status.
+  func mailSettings(
+    planFile: String, sha256: String, settingsFolder: String, bindings: [String]
+  ) throws -> Int32
+  /// `commline uninstall`, which keeps the store and all mail.
+  func uninstall() throws
+}
+
+/// Takes back what the run of one plan made, and nothing else: what the records of apply and link
+/// name, and only while it is still as they say.
+public struct SetupUndo {
+  public enum Outcome: Equatable, Sendable {
+    case nothing
+    /// `--dry-run`: the screen, and nothing was asked or changed.
+    case planned([String])
+    /// Everything done; `kept` is what was to be taken back and was not.
+    case undone(kept: [String])
+  }
+
+  let home: URL
+  let otherHome: Bool
+  let prompt: any ConsentPrompt
+  let runner: any UndoRunner
+  let writer: any PersonFiles
+  let connect: (String) -> any ServiceConnection
+  let ownerToken: () throws -> String
+  let clean: (String) -> String
+  let files: any FileProbe = DiskFileProbe()
+
+  public init(
+    home: URL, otherHome: Bool = false, prompt: any ConsentPrompt, runner: any UndoRunner,
+    writer: any PersonFiles = PersonFileWriter(),
+    connect: @escaping (String) -> any ServiceConnection,
+    ownerToken: @escaping () throws -> String, clean: @escaping (String) -> String
+  ) {
+    self.home = home.standardizedFileURL
+    self.otherHome = otherHome
+    self.prompt = prompt
+    self.runner = runner
+    self.writer = writer
+    self.connect = connect
+    self.ownerToken = ownerToken
+    self.clean = clean
+  }
+
+  public func run(_ data: Data, dryRun: Bool) throws -> Outcome {
+    let saved = try SavedPlan(data)
+    guard saved.isIntact else { throw PlanInvalid(reason: "does not hash to its name") }
+    let journal = ApplyJournal.url(saved.sha256, home: home)
+    guard FileManager.default.fileExists(atPath: journal.path) else { return .nothing }
+    let work: UndoWork
+    do {
+      work = try UndoWork(self, saved: saved)
+    } catch let refused as ApplyRefused {
+      throw refused
+    } catch {
+      throw ApplyRefused(code: "undo_refused", reason: "\(error)")
+    }
+    let screen = UndoScreen(home: home.path, otherHome: otherHome, clean: clean)
+    let items = work.items
+    if items.isEmpty {
+      try retire(saved)
+      return work.kept.isEmpty ? .nothing : .undone(kept: work.kept)
+    }
+    let question = screen.text(
+      sha256: saved.sha256, will: work.lines(screen), kept: work.kept)
+    if dryRun {
+      return .planned(
+        question.split(separator: "\n", omittingEmptySubsequences: false).dropLast()
+          .map(String.init))
+    }
+    guard prompt.isInteractive else {
+      throw ApplyRefused(code: "no_terminal", reason: "run it yourself in a terminal")
+    }
+    let answer = prompt.ask(question)?.lowercased()
+    guard answer == "y" || answer == "yes" else {
+      throw ApplyRefused(code: "declined", reason: "not confirmed")
+    }
+    // What was shown has to be what is there still.
+    let again = try UndoWork(self, saved: saved)
+    guard again.items == items else {
+      throw ApplyRefused(code: "undo_refused", reason: "changed while you read the question")
+    }
+    let kept: [String]
+    do {
+      kept = try UndoExecution(self, saved: saved, work: again).run()
+      try retire(saved)
+    } catch let stopped as ApplyIncomplete {
+      throw stopped
+    } catch {
+      throw ApplyIncomplete(reason: "\(clean("\(error)")); run it again to go on")
+    }
+    return .undone(kept: kept)
+  }
+
+  /// The records of a plan that is taken back are kept under another name, so that the plan can
+  /// be applied again.
+  private func retire(_ saved: SavedPlan) throws {
+    let base = ApplyJournal.url(saved.sha256, home: home).deletingLastPathComponent()
+    var number = 1
+    while FileManager.default.fileExists(
+      atPath: base.appendingPathComponent("\(saved.sha256).undone-\(number).jsonl").path)
+    {
+      number += 1
+    }
+    try FileManager.default.moveItem(
+      at: ApplyJournal.url(saved.sha256, home: home),
+      to: base.appendingPathComponent("\(saved.sha256).undone-\(number).jsonl"))
+    let link = LinkJournal.url(saved.sha256, home: home)
+    if FileManager.default.fileExists(atPath: link.path) {
+      try FileManager.default.moveItem(
+        at: link, to: base.appendingPathComponent("\(saved.sha256).link-undone-\(number).jsonl"))
+    }
+  }
+}

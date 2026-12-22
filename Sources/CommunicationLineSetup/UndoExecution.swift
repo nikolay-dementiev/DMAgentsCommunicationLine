@@ -1,0 +1,147 @@
+import CommunicationLineInstall
+import CommunicationLineWire
+import Foundation
+
+/// Does what the person agreed to. Each thing is looked at again before it is touched, so a run
+/// that was cut off can be run again: what is gone already is done.
+struct UndoExecution {
+  private let undo: SetupUndo
+  private let saved: SavedPlan
+  private let work: UndoWork
+
+  init(_ undo: SetupUndo, saved: SavedPlan, work: UndoWork) {
+    self.undo = undo
+    self.saved = saved
+    self.work = work
+  }
+
+  /// What was to be taken back and was not.
+  func run() throws -> [String] {
+    var kept = work.kept
+    try blocks(&kept)
+    let still = try mail(&kept)
+    try store(sparing: still, &kept)
+    try files(sparing: still, &kept)
+    if work.items.contains(.uninstall) {
+      if still.isEmpty {
+        try undo.runner.uninstall()
+      } else {
+        kept.append("the commline programs (an agent is still in the mail settings)")
+      }
+    }
+    return kept
+  }
+
+  private func blocks(_ kept: inout [String]) throws {
+    let intents = work.items.compactMap { item in
+      if case .block(let intent, _) = item { intent } else { nil }
+    }
+    let journal = try LinkJournal.open(planSHA256: saved.sha256, home: undo.home, kind: "undo")
+    // A run that was cut off may have left the old bytes beside a file.
+    try Temporaries.remove(journal.state, clean: undo.clean)
+    for intent in intents {
+      let path = intent.path
+      let current = try undo.files.contents(of: path, limit: LinkTarget.limit)
+      switch BlockRemoval.of(current, intent: intent) {
+      case .nothing: continue
+      case .keep: kept.append("\(undo.clean(path)) (the mail section in it was edited)")
+      case .delete:
+        guard unlink(path) == 0 || errno == ENOENT else {
+          throw ApplyIncomplete(reason: "\(undo.clean(path)) cannot be deleted")
+        }
+      case .replace(let rest):
+        let temporary = ".commline-link-\(UUID().uuidString.prefix(8)).tmp"
+        try journal.intend(
+          .init(
+            path: path, agent: intent.agent, added: Data(), before: PlanSteps.hex(current),
+            after: PlanSteps.hex(rest), temporary: temporary))
+        do {
+          try undo.writer.write(rest, to: path, over: current, temporary: temporary)
+          try journal.done(path)
+        } catch PersonFileWriter.Failure.changed {
+          kept.append("\(undo.clean(path)) (it changed while it was written)")
+        }
+      }
+    }
+  }
+
+  /// Returns the agents that are still in the mail settings.
+  private func mail(_ kept: inout [String]) throws -> Set<String> {
+    let removals = work.items.compactMap { item in
+      if case .mail(let name, let arguments) = item { (name, arguments) } else { nil }
+    }
+    guard !removals.isEmpty, let folder = work.settingsFolder else { return [] }
+    let master = folder + "/agents_settings.json"
+    let steps = removals.map { name, arguments -> [String: Any] in
+      [
+        "program": "mail-settings", "arguments": arguments,
+        "writes": [
+          ["path": master, "before": "absent"],
+          ["path": "\(folder)/agents_settings_\(name).sh", "before": "absent"],
+        ],
+      ]
+    }
+    let data = try JSONSerialization.data(
+      withJSONObject: ["version": 1, "steps": steps], options: [.sortedKeys])
+    let file = ApplyJournal.url(saved.sha256, home: undo.home).deletingPathExtension()
+      .appendingPathExtension("undo.plan.json")
+    try PrivateCopy.write(data, to: file, clean: undo.clean)
+    let status = try undo.runner.mailSettings(
+      planFile: file.path, sha256: PlanSteps.hex(data), settingsFolder: folder, bindings: [])
+    guard status == 0 else {
+      throw ApplyIncomplete(
+        reason: "mail-settings ended with status \(status); run it again to go on")
+    }
+    let present = try MasterAgents.names(in: folder, files: undo.files)
+    let still = Set(removals.map(\.0)).intersection(present)
+    for name in still.sorted() {
+      kept.append(
+        "\(undo.clean(name)) stays in the mail settings; see: mail-settings remove-agent "
+          + undo.clean(name))
+    }
+    return still
+  }
+
+  private func store(sparing: Set<String>, _ kept: inout [String]) throws {
+    let touches = work.items.contains { item in
+      switch item {
+      case .grant, .rule, .principal: true
+      default: false
+      }
+    }
+    guard touches else { return }
+    let store = ApplyStoreSteps(
+      layout: HostLayout(home: undo.home), connect: undo.connect, token: try undo.ownerToken())
+    for item in work.items {
+      switch item {
+      case .grant(let id, let reader, _):
+        if !sparing.contains(reader) { try store.revoke(id) }
+      case .rule(let from, let to): try store.removeRule(from: from, to: to)
+      case .principal(let id, let name):
+        if !sparing.contains(name) { try store.disable(id) }
+      default: continue
+      }
+    }
+  }
+
+  private func files(sparing: Set<String>, _ kept: inout [String]) throws {
+    for item in work.items {
+      let path: String
+      switch item {
+      case .commandFile(let file, let name, _):
+        if sparing.contains(name) { continue }
+        path = file
+      case .mailbox(let file):
+        if undo.files.kind(of: file) == .file, !UndoWork.isEmpty(file) {
+          kept.append("\(undo.clean(file)) (it holds mail)")
+          continue
+        }
+        path = file
+      default: continue
+      }
+      guard unlink(path) == 0 || errno == ENOENT else {
+        throw ApplyIncomplete(reason: "\(undo.clean(path)) cannot be deleted")
+      }
+    }
+  }
+}
