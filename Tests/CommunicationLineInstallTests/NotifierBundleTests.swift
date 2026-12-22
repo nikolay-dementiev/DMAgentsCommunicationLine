@@ -161,6 +161,22 @@ struct NotifierBundleTests {
       bareReport.left.contains { $0.hasSuffix("/commline.app.old") }, "named: \(bareReport.left)")
   }
 
+  @Test func test_installKeepsAFileItDidNotDrawInTheIconsetFolder() throws {
+    let rig = try Rig()
+    _ = try rig.world.installer.installMailPrograms()
+    let theirs = rig.folder.appendingPathComponent("commline.iconset/notes.txt")
+    try rig.world.write("mine", to: theirs)
+
+    let report = try rig.world.installer.installMailPrograms()
+
+    #expect(try Data(contentsOf: theirs) == Data("mine".utf8), "the file stays")
+    guard case .notInstalled(let reason) = report.notifier else {
+      Issue.record("said installed: \(report.notifier)")
+      return
+    }
+    #expect(reason.contains("commline.iconset"), "names the folder: \(reason)")
+  }
+
   @Test func test_uninstallRemovesAHalfDrawnIconsetOfItsOwn() throws {
     let rig = try Rig()
     rig.tools.failing = "iconutil"
@@ -176,7 +192,14 @@ struct NotifierBundleTests {
     let rig = try Rig()
     _ = try rig.world.installer.installMailPrograms()
     let exchange = rig.folder.appendingPathComponent("exchange", isDirectory: true)
-    for name in ["A.request.json", "A.result.json", "settings.json", "window.json", "note.txt"] {
+    let id = UUID().uuidString
+    let ours = [
+      "\(id).request.json", "\(id).result.json", "\(id).request.json.claimed", ".\(id).new",
+      "settings.json", "window.json",
+    ]
+    // The endings are those of the exchange; the names are not.
+    let theirs = ["notes.new", "note.txt", "plan.request.json", "tax.result.json", "x.claimed"]
+    for name in ours + theirs {
       try rig.world.write("x", to: exchange.appendingPathComponent(name))
     }
 
@@ -184,7 +207,9 @@ struct NotifierBundleTests {
 
     #expect(!FileManager.default.fileExists(atPath: rig.app.path), "the bundle is gone")
     let left = try FileManager.default.contentsOfDirectory(atPath: exchange.path)
-    #expect(left == ["note.txt"], "only a file this product did not write stays")
-    #expect(report.left == [exchange.appendingPathComponent("note.txt").path], "and is named")
+    #expect(left.sorted() == theirs.sorted(), "only files this product did not write stay")
+    #expect(
+      report.left == theirs.sorted().map { exchange.appendingPathComponent($0).path },
+      "and are named: \(report.left)")
   }
 }
