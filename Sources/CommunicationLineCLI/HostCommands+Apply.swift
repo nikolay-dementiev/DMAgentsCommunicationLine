@@ -27,7 +27,7 @@ public enum ForegroundProgram {
   }
 }
 
-private struct Person: ConsentPrompt {
+struct Person: ConsentPrompt {
   let isInteractive: Bool
   let answer: @Sendable (String) -> String?
 
@@ -56,7 +56,7 @@ private struct Programs: ApplyRunner {
 }
 
 extension SystemHostCommands {
-  private static let planLimit = 1 << 20
+  static let planLimit = 1 << 20
 
   private func read(_ token: (String) throws -> String, _ path: String) throws -> String {
     do {

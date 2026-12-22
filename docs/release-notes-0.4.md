@@ -22,6 +22,9 @@ last release.
   `mail-settings apply`, which asks once more. A run that stopped goes on when the command is run again. A plan for
   commline also installs the service, makes the agents, grants and send rules, and puts them into the mail settings. New exit statuses 15
   (`apply_refused`) and 16 (`apply_incomplete`). See [setup](setup.md#setup-apply).
+- **`commline setup link --plan <file>`** adds one short mail section to the instruction file of each agent that names
+  one, after the plan was applied: it shows every line, asks once in your terminal and writes nothing else. `--print`
+  writes nothing and prints what to paste. See [setup](setup.md#setup-link).
 - **`mail-settings init`, `add-agent` and `remove-agent`** make the settings file and put agents into it, so no
   JSON is written by hand. `add-agent` looks before it writes; `remove-agent` does not remove an agent whose mail
   waits, and leaves its files. See [the switch kit](agent-mail/kit.md#mail-settings-init).

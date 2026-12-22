@@ -20,6 +20,8 @@ public struct SavedPlan: Sendable {
   /// The `plan_sha256` the file names.
   public private(set) var sha256 = ""
   public private(set) var steps: [Step] = []
+  /// The files `setup link` adds to.
+  public private(set) var links: [SetupPlan.Link] = []
   /// True when the file hashes to the `plan_sha256` it names, so that it is the plan of that name.
   public private(set) var isIntact = false
   private let data: Data
@@ -38,6 +40,7 @@ public struct SavedPlan: Sendable {
     answers = Data(text.utf8)
     self.data = data
     steps = try Self.steps(document)
+    links = try Self.links(document)
     sha256 = named
     commline = (document["discover"] as? [String: Any])?["commline"] as? String ?? ""
     for line in document["access"] as? [[String: Any]] ?? []
@@ -58,11 +61,18 @@ public struct SavedPlan: Sendable {
     let made = (try? Self.object(WireCoding.encode(rebuilt.jsonValue))) ?? [:]
     // Without the file hashes, what follows from them is left out too: the hash of the master and
     // of the plan itself. The caller then holds the files against the journal.
-    let ignored: Set<String> =
-      fileHashes ? ["commands_for_you"] : ["commands_for_you", "plan_sha256", "discover"]
+    // The hash of the plan covers the notes on instruction files, which are not compared; a file
+    // that hashes to its name is not held to it a second time.
+    var ignored: Set<String> = ["commands_for_you"]
+    if isIntact { ignored.insert("plan_sha256") }
+    if !fileHashes { ignored.formUnion(["plan_sha256", "discover"]) }
     return Set(saved.keys).union(made.keys).subtracting(ignored).filter { key in
       var one = saved[key]
       var other = made[key]
+      if key == "notes" {
+        one = Self.withoutLinkNotes(one)
+        other = Self.withoutLinkNotes(other)
+      }
       if !fileHashes, key == "steps" {
         one = Self.withoutHashes(one)
         other = Self.withoutHashes(other)
@@ -72,11 +82,27 @@ public struct SavedPlan: Sendable {
     }.sorted()
   }
 
+  private static func withoutLinkNotes(_ notes: Any?) -> Any? {
+    (notes as? [String])?.filter { !$0.hasPrefix(SetupPlanner.linkNote) } ?? notes
+  }
+
   private static func withoutHashes(_ steps: Any?) -> Any? {
     (steps as? [[String: Any]])?.map { step in
       var step = step
       step["writes"] = (step["writes"] as? [[String: Any]])?.compactMap { $0["path"] }
       return step
+    }
+  }
+
+  private static func links(_ document: [String: Any]) throws -> [SetupPlan.Link] {
+    guard let list = document["links"] as? [[String: Any]] else {
+      throw PlanInvalid(reason: "has no links")
+    }
+    return try list.map { link in
+      guard let agent = link["agent"] as? String, let path = link["path"] as? String,
+        let kind = (link["kind"] as? String).flatMap(SetupPlan.Link.Kind.init)
+      else { throw PlanInvalid(reason: "has a link that cannot be read") }
+      return SetupPlan.Link(agent: agent, kind: kind, path: path)
     }
   }
 

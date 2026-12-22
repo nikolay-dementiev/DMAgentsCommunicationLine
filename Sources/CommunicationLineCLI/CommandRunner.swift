@@ -191,6 +191,15 @@ public struct CommandRunner {
             try tokenReader.read(tokenFile: invocation.single("token-file") ?? path)
           }, asJSON: asJSON)
       }
+    case ["setup", "link"]:
+      try check(invocation, positionals: [])
+      let plan = try CommandCatalog.required(invocation, "plan")
+      let printOnly = invocation.flags.contains("print")
+      let asJSON = invocation.flags.contains("json")
+      lines = {
+        try host.link(
+          home: invocation.single("home"), planFile: plan, printOnly: printOnly, asJSON: asJSON)
+      }
     case ["owner", "recover"]:
       try check(invocation, positionals: [])
       let asJSON = invocation.flags.contains("json")
@@ -236,11 +245,14 @@ public struct CommandRunner {
     } catch let error as PlanRefused {
       throw SetupFailure.checks(error)
     } catch let error as PlanInvalid {
-      throw SetupFailure.plan(error, file: invocation.single("plan") ?? "")
+      throw SetupFailure.plan(
+        error, file: invocation.single("plan") ?? "", command: invocation.words)
     } catch let error as ApplyRefused {
-      throw SetupFailure.refused(error, file: invocation.single("plan") ?? "")
+      throw SetupFailure.refused(
+        error, file: invocation.single("plan") ?? "", command: invocation.words)
     } catch let error as ApplyIncomplete {
-      throw SetupFailure.incomplete(error, file: invocation.single("plan") ?? "")
+      throw SetupFailure.incomplete(
+        error, file: invocation.single("plan") ?? "", command: invocation.words)
     } catch let error as TokenInputError {
       throw error
     } catch {

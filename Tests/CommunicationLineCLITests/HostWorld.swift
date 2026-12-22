@@ -120,6 +120,11 @@ final class RecordingHost: HostCommands {
     return try host.apply(home: home, planFile: planFile, ownerToken: ownerToken, asJSON: asJSON)
   }
 
+  func link(home: String?, planFile: String, printOnly: Bool, asJSON: Bool) throws -> [String] {
+    calls.append("setup link")
+    return try host.link(home: home, planFile: planFile, printOnly: printOnly, asJSON: asJSON)
+  }
+
   func mailWake(enable: Bool, home: String?) throws -> [String] {
     calls.append(enable ? "mail-wake enable" : "mail-wake disable")
     return try host.mailWake(enable: enable, home: home)

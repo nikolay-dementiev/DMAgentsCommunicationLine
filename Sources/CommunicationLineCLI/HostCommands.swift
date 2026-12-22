@@ -45,6 +45,9 @@ public protocol HostCommands {
   func apply(
     home: String?, planFile: String, ownerToken: (String) throws -> String, asJSON: Bool
   ) throws -> [String]
+  /// Adds the mail section to the instruction files of an applied plan after one question on the
+  /// terminal of the person. With `printOnly` it writes nothing and returns the text to paste.
+  func link(home: String?, planFile: String, printOnly: Bool, asJSON: Bool) throws -> [String]
   /// Gives the owner a new token without the old one, for a lost or never written token file. It
   /// stops the service while the database changes and starts it again.
   func recoverOwner(home: String?, asJSON: Bool) throws -> [String]
