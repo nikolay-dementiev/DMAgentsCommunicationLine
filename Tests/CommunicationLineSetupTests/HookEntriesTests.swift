@@ -52,5 +52,8 @@ struct HookEntriesTests {
     #expect(HookEntries.named(in: file, by: client), "it runs mail-hook")
     #expect(
       !HookEntries.named(in: Data(#"{"note":"mail-hook"}"#.utf8), by: client), "a word is not")
+    let elsewhere = "{\"other\":{\(list.joined(separator: ","))}}"
+    #expect(
+      !HookEntries.named(in: Data(elsewhere.utf8), by: client), "outside hooks it runs nothing")
   }
 }
