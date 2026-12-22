@@ -213,13 +213,13 @@ struct UndoExecution {
     for item in work.items {
       let path: String
       switch item {
-      case .commandFile(let file, let name, let id, let recorded):
+      case .commandFile(let file, let name, _, let recorded):
         if sparing.contains(name) {
           kept.append("\(undo.clean(file)) (its agent stays)")
           continue
         }
         // Looked at again: the second question of the mail tool may have stood for long.
-        guard UndoWork.unchanged(file, id: id, recorded: recorded, files: undo.files) else {
+        guard UndoWork.unchanged(file, recorded: recorded, files: undo.files) else {
           kept.append("\(undo.clean(file)) (it was changed)")
           continue
         }

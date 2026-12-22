@@ -11,7 +11,7 @@ enum UndoItem: Equatable {
   case rule(from: String, to: String)
   /// `cut` marks one of a step that did not finish.
   case principal(id: String, name: String, cut: Bool)
-  case commandFile(path: String, name: String, principal: String, recorded: String?)
+  case commandFile(path: String, name: String, principal: String, recorded: String)
   case mailbox(String)
   case unbind(client: String, folder: String, name: String, words: [String])
   case hook(path: String, record: HookRecord, deletes: Bool)
@@ -348,8 +348,14 @@ struct UndoWork {
       switch undo.files.kind(of: path) {
       case .absent: gone.append(key)
       case .file:
-        let recorded = journal.after[path]
-        if Self.unchanged(path, id: id, recorded: recorded, files: undo.files) {
+        guard let recorded = journal.after[path] else {
+          // Without the hash of what the run wrote, an edit cannot be told from it.
+          kept.append(
+            "\(undo.clean(path)) (the run did not finish writing it down; delete it yourself if "
+              + "you added nothing to it)")
+          continue
+        }
+        if Self.unchanged(path, recorded: recorded, files: undo.files) {
           add(.commandFile(path: path, name: name, principal: id, recorded: recorded), key)
         } else {
           kept.append("\(undo.clean(path)) (it was changed)")
@@ -423,17 +429,13 @@ struct UndoWork {
     return users
   }
 
-  /// As the run left it; without a recorded hash, as far as it still names the principal.
-  static func unchanged(_ path: String, id: String, recorded: String?, files: any FileProbe) -> Bool
-  {
-    let data: Data
+  /// As the run left it.
+  static func unchanged(_ path: String, recorded: String, files: any FileProbe) -> Bool {
     do {
-      data = try files.contents(of: path, limit: LinkTarget.limit)
+      return PlanSteps.hex(try files.contents(of: path, limit: LinkTarget.limit)) == recorded
     } catch {
       return false
     }
-    if let recorded { return PlanSteps.hex(data) == recorded }
-    return data.range(of: Data(id.utf8)) != nil
   }
 
   static func isEmpty(_ path: String) -> Bool {
