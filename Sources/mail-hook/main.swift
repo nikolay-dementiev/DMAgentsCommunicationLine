@@ -55,10 +55,21 @@ let status = await HookProgram.run(
   output: 1, environment: ProcessInfo.processInfo.environment,
   input: { try BoundedInput.read(0, limit: HookLimits.inputBytes) },
   commit: {
-    guard deadline?.commit() ?? true else { return false }
+    guard deadline?.commit() ?? true else {
+      // The thread of the deadline may not get its line out before this run has ended.
+      HookApp.record("the deadline passed", for: arguments)
+      return false
+    }
     // Recording the turn and saying it have a bound of their own: a claim that is never said
     // loses one wake, which is the safe side.
-    if isStop { _ = HardDeadline(after: HookLimits.commitBudget) { _exit(0) } }
+    if isStop {
+      _ = HardDeadline(after: HookLimits.commitBudget) {
+        HardDeadline.expire(
+          fallback: .milliseconds(500), kill: {},
+          record: { HookApp.record("the answer ran out of time", for: arguments) },
+          end: { _exit(0) })
+      }
+    }
     return true
   })
 exit(status)
