@@ -12,7 +12,6 @@ private struct Untracked: TrackingProbe {
 private final class Programs: DoctorPrograms {
   var version = "0.4.0"
   var status = #"{"agents":[{"name":"writer"},{"name":"reader"}],"degraded":[],"findings":[]}"#
-  var hookStatus: Int32 = 0
   private(set) var calls: [String] = []
 
   func output(of program: String, _ arguments: [String]) throws -> (status: Int32, output: String) {
@@ -21,7 +20,7 @@ private final class Programs: DoctorPrograms {
     if arguments == ["--version"] {
       return (0, "\(name) \(name == "commline" ? "0.4.0" : version)\n")
     }
-    return name == "mail-status" ? (0, status) : (hookStatus, "")
+    return (0, status)
   }
 }
 
@@ -45,6 +44,18 @@ private struct Well {
       try hooked.world.fixture.write("", to: url, mode: 0o700)
     }
     _ = try hooked.link()
+    try writeSettings()
+  }
+
+  /// The mail settings as `mail-settings apply` leaves them; `principal` is that of `writer`.
+  func writeSettings(principal: String = "p1") throws {
+    let store = hooked.world.fixture.layout.storeFolder.path
+    let entry = { (id: String) in
+      #"{"family":"demo","mode":"commline","commline":{"principal_id":"\#(id)","token_file":"\#(store)/agents/\#(id).token"}}"#
+    }
+    try hooked.world.fixture.write(
+      #"{"version":1,"families":{},"agents":{"writer":\#(entry(principal)),"reader":\#(entry("p2"))}}"#,
+      to: home.appendingPathComponent(".config/agent-mail/agents_settings.json"))
   }
 
   func run() throws -> DoctorReport {
@@ -90,9 +101,10 @@ struct DoctorTests {
     ("disabled", "agent.principal", "writer"), ("tokenMode", "agent.token", "writer"),
     ("grant", "agent.rights", "reader"), ("section", "agent.instructions", "writer"),
     ("marker", "instructions.unknown_marker", "Other files"), ("hookEntry", "agent.hook", "writer"),
-    ("binding", "agent.hook", "writer"), ("hookCheck", "agent.hook", "writer"),
+    ("binding", "agent.hook", "writer"),
     ("settings", "agent.mail_settings", "writer"), ("error", "agent.recent_error", "writer"),
     ("files", "agent.files", "writer"), ("hooksOff", "agent.hook", "writer"),
+    ("drift", "agent.mail_settings", "writer"),
   ])
   func test_eachThingThatIsBroken_isNamed(what: String, id: String, subject: String) throws {
     let well = try Well()
@@ -114,7 +126,6 @@ struct DoctorTests {
         "<!-- commline-mail:begin -->\n", to: well.home.appendingPathComponent(".claude/CLAUDE.md"))
     case "hookEntry": try fixture.write("{}", to: well.hooked.settings)
     case "binding": try fixture.write(#"{"version":1,"agents":[]}"#, to: well.hooked.hook.bindings)
-    case "hookCheck": well.programs.hookStatus = 1
     case "settings":
       well.programs.status = #"{"agents":[{"name":"reader"}],"degraded":[],"findings":[]}"#
     case "error":
@@ -123,6 +134,7 @@ struct DoctorTests {
         #"{"at_ms":\#(at),"kind":"wake_channel_failure","detail":"refused"}"# + "\n",
         to: well.home.appendingPathComponent(
           ".local/state/agent-mail/hook-commline/writer/events.jsonl"))
+    case "drift": try well.writeSettings(principal: "p9")
     case "files":
       try fixture.write(
         "other words\n",
@@ -185,6 +197,57 @@ struct DoctorTests {
       last == "1 problem, \(skipped) things not checked. Nothing was changed.", "\(last)")
   }
 
+  @Test func test_aDamagedRecordAlone_isAProblem_notNothingSetUp() throws {
+    let fixture = try SetupFixture()
+    let record = fixture.layout.supportFolder.appendingPathComponent(
+      "setup/\(String(repeating: "a", count: 64)).jsonl")
+    try fixture.write("not a record\n", to: record)
+
+    let report = try Doctor(
+      home: fixture.home, connect: { _ in CommlineStore() }, ownerToken: { "t" },
+      programs: Programs()
+    ).run()
+
+    #expect(report.problems == 1, "\(report.checks)")
+    #expect(report.notes.isEmpty, "something was set up and cannot be read: \(report.notes)")
+  }
+
+  @Test func test_aRecordWithACutLine_isReadAndLeftAsItIs() throws {
+    let well = try Well()
+    let folder = well.hooked.world.fixture.layout.supportFolder.appendingPathComponent("setup")
+    let name = try #require(
+      try FileManager.default.contentsOfDirectory(atPath: folder.path).first {
+        $0.hasSuffix(".jsonl") && $0.count == 70
+      })
+    let record = folder.appendingPathComponent(name)
+    var bytes = try Data(contentsOf: record)
+    bytes.append(Data(#"{"v":1,"eve"#.utf8))
+    try bytes.write(to: record)
+    let held = try ApplyJournal.open(
+      planSHA256: String(repeating: "b", count: 64), home: well.home)
+
+    let report = try well.run()
+    withExtendedLifetime(held) {}
+
+    #expect(try Data(contentsOf: record) == bytes, "not a byte of the record changed")
+    #expect(well.state(report, "agent.principal") == .ok, "\(report.checks)")
+  }
+
+  @Test func test_anAgentThatNothingTellsToLook_isNotSaidToBeReached() throws {
+    let world = try CommlineWorld()
+    _ = try world.apply()
+    let store = world.store
+
+    let report = try Doctor(
+      home: world.fixture.home, connect: { _ in store }, ownerToken: { "owner-credential" },
+      programs: Programs()
+    ).run()
+
+    #expect(
+      report.checks.contains { $0.id == "agent.delivery" && $0.state == .notChecked },
+      "\(report.checks)")
+  }
+
   @Test func test_withoutAnyRecord_itSaysThatNothingWasSetUp() throws {
     let fixture = try SetupFixture()
 
@@ -207,7 +270,7 @@ struct DoctorTests {
     #expect(after == before, "no file appears or goes")
     #expect(
       well.programs.calls.allSatisfy {
-        $0.hasSuffix("--version") || $0.hasPrefix("mail-status") || $0 == "mail-hook check"
+        $0.hasSuffix("--version") || $0.hasPrefix("mail-status")
       }, "\(well.programs.calls)")
   }
 }
