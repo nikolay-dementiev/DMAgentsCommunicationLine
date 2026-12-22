@@ -22,7 +22,18 @@ private final class Programs: DoctorPrograms {
     let name = URL(fileURLWithPath: program).lastPathComponent
     calls.append(name + " " + (arguments.first ?? ""))
     if arguments == ["--version"] {
-      return (0, "\(name) \(name == "commline" ? "0.4.0" : version)\n")
+      return (0, "\(name) \(name == "commline" ? commline : version)\n")
+    }
+    if name == "commline" {
+      if arguments.contains("send") { return (0, "message-7\n") }
+      return (refusesRead && arguments.contains("read") ? 1 : 0, "")
+    }
+    if name == "agent-mail" {
+      if let at = arguments.firstIndex(of: "--subject") { subject = arguments[at + 1] }
+      if arguments.contains("inbox") {
+        return (0, #"{"items":[{"key":"key-1","subject":"\#(subject)"}]}"#)
+      }
+      return (refusesRead && arguments.contains("read") ? 1 : 0, "")
     }
     return (0, status)
   }
@@ -413,6 +424,27 @@ struct DoctorTests {
     let report = try Doctor(
       home: well.home, connect: { _ in well.store }, ownerToken: { "owner-credential" },
       programs: well.programs, moved: [.claudeCode]
+    ).run()
+
+    #expect(well.state(report, "agent.hook") == .problem, "\(report.checks)")
+  }
+
+  @Test func test_managedSettings_areNamedForAHookedAgent() throws {
+    struct Managed: FileProbe {
+      private let disk = DiskFileProbe()
+      func kind(of path: String) -> FileKind {
+        path.hasSuffix("/managed-settings.json") ? .file : disk.kind(of: path)
+      }
+      func contents(of path: String, limit: Int) throws -> Data {
+        try disk.contents(of: path, limit: limit)
+      }
+      func entries(of path: String) throws -> [String] { try disk.entries(of: path) }
+    }
+    let well = try Well()
+
+    let report = try Doctor(
+      home: well.home, connect: { _ in well.store }, ownerToken: { "owner-credential" },
+      programs: well.programs, files: Managed()
     ).run()
 
     #expect(well.state(report, "agent.hook") == .problem, "\(report.checks)")

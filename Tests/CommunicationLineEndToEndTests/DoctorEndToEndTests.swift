@@ -94,6 +94,25 @@ struct DoctorEndToEndTests {
       #expect(try world.doctor().state("agent.token", "claude") == "problem", "token mode")
       chmod(token, 0o600)
 
+      // The command for an agent missing from the mail settings is one the tool takes.
+      let master = world.home.appendingPathComponent(".config/agent-mail/agents_settings.json")
+      let entries = try Data(contentsOf: master)
+      var document = try #require(
+        try JSONSerialization.jsonObject(with: entries) as? [String: Any], "a document")
+      var agents = try #require(document["agents"] as? [String: Any], "agents")
+      agents["claude"] = nil
+      document["agents"] = agents
+      try JSONSerialization.data(withJSONObject: document).write(to: master)
+      let missing = try world.doctor()
+      let fix = try #require(
+        missing.checks.first { $0["id"] == "agent.mail_settings" && $0["subject"] == "claude" }?[
+          "fix"], "\(missing.notOK)")
+      let child = try Child(
+        URL(fileURLWithPath: "/bin/sh"), ["-c", fix + " --dry-run"],
+        environment: ["HOME": world.home.path, "PATH": "/usr/bin:/bin"])
+      #expect(child.waitForExit() == 0, "\(fix): \(child.standardOutput)\(child.standardError)")
+      try entries.write(to: master)
+
       let settings = world.home.appendingPathComponent(".claude/settings.json")
       let hooked = try Data(contentsOf: settings)
       try Data("{}".utf8).write(to: settings)
