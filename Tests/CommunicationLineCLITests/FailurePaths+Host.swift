@@ -108,8 +108,19 @@ extension FailurePath {
     )
     stopped.jsonMessage = "/p.json: a step failed"
     stopped.host = { FakeHost(result: .failure(ApplyIncomplete(reason: "a step failed"))) }
+    let link = ["setup", "link", "--plan", "/p.json"]
+    var refusedLink = FailurePath(
+      name: "link refused", arguments: link, status: .applyRefused, code: "apply_refused",
+      text: [
+        "commline: setup link: target_writable: /p.json: /f: it can be changed; nothing was changed"
+      ])
+    refusedLink.jsonMessage = "/p.json: /f: it can be changed; nothing was changed"
+    refusedLink.host = {
+      FakeHost(
+        result: .failure(ApplyRefused(code: "target_writable", reason: "/f: it can be changed")))
+    }
     return [
-      refusedAnswers, checks, refusedApply, stopped,
+      refusedAnswers, checks, refusedApply, stopped, refusedLink,
       failed(["install"]), failed(["uninstall"]), failed(["owner", "recover"]),
       failed(["agent", "add"], owner + ["--family", "f", "--role", "agent", "--name", "a"]),
       failed(["family", "migrate"], owner + ["--plan", "/p.json"]), plan,
