@@ -217,6 +217,18 @@ struct HookLinkTests {
     #expect(after("--state-dir") == home + "/.local/state/agent-mail/writer", "\(words)")
   }
 
+  @Test func test_aCommlineBinding_keepsItsStateInTheHomeThatIsSetUp() throws {
+    let hooked = try Hooked()
+
+    _ = try hooked.link()
+
+    let words = try #require(hooked.hook.calls.first, "a bind")
+    let state = words.firstIndex(of: "--state-dir").map { words[$0 + 1] }
+    #expect(
+      state == hooked.world.fixture.home.path + "/.local/state/agent-mail/hook-commline/writer",
+      "mail-hook would take the account's home: \(words)")
+  }
+
   @Test func test_print_writesNothing() throws {
     let hooked = try Hooked()
 
