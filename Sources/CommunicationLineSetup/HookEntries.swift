@@ -20,12 +20,95 @@ public enum HookEntries {
     public let entry: Data
   }
 
+  /// Where `mail-hook` and its bindings are under a home.
+  private static let program = "Library/Application Support/agent-mail/bin/mail-hook"
+  private static let bindings = ".config/agent-mail/wake.json"
+
+  /// The event a client names, what `mail-hook` is told, and the seconds it may take.
+  private static func events(_ client: HookClient) -> [(String, String, Int)] {
+    let interrupt = ("Interrupt", "turn-ended", 2)
+    let shared = [
+      ("SessionStart", "session-start", 5), ("UserPromptSubmit", "prompt", 5), ("Stop", "stop", 10),
+      ("SessionEnd", "session-end", 2),
+    ]
+    return switch client {
+    case .claudeCode: shared + [interrupt, ("StopFailure", "turn-ended", 2)]
+    case .codex: shared + [interrupt]
+    case .copilot:
+      [
+        ("sessionStart", "session-start", 5), ("userPromptSubmitted", "prompt", 5),
+        ("agentStop", "stop", 10), ("sessionEnd", "session-end", 5),
+      ]
+    }
+  }
+
   public static func of(_ client: HookClient, home: String) throws -> [Entry] {
-    []
+    // A quote, a backslash or a control character would change what the client's shell reads.
+    guard client == .claudeCode || !home.unicodeScalars.contains(where: unquotable) else {
+      throw Refusal.homeNotQuotable
+    }
+    let program = home + "/" + Self.program
+    let config = home + "/" + Self.bindings
+    return try events(client).map { event, word, seconds in
+      let object: [String: Any]
+      switch client {
+      case .claudeCode:
+        // With `args` no shell is involved.
+        object = [
+          "hooks": [
+            [
+              "type": "command", "command": program,
+              "args": [word, "--client", client.rawValue, "--config", config], "timeout": seconds,
+            ] as [String: Any]
+          ]
+        ]
+      case .codex:
+        object = [
+          "hooks": [
+            [
+              "type": "command", "command": line(program, word, client, config),
+              "timeout": seconds,
+            ] as [String: Any]
+          ]
+        ]
+      case .copilot:
+        object = [
+          "type": "command", "bash": line(program, word, client, config), "timeoutSec": seconds,
+        ]
+      }
+      return Entry(
+        event: event,
+        entry: try JSONSerialization.data(
+          withJSONObject: object, options: [.sortedKeys, .withoutEscapingSlashes]))
+    }
+  }
+
+  private static func unquotable(_ scalar: Unicode.Scalar) -> Bool {
+    scalar == "'" || scalar == "\\" || scalar.value < 0x20 || scalar.value == 0x7F
+  }
+
+  private static func line(
+    _ program: String, _ word: String, _ client: HookClient, _ config: String
+  ) -> String {
+    "'\(program)' \(word) --client \(client.rawValue) --config '\(config)'"
   }
 
   /// Whether a settings file of the client has an entry that runs `mail-hook`.
   public static func named(in data: Data, by client: HookClient) -> Bool {
-    false
+    let key = client == .copilot ? "bash" : "command"
+    func runs(_ command: String) -> Bool {
+      switch client {
+      case .claudeCode: command.hasSuffix("/agent-mail/bin/mail-hook")
+      case .codex, .copilot: command.contains("/agent-mail/bin/mail-hook' ")
+      }
+    }
+    func holds(_ value: Any) -> Bool {
+      if let object = value as? [String: Any] {
+        if let command = object[key] as? String, runs(command) { return true }
+        return object.values.contains(where: holds)
+      }
+      return (value as? [Any])?.contains(where: holds) ?? false
+    }
+    return JSONSpans.value(data).map(holds) ?? false
   }
 }
