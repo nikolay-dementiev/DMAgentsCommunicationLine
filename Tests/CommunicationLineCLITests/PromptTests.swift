@@ -118,7 +118,7 @@ struct PromptTests {
     }
     let text = lines.joined(separator: " ")
     #expect(text.contains("Tell me only which agents"), "the shortest way is offered")
-    #expect(questions.dropFirst(6).first?.contains("Without it") == true, "what no hook means")
+    #expect(questions.dropFirst(7).first?.contains("Without it") == true, "what no hook means")
   }
 
   @Test func test_whatWasWritten_saysWhatTheDatabaseDoesNotProtect() throws {
