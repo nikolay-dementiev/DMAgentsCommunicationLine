@@ -138,17 +138,51 @@ struct DoctorTests {
   }
 
   @Test(arguments: [
-    ("token", "service", "Service"), ("token", "agent.principal", "writer"),
-    ("status", "agent.mail_settings", "writer"),
+    ("token", "service", "Service", "agent.principal"),
+    ("status", "agent.mail_settings", "writer", ""),
+    ("version", "programs", "Programs", ""),
+    ("log", "agent.recent_error", "writer", ""),
+    ("instructions", "agent.instructions", "writer", ""),
   ])
-  func test_whatCannotBeLookedAt_isNeverOk(what: String, id: String, subject: String) throws {
+  func test_whatCannotBeLookedAtBecauseOfAFault_isAProblem_neverOk(
+    what: String, id: String, subject: String, dependent: String
+  ) throws {
     var well = try Well()
-    if what == "token" { well.token = nil } else { well.programs.status = "nonsense" }
+    let fixture = well.hooked.world.fixture
+    switch what {
+    case "token": well.token = nil
+    case "status": well.programs.status = "nonsense"
+    case "version": well.programs.version = ""
+    case "log":
+      let log = well.home.appendingPathComponent(
+        ".local/state/agent-mail/hook-commline/writer/events.jsonl")
+      try FileManager.default.createDirectory(at: log, withIntermediateDirectories: true)
+    default:
+      try FileManager.default.setAttributes(
+        [.posixPermissions: 0o000], ofItemAtPath: well.instruction("writer").path)
+      _ = fixture
+    }
 
     let report = try well.run()
 
-    #expect(well.state(report, id, subject) == .notChecked, "\(what): \(report.checks)")
-    #expect(report.problems == 0, "it is not a problem either")
+    #expect(well.state(report, id, subject) == .problem, "\(what): \(report.checks)")
+    #expect(report.problems >= 1, "so it does not end with 0")
+    if !dependent.isEmpty {
+      #expect(
+        well.state(report, dependent) == .notChecked, "what depends on the fault is not ok")
+    }
+  }
+
+  @Test func test_theLastLine_countsProblemsAndWhatWasNotChecked() throws {
+    var well = try Well()
+    well.token = nil
+
+    let report = try well.run()
+
+    let last = try #require(report.lines { $0 }.last)
+    let skipped = report.checks.filter { $0.state == .notChecked }.count
+    #expect(
+      last == "1 problem, \(skipped) things not checked. Nothing was changed.", "\(last)")
   }
 
   @Test func test_withoutAnyRecord_itSaysThatNothingWasSetUp() throws {
