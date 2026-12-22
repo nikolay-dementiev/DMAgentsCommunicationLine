@@ -60,6 +60,7 @@ public struct CheckFailure: Equatable, Sendable {
   public enum Code: String, Sendable {
     case platformUnsupported = "platform_unsupported"
     case commlineUnreadable = "commline_unreadable"
+    case commlineOtherHome = "commline_other_home"
     case masterUnreadable = "master_unreadable"
     case agentExists = "agent_exists"
     case mailboxUnsupported = "mailbox_unsupported"

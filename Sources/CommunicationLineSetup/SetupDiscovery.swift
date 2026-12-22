@@ -75,11 +75,7 @@ public struct SetupDiscovery {
       return .unknown
     }
     if let job {
-      guard job.programPath == layout.serviceBinary.path else {
-        notes.add(job.plistPath, "the loaded service was not installed in this home")
-        return .unknown
-      }
-      return .running
+      return job.programPath == layout.serviceBinary.path ? .running : .otherHome
     }
     if installed.contains(nil) { return .unknown }
     return installed.contains(true) ? .stopped : .absent

@@ -22,6 +22,8 @@ public struct PlatformFinding: Equatable, Sendable {
 public struct CommlineFinding: Equatable, Sendable {
   public enum State: String, Sendable {
     case running, stopped, absent, unknown
+    /// launchd holds one commline for an account, and this one belongs to another home.
+    case otherHome = "other_home"
   }
 
   public let state: State
