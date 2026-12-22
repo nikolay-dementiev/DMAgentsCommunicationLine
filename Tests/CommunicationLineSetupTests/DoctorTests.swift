@@ -264,16 +264,13 @@ struct DoctorTests {
   }
 
   private func words(of line: String) throws -> [String] {
-    let shell = Process()
-    shell.executableURL = URL(fileURLWithPath: "/bin/sh")
-    shell.arguments = ["-c", "for word in \(line); do printf '%s\\n' \"$word\"; done"]
-    let out = Pipe()
-    shell.standardOutput = out
-    try shell.run()
-    let data = try out.fileHandleForReading.readToEnd() ?? Data()
-    shell.waitUntilExit()
-    try #require(shell.terminationStatus == 0, "the shell reads it: \(line)")
-    return String(decoding: data, as: UTF8.self).split(separator: "\n").map(String.init)
+    let file = FileManager.default.temporaryDirectory
+      .appendingPathComponent("words-" + UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: file) }
+    let script = "for word in \(line); do printf '%s\\n' \"$word\"; done > '\(file.path)'"
+    try #require(
+      QuietPrograms().status(of: "/bin/sh", ["-c", script]) == 0, "the shell reads it: \(line)")
+    return try String(contentsOf: file, encoding: .utf8).split(separator: "\n").map(String.init)
   }
 
   @Test(arguments: ["section", "tokenMode", "hookEntry", "grant", "drift", "disabled"])
@@ -301,11 +298,7 @@ struct DoctorTests {
       try well.run().checks.first { $0.id == "agent.token" && $0.state == .problem }
     ).fix
 
-    let shell = Process()
-    shell.executableURL = URL(fileURLWithPath: "/bin/sh")
-    shell.arguments = ["-c", fix]
-    try shell.run()
-    shell.waitUntilExit()
+    #expect(QuietPrograms().status(of: "/bin/sh", ["-c", fix]) == 0, "it runs: \(fix)")
 
     #expect(well.state(try well.run(), "agent.token") == .ok, "\(fix)")
   }
