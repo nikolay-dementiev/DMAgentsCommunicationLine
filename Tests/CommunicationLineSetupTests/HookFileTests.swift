@@ -71,4 +71,20 @@ struct HookFileTests {
 
     #expect(string(left) == #"{"hooks":{"Stop":[]}}"#, "as it was")
   }
+
+  @Test func test_aSliceOfData_isSplicedAsTheWholeWouldBe() throws {
+    let blob = Data("0123456789{\"a\":1}".utf8)
+
+    let change = try HookFile.adding(Data(entry.utf8), to: blob[10...], event: "Stop")
+
+    #expect(string(change.data).hasPrefix("{\"a\":1,"), "\(string(change.data))")
+  }
+
+  @Test func test_aFileThatWouldGrowOverTheLimit_isRefused() {
+    let filler = String(repeating: "x", count: (1 << 20) - 20)
+
+    #expect(throws: HookFile.Refusal.self, "it could not be taken out again") {
+      try add("{\"a\":\"" + filler + "\"}")
+    }
+  }
 }

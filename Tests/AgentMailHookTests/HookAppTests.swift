@@ -357,6 +357,20 @@ struct HookBindTests {
     #expect(try WakeConfigStore(path: harness.config).load()?.agents.isEmpty == true, "removed")
   }
 
+  @Test(arguments: [["--state-dir", "/s"], ["--token-file", "/t"], ["--settings-dir", "/d"]])
+  func test_unbind_withHalfAnAgent_removesNothing(extra: [String]) async throws {
+    _ = await harness.bind()
+
+    let result = await harness.run(
+      [
+        "unbind", "--config", harness.config, "--client", "claude-code", "--folder",
+        harness.world.project,
+      ] + extra)
+
+    #expect(result.status == 1, "it names no whole agent: \(result)")
+    #expect(try WakeConfigStore(path: harness.config).load()?.agents.count == 1, "it stays")
+  }
+
   @Test(arguments: ["/", "HOME", "/nonexistent/folder"])
   func test_bind_ofAFolderThatIsTooWideOrMissing_isRefused(folder: String) async {
     let result = await harness.run([
