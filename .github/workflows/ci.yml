@@ -10,14 +10,24 @@ permissions:
   contents: read
 
 jobs:
+  # Linux, so that a style check never waits for a Mac runner. The image holds the Swift version of
+  # the Mac runner; the two are raised together.
   lint:
-    runs-on: macos-26
+    runs-on: ubuntu-latest
+    container: swift:6.3.3-bookworm@sha256:c9f794576de5de709a83bae11b5cc184e817a6fcbd326534520d0583b947f5cd
     steps:
       - uses: actions/checkout@v5
       - name: Toolchain
         run: |
           swift --version
           swift format --version
+      - name: The formatter rejects a wrong line
+        run: |
+          printf 'let  wrong = 1\n' >"$RUNNER_TEMP/Wrong.swift"
+          if swift format lint --strict "$RUNNER_TEMP/Wrong.swift"; then
+            echo "the lint passes a wrong line"
+            exit 1
+          fi
       - name: Format lint
         run: swift format lint --strict --recursive Package.swift Sources Tests
 
