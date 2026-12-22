@@ -30,6 +30,11 @@ struct PackageBoundaryTests {
   /// programs that `commline install` places.
   private static let installTests = "CommunicationLineEndToEndTests"
 
+  /// The one library of the other family those tests may link: the walk through the setup prompt
+  /// answers the question `mail-settings` asks on a terminal, which only its code can take. No
+  /// product target may.
+  private static let walkLibrary = "AgentMailKit"
+
   private static func isMail(_ name: String) -> Bool {
     name.hasPrefix(mailPrefix) || mailPrograms.contains(name)
   }
@@ -47,7 +52,8 @@ struct PackageBoundaryTests {
           found.append("\(target.name) depends on \(dependency): mail may not use commline")
         }
         if isCommline(target.name), isMail(dependency),
-          !(target.name == installTests && mailPrograms.contains(dependency))
+          !(target.name == installTests
+            && (mailPrograms.contains(dependency) || dependency == walkLibrary))
         {
           found.append("\(target.name) depends on \(dependency): commline may not use mail")
         }
@@ -121,6 +127,16 @@ struct PackageBoundaryTests {
     #expect(found.count == 2, "a library and a program are both caught: \(found)")
   }
 
+  @Test func test_onlyTheEndToEndTests_mayLinkTheMailKit() {
+    let found = Self.violations(in: [
+      ManifestTarget(name: "CommunicationLineEndToEndTests", dependencies: ["AgentMailKit"]),
+      ManifestTarget(name: "CommunicationLineSetup", dependencies: ["AgentMailKit"]),
+      ManifestTarget(name: "CommunicationLineSetupTests", dependencies: ["AgentMailKit"]),
+    ])
+
+    #expect(found.count == 2, "a product target and another test target are caught: \(found)")
+  }
+
   @Test func test_aMailTargetWithoutAProgramExemption_dependingOnACommlineProgram_isAViolation() {
     let found = Self.violations(in: [
       ManifestTarget(name: "AgentMailStack", dependencies: ["commline"]),
@@ -160,7 +176,7 @@ struct PackageBoundaryTests {
 
   @Test func test_anyOtherEdgeToTheMailFamily_isStillAViolation() {
     let found = Self.violations(in: [
-      ManifestTarget(name: "CommunicationLineEndToEndTests", dependencies: ["AgentMailKit"]),
+      ManifestTarget(name: "CommunicationLineEndToEndTests", dependencies: ["AgentMailStack"]),
       ManifestTarget(name: "CommunicationLineInstallTests", dependencies: ["agent-mail"]),
       ManifestTarget(name: "CommunicationLineInstall", dependencies: ["agent-mail"]),
     ])

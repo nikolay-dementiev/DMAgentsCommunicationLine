@@ -177,3 +177,21 @@ func socketAccepts(_ path: String) -> Bool {
     $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(descriptor, $0, length) == 0 }
   }
 }
+
+/// Waits for `work` on the calling thread. Only for a thread that `offPool` started: there the
+/// wait holds no thread of the pool that `work` needs.
+func awaited<Value: Sendable>(_ work: @escaping @Sendable () async -> Value) -> Value {
+  let done = DispatchSemaphore(value: 0)
+  let box = AwaitedBox<Value>()
+  Task.detached {
+    box.value = await work()
+    done.signal()
+  }
+  done.wait()
+  // The signal comes after the value is set.
+  return box.value!
+}
+
+private final class AwaitedBox<Value>: @unchecked Sendable {
+  var value: Value?
+}
