@@ -321,6 +321,12 @@ both.
 | `agent.recent_error` | no failure in the agent's event logs in the last day |
 | `agent.round_trip` | with `--round-trip`: a test message arrived |
 
+A problem is followed by `To fix:` and a command that mends it, or, where no command does, by `To look at it:`; in the
+JSON document those words are part of `text` and `fix` is empty. A plan that is partly undone, or whose apply did not
+finish, is one problem of `records`, and its agents are not judged one by one. An error in an event log is a fact with
+its time while the agent is fine again, and a problem only while it is degraded. A test message that was sent and not
+acknowledged is named by its id.
+
 With no record at all it says that nothing was set up and what `setup discover` finds.
 
 `--round-trip` shows what it will send and asks `[y/N]`; a mailbox file keeps the lines for good, and an open session
