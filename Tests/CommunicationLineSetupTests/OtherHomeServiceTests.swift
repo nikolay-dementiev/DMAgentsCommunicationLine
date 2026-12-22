@@ -56,4 +56,18 @@ struct OtherHomeServiceTests {
     #expect(failures.map(\.code.rawValue) == ["commline_other_home"], "\(failures)")
     #expect(failures.first?.reason.contains("file channel") == true, "a way out: \(failures)")
   }
+
+  @Test func test_theOwnService_namedThroughALink_isNotTakenForAnotherHome() throws {
+    let fixture = try SetupFixture()
+    try fixture.installCommline()
+    try fixture.write("", to: fixture.layout.serviceBinary, mode: 0o700)
+    try fixture.write("", to: fixture.layout.plistURL)
+    let link = fixture.root.appendingPathComponent("other-name", isDirectory: true)
+    try FileManager.default.createSymbolicLink(at: link, withDestinationURL: fixture.home)
+    let named = HostLayout(home: link)
+    fixture.launchd.job = LoadedJob(
+      plistPath: named.plistURL.path, programPath: named.serviceBinary.path)
+
+    #expect(report(fixture).commline.state == .running, "as install judges the same job")
+  }
 }
