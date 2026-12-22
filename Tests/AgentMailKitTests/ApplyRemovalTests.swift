@@ -4,6 +4,30 @@ import CryptoKit
 import Foundation
 import Testing
 
+/// Says yes, and runs `between` once when the tool asks whether there is a terminal.
+private final class ReplacingTerminal: Terminal, @unchecked Sendable {
+  private let lock = NSLock()
+  private var between: (() throws -> Void)?
+  private var failed: String?
+  var failure: String? { lock.withLock { failed } }
+
+  init(_ between: @escaping () throws -> Void) { self.between = between }
+
+  var isInteractive: Bool {
+    lock.withLock {
+      do {
+        try between?()
+      } catch {
+        failed = "\(error)"
+      }
+      between = nil
+      return true
+    }
+  }
+
+  func ask(_ question: String) -> String? { "y" }
+}
+
 /// `mail-settings apply` with the remove steps of `commline setup undo`: an agent goes only when it
 /// is still the one the run added, and never while mail waits for it.
 @Suite struct ApplyRemovalTests {
@@ -98,6 +122,34 @@ import Testing
     #expect(try document(result)["removed"] as? [String] == ["dave"], "the other one")
     let kept = try document(result)["kept"] as? [[String: String]]
     #expect(kept == [["name": "carol", "code": "changed"]], "and said why")
+  }
+
+  @Test func anAgentReplacedWhileItsMailIsCountedIsKept() async throws {
+    let world = try await world()
+    let master = "\(world.settingsDir)/agents_settings.json"
+    // Asked for after the counting and before the question: another entry takes carol's name.
+    let terminal = ReplacingTerminal {
+      let text = try String(contentsOfFile: master, encoding: .utf8)
+      try Data(text.replacingOccurrences(of: "\"GAMMA\"", with: "\"OTHER\"").utf8)
+        .write(to: URL(fileURLWithPath: master))
+    }
+
+    let result = await world.run(
+      .settings,
+      try command(
+        world,
+        [
+          step(world, "carol", family: "solo", role: "GAMMA"),
+          step(world, "dave", family: "duo", role: "DELTA"),
+        ]), terminal: terminal)
+
+    #expect(terminal.failure == nil, "the master was rewritten: \(terminal.failure ?? "")")
+    #expect(result.status == 0, "done: \(result.stderr)")
+    #expect(try agents(world).contains("carol"), "not the agent this run added")
+    #expect(try document(result)["removed"] as? [String] == ["dave"], "the other one")
+    #expect(
+      try document(result)["kept"] as? [[String: String]]
+        == [["name": "carol", "code": "changed"]], "and said why")
   }
 
   @Test func anAgentWithWaitingMailIsKept() async throws {
