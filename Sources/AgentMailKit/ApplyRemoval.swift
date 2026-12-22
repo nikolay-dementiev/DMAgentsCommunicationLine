@@ -16,7 +16,7 @@ enum ApplyRemoval {
   ) async throws -> KitResult {
     var unchanged: [String] = []
     var kept: [Kept] = []
-    var removable: [String] = []
+    var removable: [ApplyPlan.Add] = []
     for removal in plan.removals {
       if master?.agents[removal.name] == nil {
         unchanged.append(removal.name)
@@ -27,7 +27,7 @@ enum ApplyRemoval {
       {
         kept.append(Kept(name: removal.name, code: refusal.code))
       } else {
-        removable.append(removal.name)
+        removable.append(removal)
       }
     }
     guard !removable.isEmpty else {
@@ -37,7 +37,16 @@ enum ApplyRemoval {
       throw KitFailure(code: "no_terminal", message: "this tool needs a terminal: run it yourself")
     }
     let shown = try ApplyTool.masterBytes(options)
-    let answer = dependencies.terminal.ask(screen(path, removable, kept, options))?.lowercased()
+    // Counting mail takes time: what is named on the screen is checked against what is shown.
+    let now = try shown.map(MasterFile.parse)
+    kept += removable.filter { !ApplyTool.isThere($0, in: now) }
+      .map { Kept(name: $0.name, code: "changed") }
+    removable = removable.filter { ApplyTool.isThere($0, in: now) }
+    guard !removable.isEmpty else {
+      return report(options, removed: [], kept: kept, unchanged: unchanged)
+    }
+    let names = removable.map(\.name)
+    let answer = dependencies.terminal.ask(screen(path, names, kept, options))?.lowercased()
     guard answer == "y" || answer == "yes" else {
       throw KitFailure(code: "declined", message: "not confirmed")
     }
@@ -45,9 +54,13 @@ enum ApplyRemoval {
       throw KitFailure(code: "file_changed", message: "the master changed during the question")
     }
     var removed: [String] = []
-    for name in removable {
-      // Each removal looks again, so mail that came meanwhile still keeps its agent.
-      if let refusal = try await remove(
+    for removal in removable {
+      let name = removal.name
+      // Each removal looks again, so mail that came meanwhile still keeps its agent, and so
+      // does an entry that is no longer the one the run added.
+      if !ApplyTool.isThere(removal, in: try ApplyTool.masterBytes(options).map(MasterFile.parse)) {
+        kept.append(Kept(name: name, code: "changed"))
+      } else if let refusal = try await remove(
         name, extra: [], options: options, dependencies: dependencies)
       {
         kept.append(Kept(name: name, code: refusal.code))
