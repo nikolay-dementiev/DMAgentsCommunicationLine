@@ -3,7 +3,7 @@ import CommunicationLineWire
 import Foundation
 
 /// The programs undo needs.
-public protocol UndoRunner {
+public protocol UndoRunner: HookRunner {
   /// Runs `mail-settings apply` on the terminal of the person and returns its exit status.
   func mailSettings(
     planFile: String, sha256: String, settingsFolder: String, bindings: [String]
@@ -149,10 +149,13 @@ public struct SetupUndo {
     try FileManager.default.moveItem(
       at: ApplyJournal.url(saved.sha256, home: home),
       to: base.appendingPathComponent("\(saved.sha256).undone-\(number).jsonl"))
-    let link = LinkJournal.url(saved.sha256, home: home)
-    if FileManager.default.fileExists(atPath: link.path) {
-      try FileManager.default.moveItem(
-        at: link, to: base.appendingPathComponent("\(saved.sha256).link-undone-\(number).jsonl"))
+    for kind in ["link", "hook"] {
+      let record = LinkJournal.url(saved.sha256, home: home, kind: kind)
+      if FileManager.default.fileExists(atPath: record.path) {
+        try FileManager.default.moveItem(
+          at: record,
+          to: base.appendingPathComponent("\(saved.sha256).\(kind)-undone-\(number).jsonl"))
+      }
     }
   }
 }

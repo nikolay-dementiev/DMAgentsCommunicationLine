@@ -13,6 +13,8 @@ enum UndoItem: Equatable {
   case principal(id: String, name: String, cut: Bool)
   case commandFile(path: String, name: String, principal: String, recorded: String?)
   case mailbox(String)
+  case unbind(client: String, folder: String, name: String, words: [String])
+  case hook(path: String, record: HookRecord, deletes: Bool)
 }
 
 /// What the run of a plan made and is still there, read from its records and from the machine.
@@ -42,6 +44,7 @@ struct UndoWork {
     self.undo = undo
     self.saved = saved
     self.journal = try journal ?? ApplyJournal.read(planSHA256: saved.sha256, home: undo.home)
+    try hooks()
     try blocks()
     try agents()
     try mail()
@@ -93,6 +96,60 @@ struct UndoWork {
       case .keep: kept.append("\(undo.clean(path)) (the mail section in it was edited)")
       case .delete: add(.block(intent, deletes: true), key)
       case .replace: add(.block(intent, deletes: false), key)
+      }
+    }
+  }
+
+  /// The bindings first, then the entry of a client that no other binding needs.
+  private mutating func hooks() throws {
+    let record = try LinkJournal.read(planSHA256: saved.sha256, home: undo.home, kind: "hook")
+    guard !record.intents.isEmpty else { return }
+    let bound = try WakeBindings.read(home: undo.home, files: undo.files).lines
+    var ours: [WakeBindings.Line] = []
+    for (key, intent) in record.intents.sorted(by: { $0.key < $1.key })
+    where key.hasPrefix("binding:") {
+      let parts = key.dropFirst("binding:".count).split(
+        separator: ":", maxSplits: 1, omittingEmptySubsequences: false
+      ).map(String.init)
+      guard parts.count == 2, !taken("hook" + key),
+        let words = (JSONSpans.value(intent.added) as? [String: Any])?["words"] as? [String]
+      else { continue }
+      let line = WakeBindings.Line(client: parts[0], folder: parts[1], name: intent.agent)
+      if bound.contains(line) {
+        ours.append(line)
+        add(
+          .unbind(client: parts[0], folder: parts[1], name: intent.agent, words: words),
+          "hook" + key)
+      } else {
+        gone.append("hook" + key)
+      }
+    }
+    for (path, intent) in record.intents.sorted(by: { $0.key < $1.key })
+    where !path.hasPrefix("binding:") {
+      let key = "hook:" + path
+      guard !taken(key), let written = HookRecord(intent) else { continue }
+      guard undo.files.kind(of: path) != .absent else {
+        gone.append(key)
+        continue
+      }
+      guard undo.files.kind(of: path) == .file else {
+        kept.append("\(undo.clean(path)) (it is no longer a plain file)")
+        continue
+      }
+      if bound.contains(where: { $0.client == written.client.rawValue && !ours.contains($0) }) {
+        kept.append(
+          "the hook in \(undo.clean(path)) (another binding of \(written.client.rawValue) uses it)")
+        continue
+      }
+      switch try HookRemoval.of(
+        try undo.files.contents(of: path, limit: LinkTarget.limit), record: written,
+        intent: intent, home: undo.home.path)
+      {
+      case .nothing: gone.append(key)
+      case .keep:
+        kept.append("\(undo.clean(path)) (the hook entry was changed; the hook may still run)")
+      case .delete: add(.hook(path: path, record: written, deletes: true), key)
+      case .replace: add(.hook(path: path, record: written, deletes: false), key)
       }
     }
   }
@@ -300,7 +357,46 @@ struct UndoWork {
     let mail = MailLayout(home: undo.home)
     guard serviceRuns || undo.files.kind(of: mail.manifestURL.path) != .absent else { return }
     let home = undo.otherHome ? " --home \(undo.clean(undo.home.path))" : ""
-    stays.append("the commline programs; to remove them too: commline uninstall\(home)")
+    var line = "the commline programs; to remove them too: commline uninstall\(home)"
+    let users = stillUsing()
+    if !users.isEmpty {
+      line += " (still used by \(users.joined(separator: ", ")); removing them would break it)"
+    }
+    stays.append(line)
+  }
+
+  /// The client files and bindings that will still name the programs after this undo.
+  private func stillUsing() -> [String] {
+    var users: [String] = []
+    var ours: [WakeBindings.Line] = []
+    var removed: Set<String> = []
+    for item in items {
+      if case .unbind(let client, let folder, let name, _) = item {
+        ours.append(.init(client: client, folder: folder, name: name))
+      }
+      if case .hook(let path, _, _) = item { removed.insert(path) }
+    }
+    do {
+      if try WakeBindings.read(home: undo.home, files: undo.files).lines.contains(where: {
+        !ours.contains($0)
+      }) {
+        users.append(undo.clean(WakeBindings.url(home: undo.home).path))
+      }
+    } catch {
+      users.append(undo.clean(WakeBindings.url(home: undo.home).path))
+    }
+    let setup = HookSetup(home: undo.home, files: undo.files, moved: [])
+    for client in HookClient.allCases {
+      let path = setup.path(of: client)
+      guard !removed.contains(path), undo.files.kind(of: path) == .file else { continue }
+      do {
+        let data = try undo.files.contents(of: path, limit: LinkTarget.limit)
+        if HookEntries.named(in: data, by: client) { users.append(undo.clean(path)) }
+      } catch {
+        users.append(undo.clean(path))
+      }
+    }
+    return users
   }
 
   /// As the run left it; without a recorded hash, as far as it still names the principal.
@@ -331,6 +427,8 @@ struct UndoWork {
     var disabled: [String] = []
     var commands: [String] = []
     var mailboxes: [String] = []
+    var hooked: [String] = []
+    var unbound: [String] = []
     for item in items {
       switch item {
       case .block(let intent, let deletes):
@@ -355,9 +453,20 @@ struct UndoWork {
         }
       case .commandFile(let path, _, _, _): commands.append(screen.short(path))
       case .mailbox(let path): mailboxes.append(screen.short(path))
+      case .unbind(_, _, let name, _): unbound.append(name)
+      case .hook(let path, _, let deletes):
+        hooked.append((deletes ? "Delete " : "Remove the hook from ") + screen.short(path))
       }
     }
     var lines: [String] = []
+    if !unbound.isEmpty {
+      lines.append("Take \(screen.names(unbound)) out of the folder bindings in wake.json.")
+    }
+    if !hooked.isEmpty {
+      lines.append(
+        hooked.joined(separator: "; ") + ". A client session that is already open may keep the old "
+          + "hook until it is started again.")
+    }
     var sections: [String] = []
     if !cut.isEmpty {
       sections.append("Remove the mail section from \(cut.joined(separator: ", "))")

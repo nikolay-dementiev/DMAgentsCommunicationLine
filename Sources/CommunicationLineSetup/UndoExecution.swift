@@ -21,6 +21,7 @@ struct UndoExecution {
   func run() throws -> [String] {
     var kept = work.kept
     for key in work.gone { try record.undone(key) }
+    try hooks(&kept)
     try blocks(&kept)
     let still = try mail(&kept)
     try store(sparing: still, &kept)
@@ -31,6 +32,65 @@ struct UndoExecution {
   private func taken(_ item: UndoItem) throws {
     guard let index = work.items.firstIndex(of: item) else { return }
     try record.undone(work.keys[index])
+  }
+
+  /// Bindings first; an entry goes only while no binding of its client is left.
+  private func hooks(_ kept: inout [String]) throws {
+    let config = WakeBindings.url(home: undo.home).path
+    for item in work.items {
+      guard case .unbind(let client, let folder, let name, let words) = item else { continue }
+      let status = try undo.runner.mailHook(
+        ["unbind", "--config", config, "--client", client, "--folder", folder] + words)
+      let line = WakeBindings.Line(client: client, folder: folder, name: name)
+      if status != 0,
+        try WakeBindings.read(home: undo.home, files: undo.files).lines.contains(line)
+      {
+        kept.append("the binding of \(undo.clean(name)) (mail-hook could not remove it)")
+      } else {
+        try taken(item)
+      }
+    }
+    let written = try LinkJournal.read(planSHA256: saved.sha256, home: undo.home, kind: "hook")
+    let journal = try LinkJournal.open(
+      planSHA256: saved.sha256, home: undo.home, kind: "hook-undo")
+    try Temporaries.remove(journal.state, clean: undo.clean)
+    try Temporaries.remove(written, clean: undo.clean)
+    for item in work.items {
+      guard case .hook(let path, let added, _) = item, let intent = written.intents[path] else {
+        continue
+      }
+      let bound = try WakeBindings.read(home: undo.home, files: undo.files).lines
+      if bound.contains(where: { $0.client == added.client.rawValue }) {
+        kept.append("the hook in \(undo.clean(path)) (a binding of its client is left)")
+        continue
+      }
+      let current = try undo.files.contents(of: path, limit: LinkTarget.limit)
+      switch try HookRemoval.of(
+        current, record: added, intent: intent, home: undo.home.path)
+      {
+      case .nothing: try taken(item)
+      case .keep:
+        kept.append("\(undo.clean(path)) (the hook entry was changed; the hook may still run)")
+      case .delete:
+        guard unlink(path) == 0 || errno == ENOENT else {
+          throw ApplyIncomplete(reason: "\(undo.clean(path)) cannot be deleted")
+        }
+        try taken(item)
+      case .replace(let rest):
+        let temporary = ".commline-link-\(UUID().uuidString.prefix(8)).tmp"
+        try journal.intend(
+          .init(
+            path: path, agent: intent.agent, added: Data(), before: PlanSteps.hex(current),
+            after: PlanSteps.hex(rest), temporary: temporary))
+        do {
+          try undo.writer.write(rest, to: path, over: current, temporary: temporary)
+          try journal.done(path)
+          try taken(item)
+        } catch PersonFileWriter.Failure.changed {
+          kept.append("\(undo.clean(path)) (it changed while it was written; the hook may run)")
+        }
+      }
+    }
   }
 
   private func blocks(_ kept: inout [String]) throws {

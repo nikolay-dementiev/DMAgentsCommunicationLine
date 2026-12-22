@@ -87,11 +87,10 @@ public final class LinkJournal {
   }
 
   /// What was written of the plan, without making a record for a plan that has none.
-  public static func read(planSHA256: String, home: URL) throws -> State {
-    guard FileManager.default.fileExists(atPath: url(planSHA256, home: home).path) else {
-      return State()
-    }
-    return try open(planSHA256: planSHA256, home: home).state
+  public static func read(planSHA256: String, home: URL, kind: String = "link") throws -> State {
+    guard FileManager.default.fileExists(atPath: url(planSHA256, home: home, kind: kind).path)
+    else { return State() }
+    return try open(planSHA256: planSHA256, home: home, kind: kind).state
   }
 
   /// Written down, and on disk, before the file is touched.
