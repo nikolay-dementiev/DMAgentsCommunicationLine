@@ -4,12 +4,14 @@ import Testing
 
 /// Answers by program name and keeps what it was asked.
 private final class Programs: StatusRunner, @unchecked Sendable {
+  /// By the name of the program, and for git by its subcommand.
   var statuses: [String: Int32] = [:]
   private(set) var asked: [[String]] = []
 
   func status(of program: String, _ arguments: [String]) -> Int32? {
     asked.append([program] + arguments)
-    return statuses[URL(fileURLWithPath: program).lastPathComponent]
+    let subcommand = arguments.first { ["ls-files", "check-ignore"].contains($0) }
+    return statuses[subcommand ?? URL(fileURLWithPath: program).lastPathComponent]
   }
 }
 
@@ -25,20 +27,26 @@ struct GitTrackingTests {
     let fixture = try SetupFixture()
     let programs = Programs()
 
-    let tracked = GitTracking(runner: programs).isTracked(fixture.home.path + "/CLAUDE.md")
+    let state = GitTracking(runner: programs).state(of: fixture.home.path + "/CLAUDE.md")
 
-    #expect(!tracked, "there is no repository to publish it")
+    #expect(state == .free, "there is no repository to publish it")
     #expect(programs.asked.isEmpty, "so git is not asked")
   }
 
-  @Test(arguments: [(0, true), (1, false), (128, true)] as [(Int32, Bool)])
-  func test_gitsAnswer_isTaken(status: Int32, tracked: Bool) throws {
+  @Test(
+    arguments: [
+      (0, 0, "tracked"), (128, 0, "tracked"), (1, 0, "free"), (1, 1, "notIgnored"),
+      (1, 128, "tracked"),
+    ] as [(Int32, Int32, String)])
+  func test_gitsAnswers_areTaken(listed: Int32, ignored: Int32, expected: String) throws {
     let fixture = try SetupFixture()
     let file = try repository(fixture)
     let programs = Programs()
-    programs.statuses = ["xcode-select": 0, "git": status]
+    programs.statuses = ["xcode-select": 0, "ls-files": listed, "check-ignore": ignored]
 
-    #expect(GitTracking(runner: programs).isTracked(file) == tracked, "1 alone says no")
+    let state = GitTracking(runner: programs).state(of: file)
+
+    #expect(String(describing: state).hasPrefix(expected), "only a plain yes lets it be written")
     let git = try #require(programs.asked.last)
     #expect(git.first == "/usr/bin/git", "asked by its path")
     #expect(git.contains("core.fsmonitor=false"), "no program of the repository is run")
@@ -52,7 +60,7 @@ struct GitTrackingTests {
     let programs = Programs()
     programs.statuses = ["xcode-select": 2]
 
-    #expect(GitTracking(runner: programs).isTracked(file), "it cannot be told")
+    #expect(GitTracking(runner: programs).state(of: file) == .tracked, "it cannot be told")
     #expect(
       programs.asked == [["/usr/bin/xcode-select", "-p"]],
       "the git shim would open an install window")
@@ -75,8 +83,11 @@ struct GitTrackingTests {
 
     let probe = GitTracking()
 
-    #expect(probe.isTracked(folder.appendingPathComponent("tracked.md").path), "in the index")
-    #expect(!probe.isTracked(folder.appendingPathComponent("local.md").path), "not in it")
+    let tracked = folder.appendingPathComponent("tracked.md").path
+    #expect(probe.state(of: tracked) == .tracked, "in the index")
+    let local = folder.appendingPathComponent("local.md").path
+    #expect(
+      String(describing: probe.state(of: local)).hasPrefix("notIgnored"), "the next add takes it")
     #expect(!FileManager.default.fileExists(atPath: marker.path), "the program was not run")
   }
 }

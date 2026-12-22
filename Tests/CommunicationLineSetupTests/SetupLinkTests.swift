@@ -127,7 +127,7 @@ private struct World {
 }
 
 private struct NeverTracked: TrackingProbe {
-  func isTracked(_ path: String) -> Bool { false }
+  func state(of path: String) -> TrackingState { .free }
 }
 
 struct SetupLinkTests {

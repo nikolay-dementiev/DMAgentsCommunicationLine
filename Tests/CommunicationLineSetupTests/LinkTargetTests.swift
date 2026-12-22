@@ -4,7 +4,7 @@ import Testing
 
 private struct Tracked: TrackingProbe {
   let tracked: Bool
-  func isTracked(_ path: String) -> Bool { tracked }
+  func state(of path: String) -> TrackingState { tracked ? .tracked : .free }
 }
 
 private struct OfAnother: AccessProbe {
