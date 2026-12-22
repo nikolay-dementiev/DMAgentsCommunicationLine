@@ -79,7 +79,7 @@ struct HookUndoTests {
 
     let outcome = try undo(hooked)
 
-    #expect(kept(outcome).contains { $0.contains("may still run") }, "\(outcome)")
+    #expect(kept(outcome).contains { $0.contains("still runs mail-hook") }, "\(outcome)")
   }
 
   @Test func test_anotherBindingOfTheClient_keepsTheHook() throws {
@@ -144,7 +144,7 @@ struct HookUndoTests {
 
     let outcome = try undo(hooked)
 
-    #expect(kept(outcome).contains { $0.contains("may still run") }, "\(outcome)")
+    #expect(kept(outcome).contains { $0.contains("still runs mail-hook") }, "\(outcome)")
     #expect(hooked.hook.entries.isEmpty, "the bindings are taken back")
     #expect(hooked.settingsText == commented, "the file is as the person has it")
   }
