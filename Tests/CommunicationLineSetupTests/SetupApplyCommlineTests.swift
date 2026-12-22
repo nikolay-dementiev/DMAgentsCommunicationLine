@@ -179,9 +179,9 @@ struct CommlineWorld {
   /// With `onFile`, the agents use a mailbox file of their own instead of commline.
   init(
     running: Bool = false, linked: Bool = false, onFile: Bool = false, sends: Bool = false,
-    hooks: Bool = false, client: String = "claude-code"
+    hooks: Bool = false, client: String = "claude-code", homeName: String = "fixture-home"
   ) throws {
-    fixture = try SetupFixture()
+    fixture = try SetupFixture(homeName: homeName)
     runner = ApplyFakeRunner(fixture)
     if running {
       try runner.installService()

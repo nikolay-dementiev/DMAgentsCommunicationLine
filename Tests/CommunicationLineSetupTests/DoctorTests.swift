@@ -11,6 +11,10 @@ private struct Untracked: TrackingProbe {
 /// The programs as they answer on a machine where all is well.
 private final class Programs: DoctorPrograms {
   var version = "0.4.0"
+  var commline = "0.4.0"
+  /// The last message a mailbox round trip sent, and whether reading it is refused.
+  private var subject = ""
+  var refusesRead = false
   var status = #"{"agents":[{"name":"writer"},{"name":"reader"}],"degraded":[],"findings":[]}"#
   private(set) var calls: [String] = []
 
@@ -32,8 +36,8 @@ private struct Well {
   var home: URL { hooked.world.fixture.home }
   var store: CommlineStore { hooked.world.store }
 
-  init() throws {
-    hooked = try Hooked(linked: true)
+  init(homeName: String = "fixture-home") throws {
+    hooked = try Hooked(linked: true, homeName: homeName)
     for name in ["agent-mail", "mail-settings", "mail-status", "mail-hook"] {
       try hooked.world.fixture.write(
         "", to: MailLayout(home: home).binFolder.appendingPathComponent(name), mode: 0o700)
@@ -102,7 +106,7 @@ struct DoctorTests {
     ("grant", "agent.rights", "reader"), ("section", "agent.instructions", "writer"),
     ("marker", "instructions.unknown_marker", "Other files"), ("hookEntry", "agent.hook", "writer"),
     ("binding", "agent.hook", "writer"),
-    ("settings", "agent.mail_settings", "writer"), ("error", "agent.recent_error", "writer"),
+    ("settings", "agent.mail_settings", "writer"),
     ("files", "agent.files", "writer"), ("hooksOff", "agent.hook", "writer"),
     ("drift", "agent.mail_settings", "writer"),
   ])
@@ -246,6 +250,201 @@ struct DoctorTests {
     #expect(
       report.checks.contains { $0.id == "agent.delivery" && $0.state == .notChecked },
       "\(report.checks)")
+  }
+
+  private func words(of line: String) throws -> [String] {
+    let shell = Process()
+    shell.executableURL = URL(fileURLWithPath: "/bin/sh")
+    shell.arguments = ["-c", "for word in \(line); do printf '%s\\n' \"$word\"; done"]
+    let out = Pipe()
+    shell.standardOutput = out
+    try shell.run()
+    let data = try out.fileHandleForReading.readToEnd() ?? Data()
+    shell.waitUntilExit()
+    try #require(shell.terminationStatus == 0, "the shell reads it: \(line)")
+    return String(decoding: data, as: UTF8.self).split(separator: "\n").map(String.init)
+  }
+
+  @Test(arguments: ["section", "tokenMode", "hookEntry", "grant", "drift", "disabled"])
+  func test_everyFixLine_isReadByAShellAsItWasMeant(what: String) throws {
+    let well = try Well(homeName: "home of o'neil")
+    try breakIt(what, well)
+
+    let report = try well.run()
+
+    let fixes = report.checks.filter { $0.state == .problem && !$0.fix.isEmpty }
+    for check in fixes {
+      for word in try words(of: check.fix)
+      where word.hasPrefix(well.home.deletingLastPathComponent().path) {
+        #expect(
+          FileManager.default.fileExists(atPath: word), "a whole path: \(word) in \(check.fix)")
+      }
+    }
+    #expect(report.problems >= 1, "something is named")
+  }
+
+  @Test func test_theFixForAWrongTokenMode_mendsIt() throws {
+    let well = try Well(homeName: "home of o'neil")
+    try breakIt("tokenMode", well)
+    let fix = try #require(
+      try well.run().checks.first { $0.id == "agent.token" && $0.state == .problem }
+    ).fix
+
+    let shell = Process()
+    shell.executableURL = URL(fileURLWithPath: "/bin/sh")
+    shell.arguments = ["-c", fix]
+    try shell.run()
+    shell.waitUntilExit()
+
+    #expect(well.state(try well.run(), "agent.token") == .ok, "\(fix)")
+  }
+
+  @Test(arguments: ["section", "hookEntry", "binding"])
+  func test_theFixLink_mendsWhatLinkMade(what: String) throws {
+    let well = try Well()
+    try breakIt(what, well)
+    let failing = try well.run().checks.first { $0.state == .problem }
+    #expect(failing?.fix.contains("setup link --plan") == true, "\(String(describing: failing))")
+
+    _ = try well.hooked.link()
+
+    let left = try well.run().checks.filter { $0.state == .problem }
+    #expect(left.isEmpty, "\(what): \(left)")
+  }
+
+  @Test func test_anAgentMissingFromTheSettings_getsTheAddCommandWithItsWords() throws {
+    let well = try Well()
+    try well.hooked.world.fixture.write(
+      #"{"version":1,"families":{},"agents":{}}"#,
+      to: well.home.appendingPathComponent(".config/agent-mail/agents_settings.json"))
+    well.programs.status = #"{"agents":[{"name":"reader"}],"degraded":[],"findings":[]}"#
+
+    let fix = try #require(
+      try well.run().checks.first { $0.id == "agent.mail_settings" && $0.subject == "writer" }
+    ).fix
+
+    let words = try words(of: fix)
+    #expect(words.first?.hasSuffix("/bin/mail-settings") == true, "by its full path: \(fix)")
+    #expect(Array(words.dropFirst().prefix(2)) == ["add-agent", "writer"], "\(fix)")
+    #expect(words.contains("p1") && !words.contains { $0.hasPrefix("<") }, "no placeholder: \(fix)")
+  }
+
+  @Test(arguments: ["disabled", "files", "hooksOff", "marker"])
+  func test_whatNoCommandMends_isSaidInWords(what: String) throws {
+    let well = try Well()
+    try breakIt(what, well)
+
+    let report = try well.run()
+
+    let lines = report.lines { $0 }
+    #expect(lines.contains { $0.contains("To look at it:") }, "\(what): \(lines)")
+  }
+
+  @Test func test_aPartlyUndonePlan_isOneProblem_notAListOfBrokenAgents() throws {
+    let well = try Well()
+    let sha = try SavedPlan(well.hooked.world.planData).sha256
+    let journal = try ApplyJournal.open(planSHA256: sha, home: well.home)
+    try journal.undone("agent:step-2")
+    _ = consume journal
+
+    let report = try well.run()
+
+    #expect(report.problems == 1, "\(report.checks)")
+    #expect(report.checks.first?.text.contains("partly undone") == true, "\(report.checks)")
+    #expect(report.checks.first?.fix.contains("setup undo --plan") == true, "\(report.checks)")
+  }
+
+  @Test func test_anOldErrorOfAnAgentThatIsFineNow_isAFact() throws {
+    let well = try Well()
+    try breakIt("error", well)
+
+    let report = try well.run()
+
+    let check = report.checks.first { $0.id == "agent.recent_error" && $0.subject == "writer" }
+    #expect(check?.state == .ok, "\(String(describing: check))")
+    #expect(check?.text.contains("fine since") == true, "with its time")
+  }
+
+  @Test func test_anErrorOfADegradedAgent_isAProblem() throws {
+    let well = try Well()
+    try breakIt("error", well)
+    well.programs.status =
+      #"{"agents":[{"name":"writer"},{"name":"reader"}],"degraded":[{"agent":"writer","reason":"x"}]}"#
+
+    #expect(well.state(try well.run(), "agent.recent_error") == .problem, "it is failing now")
+  }
+
+  @Test func test_aTestMessageLeftPending_isNamed() throws {
+    let well = try Well()
+    well.programs.refusesRead = true
+
+    let checks = try Doctor(
+      home: well.home, connect: { _ in well.store }, ownerToken: { "owner-credential" },
+      programs: well.programs
+    ).roundTrip(prompt: ApplyFakePrompt(), clean: { $0 })
+
+    #expect(checks.contains { $0.text.contains("message-7") }, "\(checks)")
+  }
+
+  @Test func test_aRoundTripThroughMailboxFiles_usesAPeerAndTheAgent() throws {
+    let world = try CommlineWorld(onFile: true)
+    _ = try world.apply()
+    let programs = Programs()
+
+    let checks = try Doctor(
+      home: world.fixture.home, connect: { _ in world.store }, ownerToken: { "t" },
+      programs: programs
+    ).roundTrip(prompt: ApplyFakePrompt(), clean: { $0 })
+
+    #expect(checks.map(\.state) == [.ok, .ok], "\(checks)")
+    #expect(programs.calls.filter { $0.hasPrefix("agent-mail") }.count == 8, "\(programs.calls)")
+  }
+
+  @Test func test_anotherVersionOfCommline_isNamed() throws {
+    let well = try Well()
+    well.programs.commline = "0.3.0"
+
+    #expect(well.state(try well.run(), "programs", "Programs") == .problem, "they differ")
+  }
+
+  @Test func test_aMovedConfigFolder_isNamed() throws {
+    let well = try Well()
+
+    let report = try Doctor(
+      home: well.home, connect: { _ in well.store }, ownerToken: { "owner-credential" },
+      programs: well.programs, moved: [.claudeCode]
+    ).run()
+
+    #expect(well.state(report, "agent.hook") == .problem, "\(report.checks)")
+  }
+
+  private func breakIt(_ what: String, _ well: Well) throws {
+    let fixture = well.hooked.world.fixture
+    switch what {
+    case "section": try fixture.write("notes only\n", to: well.instruction("writer"))
+    case "tokenMode":
+      try FileManager.default.setAttributes(
+        [.posixPermissions: 0o644],
+        ofItemAtPath: fixture.layout.storeFolder.appendingPathComponent("agents/p1.token").path)
+    case "hookEntry": try fixture.write("{}", to: well.hooked.settings)
+    case "binding": try fixture.write(#"{"version":1,"agents":[]}"#, to: well.hooked.hook.bindings)
+    case "grant": well.store.grants = []
+    case "drift": try well.writeSettings(principal: "p9")
+    case "disabled": well.store.principals[0].enabled = false
+    case "files":
+      try fixture.write(
+        "other words\n", to: fixture.layout.storeFolder.appendingPathComponent("agents/p1.md"))
+    case "hooksOff": try fixture.write(#"{"disableAllHooks":true}"#, to: well.hooked.settings)
+    case "marker":
+      try fixture.write(
+        "<!-- commline-mail:begin -->\n", to: well.home.appendingPathComponent(".claude/CLAUDE.md"))
+    default:
+      let at = Int(Date().timeIntervalSince1970 * 1000)
+      try fixture.write(
+        #"{"at_ms":\#(at),"kind":"wake_channel_failure","detail":"refused"}"# + "\n",
+        to: well.home.appendingPathComponent(
+          ".local/state/agent-mail/hook-commline/writer/events.jsonl"))
+    }
   }
 
   @Test func test_withoutAnyRecord_itSaysThatNothingWasSetUp() throws {

@@ -80,9 +80,10 @@ struct Hooked {
 
   init(
     settingsHad: String? = Hooked.before, client: String = "claude-code", onFile: Bool = false,
-    linked: Bool = false
+    linked: Bool = false, homeName: String = "fixture-home"
   ) throws {
-    world = try CommlineWorld(linked: linked, onFile: onFile, hooks: true, client: client)
+    world = try CommlineWorld(
+      linked: linked, onFile: onFile, hooks: true, client: client, homeName: homeName)
     hook = FakeHook(world.fixture.home)
     let home = world.fixture.home
     settings = home.appendingPathComponent(".claude/settings.json")

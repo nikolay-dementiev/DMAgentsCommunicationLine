@@ -6,7 +6,11 @@ final class SetupFixture {
   let root: URL
   let launchd = FixedLaunchd()
 
-  init() throws {
+  private let homeName: String
+
+  /// `homeName` can hold what a shell would split or read.
+  init(homeName: String = "fixture-home") throws {
+    self.homeName = homeName
     root = FileManager.default.temporaryDirectory
       .appendingPathComponent("setup-" + UUID().uuidString, isDirectory: true)
     try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
@@ -14,7 +18,7 @@ final class SetupFixture {
 
   deinit { try? FileManager.default.removeItem(at: root) }
 
-  var home: URL { root.appendingPathComponent("fixture-home", isDirectory: true) }
+  var home: URL { root.appendingPathComponent(homeName, isDirectory: true) }
   var layout: HostLayout { HostLayout(home: home) }
 
   func write(_ text: String, to url: URL, mode: Int = 0o600) throws {
