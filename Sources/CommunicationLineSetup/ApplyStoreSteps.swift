@@ -60,6 +60,48 @@ struct ApplyStoreSteps {
     return !held
   }
 
+  // MARK: - Taking back
+
+  /// The enabled principals of the family and name of this step.
+  func enabled(_ words: [String]) throws -> [String] {
+    try principals(of: Self.request(words)).filter(\.enabled).map(\.id)
+  }
+
+  func enabledPrincipals() throws -> [String] {
+    try list("principal.list", "principals").compactMap { principal in
+      guard principal["enabled"] != .bool(false), case .string(let id)? = principal["id"]
+      else { return nil }
+      return id
+    }
+  }
+
+  /// The grants in force of a principal on that target.
+  func grants(reader: String, kind: String, target: String) throws -> [Int64] {
+    try list("grant.list", "grants").compactMap { grant in
+      guard grant["revoked"] != .bool(true), grant["reader_kind"] == .string("principal"),
+        grant["reader"] == .string(reader), grant["target_kind"] == .string(kind),
+        grant["target"] == .string(target), case .integer(let id)? = grant["id"]
+      else { return nil }
+      return id
+    }
+  }
+
+  func holdsRule(from: String, to: String) throws -> Bool {
+    try list("rule.list", "rules").contains {
+      $0["from"] == .string(from) && $0["to"] == .string(to)
+    }
+  }
+
+  func revoke(_ grant: Int64) throws { try call("grant.revoke", ["id": .integer(grant)]) }
+
+  func removeRule(from: String, to: String) throws {
+    try call("rule.remove", ["from": .string(from), "to": .string(to)])
+  }
+
+  func disable(_ principal: String) throws {
+    try call("principal.disable", ["principal": .string(principal)])
+  }
+
   // MARK: - What an earlier run left
 
   /// The principals a stopped run may have left of the agent of this step: those of its family
