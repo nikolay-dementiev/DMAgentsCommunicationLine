@@ -34,6 +34,17 @@ private final class Cut: PersonFiles, @unchecked Sendable {
   }
 }
 
+/// A writer cut off after the exchange: the file holds the new bytes and the old bytes still
+/// lie beside it.
+private final class CutAfterExchange: PersonFiles, @unchecked Sendable {
+  func write(_ data: Data, to path: String, over expected: Data?, temporary: String) throws {
+    let beside = (path as NSString).deletingLastPathComponent + "/" + temporary
+    try (expected ?? Data()).write(to: URL(fileURLWithPath: beside))
+    try data.write(to: URL(fileURLWithPath: path))
+    throw PersonFileWriter.Failure.unwritable(path, "cut")
+  }
+}
+
 /// A home with a plan that was applied: two agents on commline, each with an instruction file.
 private struct World {
   let fixture: SetupFixture
@@ -276,6 +287,26 @@ struct SetupLinkTests {
     let text = try #require(world.text(world.writerFile))
     #expect(text.components(separatedBy: "commline-mail:begin").count == 2, "one section")
     #expect(Set(cut.temporaries).count == 3, "each write has a name of its own")
+  }
+
+  @Test func test_oldBytesLeftBesideTheFileByACutRun_areRemovedOnTheNextRun() throws {
+    let world = try World()
+    try world.fixture.write("my private notes\n", to: world.writerFile)
+
+    let stopped = refusal { try world.link(files: CutAfterExchange()) }
+    #expect(stopped?.hasPrefix("incomplete") == true, "stopped, and said so")
+    let folder = world.writerFile.deletingLastPathComponent().path
+    let leftBefore = try FileManager.default.contentsOfDirectory(atPath: folder).filter {
+      $0.hasSuffix(".tmp")
+    }
+    #expect(leftBefore.count == 1, "the old bytes lie beside the file")
+    world.prompt.isInteractive = false
+    _ = try? world.link()
+
+    let left = try FileManager.default.contentsOfDirectory(atPath: folder).filter {
+      $0.hasSuffix(".tmp")
+    }
+    #expect(left.isEmpty, "no copy of the old bytes is kept once the run is taken up again")
   }
 
   @Test func test_aFileEditedAfterACutRun_isNotWritten() throws {
