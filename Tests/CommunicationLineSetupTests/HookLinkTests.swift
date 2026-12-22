@@ -40,17 +40,18 @@ final class FakeHook: HookRunner {
       return name == "--folder" ? resolved(found) : found
     }
     var agents = entries
+    let kind = arguments.contains("--as") ? "facade" : "commline"
+    let name = value(arguments.contains("--as") ? "--as" : "--name")
     let same = { (entry: [String: Any]) in
       entry["client"] as? String == value("--client")
         && entry["folder"] as? String == value("--folder")
-        && (entry["commline"] as? [String: String])?["name"] == value("--name")
+        && (entry[kind] as? [String: String])?["name"] == name
     }
     if arguments.first == "bind" {
       guard bindStatus == 0 else { return bindStatus }
       if !agents.contains(where: same) {
         agents.append([
-          "client": value("--client"), "folder": value("--folder"),
-          "commline": ["name": value("--name")],
+          "client": value("--client"), "folder": value("--folder"), kind: ["name": name],
         ])
       }
     } else {
@@ -77,8 +78,10 @@ struct Hooked {
   let settings: URL
   static let before = "{\n  \"model\": \"x\"\n}\n"
 
-  init(settingsHad: String? = Hooked.before, client: String = "claude-code") throws {
-    world = try CommlineWorld(hooks: true, client: client)
+  init(
+    settingsHad: String? = Hooked.before, client: String = "claude-code", onFile: Bool = false
+  ) throws {
+    world = try CommlineWorld(onFile: onFile, hooks: true, client: client)
     hook = FakeHook(world.fixture.home)
     let home = world.fixture.home
     settings = home.appendingPathComponent(".claude/settings.json")
@@ -198,6 +201,20 @@ struct HookLinkTests {
 
     let screen = try #require(hooked.prompt.asked.first)
     #expect(!screen.contains("mail section"), "there is none: \(screen)")
+  }
+
+  @Test func test_anAgentOnAMailboxFile_isBoundByItsNameAndItsFolders() throws {
+    let hooked = try Hooked(onFile: true)
+
+    _ = try hooked.link()
+
+    let words = try #require(hooked.hook.calls.first, "a bind")
+    #expect(words.starts(with: ["bind", "--config"]), "\(words)")
+    let after = { (name: String) in words.firstIndex(of: name).map { words[$0 + 1] } }
+    #expect(after("--as") == "writer", "\(words)")
+    let home = hooked.world.fixture.home.path
+    #expect(after("--settings-dir") == home + "/.config/agent-mail", "\(words)")
+    #expect(after("--state-dir") == home + "/.local/state/agent-mail/writer", "\(words)")
   }
 
   @Test func test_print_writesNothing() throws {

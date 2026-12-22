@@ -91,4 +91,61 @@ struct HookPlanTests {
     #expect(note(plan).contains("too wide"), "\(plan.notes)")
     #expect(note(plan).contains("share"), "\(plan.notes)")
   }
+
+  private func discovery(_ fixture: SetupFixture) -> DiscoveryReport {
+    SetupDiscovery(
+      home: fixture.home, userID: 501, launchd: fixture.launchd,
+      system: OperatingSystemVersion(majorVersion: 26, minorVersion: 0, patchVersion: 0),
+      walkLimit: 10_000
+    ).run(DiscoveryRequest(projects: [], mailboxes: []))
+  }
+
+  private func answers(_ client: String) -> Data {
+    Data(
+      (#"{"version":1,"channel":"commline","groups":[{"name":"demo","agents":["#
+        + agent("writer", client, folder: "/tmp/p") + "]}]}").utf8)
+  }
+
+  @Test(arguments: [
+    "ClaudeCode/managed-settings.json", "ClaudeCode/managed-settings.d", "com.anthropic.claudecode",
+  ])
+  func test_managedSettings_inAnyDocumentedPlace_areSaid(place: String) throws {
+    let fixture = try SetupFixture()
+    let data = answers("claude-code")
+
+    let plan = try SetupPlanner(
+      home: fixture.home, discovery: discovery(fixture), files: Managed(place: place)
+    ).plan(
+      SetupAnswers.parse(data), data: data, existing: ExistingAccess(), planPath: "/tmp/plan.json")
+
+    #expect(note(plan).contains("managed"), "\(place): \(plan.notes)")
+  }
+
+  @Test func test_aMovedConfigFolder_isSaid() throws {
+    let fixture = try SetupFixture()
+    let data = answers("codex")
+
+    let plan = try SetupPlanner(
+      home: fixture.home, discovery: discovery(fixture),
+      moved: ClientID.moved(in: ["CODEX_HOME": "/x"])
+    ).plan(
+      SetupAnswers.parse(data), data: data, existing: ExistingAccess(), planPath: "/tmp/plan.json")
+
+    #expect(note(plan).contains("environment variable"), "\(plan.notes)")
+  }
+}
+
+/// A Mac where something managed lies in the system folder.
+private struct Managed: FileProbe {
+  let place: String
+  private let disk = DiskFileProbe()
+
+  func kind(of path: String) -> FileKind {
+    path.hasPrefix(URL(fileURLWithPath: "/Library").path) && path.contains(place)
+      ? .file : disk.kind(of: path)
+  }
+  func contents(of path: String, limit: Int) throws -> Data {
+    try disk.contents(of: path, limit: limit)
+  }
+  func entries(of path: String) throws -> [String] { try disk.entries(of: path) }
 }

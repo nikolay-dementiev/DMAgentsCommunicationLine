@@ -244,7 +244,7 @@ struct HookUndoTests {
 
   @Test(arguments: [
     "[features]\nhooks = false\n", "features.hooks = false\n", "features = { hooks = false }\n",
-    "\"features\".\"hooks\" = false\n", "hooks=false # off\n",
+    "\"features\".\"hooks\" = false\n", "hooks=false # off\n", "[features]\ncodex_hooks = false\n",
   ])
   func test_hooksTurnedOffForCodex_areSaid(config: String) throws {
     let hooked = try Hooked(client: "codex")
