@@ -94,6 +94,39 @@ struct PromptTests {
       ], "\(headings)")
   }
 
+  private func section(_ name: String) throws -> [String] {
+    let lines = try text("PROMPT.md").components(separatedBy: "\n")
+    let start = try #require(lines.firstIndex(of: "## \(name)"), "the section \(name)")
+    return Array(lines[(start + 1)...].prefix { !$0.hasPrefix("## ") })
+  }
+
+  @Test func test_everyQuestionButTheFirst_hasADefault_andTheAgentsAloneAreEnough() throws {
+    let lines = try section("Questions")
+    var questions: [String] = []
+    let numbered = try Regex(#"^[0-9]\. "#)
+    for line in lines {
+      if line.firstMatch(of: numbered) != nil {
+        questions.append(line)
+      } else if line.hasPrefix("   "), !questions.isEmpty {
+        questions[questions.count - 1] += " " + line.trimmingCharacters(in: .whitespaces)
+      }
+    }
+
+    #expect(questions.count == 9, "the nine questions: \(questions.count)")
+    for question in questions.dropFirst() {
+      #expect(question.contains("Default:") || question.contains("(default)"), "\(question)")
+    }
+    let text = lines.joined(separator: " ")
+    #expect(text.contains("Tell me only which agents"), "the shortest way is offered")
+    #expect(questions.dropFirst(6).first?.contains("Without it") == true, "what no hook means")
+  }
+
+  @Test func test_whatWasWritten_saysWhatTheDatabaseDoesNotProtect() throws {
+    let text = try section("What was written").joined(separator: " ")
+
+    #expect(text.contains("does not protect against a program of your account"), "\(text)")
+  }
+
   @Test func test_theGuideForAgents_hasOneTableOfTwoRows_first() throws {
     let lines = try text("AGENTS.md").components(separatedBy: "\n")
     let start = try #require(lines.firstIndex { $0.hasPrefix("|") }, "a table")

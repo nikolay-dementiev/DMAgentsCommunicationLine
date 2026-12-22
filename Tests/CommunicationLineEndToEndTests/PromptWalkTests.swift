@@ -50,7 +50,7 @@ struct PromptWalkTests {
       #expect(after[file] == bytes, "as before: \(file)")
     }
     let left = after.keys.filter { before[$0] == nil && !mayStay($0) }
-    #expect(left.allSatisfy { after[$0] == Data("{}\n".utf8) }, "only what is listed: \(left)")
+    #expect(left.isEmpty, "only what is listed: \(left)")
     // An agent that was taken back leaves no settings script behind.
     let scripts = after.keys.filter { $0.contains("agents_settings_") && $0.hasSuffix(".sh") }
     #expect(kept != nil || scripts.isEmpty, "\(scripts)")
@@ -65,7 +65,10 @@ struct PromptWalkTests {
 
   private func agent(_ name: String, _ client: String, _ folder: String, hook: Bool) -> String {
     // The file the prompt names for that client.
-    let file = client == "codex" ? "AGENTS.override.md" : "CLAUDE.local.md"
+    let file =
+      [
+        "codex": "AGENTS.override.md", "copilot-cli": ".github/copilot-instructions.md",
+      ][client] ?? "CLAUDE.local.md"
     return #"{"name":"\#(name)","client":"\#(client)","folder":"\#(folder)","#
       + #""instruction_file":"\#(folder)/\#(file)""# + (hook ? #","hook":true"# : "") + "}"
   }
@@ -79,8 +82,12 @@ struct PromptWalkTests {
     if commlineRuns { _ = try await walk.installed.install() }
     let agents = [
       agent("builder", "claude-code", try project(walk, "builder"), hook: true),
-      agent("reviewer", "codex", try project(walk, "reviewer"), hook: false),
+      agent("reviewer", "codex", try project(walk, "reviewer"), hook: true),
+      agent("helper", "copilot-cli", try project(walk, "helper"), hook: true),
     ]
+    // The person makes the folder the plan names, as the prompt asks.
+    try FileManager.default.createDirectory(
+      atPath: walk.home.path + "/projects/helper/.github", withIntermediateDirectories: true)
     let answers =
       #"{"version":1,"channel":"commline","groups":[{"name":"demo","agents":["#
       + agents.joined(separator: ",") + #"]}],"reads":[{"reader":"reviewer","agent":"builder"}]}"#
@@ -90,7 +97,29 @@ struct PromptWalkTests {
         let block = try String(
           contentsOfFile: walk.home.path + "/projects/builder/CLAUDE.local.md", encoding: .utf8)
         #expect(block.contains("through commline"), "the agent is told how to read its mail")
+        for file in [
+          ".claude/settings.json", ".codex/hooks.json", ".copilot/hooks/agent-mail.json",
+        ] {
+          let made = FileManager.default.fileExists(atPath: walk.home.path + "/" + file)
+          #expect(made, "link made \(file), so that undo has something to take away")
+        }
       }
+    }
+  }
+
+  /// The person names the agents and takes every default.
+  @Test func test_theAgentsAlone_withTheDefaults_getMail() async throws {
+    let walk = try PromptWalk()
+    let agents = [
+      agent("builder", "claude-code", try project(walk, "builder"), hook: false),
+      agent("reviewer", "codex", try project(walk, "reviewer"), hook: false),
+    ]
+    let answers =
+      #"{"version":1,"channel":"commline","groups":[{"name":"demo","agents":["#
+      + agents.joined(separator: ",") + "]}]}"
+
+    try await offPool {
+      try self.walk(walk, answers: answers, roundTrip: false) {}
     }
   }
 
