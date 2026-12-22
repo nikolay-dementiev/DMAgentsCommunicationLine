@@ -18,7 +18,7 @@ struct CommandWhoTests {
       CommandSpecs.all.filter { $0.audience == .host }.map { $0.words.joined(separator: " ") }
         .sorted() == [
           "install", "mail-wake disable", "mail-wake enable", "owner recover", "setup apply",
-          "setup discover", "setup link", "setup plan", "uninstall",
+          "setup discover", "setup link", "setup plan", "setup undo", "uninstall",
         ],
       "the commands that need no service")
     #expect(audience(of: ["agent", "add"]) == .owner, "agent add asks the service as the owner")
