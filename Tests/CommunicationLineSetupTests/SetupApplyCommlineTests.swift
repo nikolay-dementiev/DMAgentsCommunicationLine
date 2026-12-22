@@ -5,7 +5,7 @@ import Foundation
 import Testing
 
 /// The store of a service, in memory, as far as apply talks to it.
-private final class Store: ServiceConnection, @unchecked Sendable {
+final class CommlineStore: ServiceConnection, @unchecked Sendable {
   struct Principal {
     let id: String
     let family: String
@@ -58,9 +58,17 @@ private final class Store: ServiceConnection, @unchecked Sendable {
             "enabled": .bool($0.enabled),
           ]
         })
-    case "grant.add": grants.append(request.arguments)
+    case "grant.add":
+      var grant = request.arguments
+      grant["id"] = .integer(Int64(grants.count + 1))
+      grants.append(grant)
+    case "grant.revoke":
+      for index in grants.indices where grants[index]["id"] == request.arguments["id"] {
+        grants[index]["revoked"] = .bool(true)
+      }
     case "grant.list": return list("grants", grants)
     case "rule.add": rules.append((text("from"), text("to")))
+    case "rule.remove": rules.removeAll { $0 == (text("from"), text("to")) }
     case "rule.list":
       return list("rules", rules.map { ["from": .string($0.0), "to": .string($0.1)] })
     default: break
@@ -91,20 +99,21 @@ private final class Store: ServiceConnection, @unchecked Sendable {
   }
 }
 
-private final class Prompt: ConsentPrompt {
+final class ApplyFakePrompt: ConsentPrompt {
   let isInteractive = true
   private(set) var asked: [String] = []
   var whileAsked: () -> Void = {}
+  var answer: String? = "y"
 
   func ask(_ question: String) -> String? {
     asked.append(question)
     whileAsked()
-    return "y"
+    return answer
   }
 }
 
 /// Leaves the files that the two installs and the mail tool would leave.
-private final class Runner: ApplyRunner {
+final class ApplyFakeRunner: ApplyRunner {
   let fixture: SetupFixture
   private(set) var calls: [String] = []
   private(set) var bindings: [String] = []
@@ -149,25 +158,36 @@ private final class Runner: ApplyRunner {
   }
 }
 
-private struct World {
+struct CommlineWorld {
   let fixture: SetupFixture
-  let runner: Runner
-  let store = Store()
+  let runner: ApplyFakeRunner
+  let store = CommlineStore()
   let planData: Data
   private(set) var token: String? = "owner-credential"
 
   /// With `running`, commline is installed and its service runs when the plan is made.
-  init(running: Bool = false) throws {
+  /// With `linked`, both agents name an instruction file under `work/` in the home.
+  init(running: Bool = false, linked: Bool = false) throws {
     fixture = try SetupFixture()
-    runner = Runner(fixture)
+    runner = ApplyFakeRunner(fixture)
     if running {
       try runner.installService()
       runner.forget()
     }
+    let home = fixture.home.path
+    if linked {
+      for name in ["writer", "reader"] {
+        try FileManager.default.createDirectory(
+          atPath: home + "/work/" + name, withIntermediateDirectories: true)
+      }
+    }
+    let file = { (name: String) in
+      linked ? #","instruction_file":""# + home + "/work/\(name)/CLAUDE.local.md\"" : ""
+    }
     let data = Data(
       (#"{"version":1,"channel":"commline","groups":[{"name":"demo","agents":["#
-        + #"{"name":"writer","client":"claude-code","folder":"/tmp/p"},"#
-        + #"{"name":"reader","client":"claude-code","folder":"/tmp/p"}]}],"#
+        + #"{"name":"writer","client":"claude-code","folder":"/tmp/p""# + file("writer") + "},"
+        + #"{"name":"reader","client":"claude-code","folder":"/tmp/p""# + file("reader") + "}]}],"
         + #""reads":[{"reader":"reader","agent":"writer"}]}"#).utf8)
     let plan = try SetupPlanner(home: fixture.home, discovery: Self.discover(fixture))
       .plan(
@@ -184,7 +204,9 @@ private struct World {
     ).run(DiscoveryRequest(projects: [], mailboxes: []))
   }
 
-  func apply(_ prompt: Prompt = Prompt(), withoutToken: Bool = false) throws -> SetupApply.Outcome {
+  func apply(_ prompt: ApplyFakePrompt = ApplyFakePrompt(), withoutToken: Bool = false) throws
+    -> SetupApply.Outcome
+  {
     let fixture = fixture
     let store = store
     let token = withoutToken ? nil : token
@@ -216,8 +238,8 @@ private struct World {
 
 struct SetupApplyCommlineTests {
   @Test func test_aPlanForCommline_makesAgentsRightsAndMailSettings() throws {
-    let world = try World()
-    let prompt = Prompt()
+    let world = try CommlineWorld()
+    let prompt = ApplyFakePrompt()
 
     #expect(try world.apply(prompt) == .applied, "done")
     #expect(world.runner.calls == ["install", "mail"], "one install, then the mail tool")
@@ -235,7 +257,7 @@ struct SetupApplyCommlineTests {
   }
 
   @Test func test_theRecord_holdsWhatUndoNeeds() throws {
-    let world = try World()
+    let world = try CommlineWorld()
 
     _ = try world.apply()
 
@@ -251,7 +273,7 @@ struct SetupApplyCommlineTests {
 
   @Test(arguments: ["principal.create", "credential.issue", "grant.add"])
   func test_aLostAnswer_isContinuedWithoutADouble(operation: String) throws {
-    let world = try World()
+    let world = try CommlineWorld()
     world.store.loses = operation
 
     #expect(throws: ApplyIncomplete.self) { try world.apply() }
@@ -264,7 +286,7 @@ struct SetupApplyCommlineTests {
   }
 
   @Test func test_aRunCutAfterTheCommandFile_removesOnlyItsOwn() throws {
-    let world = try World()
+    let world = try CommlineWorld()
     world.store.loses = "credential.issue"
     #expect(throws: ApplyIncomplete.self) { try world.apply() }
     let commands = world.fixture.layout.claudeCommandsFolder
@@ -276,10 +298,10 @@ struct SetupApplyCommlineTests {
   }
 
   @Test func test_withoutTheOwnerToken_aRunningServiceRefusesBeforeTheScreen() throws {
-    let world = try World()
+    let world = try CommlineWorld()
     world.store.loses = "grant.add"
     #expect(throws: ApplyIncomplete.self) { try world.apply() }
-    let prompt = Prompt()
+    let prompt = ApplyFakePrompt()
 
     let refusal = #expect(throws: ApplyRefused.self) {
       try world.apply(prompt, withoutToken: true)
@@ -290,7 +312,7 @@ struct SetupApplyCommlineTests {
   }
 
   @Test func test_rightsTheStoreAlreadyHolds_stopARunThatDidNotShowThem() throws {
-    let world = try World()
+    let world = try CommlineWorld()
     world.store.principals.append(.init(id: "old", family: "demo", name: "stranger"))
 
     let stopped = #expect(throws: ApplyIncomplete.self) { try world.apply() }
@@ -300,10 +322,10 @@ struct SetupApplyCommlineTests {
   }
 
   @Test func test_whatAContinuedRunDisables_isOnTheScreen() throws {
-    let world = try World()
+    let world = try CommlineWorld()
     world.store.loses = "principal.create"
     #expect(throws: ApplyIncomplete.self) { try world.apply() }
-    let prompt = Prompt()
+    let prompt = ApplyFakePrompt()
 
     #expect(try world.apply(prompt) == .applied, "continued")
 
@@ -314,11 +336,11 @@ struct SetupApplyCommlineTests {
   }
 
   @Test func test_aPrincipalThatWasNotOnTheScreen_isNotDisabled() throws {
-    let world = try World()
+    let world = try CommlineWorld()
     world.store.loses = "principal.create"
     #expect(throws: ApplyIncomplete.self) { try world.apply() }
     let store = world.store
-    let prompt = Prompt()
+    let prompt = ApplyFakePrompt()
     prompt.whileAsked = {
       store.principals.append(.init(id: "byhand", family: "demo", name: "writer"))
     }
@@ -329,7 +351,7 @@ struct SetupApplyCommlineTests {
   }
 
   @Test func test_aRightGivenToAnAgentBetweenRuns_stopsTheContinue() throws {
-    let world = try World()
+    let world = try CommlineWorld()
     world.store.loses = "grant.add"
     #expect(throws: ApplyIncomplete.self) { try world.apply() }
     world.store.grants.append([
@@ -343,7 +365,7 @@ struct SetupApplyCommlineTests {
   }
 
   @Test func test_aRecordedPrincipalThatIsNoLongerThatAgent_getsNoRight() throws {
-    let world = try World()
+    let world = try CommlineWorld()
     world.store.loses = "grant.add"
     #expect(throws: ApplyIncomplete.self) { try world.apply() }
     world.store.grants = []
@@ -356,20 +378,20 @@ struct SetupApplyCommlineTests {
   }
 
   @Test func test_anInstallThatStoppedHalfWay_isRunAgain() throws {
-    let world = try World()
+    let world = try CommlineWorld()
     let store = world.store
     world.runner.breaksInstall = { store.down = true }
     #expect(throws: ApplyIncomplete.self) { try world.apply() }
-    let prompt = Prompt()
+    let prompt = ApplyFakePrompt()
     prompt.whileAsked = { store.down = false }
 
     #expect(try world.apply(prompt) == .applied, "the install repairs itself")
   }
 
   @Test func test_aRightAddedWhileTheQuestionIsOpen_stopsTheRunWithNothingChanged() throws {
-    let world = try World(running: true)
+    let world = try CommlineWorld(running: true)
     let store = world.store
-    let prompt = Prompt()
+    let prompt = ApplyFakePrompt()
     prompt.whileAsked = {
       store.grants.append([
         "reader_kind": .string("family"), "reader": .string("demo"),
@@ -385,7 +407,7 @@ struct SetupApplyCommlineTests {
   }
 
   @Test func test_aRecordWithAnAgentBegunBeforeTheInstallWasDone_isRefused() throws {
-    let world = try World()
+    let world = try CommlineWorld()
     let store = world.store
     world.runner.breaksInstall = { store.down = true }
     #expect(throws: ApplyIncomplete.self) { try world.apply() }
