@@ -261,7 +261,9 @@ struct HookLink {
       let status = try runner.mailHook(arguments("bind", binding))
       guard status == 0 else {
         throw ApplyIncomplete(
-          reason: "mail-hook did not bind \(clean(binding.agent)) (status \(status)); run it again")
+          reason:
+            "mail-hook did not bind \(clean(binding.agent)) (status \(status)); run it again, and "
+            + "unbind the folder first if mail-hook says it is bound already")
       }
       try journal.done(binding.key)
     }

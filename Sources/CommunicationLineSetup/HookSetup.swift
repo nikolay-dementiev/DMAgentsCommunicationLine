@@ -87,8 +87,11 @@ struct HookSetup {
 
   private func projectSettingsOff(_ folder: String) -> String? {
     for name in [".claude/settings.json", ".claude/settings.local.json"] {
-      let path = folder + "/" + name
-      guard files.kind(of: path) == .file else { continue }
+      var path = folder + "/" + name
+      let kind = files.kind(of: path)
+      guard kind != .absent else { continue }
+      // The client follows a link, so what lies behind it counts.
+      if kind == .link { path = RealFolder.path(path) }
       do {
         let data = try files.contents(of: path, limit: Self.limit)
         if (JSONSpans.value(data) as? [String: Any])?["disableAllHooks"] as? Bool == true {
