@@ -1,8 +1,8 @@
 import Foundation
 
 /// Where each value of a strict JSON document begins and ends. The scan is a loop with its own
-/// stack and a fixed depth, and it takes nothing a lenient parser would: no BOM, comment or
-/// trailing comma, and no key twice.
+/// stack and a fixed depth, and it takes nothing a lenient parser would: no BOM (it is no value),
+/// comment or trailing comma, and no key twice.
 struct JSONSpans {
   struct Item {
     /// Nil in an array.
@@ -31,8 +31,7 @@ struct JSONSpans {
 
   init(_ data: Data) throws {
     bytes = [UInt8](data)
-    guard bytes.count <= Self.limit, !bytes.contains(0), !data.starts(with: [0xEF, 0xBB, 0xBF]),
-      String(data: data, encoding: .utf8) != nil
+    guard bytes.count <= Self.limit, !bytes.contains(0), String(data: data, encoding: .utf8) != nil
     else { throw HookFile.Refusal.notJSON }
     try scan()
     space()
