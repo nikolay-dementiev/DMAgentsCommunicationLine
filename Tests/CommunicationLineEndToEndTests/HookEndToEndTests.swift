@@ -163,21 +163,70 @@ struct HookedWorld {
   }
 }
 
+extension HookedWorld {
+  private var program: URL {
+    home.appendingPathComponent("Library/Application Support/agent-mail/bin/mail-hook")
+  }
+
+  /// Runs each entry as its client does, with a recorder where the program is, so that the words
+  /// of the entry are seen as the program would get them.
+  fileprivate func words(
+    of calls: [(name: String, program: URL, words: [String], input: String)]
+  ) throws -> [[String]] {
+    let aside = program.appendingPathExtension("real")
+    let record = home.appendingPathComponent("handed-words")
+    try FileManager.default.moveItem(at: program, to: aside)
+    defer {
+      do {
+        try FileManager.default.removeItem(at: program)
+        try FileManager.default.moveItem(at: aside, to: program)
+      } catch {
+        Issue.record("the program could not be put back: \(error)")
+      }
+    }
+    let recorder = "#!/bin/sh\nprintf '%s\\n' \"$@\" > '\(record.path)'\n"
+    try Data(recorder.utf8).write(to: program)
+    try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: program.path)
+    return try calls.map { call in
+      let child = try Child(call.program, call.words, input: call.input)
+      try #require(child.waitForExit() == 0, "\(call.name): \(child.standardError)")
+      return try String(contentsOf: record, encoding: .utf8).split(separator: "\n").map(String.init)
+    }
+  }
+
+  /// What the binding of one hooked agent reaches, counted as its `stop` counts. `check` is typed
+  /// by a person and has no hook deadline, which load alone could use up.
+  fileprivate func check(_ name: String, client: String, config: String) throws -> (
+    status: Int32, out: String
+  ) {
+    let child = try Child(
+      program,
+      ["check", "--config", config, "--client", client, "--folder", folder(name).path])
+    return (child.waitForExit() ?? -1, child.standardOutput)
+  }
+}
+
 struct HookEndToEndTests {
-  @Test func test_theWrittenEntriesAreAnsweredByTheProgram_andSilentAfterUndo() async throws {
+  @Test func test_theWrittenEntriesReachTheMail_andSilentAfterUndo() async throws {
     let world = try await HookedWorld()
 
     try await offPool {
       try world.planApplyAndLink()
       try world.sendMail()
       let calls = try world.stopCalls()
+      let config = world.home.appendingPathComponent(".config/agent-mail/wake.json").path
+      let clients = Dictionary(uniqueKeysWithValues: HookedWorld.agents.map { ($0.0, $0.1) })
 
       for call in calls {
+        // The program as installed takes the words of the entry, within its deadline or cut by it.
         let child = try Child(call.program, call.words, input: call.input)
         #expect(child.waitForExit() == 0, "\(call.name): \(child.standardError)")
-        #expect(
-          child.standardOutput.contains(#""decision":"block""#),
-          "\(call.name) is told of its mail: \(child.standardOutput)\(child.standardError)")
+      }
+      for (call, words) in zip(calls, try world.words(of: calls)) {
+        let client = try #require(clients[call.name], "a hooked agent")
+        #expect(words == ["stop", "--client", client, "--config", config], "\(call.name)")
+        let told = try world.check(call.name, client: client, config: config)
+        #expect(told.out == "\(call.name): 1 unhandled\n", "\(call.name): \(told)")
       }
 
       let (status, errors) = try world.run(["setup", "undo", "--plan", world.planPath])
@@ -188,6 +237,9 @@ struct HookEndToEndTests {
         let child = try Child(call.program, call.words, input: call.input)
         #expect(child.waitForExit() == 0, "\(call.name): \(child.standardError)")
         #expect(child.standardOutput.isEmpty, "\(call.name): \(child.standardOutput)")
+        let client = try #require(clients[call.name], "a hooked agent")
+        let gone = try world.check(call.name, client: client, config: config)
+        #expect(gone.status == 1, "\(call.name) is bound no more: \(gone)")
       }
     }
   }
