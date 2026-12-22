@@ -20,7 +20,11 @@ trap finish EXIT
 tar -xzf "$1" -C "$work"
 folder=$(echo "$work"/commline-*-macos)
 read -r -a through <<<"${COMMLINE_RUN_WITH:-}"
-run() { ${through[@]+"${through[@]}"} "$folder/$@"; }
+run() {
+  local program=$1
+  shift
+  ${through[@]+"${through[@]}"} "$folder/$program" "$@"
+}
 
 # Without the exec the process to stop would be a shell around the service.
 (exec ${through[@]+"${through[@]}"} "$folder/commline-service" "$work/store") &
