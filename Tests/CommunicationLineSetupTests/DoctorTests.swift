@@ -120,6 +120,7 @@ struct DoctorTests {
     ("settings", "agent.mail_settings", "writer"),
     ("files", "agent.files", "writer"), ("hooksOff", "agent.hook", "writer"),
     ("drift", "agent.mail_settings", "writer"),
+    ("grantExpired", "agent.rights", "reader"), ("grantOfAFamily", "agent.rights", "reader"),
   ])
   func test_eachThingThatIsBroken_isNamed(what: String, id: String, subject: String) throws {
     let well = try Well()
@@ -135,6 +136,12 @@ struct DoctorTests {
         [.posixPermissions: 0o644],
         ofItemAtPath: fixture.layout.storeFolder.appendingPathComponent("agents/p1.token").path)
     case "grant": well.store.grants = []
+    case "grantExpired":
+      well.store.grants = well.store.grants.map { $0.merging(["expires_at_ms": .integer(1)]) { $1 } }
+    case "grantOfAFamily":
+      well.store.grants = well.store.grants.map {
+        $0.merging(["reader_kind": .string("family")]) { $1 }
+      }
     case "section": try fixture.write("notes only\n", to: well.instruction("writer"))
     case "marker":
       try fixture.write(
