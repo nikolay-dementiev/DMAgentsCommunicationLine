@@ -37,6 +37,8 @@ public struct DoctorCheck: Equatable, Sendable {
     .init(id: id, subject: subject, state: .problem, text: text, fix: fix)
   }
 
+  // What a fault keeps from being looked at is a `problem`; `notChecked` is for what no program
+  // can know, and for what hangs on a fault already named.
   static func notChecked(_ id: String, _ subject: String, _ why: String) -> DoctorCheck {
     .init(id: id, subject: subject, state: .notChecked, text: why)
   }
@@ -96,12 +98,11 @@ public struct DoctorReport: Equatable, Sendable {
       lines += skipped.map { "  - \(clean($0.subject)): \(clean($0.text))" }
     }
     let count = problems
-    lines += [
-      "",
-      count == 0
-        ? "No problem found. Nothing was changed."
-        : "\(count) problem\(count == 1 ? "" : "s"). Nothing was changed.",
-    ]
+    var found = count == 0 ? "No problem found" : "\(count) problem\(count == 1 ? "" : "s")"
+    if !skipped.isEmpty {
+      found += ", \(skipped.count) thing\(skipped.count == 1 ? "" : "s") not checked"
+    }
+    lines += ["", found + ". Nothing was changed."]
     return lines
   }
 }

@@ -44,7 +44,9 @@ public struct Doctor {
   public func run() throws -> DoctorReport {
     let records = try DoctorRecords.read(home: home)
     var checks = records.unreadable.map {
-      DoctorCheck.notChecked("records", "Records", "a record cannot be read: \($0)")
+      DoctorCheck.problem(
+        "records", "Records", "a record cannot be read: \($0)",
+        fix: "look at the file, or move it aside and set up again")
     }
     guard !records.agents.isEmpty else {
       return DoctorReport(
@@ -86,10 +88,19 @@ public struct Doctor {
         let answer = try programs.output(of: program, ["--version"])
         guard answer.status == 0,
           let version = answer.output.split(whereSeparator: \.isWhitespace).last
-        else { return [.notChecked("programs", "Programs", "\(program) does not say its version")] }
+        else {
+          return [
+            .problem(
+              "programs", "Programs", "\(program) does not say its version",
+              fix: "commline install")
+          ]
+        }
         versions.append(String(version))
       } catch {
-        return [.notChecked("programs", "Programs", "\(program) cannot be run: \(error)")]
+        return [
+          .problem(
+            "programs", "Programs", "\(program) cannot be run: \(error)", fix: "commline install")
+        ]
       }
     }
     guard Set(versions).count == 1 else {

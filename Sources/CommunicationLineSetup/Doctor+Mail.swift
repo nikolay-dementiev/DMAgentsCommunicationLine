@@ -66,9 +66,10 @@ extension Doctor {
         checks.append(.ok("agent.mail_settings", name, "mail settings"))
       }
     case .failure(let why):
-      checks.append(.notChecked("agent.mail_settings", name, why.description))
+      checks.append(.problem("agent.mail_settings", name, why.description, fix: "mail-status"))
     case nil:
-      checks.append(.notChecked("agent.mail_settings", name, "its group was not asked"))
+      checks.append(
+        .problem("agent.mail_settings", name, "its group was not asked", fix: "mail-status"))
     }
     if agent.onFile { checks.append(mailbox(agent)) }
     return checks
@@ -79,7 +80,7 @@ extension Doctor {
     let words =
       agent.steps.first { $0.arguments.starts(with: ["add-agent", name]) }?.arguments ?? []
     guard let path = ApplyStoreSteps.option("--mailbox", words) else {
-      return .notChecked("agent.mailbox", name, "the plan names no mailbox")
+      return .problem("agent.mailbox", name, "the plan names no mailbox", fix: "make a new plan")
     }
     guard files.kind(of: path) == .file, let found = access.access(of: path) else {
       return .problem("agent.mailbox", name, "its mailbox is not there: \(path)")
@@ -113,7 +114,11 @@ extension Doctor {
     do {
       data = try files.contents(of: path, limit: LinkTarget.limit)
     } catch {
-      return [.notChecked("agent.instructions", name, "\(path) cannot be read: \(error)")]
+      return [
+        .problem(
+          "agent.instructions", name, "\(path) cannot be read: \(error)",
+          fix: "make the file readable")
+      ]
     }
     let marker = Data(MailBlock.begin.utf8)
     let first = data.range(of: block)
@@ -157,7 +162,9 @@ extension Doctor {
         }
       } catch {
         checks.append(
-          .notChecked("instructions.unknown_marker", "Other files", "\(path) cannot be read"))
+          .problem(
+            "instructions.unknown_marker", "Other files", "\(path) cannot be read",
+            fix: "make the file readable"))
       }
     }
     return checks
@@ -222,7 +229,8 @@ extension Doctor {
       }
       checks.append(.ok("agent.hook", name, "hook"))
     } catch {
-      checks.append(.notChecked("agent.hook", name, "the hook cannot be looked at: \(error)"))
+      checks.append(
+        .problem("agent.hook", name, "the hook cannot be looked at: \(error)", fix: link))
     }
     return checks
   }
@@ -253,7 +261,9 @@ extension Doctor {
           last = (at, event["detail"] as? String ?? kind)
         }
       } catch {
-        return .notChecked("agent.recent_error", name, "\(path) cannot be read: \(error)")
+        return .problem(
+          "agent.recent_error", name, "\(path) cannot be read: \(error)",
+          fix: "make the log readable")
       }
     }
     guard let last else { return .ok("agent.recent_error", name, "no error in the last day") }

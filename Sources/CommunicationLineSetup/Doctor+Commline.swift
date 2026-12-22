@@ -36,7 +36,9 @@ extension Doctor {
       token = try ownerToken()
     } catch {
       checks.append(
-        .notChecked("service", "Service", "the owner token cannot be read: \(error)"))
+        .problem(
+          "service", "Service", "the owner token cannot be read: \(error)",
+          fix: "commline owner recover, or give its file with --token-file"))
       return nil
     }
     do {
@@ -140,7 +142,10 @@ extension Doctor {
             fix: "commline agent check --store '\(layout.storeFolder.path)' --token-file '\(file)'")
       )
     } catch {
-      checks.append(.notChecked("agent.files", name, "its files cannot be compared: \(error)"))
+      checks.append(
+        .problem(
+          "agent.files", name, "its files cannot be compared: \(error)",
+          fix: "commline agent check --store '\(layout.storeFolder.path)' --token-file '\(file)'"))
     }
     return checks
   }

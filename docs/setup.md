@@ -297,7 +297,9 @@ commline setup doctor [--round-trip] [--token-file <path>] [--home <path>] [--js
 Says, for every agent the records of `setup apply` and `link` name, whether mail reaches it, and for each problem the
 command that mends it. It repairs nothing, sends no notification and prints no token, message text or content of a
 settings file. Without `--round-trip` it needs no terminal. Every check is `ok`, `problem` or `not_checked`, and what
-could not be looked at is never `ok`.
+could not be looked at is never `ok`: a fault that keeps it from looking is itself a `problem` with its fix, and
+`not_checked` is left for what no program can know and for what hangs on a fault already named. The last line counts
+both.
 
 | `id` | What is checked |
 |---|---|
