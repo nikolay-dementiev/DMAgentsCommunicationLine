@@ -324,10 +324,37 @@ struct HookBindTests {
     #expect(result.err.contains("not counted: ") && result.err.contains("cursor"), "\(result.err)")
   }
 
-  @Test func test_bind_twiceForOneFolder_isRefused() async {
+  @Test func test_bind_theSameEntryAgain_isDone_andWritesOneEntry() async throws {
     _ = await harness.bind()
 
-    #expect(await harness.bind().status == 1, "one entry per client and folder")
+    let again = await harness.bind()
+
+    #expect(again.status == 0 && again.out.contains("already"), "\(again)")
+    #expect(try WakeConfigStore(path: harness.config).load()?.agents.count == 1, "one entry")
+  }
+
+  @Test func test_bind_anotherAgentToABoundFolder_isRefused() async {
+    _ = await harness.bind()
+
+    let other = await harness.bind(["--as", "alice", "--state-dir", "/other/state"])
+
+    #expect(other.status == 1, "one entry per client and folder: \(other)")
+  }
+
+  @Test func test_unbind_namingTheAgent_removesOnlyAnEqualEntry() async throws {
+    _ = await harness.bind()
+    let unbind = [
+      "unbind", "--config", harness.config, "--client", "claude-code", "--folder",
+      harness.world.project,
+    ]
+
+    let other = await harness.run(unbind + ["--as", "bob", "--state-dir", harness.world.stateDir])
+
+    #expect(other.status == 1, "another agent's entry is not ours: \(other)")
+    #expect(try WakeConfigStore(path: harness.config).load()?.agents.count == 1, "it stays")
+    let own = await harness.run(unbind + ["--as", "alice", "--state-dir", harness.world.stateDir])
+    #expect(own.status == 0, "\(own.err)")
+    #expect(try WakeConfigStore(path: harness.config).load()?.agents.isEmpty == true, "removed")
   }
 
   @Test(arguments: ["/", "HOME", "/nonexistent/folder"])
