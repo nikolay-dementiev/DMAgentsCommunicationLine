@@ -44,7 +44,16 @@ final class CommlineStore: ServiceConnection, @unchecked Sendable {
       let id = "p\(principals.count + 1)"
       principals.append(.init(id: id, family: text("family"), name: text("name")))
       return .object(["id": .string(id)])
-    case "credential.issue": return .object(["token": .string("agent-credential")])
+    case "credential.issue":
+      return .object(["token": .string("agent-credential-" + text("principal"))])
+    case "whoami":
+      let id = String((request.token ?? "").dropFirst("agent-credential-".count))
+      guard let found = principals.first(where: { $0.id == id }) else { return .object([:]) }
+      return .object([
+        "principal_id": .string(found.id), "name": .string(found.name),
+        "family": .string(found.family),
+        "role": .null, "kind": .string("principal"),
+      ])
     case "principal.disable":
       for index in principals.indices where principals[index].id == text("principal") {
         principals[index].enabled = false

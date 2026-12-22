@@ -79,15 +79,17 @@ struct Hooked {
   static let before = "{\n  \"model\": \"x\"\n}\n"
 
   init(
-    settingsHad: String? = Hooked.before, client: String = "claude-code", onFile: Bool = false
+    settingsHad: String? = Hooked.before, client: String = "claude-code", onFile: Bool = false,
+    linked: Bool = false
   ) throws {
-    world = try CommlineWorld(onFile: onFile, hooks: true, client: client)
+    world = try CommlineWorld(linked: linked, onFile: onFile, hooks: true, client: client)
     hook = FakeHook(world.fixture.home)
     let home = world.fixture.home
     settings = home.appendingPathComponent(".claude/settings.json")
     if let settingsHad { try world.fixture.write(settingsHad, to: settings) }
     _ = try world.apply()
-    for id in ["p1", "p2"] {
+    // The doctor compares the instructions apply wrote, so they stay for it.
+    for id in ["p1", "p2"] where !linked {
       try world.fixture.write(
         "instructions\n",
         to: world.fixture.layout.storeFolder.appendingPathComponent("agents/\(id).md"))
