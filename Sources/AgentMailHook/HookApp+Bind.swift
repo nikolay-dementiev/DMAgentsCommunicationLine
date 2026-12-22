@@ -43,14 +43,22 @@ extension HookApp {
       try FileManager.default.createDirectory(
         atPath: (arguments.config as NSString).deletingLastPathComponent,
         withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+      var there = false
       try WakeConfigStore(path: arguments.config).update { config in
-        guard config.binding(client: binding.client, directory: folder) == nil else {
-          throw Refused(
-            description: "\(folder) is bound already for \(binding.client.rawValue); unbind first")
+        if let bound = config.binding(client: binding.client, directory: folder) {
+          // The same entry again is done already; another one is never replaced unasked.
+          guard bound.agent == binding.agent else {
+            throw Refused(
+              description:
+                "\(folder) is bound already for \(binding.client.rawValue); unbind first")
+          }
+          there = true
+          return
         }
         config.agents.append(binding)
       }
-      return Result(output: Data("bound \(binding.agent.name) to \(folder)".utf8))
+      let verb = there ? "already bound" : "bound"
+      return Result(output: Data("\(verb) \(binding.agent.name) to \(folder)".utf8))
     } catch {
       return Result(status: 1, complaints: [Self.short(error)])
     }
@@ -62,11 +70,18 @@ extension HookApp {
       // A folder that is gone can still be unbound by the path it was bound with.
       let folder: String
       do { folder = try Self.realFolder(asked) } catch { folder = asked }
+      // With the agent named, only the entry that binds exactly that agent goes.
+      let named = arguments["--as"] != nil || arguments["--name"] != nil
+      let only = named ? try agent(of: arguments) : nil
       try WakeConfigStore(path: arguments.config).update { config in
         let before = config.agents.count
-        config.agents.removeAll { $0.client == arguments.client && $0.folder == folder }
+        config.agents.removeAll {
+          $0.client == arguments.client && $0.folder == folder && (only == nil || $0.agent == only)
+        }
         guard config.agents.count < before else {
-          throw Refused(description: "\(folder) is not bound for \(arguments.client.rawValue)")
+          let what = only.map { " to \($0.name)" } ?? ""
+          throw Refused(
+            description: "\(folder) is not bound\(what) for \(arguments.client.rawValue)")
         }
       }
       return Result(output: Data("unbound \(folder)".utf8))

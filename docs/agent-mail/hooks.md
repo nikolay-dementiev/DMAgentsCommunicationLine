@@ -495,6 +495,10 @@ Delete the entry from the client's configuration, then:
 '<home>/Library/Application Support/agent-mail/bin/mail-hook' unbind --config '<home>/.config/agent-mail/wake.json' --client claude-code --folder '<home>/project'
 ```
 
+With the agent named as for `bind` (`--as`, or `--name --store --token-file --commline`), `unbind` removes the entry only
+when it binds exactly that agent; another agent's entry stays and the command fails. A `bind` of an entry that is there
+already, the same in every part, succeeds and writes nothing new.
+
 ## Manual check before a release
 
 Per client and version, by a person, in a project folder that holds nothing of value:
