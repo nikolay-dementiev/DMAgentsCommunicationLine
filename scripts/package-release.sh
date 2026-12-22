@@ -37,7 +37,14 @@ COPYFILE_DISABLE=1 tar --no-xattrs --no-mac-metadata --uid 0 --gid 0 --uname '' 
 
 # What leaves this machine is looked at: the names, no links, and no home folder but the one of
 # the account that built, which on a release is the one of the runner.
+expected=$(printf '%s\n' "${programs[@]}" "$bundle" LICENSE | LC_ALL=C sort)
+packed=$(tar -tzf "$staging/$name.tar.gz" | awk -F/ '$2 != "" { print $2 }' | LC_ALL=C sort -u)
+[ "$packed" = "$expected" ] || { echo "the archive does not hold exactly: $expected" >&2; exit 1; }
 listing=$(tar -tvzf "$staging/$name.tar.gz")
+if awk '$3 != 0 || $4 != 0' <<<"$listing" | grep -q .; then
+  echo "the archive names an owner" >&2
+  exit 1
+fi
 if grep -q '^[lh]' <<<"$listing"; then echo "the archive holds a link" >&2; exit 1; fi
 if tar -tzf "$staging/$name.tar.gz" | grep -q '/\._'; then
   echo "the archive holds a resource fork" >&2
