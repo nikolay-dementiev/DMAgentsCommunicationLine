@@ -166,6 +166,8 @@ commline setup apply --plan <plan file>
 commline setup apply --plan <plan file> --json
 commline setup link --plan <plan file>
 commline setup link --plan <plan file> --json
+commline setup undo --plan <plan file>
+commline setup undo --plan <plan file> --json
 ```
 
 
