@@ -2,8 +2,8 @@ import AgentMailShared
 import CryptoKit
 import Foundation
 
-/// The mail steps of a plan of `commline setup plan`, read strictly: only `init` and `add-agent`
-/// with the options setup writes, and only the files those touch.
+/// The mail steps of a plan of `commline setup plan` or `setup undo`, read strictly: only `init`,
+/// `add-agent` and `remove-agent` with the options setup writes, and only the files those touch.
 struct ApplyPlan {
   struct FileSeat {
     let mailbox: String
@@ -49,6 +49,8 @@ struct ApplyPlan {
 
   var initializes = false
   var adds: [Add] = []
+  /// The agents to take out. A plan adds or removes, never both.
+  var removals: [Add] = []
   /// The files of each step, by the position of its agent in `adds`; `init` has none.
   var writes: [Int?: [Write]] = [:]
 
@@ -79,6 +81,9 @@ struct ApplyPlan {
       try plan.take(step, settingsDir: settingsDir, binds: &unused)
     }
     guard unused.isEmpty else { throw invalid("has no agent for a given --bind") }
+    guard plan.removals.isEmpty || (plan.adds.isEmpty && !plan.initializes) else {
+      throw invalid("both adds and removes agents")
+    }
     return plan
   }
 
@@ -113,7 +118,8 @@ struct ApplyPlan {
       let files = step["writes"] as? [[String: String]]
     else { throw Self.invalid("has a step that cannot be read") }
     var words = Array(arguments.dropFirst())
-    let name = command == "add-agent" && !words.isEmpty ? words.removeFirst() : nil
+    let agentStep = command == "add-agent" || command == "remove-agent"
+    let name = agentStep && !words.isEmpty ? words.removeFirst() : nil
     var values: [String: String] = [:]
     var creates = false
     var rest = words[...]
@@ -137,6 +143,14 @@ struct ApplyPlan {
     var expected: Set<String> = [master]
     if command == "init", values.count == 1 {
       initializes = true
+    } else if command == "remove-agent", let name, !name.hasPrefix("-"),
+      let family = values["--family"], let stateDir = values["--state-dir"]
+    {
+      removals.append(
+        Add(
+          name: name, family: family, channel: try removed(values), stateDir: stateDir,
+          arguments: [name]))
+      expected.insert("\(values["--settings-dir"] ?? folder)/agents_settings_\(name).sh")
     } else if command == "add-agent", let name, !name.hasPrefix("-"),
       let family = values["--family"], let stateDir = values["--state-dir"]
     {
@@ -171,7 +185,19 @@ struct ApplyPlan {
     guard Set(listed.map(\.path)) == expected else {
       throw Self.invalid("lists other files than its step writes")
     }
-    writes[index] = listed
+    if command != "remove-agent" { writes[index] = listed }
+  }
+
+  /// A removal names the agent the run added: its own principal, or its mailbox and role.
+  private func removed(_ values: [String: String]) throws -> Channel {
+    if let id = values["--principal"] {
+      guard let store = values["--store"], !id.hasPrefix("<"),
+        values["--token-file"] == "\(store)/agents/\(id).token", values["--mailbox"] == nil,
+        values["--role"] == nil
+      else { throw Self.invalid("has a commline removal that setup does not write") }
+      return .commline(Principal(id: id, tokenFile: "\(store)/agents/\(id).token", store: store))
+    }
+    return .file(try seat(values, creates: false))
   }
 
   private func seat(_ values: [String: String], creates: Bool) throws -> FileSeat {
