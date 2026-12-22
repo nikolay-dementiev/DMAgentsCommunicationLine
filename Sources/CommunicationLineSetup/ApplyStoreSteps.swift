@@ -21,8 +21,8 @@ struct ApplyStoreSteps {
     ).add(request, ownerToken: token).principalID
   }
 
-  /// Adds the grant of a `grant add` step, unless the store holds it from an earlier run.
-  func grant(_ words: [String], principals: [String: String]) throws {
+  /// Adds the grant of a `grant add` step, unless the store holds it. True when it was added now.
+  func grant(_ words: [String], principals: [String: String]) throws -> Bool {
     func principal(_ option: String) throws -> String {
       let placeholder = Self.value(option, words)
       let name = String(placeholder.dropFirst("<principal:".count).dropLast())
@@ -46,16 +46,18 @@ struct ApplyStoreSteps {
       grant["revoked"] != .bool(true) && arguments.allSatisfy { grant[$0.key] == $0.value }
     }
     if !held { try call("grant.add", arguments) }
+    return !held
   }
 
-  /// `rule add <from> <to>`
-  func allow(_ words: [String]) throws {
+  /// `rule add <from> <to>`. True when the rule was added now.
+  func allow(_ words: [String]) throws -> Bool {
     guard words.count > 3 else { throw ApplyIncomplete(reason: "a rule step names no groups") }
     let arguments: [String: WireValue] = ["from": .string(words[2]), "to": .string(words[3])]
     let held = try list("rule.list", "rules").contains { rule in
       arguments.allSatisfy { rule[$0.key] == $0.value }
     }
     if !held { try call("rule.add", arguments) }
+    return !held
   }
 
   // MARK: - What an earlier run left

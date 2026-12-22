@@ -18,6 +18,9 @@ public final class ApplyJournal {
     public var finished = false
     /// The principal each done `agent add` step made.
     public var made: [String: String] = [:]
+    /// For a done `grant add` or `rule add`: whether the run added it or found it there. A step
+    /// without an entry cannot be told.
+    public var added: [String: Bool] = [:]
     /// Steps begun and not yet ended, and steps that a run of them may have changed something.
     var unfinished: Set<String> = []
     var changed: Set<String> = []
@@ -80,9 +83,12 @@ public final class ApplyJournal {
     try append(["event": "start", "step": step, "writes": Self.list(writes)])
   }
 
-  public func done(_ step: String, writes: [SetupPlan.Write], made: String? = nil) throws {
+  public func done(
+    _ step: String, writes: [SetupPlan.Write], made: String? = nil, added: Bool? = nil
+  ) throws {
     var fields: [String: Any] = ["event": "done", "step": step, "writes": Self.list(writes)]
     fields["made"] = made
+    fields["added"] = added
     try append(fields)
   }
 
@@ -160,6 +166,7 @@ public final class ApplyJournal {
       guard let writes = entry["writes"] as? [[String: String]] else { throw Failure.damaged }
       state.done.insert(step)
       if let made = entry["made"] as? String { state.made[step] = made }
+      if let added = entry["added"] as? Bool { state.added[step] = added }
       state.unfinished.remove(step)
       for write in writes {
         guard let path = write["path"], let hash = write["hash"] else { throw Failure.damaged }

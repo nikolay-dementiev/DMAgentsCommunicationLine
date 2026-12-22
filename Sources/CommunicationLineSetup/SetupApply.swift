@@ -260,6 +260,10 @@ public struct SetupApply {
   private func execute(
     _ saved: SavedPlan, data: Data, journal: ApplyJournal, shown: Set<String>
   ) throws {
+    // The approved bytes are kept beside the record: `setup undo` reads them, and the mail tool
+    // runs from them.
+    let copy = journal.url.deletingPathExtension().appendingPathExtension("plan.json")
+    try keep(data, at: copy)
     let done = finished(saved, journal.state)
     let left = saved.steps.filter { !done.contains($0.id) }
     for step in left where step.program == "commline" {
@@ -270,13 +274,6 @@ public struct SetupApply {
       let option = first.arguments.firstIndex(of: "--settings-dir"),
       option + 1 < first.arguments.count
     {
-      // The tool reads a private copy of the bytes that were approved.
-      let copy = journal.url.deletingPathExtension().appendingPathExtension("plan.json")
-      try? FileManager.default.removeItem(at: copy)
-      guard
-        FileManager.default.createFile(
-          atPath: copy.path, contents: data, attributes: [.posixPermissions: 0o600])
-      else { throw ApplyIncomplete(reason: "\(copy.path) cannot be written") }
       let bound = mail.contains { $0.arguments.contains("--principal") }
       let principals = bound ? try recorded(saved, journal.state) : [:]
       let bindings = try mail.filter { $0.arguments.contains("--principal") }.map { step in
@@ -316,6 +313,18 @@ public struct SetupApply {
     try journal.finish()
   }
 
+  private func keep(_ data: Data, at copy: URL) throws {
+    do {
+      try FileManager.default.removeItem(at: copy)
+    } catch CocoaError.fileNoSuchFile {
+      // No earlier run left one.
+    }
+    guard
+      FileManager.default.createFile(
+        atPath: copy.path, contents: data, attributes: [.posixPermissions: 0o600])
+    else { throw ApplyIncomplete(reason: "\(copy.path) cannot be written") }
+  }
+
   /// One step of `commline`, written down before it runs.
   private func run(
     _ step: SavedPlan.Step, of saved: SavedPlan, journal: ApplyJournal, shown: Set<String>
@@ -325,6 +334,7 @@ public struct SetupApply {
     let again = journal.state.started.contains(step.id)
     try journal.start(step.id, writes: step.writes)
     var made: String?
+    var added: Bool?
     do {
       if words.first == "install" {
         try words.contains("--mail-only") ? runner.installMail() : runner.installService()
@@ -333,9 +343,13 @@ public struct SetupApply {
         if words.starts(with: ["agent", "add"]) {
           made = try store.addAgent(words, again: again, shown: shown)
         } else if words.starts(with: ["grant", "add"]) {
-          try store.grant(words, principals: try recorded(saved, journal.state))
+          let new = try store.grant(words, principals: try recorded(saved, journal.state))
+          // Its reader is an agent of this run, so a grant an earlier try left is this run's too.
+          added = new || again
         } else {
-          try store.allow(words)
+          let new = try store.allow(words)
+          // A rule between groups may be anyone's: one found by a second try cannot be told.
+          added = new ? true : again ? nil : false
         }
       }
     } catch {
@@ -347,7 +361,7 @@ public struct SetupApply {
       let why = (error as? ApplyIncomplete)?.reason ?? "\(error)"
       throw ApplyIncomplete(reason: "\(why); run the command again to go on")
     }
-    try journal.done(step.id, writes: try after(step), made: made)
+    try journal.done(step.id, writes: try after(step), made: made, added: added)
   }
 
   /// A plan made while the service was off shows no right of an older store. Such a right would
