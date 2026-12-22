@@ -106,8 +106,10 @@ public struct SetupLink {
           + "run it again")
     }
     // Where the hooks go is looked at again too: a folder can have become a link meanwhile.
-    _ = try hook?.all(saved, principals: try principals(saved))
-    guard try hook?.work(bindings, planSHA256: saved.sha256) ?? HookLink.Work() == hooked else {
+    let now = try hook.map { try $0.all(saved, principals: try principals(saved)) } ?? []
+    guard now == bindings,
+      try hook?.work(bindings, planSHA256: saved.sha256) ?? HookLink.Work() == hooked
+    else {
       throw ApplyRefused(
         code: "target_changed",
         reason: "a client file or a binding changed while you read the question; run it again")

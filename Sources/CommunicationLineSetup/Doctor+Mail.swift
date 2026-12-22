@@ -254,18 +254,17 @@ extension Doctor {
     return checks
   }
 
-  /// Where the bound line has to lead for the hook to reach this agent's mail.
+  /// Where the bound line has to lead for the hook to reach this agent's mail. The state folder is
+  /// not in it: a line made by hand may keep what it has told elsewhere.
   private func reach(of agent: DoctorRecords.Agent) -> [String: String] {
     if let id = agent.principal, !agent.onFile {
       return HookLink.commlineReach(of: agent.name, principal: id, home: home)
+        .filter { $0.key != "state_dir" }
     }
     guard
       let added = agent.steps.first(where: { $0.arguments.starts(with: ["add-agent", agent.name]) })
     else { return [:] }
-    return [
-      "settings_dir": ApplyStoreSteps.value("--settings-dir", added.arguments),
-      "state_dir": ApplyStoreSteps.value("--state-dir", added.arguments),
-    ]
+    return ["settings_dir": ApplyStoreSteps.value("--settings-dir", added.arguments)]
   }
 
   func hook(_ agent: DoctorRecords.Agent) -> [DoctorCheck] {
@@ -312,8 +311,10 @@ extension Doctor {
           } ?? .problem("agent.hook", name, "\(folder) is not bound to it", fix: link)
         ]
       }
+      // A key the line does not name has the default of `mail-hook`, as for `setup link`.
       let wrong = reach(of: agent).filter { key, wanted in
-        line?.fields[key].map(RealFolder.path) != RealFolder.path(wanted)
+        guard let named = line?.fields[key] else { return false }
+        return RealFolder.path(named) != RealFolder.path(wanted)
       }.keys.sorted()
       guard wrong.isEmpty else {
         return checks + [
