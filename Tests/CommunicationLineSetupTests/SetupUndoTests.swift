@@ -1,6 +1,7 @@
 import CommunicationLineInstall
 import CommunicationLineSetup
 import CommunicationLineWire
+import CryptoKit
 import Foundation
 import Testing
 
@@ -504,6 +505,41 @@ struct SetupUndoTests {
     _ = try done.undo()
 
     #expect(done.liveGrants == 1, "a right given later is not this run's")
+  }
+
+  @Test(arguments: ["instructions\n", "newer text\n"])
+  func test_aLeftoverIsDealtWith_alsoWhenThereIsNothingToAsk(holds: String) throws {
+    let done = try Done(writerHad: "instructions\n")
+    _ = try done.undo()
+    // A record as a link leaves it when it stops right after making the file beside.
+    let sha = try SavedPlan(done.world.planData).sha256
+    let folder = done.world.fixture.layout.supportFolder.appendingPathComponent("setup")
+    try FileManager.default.moveItem(
+      at: folder.appendingPathComponent("\(sha).undone-1.jsonl"),
+      to: folder.appendingPathComponent("\(sha).jsonl"))
+    let apply = try ApplyJournal.open(planSHA256: sha, home: done.world.fixture.home)
+    let link = try LinkJournal.open(planSHA256: sha, home: done.world.fixture.home, kind: "hook")
+    let beside = done.writerFile.deletingLastPathComponent()
+      .appendingPathComponent(".commline-link-0000ABCD.tmp")
+    let data = Data("instructions\n".utf8)
+    try link.intend(
+      .init(
+        path: done.writerFile.path, agent: "writer", added: Data(),
+        before: SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined(), after: "other",
+        temporary: beside.lastPathComponent))
+    try Data(holds.utf8).write(to: beside)
+    withExtendedLifetime(apply) {}
+    _ = consume apply
+    _ = consume link
+
+    let outcome = try done.undo()
+
+    if holds == "instructions\n" {
+      #expect(!done.exists(beside), "a copy of the file is not left behind: \(outcome)")
+    } else {
+      #expect(done.exists(beside), "the newer text stays")
+      #expect("\(outcome)".contains("may hold your last change"), "and is named: \(outcome)")
+    }
   }
 
   @Test func test_aSecondUndo_hasNothingToDo() throws {

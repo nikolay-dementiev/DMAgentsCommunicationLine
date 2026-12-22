@@ -256,6 +256,21 @@ struct HookUndoTests {
     #expect(refused?.code == "hooks_off", "\(config): \(String(describing: refused))")
   }
 
+  @Test func test_aSymlinkedProjectFileThatTurnsHooksOff_isSaid() throws {
+    let hooked = try Hooked()
+    let home = hooked.world.fixture.home
+    let kept = home.appendingPathComponent("dotfiles/settings.json")
+    try hooked.world.fixture.write(#"{"disableAllHooks":true}"#, to: kept)
+    let folder = home.appendingPathComponent("hooked/writer/.claude")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    try FileManager.default.createSymbolicLink(
+      at: folder.appendingPathComponent("settings.json"), withDestinationURL: kept)
+
+    let refused = #expect(throws: ApplyRefused.self) { try hooked.link() }
+
+    #expect(refused?.code == "hooks_off", "\(String(describing: refused))")
+  }
+
   @Test func test_theRecordHoldsTheEntriesAsTheyWereAdded() throws {
     let hooked = try Hooked()
     _ = try hooked.link()
