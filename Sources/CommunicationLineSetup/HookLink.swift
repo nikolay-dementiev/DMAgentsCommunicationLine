@@ -74,6 +74,9 @@ struct HookLink {
           "--name", agent.name, "--store", layout.storeFolder.path, "--token-file",
           layout.storeFolder.appendingPathComponent("agents/\(id).token").path, "--commline",
           layout.clientBinary.path,
+          // Without it `mail-hook` takes the home of the account, not the one that is set up.
+          "--state-dir",
+          home.appendingPathComponent(".local/state/agent-mail/hook-commline/\(agent.name)").path,
         ]
       } else if let added = saved.steps.first(where: {
         $0.arguments.starts(with: ["add-agent", agent.name])
