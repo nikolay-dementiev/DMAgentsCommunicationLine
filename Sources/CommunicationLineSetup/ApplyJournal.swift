@@ -71,23 +71,30 @@ public final class ApplyJournal {
     return journal
   }
 
-  /// What was run of the plan, without making a journal for a plan that has none.
+  /// What was run of the plan, without writing a byte or making a journal for a plan that has
+  /// none. Refused while a run holds it.
   public static func read(planSHA256: String, home: URL) throws -> State {
     guard FileManager.default.fileExists(atPath: url(planSHA256, home: home).path) else {
       return State()
     }
-    return try open(planSHA256: planSHA256, home: home).state
+    return try reader(planSHA256: planSHA256, home: home, lock: true).state
   }
 
   /// What the record says, without a lock and without writing a byte: for `setup doctor`.
   static func snapshot(planSHA256: String, home: URL) throws -> State {
+    try reader(planSHA256: planSHA256, home: home, lock: false).state
+  }
+
+  private static func reader(planSHA256: String, home: URL, lock: Bool) throws -> ApplyJournal {
     let url = url(planSHA256, home: home)
     let descriptor = Darwin.open(url.path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC)
     guard descriptor >= 0 else { throw Failure.unwritable(Self.reason()) }
     let journal = ApplyJournal(url: url, descriptor: descriptor)
     journal.readOnly = true
+    // A run that writes holds the record; what it has written so far is not the whole of it.
+    if lock, flock(descriptor, LOCK_EX | LOCK_NB) != 0 { throw Failure.busy }
     try journal.load(planSHA256: planSHA256)
-    return journal.state
+    return journal
   }
 
   static func url(_ planSHA256: String, home: URL) -> URL {

@@ -95,23 +95,32 @@ public final class LinkJournal {
     return journal
   }
 
-  /// What was written of the plan, without making a record for a plan that has none.
+  /// What was written of the plan, without writing a byte or making a record for a plan that has
+  /// none. Refused while a run holds it.
   public static func read(planSHA256: String, home: URL, kind: String = "link") throws -> State {
     guard FileManager.default.fileExists(atPath: url(planSHA256, home: home, kind: kind).path)
     else { return State() }
-    return try open(planSHA256: planSHA256, home: home, kind: kind).state
+    return try reader(planSHA256: planSHA256, home: home, kind: kind, lock: true).state
   }
 
   /// What the record says, without a lock and without writing a byte: for `setup doctor`.
   static func snapshot(planSHA256: String, home: URL, kind: String = "link") throws -> State {
+    guard FileManager.default.fileExists(atPath: url(planSHA256, home: home, kind: kind).path)
+    else { return State() }
+    return try reader(planSHA256: planSHA256, home: home, kind: kind, lock: false).state
+  }
+
+  private static func reader(planSHA256: String, home: URL, kind: String, lock: Bool) throws
+    -> LinkJournal
+  {
     let url = url(planSHA256, home: home, kind: kind)
-    guard FileManager.default.fileExists(atPath: url.path) else { return State() }
     let descriptor = Darwin.open(url.path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC)
     guard descriptor >= 0 else { throw ApplyJournal.Failure.unwritable(Self.reason()) }
     let journal = LinkJournal(url: url, descriptor: descriptor)
     journal.readOnly = true
+    if lock, flock(descriptor, LOCK_EX | LOCK_NB) != 0 { throw ApplyJournal.Failure.busy }
     try journal.load(planSHA256: planSHA256)
-    return journal.state
+    return journal
   }
 
   /// Written down, and on disk, before the file is touched.
