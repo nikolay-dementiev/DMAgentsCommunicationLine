@@ -45,6 +45,8 @@ struct LinkTargetTests {
     ("folder", "target_not_a_file"), ("noFolder", "target_folder_missing"),
     ("groupWritable", "target_writable"), ("tooLarge", "target_too_large"),
     ("notText", "target_not_text"), ("mixed", "target_line_endings"),
+    ("folderOthersWrite", "target_folder_writable"),
+    ("folderGroupWrites", "target_folder_writable"),
   ])
   func test_whatIsNotToBeWritten_isRefused(case name: String, code: String) throws {
     let fixture = try SetupFixture()
@@ -65,6 +67,10 @@ struct LinkTargetTests {
     case "noFolder": file = folder.appendingPathComponent("none/CLAUDE.local.md")
     case "groupWritable":
       try manager.setAttributes([.posixPermissions: 0o620], ofItemAtPath: file.path)
+    case "folderOthersWrite":
+      try manager.setAttributes([.posixPermissions: 0o757], ofItemAtPath: folder.path)
+    case "folderGroupWrites":
+      try manager.setAttributes([.posixPermissions: 0o775], ofItemAtPath: folder.path)
     case "tooLarge": try Data(count: (1 << 20) + 1).write(to: file)
     case "notText": try Data([0xFF, 0xFE, 0x00]).write(to: file)
     default: try fixture.write("one\r\ntwo\n", to: file)
@@ -80,5 +86,21 @@ struct LinkTargetTests {
 
     #expect(refusal(target(fixture, access: OfAnother()), file) == .notYours, "not the caller's")
     #expect(refusal(target(fixture, tracked: true), file) == .tracked, "it would be published")
+  }
+}
+
+extension LinkTargetTests {
+  @Test func test_aFolderOfAnotherAccountOnTheWay_isRefused() throws {
+    let fixture = try SetupFixture()
+    let file = fixture.home.appendingPathComponent("work/CLAUDE.local.md")
+    try fixture.write("notes\n", to: file)
+    struct Strangers: AccessProbe {
+      func access(of path: String) -> PathAccess? { DiskAccessProbe().access(of: path) }
+      func untrustedFolder(above path: String) -> String? { "/some/folder" }
+    }
+
+    #expect(
+      refusal(target(fixture, access: Strangers()), file)?.rawValue == "target_folder_writable",
+      "what the probe names as replaceable by others stops the run")
   }
 }
