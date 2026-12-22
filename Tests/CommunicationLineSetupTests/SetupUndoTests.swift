@@ -453,6 +453,52 @@ struct SetupUndoTests {
     #expect(!done.exists(done.readerFile), "nothing was written")
   }
 
+  @Test func test_beside_aRunThatHoldsTheRecord_nothingIsPutAway() throws {
+    let done = try Done()
+    let sha = try SavedPlan(done.world.planData).sha256
+    let held = try ApplyJournal.open(planSHA256: sha, home: done.world.fixture.home)
+    let records = done.records.sorted()
+
+    let refused = #expect(throws: ApplyRefused.self) { try done.undo() }
+    withExtendedLifetime(held) {}
+
+    #expect(refused?.code == "undo_refused", "refused")
+    #expect(
+      refused?.reason == "another run holds this plan", "and why: \(String(describing: refused))")
+    #expect(done.records.sorted() == records, "no record is renamed")
+  }
+
+  @Test func test_whatIsGone_isWrittenDownAlsoWhenNothingIsAsked() throws {
+    let done = try Done()
+    let edited = (done.text(done.writerFile) ?? "").replacingOccurrences(
+      of: "## Mail", with: "## My mail")
+    try done.world.fixture.write(edited, to: done.writerFile)
+    // Everything else was taken back by hand, so undo finds nothing to ask about.
+    try FileManager.default.removeItem(at: done.readerFile)
+    try FileManager.default.removeItem(at: done.commandFile)
+    try FileManager.default.removeItem(
+      at: done.commandFile.deletingLastPathComponent().appendingPathComponent("commline-reader.md"))
+    try done.world.fixture.write(
+      #"{"version":1,"families":{},"agents":{}}"#,
+      to: done.world.fixture.home.appendingPathComponent(".config/agent-mail/agents_settings.json"))
+    for index in done.world.store.principals.indices {
+      done.world.store.principals[index].enabled = false
+    }
+    done.world.store.grants = []
+    _ = try done.undo()
+    #expect(done.prompt.asked.isEmpty, "nothing to ask")
+
+    done.world.store.grants = [
+      [
+        "id": .integer(7), "reader_kind": .string("principal"), "reader": .string("p2"),
+        "target_kind": .string("principal"), "target": .string("p1"),
+      ]
+    ]
+    _ = try done.undo()
+
+    #expect(done.liveGrants == 1, "a right given later is not this run's")
+  }
+
   @Test func test_aSecondUndo_hasNothingToDo() throws {
     let done = try Done()
     _ = try done.undo()
