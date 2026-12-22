@@ -72,14 +72,18 @@ public struct LinkTarget {
       case lineEndings = "target_line_endings"
       case tracked = "target_tracked"
       case folderWritable = "target_folder_writable"
+      case notIgnored = "target_not_ignored"
     }
 
     public let code: Code
     public let path: String
+    /// What to do, when the code alone does not say it.
+    public let advice: String?
 
-    public init(_ code: Code, _ path: String) {
+    public init(_ code: Code, _ path: String, advice: String? = nil) {
       self.code = code
       self.path = path
+      self.advice = advice
     }
 
     public var reason: String {
@@ -95,12 +99,14 @@ public struct LinkTarget {
       case .folderWritable:
         "a folder on the way to it belongs to another account or can be written by others"
       case .tracked: "git tracks it, or cannot say: the added lines would be published"
+      case .notIgnored: "git does not ignore it: the next add would publish the added lines"
       }
     }
 
     public var wayOut: String {
-      switch code {
-      case .tracked: "name a file git does not track, such as CLAUDE.local.md"
+      if let advice { return advice }
+      return switch code {
+      case .tracked: "name a file git ignores, such as CLAUDE.local.md"
       case .folderMissing: "create the folder"
       case .writable, .folderWritable:
         "take away the write right of others, or name a file elsewhere"
@@ -152,7 +158,12 @@ public struct LinkTarget {
     case .link: throw Refusal(.linked, path)
     default: throw Refusal(.notAFile, path)
     }
-    guard !tracking.isTracked(path) else { throw Refusal(.tracked, path) }
+    switch tracking.state(of: path) {
+    case .free: break
+    case .tracked: throw Refusal(.tracked, path)
+    case .notIgnored(let line, let exclude):
+      throw Refusal(.notIgnored, path, advice: "add the line \(line) to \(exclude)")
+    }
     return data
   }
 
