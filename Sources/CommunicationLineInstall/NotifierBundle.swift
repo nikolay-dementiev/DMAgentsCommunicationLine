@@ -236,7 +236,11 @@ struct NotifierBundle {
     var left: [String] = []
     for name in try FileManager.default.contentsOfDirectory(atPath: exchange.path).sorted() {
       let url = exchange.appendingPathComponent(name)
-      if Self.isRuntimeFile(name), try FileKind(at: url) == .file { try unlinkFile(url) } else { left.append(url.path) }
+      if Self.isRuntimeFile(name), try FileKind(at: url) == .file {
+        try unlinkFile(url)
+      } else {
+        left.append(url.path)
+      }
     }
     rmdir(exchange.path)
     return left

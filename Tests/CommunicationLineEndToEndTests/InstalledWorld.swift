@@ -237,7 +237,8 @@ final class LeftServices: @unchecked Sendable {
       kill(identifier, SIGKILL)
       FileHandle.standardError.write(Data("LEFT RUNNING after the tests: \(program)\n".utf8))
       // The test home the program sits in: `/tmp/<name>`.
-      let home = NSString.path(withComponents: Array((program as NSString).pathComponents.prefix(3)))
+      let home = NSString.path(
+        withComponents: Array((program as NSString).pathComponents.prefix(3)))
       do { try FileManager.default.removeItem(atPath: home) } catch {
         FileHandle.standardError.write(Data("could not remove \(home): \(error)\n".utf8))
       }

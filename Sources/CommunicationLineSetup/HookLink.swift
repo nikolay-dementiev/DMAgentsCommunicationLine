@@ -100,7 +100,8 @@ struct HookLink {
       "store": layout.storeFolder.path,
       "token_file": layout.storeFolder.appendingPathComponent("agents/\(principal).token").path,
       "binary": layout.clientBinary.path,
-      "state_dir": home.appendingPathComponent(".local/state/agent-mail/hook-commline/\(name)").path,
+      "state_dir": home.appendingPathComponent(".local/state/agent-mail/hook-commline/\(name)")
+        .path,
     ]
   }
 
