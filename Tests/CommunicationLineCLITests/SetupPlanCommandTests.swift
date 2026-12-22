@@ -140,6 +140,26 @@ struct SetupPlanCommandTests {
     #expect(world.output.contains("other/watcher"), "the reader by name: \(world.output)")
   }
 
+  @Test func test_withCommlineRunning_theOwnerTokenOfTheInstallIsRead() throws {
+    let world = try HostWorld(service: {
+      FakeConnection { request in
+        switch request.operation {
+        case "grant.list": return .success(.object(["grants": .array([])]))
+        case "principal.list": return .success(.object(["principals": .array([])]))
+        default: return .success(.object(["rules": .array([])]))
+        }
+      }
+    })
+    try Self.running(world)
+    let token = HostLayout(home: URL(fileURLWithPath: world.home)).ownerTokenURL
+    try FileManager.default.createDirectory(
+      at: token.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try Data("token\n".utf8).write(to: token)
+    chmod(token.path, 0o600)
+
+    #expect(try plan(world) == 0, "as apply does: \(world.errors)")
+  }
+
   @Test func test_withCommlineRunning_andNoToken_itExits10() throws {
     let world = try HostWorld()
     try Self.running(world)
