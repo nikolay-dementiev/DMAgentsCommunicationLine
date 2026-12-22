@@ -12,6 +12,8 @@ last release.
 
 ## New
 
+- **[PROMPT.md](../PROMPT.md)** is what you give your AI agent to set mail up: one list of questions, then the
+  `setup` commands, with every question of theirs answered by you. [AGENTS.md](../AGENTS.md) is the guide for agents.
 - **`commline setup discover`** says what is already set up on a machine: the version of macOS, commline, the mail
   kit, five clients' instruction files and mailbox files. It writes nothing. See [setup](setup.md).
 - **`commline setup plan`** turns the answers of a setup into a plan: the commands, the files they write, and every
