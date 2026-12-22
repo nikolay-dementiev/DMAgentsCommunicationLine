@@ -36,9 +36,7 @@ struct HomeService {
   func isLoaded() throws -> Bool {
     let label = HostLayout.launchAgentLabel
     guard let job = try launchd.loadedJob(label: label, userID: userID) else { return false }
-    guard Self.isSameFile(job.plistPath, layout.plistURL),
-      Self.isSameFile(job.programPath, layout.serviceBinary)
-    else {
+    guard layout.isOwnService(job) else {
       throw OtherHomeService(job: job, home: layout.home.path, domain: "gui/\(userID)")
     }
     return true
@@ -62,5 +60,14 @@ struct HomeService {
     guard let real = realpath(path, nil) else { return path }
     defer { free(real) }
     return String(cString: real)
+  }
+}
+
+extension HostLayout {
+  /// Whether the loaded job is the service of this home. Install and discovery ask it here, so
+  /// that they cannot judge one job differently.
+  public func isOwnService(_ job: LoadedJob) -> Bool {
+    HomeService.isSameFile(job.plistPath, plistURL)
+      && HomeService.isSameFile(job.programPath, serviceBinary)
   }
 }

@@ -75,7 +75,7 @@ public struct SetupDiscovery {
       return .unknown
     }
     if let job {
-      return job.programPath == layout.serviceBinary.path ? .running : .otherHome
+      return layout.isOwnService(job) ? .running : .otherHome
     }
     if installed.contains(nil) { return .unknown }
     return installed.contains(true) ? .stopped : .absent
