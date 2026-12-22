@@ -219,7 +219,8 @@ of its client, on the same question, which shows the entries and the bindings:
 | Codex (runs it only after you trust it with `/hooks`) | `~/.codex/hooks.json` |
 | Copilot CLI (a file of its own) | `~/.copilot/hooks/agent-mail.json` |
 
-For Gemini CLI and Qwen Code no file is written. Only the added text changes: every other byte of the file stays, and an
+For Gemini CLI and Qwen Code no file is written, and `"hook": true` for one of them refuses the whole `link`
+(`hook_unsupported_client`); `--print` still shows the rest. Only the added text changes: every other byte of the file stays, and an
 identical entry that is there already is found and not added again. A client session that is already open may keep the
 old hook until it is started again.
 

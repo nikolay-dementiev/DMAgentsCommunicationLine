@@ -7,8 +7,9 @@ to read the mail. The text never holds anything that came with the mail.
 It also tells `commline` what the session is doing (see [What is reported](#what-is-reported-and-to-whom)), so
 a sender can see in `health` that mail will be shown when the turn ends.
 
-It does nothing until you add an entry to the client's configuration and bind a folder to an agent. No program
-of this project writes a client's configuration.
+It does nothing until a client's configuration has its entry and a folder is bound to an agent. `commline setup
+link` does both for an agent whose answers ask for it, after one question, and `setup undo` takes them back (see
+[setup](../setup.md#the-hook)); nothing else of this project writes a client's configuration.
 
 | Client | State |
 |---|---|
