@@ -51,15 +51,15 @@ struct HookSetup {
         code: "hook_folder_moved", why: "an environment variable moves the config folder",
         wayOut: "add the entry there yourself; `--print` shows it")
     }
-    let folder = URL(fileURLWithPath: agent.folder).standardizedFileURL.path
-    if folder == "/" || folder == home.standardizedFileURL.path {
+    let folder = RealFolder.path(agent.folder)
+    if folder == "/" || folder == RealFolder.path(home.path) {
       return Problem(
         code: "hook_folder_wide", why: "the folder \(folder) is too wide",
         wayOut: "give the folder of one project")
     }
     let sharing = others.filter {
       $0.name != agent.name && $0.client == agent.client
-        && URL(fileURLWithPath: $0.folder).standardizedFileURL.path == folder
+        && RealFolder.path($0.folder) == folder
     }
     if !sharing.isEmpty {
       return Problem(

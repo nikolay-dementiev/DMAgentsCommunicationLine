@@ -7,6 +7,14 @@ struct WakeBindings: Equatable {
     let client: String
     let folder: String
     let name: String
+    /// The token file of a commline agent or the state folder of a file agent, where the line
+    /// says it.
+    var reaches: String? = nil
+
+    /// Two lines are the same binding when client, folder and name are.
+    static func == (one: Line, other: Line) -> Bool {
+      one.client == other.client && one.folder == other.folder && one.name == other.name
+    }
   }
 
   let lines: [Line]
@@ -30,7 +38,9 @@ struct WakeBindings: Equatable {
         else {
           throw ApplyRefused(code: "hook_bindings_unreadable", reason: "\(path) has a broken line")
         }
-        return Line(client: client, folder: folder, name: name)
+        return Line(
+          client: client, folder: folder, name: name,
+          reaches: (agent?["token_file"] ?? agent?["state_dir"]) as? String)
       })
   }
 }

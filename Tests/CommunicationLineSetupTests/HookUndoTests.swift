@@ -114,12 +114,8 @@ struct HookUndoTests {
   @Test func test_aFileThePersonAddedTo_isNotDeletedAfterARerun() throws {
     let hooked = try Hooked(settingsHad: nil)
     _ = try hooked.link()
-    // The person adds a setting of their own and drops one of our entries; link puts it back.
-    var text = hooked.settingsText ?? ""
-    let stop = try #require(text.range(of: #""StopFailure""#), "an entry of ours")
-    text.replaceSubrange(stop, with: #""Other""#)
-    text = text.replacingOccurrences(of: #"{"hooks""#, with: #"{"model":"mine","hooks""#)
-    try hooked.world.fixture.write(text, to: hooked.settings)
+    // The person replaces the file with their own; link puts the hook into it.
+    try hooked.world.fixture.write(#"{"model":"mine"}"#, to: hooked.settings)
     _ = try hooked.link()
 
     _ = try undo(hooked)

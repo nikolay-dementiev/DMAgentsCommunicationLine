@@ -45,12 +45,17 @@ struct HookLink {
   // MARK: - Before the question
 
   /// Every agent that asks, as it would be bound.
-  func all(_ saved: SavedPlan, principals: [String: String]) throws -> [Binding] {
+  /// With `printing`, nothing stands in the way of showing: an agent that setup has no entry for
+  /// is left out, and `printed` names it.
+  func all(_ saved: SavedPlan, principals: [String: String], printing: Bool = false) throws
+    -> [Binding]
+  {
     let answers = try SetupAnswers.parse(saved.answers)
     let asking = answers.groups.flatMap(\.agents).filter(\.hook)
     let layout = HostLayout(home: home)
-    return try asking.map { agent in
-      if let problem = setup.problem(of: agent, among: asking) {
+    return try asking.compactMap { agent -> Binding? in
+      if printing, HookSetup.client(agent.client) == nil { return nil }
+      if !printing, let problem = setup.problem(of: agent, among: asking) {
         throw ApplyRefused(
           code: problem.code,
           reason: "\(clean(agent.name)): \(clean(problem.why)); \(clean(problem.wayOut))")
@@ -58,11 +63,11 @@ struct HookLink {
       guard let client = HookSetup.client(agent.client) else {
         throw ApplyRefused(code: "hook_unsupported_client", reason: clean(agent.name))
       }
-      guard files.kind(of: agent.folder) == .folder else {
+      guard printing || files.kind(of: agent.folder) == .folder else {
         throw ApplyRefused(
           code: "hook_folder_missing", reason: "\(clean(agent.folder)) is not a folder")
       }
-      let folder = URL(fileURLWithPath: agent.folder).resolvingSymlinksInPath().path
+      let folder = RealFolder.path(agent.folder)
       let words: [String]
       if let id = principals[agent.name] {
         words = [
@@ -99,7 +104,7 @@ struct HookLink {
       let there = bound.first {
         $0.client == binding.client.rawValue && $0.folder == binding.folder
       }
-      if let there, there.name != binding.agent {
+      if let there, there.name != binding.agent || !Self.same(there, as: binding) {
         throw ApplyRefused(
           code: "hook_bound",
           reason: "\(clean(binding.folder)) is bound to \(clean(there.name)) already; "
@@ -121,6 +126,12 @@ struct HookLink {
       }
     }
     return work
+  }
+
+  /// Whether the line reaches the same mail: the same token file, or the same state folder.
+  private static func same(_ line: WakeBindings.Line, as binding: Binding) -> Bool {
+    guard let reached = line.reaches else { return true }
+    return binding.words.contains(reached)
   }
 
   private func read(_ path: String) throws -> Data? {
@@ -162,8 +173,14 @@ struct HookLink {
   }
 
   /// For `--print`: every entry and every binding, for the person to add.
-  func printed(_ bindings: [Binding]) throws -> [String] {
+  func printed(_ bindings: [Binding], saved: SavedPlan) throws -> [String] {
     var lines: [String] = []
+    for agent in try SetupAnswers.parse(saved.answers).groups.flatMap(\.agents)
+    where agent.hook && HookSetup.client(agent.client) == nil {
+      lines.append(
+        "\(clean(agent.name)): setup has no entry for \(agent.client.rawValue); see "
+          + "docs/agent-mail/hooks.md")
+    }
     for client in HookClient.allCases where bindings.contains(where: { $0.client == client }) {
       lines.append(setup.path(of: client))
       lines += try shown(
@@ -172,10 +189,15 @@ struct HookLink {
     }
     let program = MailLayout(home: home).binFolder.appendingPathComponent("mail-hook").path
     for binding in bindings {
-      let words = arguments("bind", binding).map { "'\($0)'" }
-      lines.append(clean("'\(program)' " + words.joined(separator: " ")))
+      let words = ([program] + arguments("bind", binding)).map(Self.word)
+      lines.append(clean(words.joined(separator: " ")))
     }
     return lines
+  }
+
+  /// One shell word.
+  private static func word(_ text: String) -> String {
+    "'" + text.replacingOccurrences(of: "'", with: "'\\''", options: .literal) + "'"
   }
 
   private func shown(_ client: HookClient, events: [String]) throws -> [String] {
@@ -191,8 +213,8 @@ struct HookLink {
 
   // MARK: - The run
 
-  /// A file a cut run was writing is done when it holds what that run wrote; any other state
-  /// than before or after is not the run's.
+  /// What a cut run left beside a file goes; a file that holds what that run wrote is done.
+  /// Any other state is no obstacle: the entries are recognised by their value.
   func finishEarlierRun(planSHA256: String) throws {
     let url = LinkJournal.url(planSHA256, home: home, kind: "hook")
     guard FileManager.default.fileExists(atPath: url.path) else { return }
@@ -200,15 +222,7 @@ struct HookLink {
     try Temporaries.remove(journal.state, clean: clean)
     for (path, intent) in journal.state.intents
     where !journal.state.done.contains(path) && !path.hasPrefix("binding:") {
-      let now = try read(path).map(PlanSteps.hex) ?? "absent"
-      if now == intent.after {
-        try journal.done(path)
-      } else if now != intent.before {
-        throw ApplyRefused(
-          code: "record_differs",
-          reason: "\(clean(path)) is neither as before nor as after the run that stopped; to "
-            + "start over move the record aside: \(clean(url.path))")
-      }
+      if try read(path).map(PlanSteps.hex) == intent.after { try journal.done(path) }
     }
   }
 
@@ -248,8 +262,12 @@ struct HookLink {
     let added =
       (earlier?.added ?? []).filter { old in !file.added.contains { $0.event == old.event } }
       + file.added
+    // The file counts as made by setup only while nobody else has written to it since.
+    let untouched =
+      file.current.map(PlanSteps.hex) == journal.state.intents[file.path]?.after
     let record = HookRecord(
-      client: file.client, created: earlier?.created ?? (file.current == nil), added: added)
+      client: file.client,
+      created: file.current == nil || (untouched && earlier?.created == true), added: added)
     let temporary = ".commline-link-\(UUID().uuidString.prefix(8)).tmp"
     try journal.intend(
       .init(

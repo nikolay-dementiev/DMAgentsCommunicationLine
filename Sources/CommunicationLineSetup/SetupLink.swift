@@ -65,12 +65,15 @@ public struct SetupLink {
     let screen = LinkScreen(
       home: home.path, otherHome: otherHome, clean: clean)
     let hook = hookLink()
-    let bindings = try hook.map { try $0.all(saved, principals: try principals(saved)) } ?? []
+    let bindings =
+      try hook.map {
+        try $0.all(saved, principals: try principals(saved), printing: print)
+      } ?? []
     if print {
       let items = sections.map {
         LinkScreen.Item(path: $0.link.path, agent: $0.link.agent, isNew: false, block: $0.block)
       }
-      return .printed(screen.printed(items) + (try hook?.printed(bindings) ?? []))
+      return .printed(screen.printed(items) + (try hook?.printed(bindings, saved: saved) ?? []))
     }
     let first = try read(sections)
     let pending = first.filter { $0.state == .absent }

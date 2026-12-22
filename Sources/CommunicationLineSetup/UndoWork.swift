@@ -111,9 +111,21 @@ struct UndoWork {
       let parts = key.dropFirst("binding:".count).split(
         separator: ":", maxSplits: 1, omittingEmptySubsequences: false
       ).map(String.init)
-      guard parts.count == 2, !taken("hook" + key),
-        let words = (JSONSpans.value(intent.added) as? [String: Any])?["words"] as? [String]
-      else { continue }
+      guard parts.count == 2, !taken("hook" + key) else { continue }
+      guard let words = (JSONSpans.value(intent.added) as? [String: Any])?["words"] as? [String]
+      else {
+        kept.append("a binding of \(undo.clean(intent.agent)) (its record cannot be read)")
+        continue
+      }
+      // A run that did not finish the binding cannot say the line is its own.
+      guard record.done.contains(key) else {
+        if bound.contains(.init(client: parts[0], folder: parts[1], name: intent.agent)) {
+          kept.append(
+            "the binding of \(undo.clean(intent.agent)) in \(undo.clean(parts[1])) (the run did "
+              + "not finish it; if it is not used: mail-hook unbind)")
+        }
+        continue
+      }
       let line = WakeBindings.Line(client: parts[0], folder: parts[1], name: intent.agent)
       if bound.contains(line) {
         ours.append(line)
@@ -127,7 +139,11 @@ struct UndoWork {
     for (path, intent) in record.intents.sorted(by: { $0.key < $1.key })
     where !path.hasPrefix("binding:") {
       let key = "hook:" + path
-      guard !taken(key), let written = HookRecord(intent) else { continue }
+      guard !taken(key) else { continue }
+      guard let written = HookRecord(intent) else {
+        kept.append("the hook in \(undo.clean(path)) (its record cannot be read; it may still run)")
+        continue
+      }
       guard undo.files.kind(of: path) != .absent else {
         gone.append(key)
         continue

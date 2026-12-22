@@ -37,8 +37,13 @@ struct UndoExecution {
   /// Bindings first; an entry goes only while no binding of its client is left.
   private func hooks(_ kept: inout [String]) throws {
     let config = WakeBindings.url(home: undo.home).path
+    let program = MailLayout(home: undo.home).binFolder.appendingPathComponent("mail-hook").path
     for item in work.items {
       guard case .unbind(let client, let folder, let name, let words) = item else { continue }
+      guard undo.files.kind(of: program) == .file else {
+        kept.append("the binding of \(undo.clean(name)) (\(undo.clean(program)) is not there)")
+        continue
+      }
       let status = try undo.runner.mailHook(
         ["unbind", "--config", config, "--client", client, "--folder", folder] + words)
       let line = WakeBindings.Line(client: client, folder: folder, name: name)

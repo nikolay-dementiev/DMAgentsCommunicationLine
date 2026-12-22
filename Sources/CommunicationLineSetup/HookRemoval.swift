@@ -27,6 +27,9 @@ enum HookRemoval: Equatable {
           entry.entry, from: .init(data: data, made: added.made), event: added.event)
       } catch HookFile.Refusal.entryNotAlone {
         missing = true
+      } catch is HookFile.Refusal {
+        // The file is no longer something this can cut from: what runs in it stays.
+        return .keep
       }
     }
     if missing, HookEntries.named(in: data) { return .keep }
