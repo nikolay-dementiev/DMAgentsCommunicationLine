@@ -35,10 +35,13 @@ extension Doctor {
     do {
       token = try ownerToken()
     } catch {
+      // Recovering replaces the token, so it is offered only when the home has lost its own.
+      let there = files.kind(of: layout.ownerTokenURL.path) == .file
       checks.append(
         .problem(
           "service", "Service", "the owner token cannot be read: \(error)",
-          fix: [commlineProgram, "owner", "recover"]))
+          fix: there ? [] : [commlineProgram, "owner", "recover"] + homeWords,
+          look: there ? "the token file that was given" : ""))
       return nil
     }
     do {
@@ -149,9 +152,11 @@ extension Doctor {
       let client: AgentClient? = agent.answers.client == .claudeCode ? .claudeCode : nil
       let report = try AgentCheck(layout: layout, storeFolder: layout.storeFolder, connect: connect)
         .check(token: token, client: client)
-      let show = ShellLine.of([
-        commlineProgram, "agent", "check", "--store", layout.storeFolder.path, "--token-file", file,
-      ])
+      let show = ShellLine.of(
+        [
+          commlineProgram, "agent", "check", "--store", layout.storeFolder.path, "--token-file",
+          file,
+        ] + (client == nil ? [] : ["--client", "claude-code"]) + homeWords)
       checks.append(
         report.allSame
           ? .ok("agent.files", name, "its files")

@@ -45,8 +45,13 @@ public struct Doctor {
 
   /// A `setup` command of this `commline`, on the home that was looked at.
   func setupCommand(_ words: [String]) -> [String] {
-    let other = home.path != FileManager.default.homeDirectoryForCurrentUser.path
-    return [commlineProgram, "setup"] + words + (other ? ["--home", home.path] : [])
+    [commlineProgram, "setup"] + words + homeWords
+  }
+
+  /// Names the home that was looked at, when it is not the person's own: a command without it
+  /// would change that one.
+  var homeWords: [String] {
+    home.path == FileManager.default.homeDirectoryForCurrentUser.path ? [] : ["--home", home.path]
   }
 
   func mailProgram(_ name: String) -> String {
@@ -66,7 +71,9 @@ public struct Doctor {
         run.partlyUndone
           ? "the plan of \(run.groups) is partly undone"
           : "apply of the plan of \(run.groups) did not finish; run it again",
-        fix: setupCommand([run.partlyUndone ? "undo" : "apply", "--plan", run.plan]))
+        fix: setupCommand([run.partlyUndone ? "undo" : "apply", "--plan", run.plan]),
+        look: run.partlyUndone
+          ? "undo names what it keeps and why; that stays until you take it back yourself" : "")
     }
     guard !records.agents.isEmpty else {
       return DoctorReport(

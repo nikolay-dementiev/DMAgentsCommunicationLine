@@ -55,6 +55,13 @@ extension Doctor {
     var checks: [DoctorCheck] = []
     let look = ShellLine.of(
       [mailProgram("mail-status"), agent.group, "--settings-dir", settingsFolder(agent)])
+    // `mail-status` refuses a group with no agent left, so the settings are read first.
+    let gone = isGone(agent)
+    if gone {
+      return checks + [
+        .problem("agent.mail_settings", name, "not in the mail settings", fix: add(agent))
+      ] + (agent.onFile ? [mailbox(agent)] : [])
+    }
     switch statuses[agent.group] {
     case .success(let status) where !status.names.contains(name):
       checks.append(
@@ -74,6 +81,19 @@ extension Doctor {
     }
     if agent.onFile { checks.append(mailbox(agent)) }
     return checks
+  }
+
+  private func isGone(_ agent: DoctorRecords.Agent) -> Bool {
+    let path = settingsFolder(agent) + "/agents_settings.json"
+    do {
+      let data = try files.contents(of: path, limit: 8 << 20)
+      let document = JSONSpans.value(data) as? [String: Any]
+      guard let agents = document?["agents"] as? [String: Any] else { return false }
+      return agents[agent.name] == nil
+    } catch {
+      // The checks that follow say what is wrong with the file.
+      return false
+    }
   }
 
   /// The `add-agent` of the plan, with what apply learned in place of its placeholders.
@@ -252,22 +272,36 @@ extension Doctor {
       ]
     }
     let path = setup.path(of: client)
-    guard let intent = agent.hooks.intents[path], let record = HookRecord(intent) else {
-      return checks + [.problem("agent.hook", name, "its hook was not added", fix: link)]
+    // A run that found the entries there already wrote no record of its own for this file.
+    let added: [HookSetup.Added]
+    do {
+      added =
+        try agent.hooks.intents[path].flatMap(HookRecord.init)?.added
+        ?? HookEntries.of(client, home: home.path).map {
+          .init(event: $0.event, made: [], entry: $0.entry)
+        }
+    } catch {
+      return checks + [
+        .problem("agent.hook", name, "hook: no entry can be made for this home", look: path)
+      ]
     }
     do {
-      let bound = try WakeBindings.read(home: home, files: files).lines.contains {
-        $0.client == client.rawValue && $0.folder == folder && $0.name == name
+      let line = try WakeBindings.read(home: home, files: files).lines.first {
+        $0.client == client.rawValue && $0.folder == folder
       }
-      guard bound else {
+      guard line?.name == name else {
         return checks + [
-          .problem("agent.hook", name, "\(folder) is not bound to it", fix: link)
+          line.map {
+            .problem(
+              "agent.hook", name, "\(folder) is bound to \($0.name)",
+              look: "unbind that folder with mail-hook, then run \(ShellLine.of(link))")
+          } ?? .problem("agent.hook", name, "\(folder) is not bound to it", fix: link)
         ]
       }
       let data = try files.contents(of: path, limit: 1 << 20)
       let hooks =
         (JSONSpans.value(data) as? [String: Any])?["hooks"] as? [String: Any] ?? [:]
-      let missing = record.added.filter { added in
+      let missing = added.filter { added in
         let wanted = JSONSpans.value(added.entry) as? NSObject
         let list = hooks[added.event] as? [Any] ?? []
         return !list.contains { ($0 as? NSObject) == wanted }

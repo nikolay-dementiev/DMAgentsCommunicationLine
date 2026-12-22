@@ -24,6 +24,7 @@ struct DoctorRecords {
     let plan: String
     let groups: String
     let partlyUndone: Bool
+    let names: Set<String>
   }
 
   let agents: [Agent]
@@ -59,9 +60,12 @@ struct DoctorRecords {
             .init(
               plan: first.plan,
               groups: Set(found.map(\.group)).sorted().joined(separator: ", "),
-              partlyUndone: !first.applied.undone.isEmpty))
+              partlyUndone: !first.applied.undone.isEmpty, names: names))
           continue
         }
+        // A later run of the same agents that finished replaces one that stopped or was undone.
+        let replaced = Set(found.map(\.name))
+        unfinished.removeAll { $0.names.isSubset(of: replaced) }
         for agent in found {
           if byName[agent.name] == nil { order.append(agent.name) }
           byName[agent.name] = agent
