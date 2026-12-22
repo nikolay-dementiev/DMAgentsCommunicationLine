@@ -107,3 +107,23 @@ extension LinkTargetTests {
       "what the probe names as replaceable by others stops the run")
   }
 }
+
+extension LinkTargetTests {
+  /// A real repository: an untracked file that is not ignored would go into the next commit.
+  @Test func test_inAWorkTree_onlyAnIgnoredFileIsWritten() throws {
+    let fixture = try SetupFixture()
+    let folder = fixture.home.appendingPathComponent("repo")
+    let file = folder.appendingPathComponent("docs/CLAUDE.local.md")
+    try fixture.write("notes\n", to: file)
+    #expect(
+      QuietPrograms().status(of: "/usr/bin/git", ["-C", folder.path, "init", "-q"]) == 0,
+      "a repository")
+    let target = LinkTarget(home: fixture.home)
+
+    #expect(refusal(target, file)?.rawValue == "target_not_ignored", "the next add takes it")
+
+    try fixture.write(
+      "/docs/CLAUDE.local.md\n", to: folder.appendingPathComponent(".git/info/exclude"))
+    #expect(refusal(target, file) == nil, "a file git ignores stays on this Mac")
+  }
+}
