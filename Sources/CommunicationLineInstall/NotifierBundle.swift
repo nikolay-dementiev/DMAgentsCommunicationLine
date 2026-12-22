@@ -24,7 +24,8 @@ struct NotifierBundle {
   private static let codesign = "/usr/bin/codesign"
   private static let iconutil = "/usr/bin/iconutil"
   private static let runtimeNames = ["settings.json", "window.json"]
-  private static let runtimeSuffixes = [".request.json", ".result.json", ".claimed", ".new"]
+  /// What follows the identifier in the name of a request, a result or a claimed request.
+  private static let runtimeEndings = [".request.json", ".result.json", ".request.json.claimed"]
 
   let folder: URL
   let tools: any CommandRunning
@@ -51,7 +52,7 @@ struct NotifierBundle {
     source: URL, version: String, listed: [MailManifest.File]?,
     record: ([MailManifest.File]) throws -> Void
   ) throws {
-    for place in [folder, app, staged, earlier] {
+    for place in [folder, app, staged, earlier, iconset] {
       let kind = try FileKind(at: place)
       guard kind == .absent || kind == .folder else {
         throw Refused(description: "\(place.path) is not a folder of its own")
@@ -95,7 +96,7 @@ struct NotifierBundle {
     try HostFiles.replace(
       try Self.info(version: version), at: staged.appendingPathComponent("Contents/Info.plist"),
       mode: 0o644)
-    if try FileKind(at: iconset) == .folder { try FileManager.default.removeItem(at: iconset) }
+    try removeOwnIconset()
     try run(source.path, ["--make-icon", iconset.path])
     try run(
       Self.iconutil,
@@ -103,9 +104,17 @@ struct NotifierBundle {
         "-c", "icns", "-o", staged.appendingPathComponent("Contents/Resources/commline.icns").path,
         iconset.path,
       ])
-    try FileManager.default.removeItem(at: iconset)
+    try removeOwnIconset()
     try run(
       Self.codesign, ["--force", "--sign", "-", "--identifier", Self.identifier, staged.path])
+  }
+
+  private func removeOwnIconset() throws {
+    guard try FileKind(at: iconset) == .folder else { return }
+    try removeIcons()
+    guard try FileKind(at: iconset) == .absent else {
+      throw Refused(description: "\(iconset.path) holds files that no install drew")
+    }
   }
 
   private func run(_ tool: String, _ arguments: [String]) throws {
@@ -227,12 +236,21 @@ struct NotifierBundle {
     var left: [String] = []
     for name in try FileManager.default.contentsOfDirectory(atPath: exchange.path).sorted() {
       let url = exchange.appendingPathComponent(name)
-      let ours =
-        Self.runtimeNames.contains(name) || Self.runtimeSuffixes.contains { name.hasSuffix($0) }
-      if ours, try FileKind(at: url) == .file { try unlinkFile(url) } else { left.append(url.path) }
+      if Self.isRuntimeFile(name), try FileKind(at: url) == .file { try unlinkFile(url) } else { left.append(url.path) }
     }
     rmdir(exchange.path)
     return left
+  }
+
+  /// The names the exchange gives its files, and no other name that only ends the same way.
+  private static func isRuntimeFile(_ name: String) -> Bool {
+    if runtimeNames.contains(name) { return true }
+    if name.hasPrefix("."), name.hasSuffix(".new") {
+      return UUID(uuidString: String(name.dropFirst().dropLast(4))) != nil
+    }
+    return runtimeEndings.contains {
+      name.hasSuffix($0) && UUID(uuidString: String(name.dropLast($0.count))) != nil
+    }
   }
 
   private func unlinkFile(_ url: URL) throws {
