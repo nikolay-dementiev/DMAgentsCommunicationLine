@@ -36,7 +36,12 @@ public final class ApplyJournal {
     self.descriptor = descriptor
   }
 
-  deinit { close(descriptor) }
+  deinit {
+    // A program started meanwhile can hold a copy of the descriptor for a moment; closing alone
+    // would leave the lock with it.
+    flock(descriptor, LOCK_UN)
+    close(descriptor)
+  }
 
   /// Opens the journal of the plan and holds it until the object goes, so that one run at a time
   /// applies a plan.
@@ -49,7 +54,8 @@ public final class ApplyJournal {
     } catch {
       throw Failure.unwritable(error.localizedDescription)
     }
-    let descriptor = Darwin.open(url.path, O_RDWR | O_APPEND | O_CREAT | O_NOFOLLOW, 0o600)
+    let descriptor = Darwin.open(
+      url.path, O_RDWR | O_APPEND | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0o600)
     guard descriptor >= 0 else { throw Failure.unwritable(Self.reason()) }
     let journal = ApplyJournal(url: url, descriptor: descriptor)
     guard flock(descriptor, LOCK_EX | LOCK_NB) == 0 else { throw Failure.busy }

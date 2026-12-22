@@ -49,7 +49,12 @@ public final class LinkJournal {
     self.descriptor = descriptor
   }
 
-  deinit { close(descriptor) }
+  deinit {
+    // A program started meanwhile can hold a copy of the descriptor for a moment; closing alone
+    // would leave the lock with it.
+    flock(descriptor, LOCK_UN)
+    close(descriptor)
+  }
 
   public static func url(_ planSHA256: String, home: URL) -> URL {
     HostLayout(home: home).supportFolder.appendingPathComponent("setup/\(planSHA256).link.jsonl")
@@ -65,7 +70,8 @@ public final class LinkJournal {
     } catch {
       throw ApplyJournal.Failure.unwritable(error.localizedDescription)
     }
-    let descriptor = Darwin.open(url.path, O_RDWR | O_APPEND | O_CREAT | O_NOFOLLOW, 0o600)
+    let descriptor = Darwin.open(
+      url.path, O_RDWR | O_APPEND | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0o600)
     guard descriptor >= 0 else { throw ApplyJournal.Failure.unwritable(Self.reason()) }
     let journal = LinkJournal(url: url, descriptor: descriptor)
     guard flock(descriptor, LOCK_EX | LOCK_NB) == 0 else { throw ApplyJournal.Failure.busy }
