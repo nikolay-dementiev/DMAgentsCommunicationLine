@@ -1,0 +1,105 @@
+import CommunicationLineInstall
+import CommunicationLineWire
+import Foundation
+
+/// Runs a program and gives its exit status and standard output.
+public protocol DoctorPrograms {
+  func output(of program: String, _ arguments: [String]) throws -> (status: Int32, output: String)
+}
+
+/// Says for every agent `setup` made whether mail reaches it, and changes nothing.
+public struct Doctor {
+  let home: URL
+  let files: any FileProbe
+  let access: any AccessProbe
+  let connect: (String) -> any ServiceConnection
+  let ownerToken: () throws -> String
+  let programs: any DoctorPrograms
+  let moved: Set<ClientID>
+  let now: Date
+
+  public init(
+    home: URL, connect: @escaping (String) -> any ServiceConnection,
+    ownerToken: @escaping () throws -> String, programs: any DoctorPrograms,
+    moved: Set<ClientID> = [], files: any FileProbe = DiskFileProbe(),
+    access: any AccessProbe = DiskAccessProbe(), now: Date = Date()
+  ) {
+    self.home = home.standardizedFileURL
+    self.connect = connect
+    self.ownerToken = ownerToken
+    self.programs = programs
+    self.moved = moved
+    self.files = files
+    self.access = access
+    self.now = now
+  }
+
+  var layout: HostLayout { HostLayout(home: home) }
+  var mail: MailLayout { MailLayout(home: home) }
+
+  func mailProgram(_ name: String) -> String {
+    mail.binFolder.appendingPathComponent(name).path
+  }
+
+  public func run() throws -> DoctorReport {
+    let records = try DoctorRecords.read(home: home)
+    var checks = records.unreadable.map {
+      DoctorCheck.notChecked("records", "Records", "a record cannot be read: \($0)")
+    }
+    guard !records.agents.isEmpty else {
+      return DoctorReport(
+        checks: checks, notes: ["Nothing was set up by `commline setup` on this Mac."])
+    }
+    checks += installed(records.agents)
+    let commline = records.agents.filter { !$0.onFile }
+    let store = commline.isEmpty ? nil : service(&checks)
+    let settings = mailSettings(records.agents)
+    for agent in records.agents {
+      if !agent.onFile { checks += onCommline(agent, store: store) }
+      checks += inMailSettings(agent, statuses: settings)
+      checks += instructions(agent)
+      checks += hook(agent)
+      checks.append(recentError(agent))
+    }
+    checks += unknownMarkers(records.agents)
+    return DoctorReport(checks: checks)
+  }
+
+  // MARK: - Programs
+
+  private func installed(_ agents: [DoctorRecords.Agent]) -> [DoctorCheck] {
+    let commline = agents.contains { !$0.onFile }
+    var needed = ["agent-mail", "mail-settings", "mail-status"].map(mailProgram)
+    if agents.contains(where: { $0.answers.hook }) { needed.append(mailProgram("mail-hook")) }
+    if commline { needed += [layout.clientBinary.path, layout.serviceBinary.path] }
+    let missing = needed.filter { !FileManager.default.isExecutableFile(atPath: $0) }
+    guard missing.isEmpty else {
+      return [
+        .problem(
+          "programs", "Programs", "not there or not runnable: \(missing.joined(separator: ", "))",
+          fix: commline ? "commline install" : "commline install --mail-only")
+      ]
+    }
+    var versions: [String] = []
+    for program in [mailProgram("mail-settings")] + (commline ? [layout.clientBinary.path] : []) {
+      do {
+        let answer = try programs.output(of: program, ["--version"])
+        guard answer.status == 0,
+          let version = answer.output.split(whereSeparator: \.isWhitespace).last
+        else { return [.notChecked("programs", "Programs", "\(program) does not say its version")] }
+        versions.append(String(version))
+      } catch {
+        return [.notChecked("programs", "Programs", "\(program) cannot be run: \(error)")]
+      }
+    }
+    guard Set(versions).count == 1 else {
+      return [
+        .problem(
+          "programs", "Programs",
+          "the mail tools are \(versions[0]) and commline is \(versions.last ?? "")",
+          fix: "commline install")
+      ]
+    }
+    return [.ok("programs", "Programs", "version \(versions[0])")]
+  }
+}
