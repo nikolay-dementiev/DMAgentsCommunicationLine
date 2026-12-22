@@ -273,7 +273,7 @@ struct DoctorTests {
     return try String(contentsOf: file, encoding: .utf8).split(separator: "\n").map(String.init)
   }
 
-  @Test(arguments: ["section", "tokenMode", "hookEntry", "grant", "drift", "disabled"])
+  @Test(arguments: ["section", "tokenMode", "hookEntry", "grant", "drift", "disabled", "tokenGone"])
   func test_everyFixLine_isReadByAShellAsItWasMeant(what: String) throws {
     let well = try Well(homeName: "home of o'neil")
     try breakIt(what, well)
@@ -282,10 +282,14 @@ struct DoctorTests {
 
     let fixes = report.checks.filter { $0.state == .problem && !$0.fix.isEmpty }
     for check in fixes {
-      for word in try words(of: check.fix)
+      for word in try check.fix.flatMap({ try words(of: $0) })
       where word.hasPrefix(well.home.deletingLastPathComponent().path) {
+        // A file a command is about to make is not there yet; its folder is.
+        let folder = (word as NSString).deletingLastPathComponent
         #expect(
-          FileManager.default.fileExists(atPath: word), "a whole path: \(word) in \(check.fix)")
+          FileManager.default.fileExists(atPath: word)
+            || FileManager.default.fileExists(atPath: folder),
+          "a whole path: \(word) in \(check.fix)")
       }
     }
     #expect(report.problems >= 1, "something is named")
@@ -294,9 +298,9 @@ struct DoctorTests {
   @Test func test_theFixForAWrongTokenMode_mendsIt() throws {
     let well = try Well(homeName: "home of o'neil")
     try breakIt("tokenMode", well)
-    let fix = try #require(
-      try well.run().checks.first { $0.id == "agent.token" && $0.state == .problem }
-    ).fix
+    let check = try #require(
+      try well.run().checks.first { $0.id == "agent.token" && $0.state == .problem })
+    let fix = try #require(check.fix.first, "a command")
 
     #expect(QuietPrograms().status(of: "/bin/sh", ["-c", fix]) == 0, "it runs: \(fix)")
 
@@ -308,7 +312,8 @@ struct DoctorTests {
     let well = try Well()
     try breakIt(what, well)
     let failing = try well.run().checks.first { $0.state == .problem }
-    #expect(failing?.fix.contains("setup link --plan") == true, "\(String(describing: failing))")
+    #expect(
+      failing?.fix.first?.contains("setup link --plan") == true, "\(String(describing: failing))")
 
     _ = try well.hooked.link()
 
@@ -323,9 +328,9 @@ struct DoctorTests {
       to: well.home.appendingPathComponent(".config/agent-mail/agents_settings.json"))
     well.programs.status = #"{"agents":[{"name":"reader"}],"degraded":[],"findings":[]}"#
 
-    let fix = try #require(
-      try well.run().checks.first { $0.id == "agent.mail_settings" && $0.subject == "writer" }
-    ).fix
+    let check = try #require(
+      try well.run().checks.first { $0.id == "agent.mail_settings" && $0.subject == "writer" })
+    let fix = try #require(check.fix.first, "a command")
 
     let words = try words(of: fix)
     #expect(words.first?.hasSuffix("/bin/mail-settings") == true, "by its full path: \(fix)")
@@ -333,7 +338,7 @@ struct DoctorTests {
     #expect(words.contains("p1") && !words.contains { $0.hasPrefix("<") }, "no placeholder: \(fix)")
   }
 
-  @Test(arguments: ["disabled", "files", "hooksOff", "marker"])
+  @Test(arguments: ["files", "hooksOff", "marker"])
   func test_whatNoCommandMends_isSaidInWords(what: String) throws {
     let well = try Well()
     try breakIt(what, well)
@@ -355,7 +360,8 @@ struct DoctorTests {
 
     #expect(report.problems == 1, "\(report.checks)")
     #expect(report.checks.first?.text.contains("partly undone") == true, "\(report.checks)")
-    #expect(report.checks.first?.fix.contains("setup undo --plan") == true, "\(report.checks)")
+    #expect(
+      report.checks.first?.fix.first?.contains("setup undo --plan") == true, "\(report.checks)")
   }
 
   @Test func test_anOldErrorOfAnAgentThatIsFineNow_isAFact() throws {
@@ -453,7 +459,9 @@ struct DoctorTests {
     try FileManager.default.removeItem(at: owner)
     let lost = try #require(try well.run().checks.first { $0.id == "service" })
 
-    #expect(lost.fix.contains("--home"), "it names the home that was looked at: \(lost.fix)")
+    #expect(
+      lost.fix.first?.contains("--home") == true,
+      "it names the home that was looked at: \(lost.fix)")
   }
 
   @Test func test_aRunThatNeverFinished_andWasReplaced_isNotNamed() throws {
@@ -491,7 +499,7 @@ struct DoctorTests {
     let check = try #require(
       try well.run().checks.first { $0.id == "agent.mail_settings" && $0.subject == "writer" })
 
-    #expect(check.fix.contains("add-agent"), "\(check)")
+    #expect(check.fix.first?.contains("add-agent") == true, "\(check)")
   }
 
   @Test func test_aHookAnotherRunAdded_isStillSeenAsThere() throws {
@@ -506,6 +514,42 @@ struct DoctorTests {
       well.state(try well.run(), "agent.hook") == .ok, "the entries and the binding are there")
   }
 
+  private func advice(_ what: String, _ id: String) throws -> DoctorCheck {
+    let well = try Well()
+    try breakIt(what, well)
+    return try #require(
+      try well.run().checks.first {
+        $0.id == id && $0.subject == "writer" && $0.state == .problem
+      }, "\(what) is named")
+  }
+
+  @Test func test_aDisabledPrincipal_isEnabledAndGivenANewToken() throws {
+    let check = try advice("disabled", "agent.principal")
+
+    #expect(check.fix.count == 3, "enable, move the dead token aside, issue: \(check.fix)")
+    #expect(check.fix.first?.contains(" principal enable p1 ") == true, "\(check.fix)")
+    #expect(check.fix.dropFirst().first?.hasPrefix("/bin/mv ") == true, "\(check.fix)")
+    #expect(check.fix.last?.contains(" credential issue p1 --token-out ") == true, "\(check.fix)")
+  }
+
+  @Test func test_aTokenFileThatIsGone_isIssuedAgain() throws {
+    let check = try advice("tokenGone", "agent.token")
+
+    #expect(check.fix.count == 1, "nothing to move aside: \(check.fix)")
+    #expect(check.fix.first?.contains(" credential issue p1 --token-out ") == true, "\(check.fix)")
+    #expect(
+      check.text.contains("stays valid"), "an earlier token that is live stays: \(check.text)")
+  }
+
+  @Test func test_anotherAgentsToken_isMovedAsideAndIssuedAgain() throws {
+    let check = try advice("otherToken", "agent.token")
+
+    #expect(check.fix.count == 2, "\(check.fix)")
+    #expect(
+      check.fix.first?.hasPrefix("/bin/mv ") == true, "issue does not overwrite: \(check.fix)")
+    #expect(check.fix.last?.contains(" credential issue p1 ") == true, "\(check.fix)")
+  }
+
   private func breakIt(_ what: String, _ well: Well) throws {
     let fixture = well.hooked.world.fixture
     switch what {
@@ -518,6 +562,13 @@ struct DoctorTests {
     case "binding": try fixture.write(#"{"version":1,"agents":[]}"#, to: well.hooked.hook.bindings)
     case "grant": well.store.grants = []
     case "drift": try well.writeSettings(principal: "p9")
+    case "tokenGone":
+      try FileManager.default.removeItem(
+        at: fixture.layout.storeFolder.appendingPathComponent("agents/p1.token"))
+    case "otherToken":
+      try fixture.write(
+        "agent-credential-p2\n",
+        to: fixture.layout.storeFolder.appendingPathComponent("agents/p1.token"))
     case "disabled": well.store.principals[0].enabled = false
     case "files":
       try fixture.write(

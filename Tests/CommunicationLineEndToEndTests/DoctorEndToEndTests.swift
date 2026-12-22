@@ -6,13 +6,17 @@ import Testing
 
 private struct Report {
   let status: Int32
-  let checks: [[String: String]]
+  let checks: [[String: Any]]
 
   func state(_ id: String, _ subject: String) -> String? {
-    checks.first { $0["id"] == id && $0["subject"] == subject }?["state"]
+    check(id, subject)?["state"] as? String
   }
 
-  var notOK: [[String: String]] { checks.filter { $0["state"] != "ok" } }
+  func check(_ id: String, _ subject: String) -> [String: Any]? {
+    checks.first { $0["id"] as? String == id && $0["subject"] as? String == subject }
+  }
+
+  var notOK: [[String: Any]] { checks.filter { $0["state"] as? String != "ok" } }
 }
 
 extension HookedWorld {
@@ -43,6 +47,19 @@ extension HookedWorld {
     try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: master.path)
   }
 
+  /// Each command of a `fix`, in order, as a person would paste it.
+  fileprivate func run(commandsOf check: [String: Any]?) throws {
+    let commands = try #require(check?["fix"] as? [String], "a fix: \(String(describing: check))")
+    try #require(!commands.isEmpty, "there is a command")
+    for command in commands {
+      let child = try Child(
+        URL(fileURLWithPath: "/bin/sh"), ["-c", command],
+        environment: ["HOME": home.path, "PATH": "/usr/bin:/bin"])
+      try #require(
+        child.waitForExit() == 0, "\(command): \(child.standardOutput)\(child.standardError)")
+    }
+  }
+
   fileprivate func doctor(_ extra: [String] = []) throws -> Report {
     var output = ""
     let connect: @Sendable (String) -> any ServiceConnection = {
@@ -58,7 +75,7 @@ extension HookedWorld {
     ).run(["setup", "doctor", "--json"] + extra)
     let line = try #require(output.split(separator: "\n").last, "an answer: \(output)")
     let document = try JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any]
-    let checks = try #require(document?["checks"] as? [[String: String]], "checks: \(output)")
+    let checks = try #require(document?["checks"] as? [[String: Any]], "checks: \(output)")
     return Report(status: status, checks: checks)
   }
 }
@@ -74,7 +91,7 @@ struct DoctorEndToEndTests {
 
     try await offPool {
       let well = try world.doctor()
-      let bad = well.checks.filter { $0["state"] == "problem" }
+      let bad = well.checks.filter { $0["state"] as? String == "problem" }
       #expect(bad.isEmpty, "all is as setup left it: \(bad)")
       #expect(well.status == 0, "so it exits 0")
 
@@ -105,8 +122,8 @@ struct DoctorEndToEndTests {
       try JSONSerialization.data(withJSONObject: document).write(to: master)
       let missing = try world.doctor()
       let fix = try #require(
-        missing.checks.first { $0["id"] == "agent.mail_settings" && $0["subject"] == "claude" }?[
-          "fix"], "\(missing.notOK)")
+        (missing.check("agent.mail_settings", "claude")?["fix"] as? [String])?.first,
+        "\(missing.notOK)")
       let child = try Child(
         URL(fileURLWithPath: "/bin/sh"), ["-c", fix + " --dry-run"],
         environment: ["HOME": world.home.path, "PATH": "/usr/bin:/bin"])
@@ -126,6 +143,18 @@ struct DoctorEndToEndTests {
       let disabled = try world.doctor()
       #expect(disabled.state("agent.principal", "claude") == "problem", "\(disabled.notOK)")
       #expect(disabled.status == 18, "problems found")
+
+      // The printed commands, run as they are, bring the agent back.
+      try world.run(commandsOf: disabled.check("agent.principal", "claude"))
+      let enabled = try world.doctor()
+      #expect(enabled.state("agent.principal", "claude") == "ok", "\(enabled.notOK)")
+      #expect(enabled.state("agent.token", "claude") == "ok", "\(enabled.notOK)")
+
+      try FileManager.default.removeItem(atPath: token)
+      let gone = try world.doctor()
+      try world.run(commandsOf: gone.check("agent.token", "claude"))
+      let back = try world.doctor()
+      #expect(back.state("agent.token", "claude") == "ok", "\(back.notOK)")
     }
   }
 }
