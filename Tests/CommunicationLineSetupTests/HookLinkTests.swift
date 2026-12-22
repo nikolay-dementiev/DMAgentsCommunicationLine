@@ -130,6 +130,25 @@ struct Hooked {
 }
 
 struct HookLinkTests {
+  @Test func test_aClientFolderSwappedForALinkWhileTheQuestionStands_isRefused() throws {
+    let hooked = try Hooked()
+    let folder = hooked.settings.deletingLastPathComponent()
+    let elsewhere = hooked.world.fixture.home.appendingPathComponent("elsewhere")
+    try hooked.world.fixture.write(Hooked.before, to: elsewhere.appendingPathComponent("settings.json"))
+    hooked.prompt.whileAsked = {
+      try? FileManager.default.removeItem(at: folder)
+      try? FileManager.default.createSymbolicLink(at: folder, withDestinationURL: elsewhere)
+    }
+
+    let refused = #expect(throws: ApplyRefused.self) { try hooked.link() }
+
+    #expect(refused?.code == "target_linked", "\(String(describing: refused))")
+    #expect(
+      try String(contentsOf: elsewhere.appendingPathComponent("settings.json"), encoding: .utf8)
+        == Hooked.before, "nothing is written where the link leads")
+    #expect(hooked.hook.entries.isEmpty, "and no folder is bound")
+  }
+
   @Test func test_link_bindsEachAgent_thenAddsOneHookToTheClientFile() throws {
     let hooked = try Hooked()
 
