@@ -436,6 +436,23 @@ struct SetupUndoTests {
     #expect(outcome != .undone(kept: []), "and it is said: \(outcome)")
   }
 
+  @Test func test_aPlanThatIsPartlyUndone_isNotLinkedAgain() throws {
+    let done = try Done()
+    done.remover.keeps = ["writer"]
+    _ = try done.undo()
+    let home = done.world.fixture.home
+
+    let refused = #expect(throws: ApplyRefused.self) {
+      try SetupLink(
+        home: home, prompt: ApplyFakePrompt(),
+        target: LinkTarget(home: home, tracking: Untracked()), clean: { $0 }
+      ).run(done.world.planData, path: "/tmp/plan.json", print: false)
+    }
+
+    #expect(refused?.code == "partly_undone", "undo first has to finish")
+    #expect(!done.exists(done.readerFile), "nothing was written")
+  }
+
   @Test func test_aSecondUndo_hasNothingToDo() throws {
     let done = try Done()
     _ = try done.undo()

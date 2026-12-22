@@ -105,4 +105,16 @@ struct ApplyJournalTests {
 
     #expect(journal.state.added["step-1"] == true, "the first run added it, so it is the run's")
   }
+
+  @Test func test_whatUndoTookBack_isNoLongerTheRunsWhenItIsRunAgain() throws {
+    let fixture = try SetupFixture()
+    let journal = try ApplyJournal.open(planSHA256: "b", home: fixture.home)
+    try journal.done("step-1", writes: [], added: true)
+    try journal.undone("rule:step-1")
+    try journal.finish()
+    try journal.restart()
+    try journal.done("step-1", writes: [], added: false)
+
+    #expect(journal.state.added["step-1"] == false, "found there now, so someone else made it")
+  }
 }
