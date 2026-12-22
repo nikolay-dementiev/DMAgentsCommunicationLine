@@ -1,14 +1,8 @@
-import AgentMailKit
 import CommunicationLineCLI
 import CommunicationLineInstall
 import CommunicationLineWire
 import Foundation
 import Testing
-
-private struct Yes: Terminal {
-  var isInteractive: Bool { true }
-  func ask(_ question: String) -> String? { "y" }
-}
 
 private struct Report {
   let status: Int32
@@ -22,16 +16,31 @@ private struct Report {
 }
 
 extension HookedWorld {
-  /// What `mail-settings apply` would have done, with the words apply gave it.
-  fileprivate func applyMailSettings() async throws {
-    let words = mailTool.words
-    try #require(!words.isEmpty, "apply asked for the mail tool")
-    var dependencies = KitDependencies.live
-    dependencies.terminal = Yes()
-    let result = await KitMain.execute(
-      tool: .settings, arguments: words, environment: ["HOME": home.path],
-      dependencies: dependencies)
-    try #require(result.status == 0, "mail settings: \(result.stdout)\(result.stderr)")
+  /// The master file as `mail-settings apply` leaves it for agents on commline. The tool itself
+  /// asks on a terminal, which no test answers, and its own tests cover what it writes.
+  fileprivate func writeMailSettings() throws {
+    #expect(!mailTool.words.isEmpty, "apply asked for the mail tool")
+    let ids = try principals()
+    var agents: [String: Any] = [:]
+    for (name, _) in Self.agents {
+      let id = try #require(ids[name], "a principal")
+      agents[name] = [
+        "family": "demo", "mode": "commline",
+        "state_dir": home.appendingPathComponent(".local/state/agent-mail/\(name)").path,
+        "commline": [
+          "binary": layout.clientBinary.path, "store": layout.storeFolder.path, "principal_id": id,
+          "token_file": layout.storeFolder.appendingPathComponent("agents/\(id).token").path,
+        ],
+      ]
+    }
+    let folder = home.appendingPathComponent(".config/agent-mail")
+    try FileManager.default.createDirectory(
+      at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+    let master = folder.appendingPathComponent("agents_settings.json")
+    try JSONSerialization.data(
+      withJSONObject: ["version": 1, "families": ["demo": [String: Any]()], "agents": agents]
+    ).write(to: master)
+    try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: master.path)
   }
 
   fileprivate func doctor(_ extra: [String] = []) throws -> Report {
@@ -61,7 +70,7 @@ struct DoctorEndToEndTests {
     let world = made
 
     try await offPool { try world.planApplyAndLink() }
-    try await world.applyMailSettings()
+    try await offPool { try world.writeMailSettings() }
 
     try await offPool {
       let well = try world.doctor()

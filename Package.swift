@@ -102,7 +102,6 @@ let package = Package(
         "CommunicationLineInstall", "CommunicationLineWire", "CommunicationLineCLI", "agent-mail",
         "mail-settings",
         "mail-flip", "mail-status", "mail-retire", "mail-hook", "mail-wake", "commline-notifier",
-        "AgentMailKit",
       ]
     ),
     .testTarget(
