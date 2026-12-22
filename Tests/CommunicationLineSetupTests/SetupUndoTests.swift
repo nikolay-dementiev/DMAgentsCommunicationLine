@@ -311,12 +311,13 @@ struct SetupUndoTests {
   }
 
   @Test func test_whatAStoppedRunLeft_isNamedByItsPrincipalOnTheScreen() throws {
-    let done = try Done(loses: "credential.issue")
+    let done = try Done(loses: "principal.create")
 
     _ = try done.undo()
 
     let screen = try #require(done.prompt.asked.first)
-    #expect(screen.contains("p1"), "the person sees which principal goes: \(screen)")
+    #expect(screen.contains("(principal p1)"), "the person sees which principal goes: \(screen)")
+    #expect(done.world.enabled == [], "and it is disabled")
   }
 
   @Test func test_anAgentTheRunNeverAdded_keepsThePrograms_alsoBeforeAnyMailStep() throws {
@@ -328,6 +329,37 @@ struct SetupUndoTests {
     _ = try done.undo()
 
     #expect(!done.remover.calls.contains("uninstall"), "someone else uses them")
+  }
+
+  @Test func test_aRecordOfAnotherHome_isRefused() throws {
+    let done = try Done()
+
+    let refused = #expect(throws: ApplyRefused.self) {
+      try UndoRecords.planCopy("/elsewhere/setup/abc.jsonl", home: done.world.fixture.home)
+    }
+
+    #expect(refused?.code == "another_home", "it is not read as this home's")
+  }
+
+  @Test func test_oldBytesACutLinkLeftBesideAFile_goWithTheUndo() throws {
+    let done = try Done()
+    let link = try #require(done.records.first { $0.hasSuffix(".link.jsonl") })
+    let record = done.world.fixture.layout.supportFolder.appendingPathComponent("setup/" + link)
+    // Cut off after the exchange: the line that says it was done is not there.
+    let lines = try String(contentsOf: record, encoding: .utf8).split(separator: "\n")
+    let kept = lines.filter { !$0.contains(#""event":"done""#) }
+    try Data((kept.joined(separator: "\n") + "\n").utf8).write(to: record)
+    let intent = try #require(
+      kept.first { $0.contains(done.writerFile.path.replacingOccurrences(of: "/", with: "\\/")) })
+    let entry = try #require(
+      try JSONSerialization.jsonObject(with: Data(intent.utf8)) as? [String: Any])
+    let beside = done.writerFile.deletingLastPathComponent().appendingPathComponent(
+      try #require(entry["temporary"] as? String))
+    try Data("my notes\n".utf8).write(to: beside)
+
+    _ = try done.undo()
+
+    #expect(!done.exists(beside), "no copy of the file is left behind")
   }
 
   @Test func test_aSecondUndo_hasNothingToDo() throws {
