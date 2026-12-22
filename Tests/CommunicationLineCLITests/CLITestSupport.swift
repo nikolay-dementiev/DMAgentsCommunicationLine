@@ -142,7 +142,7 @@ final class FakeHost: HostCommands, @unchecked Sendable {
   var plans: [PlanCall] { lock.withLock { planRecords } }
 
   func plan(
-    home: String?, answersFile: String, planFile: String, ownerToken: () throws -> String,
+    home: String?, answersFile: String, planFile: String, ownerToken: (String) throws -> String,
     asJSON: Bool
   ) throws -> [String] {
     lock.withLock {

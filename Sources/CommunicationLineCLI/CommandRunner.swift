@@ -178,7 +178,9 @@ public struct CommandRunner {
       lines = {
         try host.plan(
           home: invocation.single("home"), answersFile: answers, planFile: out,
-          ownerToken: { try readToken(invocation) }, asJSON: asJSON)
+          ownerToken: { path in
+            try tokenReader.read(tokenFile: invocation.single("token-file") ?? path)
+          }, asJSON: asJSON)
       }
     case ["setup", "apply"]:
       try check(invocation, positionals: [])

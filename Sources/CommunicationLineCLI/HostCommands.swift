@@ -59,7 +59,7 @@ public protocol HostCommands {
   /// which must not be there. `ownerToken` is asked only when the service runs, to list the rights
   /// it holds. Returns the plan as short lines, or as one JSON line when `asJSON`.
   func plan(
-    home: String?, answersFile: String, planFile: String, ownerToken: () throws -> String,
+    home: String?, answersFile: String, planFile: String, ownerToken: (String) throws -> String,
     asJSON: Bool
   ) throws -> [String]
   /// Runs an approved plan after one question on the terminal of the person. `ownerToken` reads

@@ -104,7 +104,7 @@ final class RecordingHost: HostCommands {
   }
 
   func plan(
-    home: String?, answersFile: String, planFile: String, ownerToken: () throws -> String,
+    home: String?, answersFile: String, planFile: String, ownerToken: (String) throws -> String,
     asJSON: Bool
   ) throws -> [String] {
     calls.append("setup plan")

@@ -64,7 +64,7 @@ already set up, `unknown` where something could not be read, and `commline` othe
 
 `commline setup plan --answers <file> --out <file>` reads the answers, looks at the machine as `setup discover`
 does, and writes the plan to `--out`: a new file with mode 0600. It changes nothing else. When the service runs it
-asks for the owner token (`--token-file` or standard input) to list the rights the store already holds; it only
+reads the owner token (`--token-file`, default the one of the install) to list the rights the store already holds; it only
 reads them.
 
 ## The answers document, version 1
