@@ -107,6 +107,22 @@ struct HookProgramTests {
     #expect(told.components(separatedBy: #""decision""#).count == 2, "once: \(told)")
   }
 
+  /// Load may cut the program, and then its log says so; silence without a trace is a fault.
+  @Test(.timeLimit(.minutes(10))) func test_theBuiltStop_answers_orSaysThatTimeCutIt() async throws
+  {
+    try await program.bind()
+    try program.world.deliver("one")
+
+    let result = try await program.run(program.stopArguments, input: program.input(session: "s1"))
+
+    let log = program.world.folder.read("cfg/hook-events.jsonl") ?? ""
+    let cuts = ["the deadline passed", "the answer ran out of time", "timed out"]
+    #expect(result.status == 0, "\(result)")
+    #expect(
+      result.out.contains(#""decision":"block""#) || cuts.contains(where: log.contains),
+      "answered, or cut and saying so: \(result) \(log)")
+  }
+
   /// The built program leads to the same steps, and takes no folder from its environment.
   @Test(.timeLimit(.minutes(10))) func test_theBuiltProgram_countsTheMail_underAHostileEnvironment()
     async throws
