@@ -122,6 +122,62 @@ import Testing
         """) == 0, "\(name): no acknowledgement comes before its message")
   }
 
+  /// The store of 0.3.0 holds one of each thing an owner sets up, so that "unchanged" says
+  /// something about every one of them.
+  @Test(arguments: [
+    "principals", "credentials", "send_rules", "read_grants", "settings_values", "messages",
+  ])
+  func test_fixtureOfSchema11_holdsWhatTheUpgradeMustKeep(table: String) throws {
+    let scratch = try copy(of: "schema-11")
+
+    let held = try rows(of: scratch.storePath)
+
+    #expect(held[table]?.isEmpty == false, "\(table): the fixture holds a row")
+  }
+
+  @Test(arguments: released)
+  func test_upgrade_keepsTheOrderOfMailAndOfAcknowledgements(name: String) throws {
+    let scratch = try copy(of: name)
+    _ = try open(scratch)
+    let raw = try RawDatabase(path: scratch.storePath)
+
+    #expect(
+      try raw.integer(
+        """
+        SELECT count(*) FROM events a JOIN events b
+          ON a.kind = 'message' AND b.kind = 'message'
+          AND a.message_seq < b.message_seq AND a.position > b.position
+        """) == 0, "\(name): mail keeps the order in which it was sent")
+    #expect(
+      try raw.integer(
+        """
+        SELECT count(*) FROM events a
+          JOIN deliveries x ON x.message_seq = a.message_seq AND x.recipient = a.recipient
+          JOIN events b ON b.kind = 'acknowledged'
+          JOIN deliveries y ON y.message_seq = b.message_seq AND y.recipient = b.recipient
+        WHERE a.kind = 'acknowledged' AND x.acknowledged_at_ms < y.acknowledged_at_ms
+          AND a.position > b.position
+        """) == 0, "\(name): acknowledgements keep the order in which they were made")
+  }
+
+  @Test func test_upgrade_ofSchema11_whenMigration12Fails_leavesSchema11AndTheDataAlone() throws {
+    let scratch = try copy(of: "schema-11")
+    let before = try rows(of: scratch.storePath)
+    let twelve = try #require(SchemaMigrations.all.first { $0.version == 12 })
+    let broken = Migration(
+      version: 12, statements: twelve.statements + ["INSERT INTO no_such_table VALUES (1)"])
+
+    #expect(throws: (any Error).self) {
+      try open(scratch, Array(SchemaMigrations.all.prefix(11)) + [broken])
+    }
+    let raw = try RawDatabase(path: scratch.storePath)
+
+    #expect(try raw.integer("PRAGMA user_version") == 11, "the store is still schema 11")
+    #expect(try raw.tableExists("events") == false, "no table of migration 12 is left")
+    #expect(try rows(of: scratch.storePath) == before, "no row changed")
+    #expect(try open(scratch).schemaVersion() == 12, "the real migration still applies after it")
+  }
+
   @Test(arguments: released)
   func test_upgrade_openedAgain_changesNothing(name: String) throws {
     let scratch = try copy(of: name)
