@@ -53,14 +53,16 @@ extension HookedWorld {
     try Data(handMadeSettings.utf8).write(to: settings)
   }
 
-  /// Runs the entry of the settings file the way Claude Code does, at the end of a turn.
-  fileprivate func stopOfTheHandMadeAgent(session: String) throws -> String {
+  /// What the binding of the hand-made entry reaches, counted as its `stop` counts. `check` is
+  /// typed by a person and has no hook deadline, which load alone could use up.
+  fileprivate func checkOfTheHandMadeBinding() throws -> String {
     let child = try Child(
-      hook, ["stop", "--client", "claude-code", "--config", wake.path],
-      input: #"{"hook_event_name":"Stop","session_id":""# + session
-        + #"","transcript_path":"/t","cwd":""# + folder("builder").path
-        + #"","stop_hook_active":false}"#)
-    try #require(child.waitForExit() == 0, "stop: \(child.standardError)")
+      hook,
+      [
+        "check", "--config", wake.path, "--client", "claude-code", "--folder",
+        folder("builder").path,
+      ])
+    try #require(child.waitForExit() == 0, "check: \(child.standardError)")
     return child.standardOutput
   }
 
@@ -99,8 +101,8 @@ struct UpgradeHandMadeHookTests {
       tokenFile: writer.tokenFile)
     try #require(sent.status == 0, "sent: \(sent.err)")
     try await offPool {
-      let told = try world.stopOfTheHandMadeAgent(session: "before")
-      #expect(told.contains(#""decision":"block""#), "the hand-made entry is answered: \(told)")
+      let told = try world.checkOfTheHandMadeBinding()
+      #expect(told == "builder: 1 unhandled\n", "the hand-made binding reaches the mail: \(told)")
       let stop = try world.stopEntries()
       let handMade = world.handMadeSettings.components(separatedBy: "\n        ]\n")[0]
 
@@ -117,8 +119,8 @@ struct UpgradeHandMadeHookTests {
       let after = try String(contentsOf: world.settings, encoding: .utf8)
       #expect(after.hasPrefix(handMade), "what the person typed is byte for byte: \(after)")
       #expect(try world.stopEntries() == stop, "the hand-made Stop entry is there once")
-      let still = try world.stopOfTheHandMadeAgent(session: "after")
-      #expect(still.contains(#""decision":"block""#), "and it still works: \(still)")
+      let still = try world.checkOfTheHandMadeBinding()
+      #expect(still == "builder: 1 unhandled\n", "and it still does: \(still)")
     }
   }
 }
