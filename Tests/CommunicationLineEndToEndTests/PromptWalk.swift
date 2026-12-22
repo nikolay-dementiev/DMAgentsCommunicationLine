@@ -50,12 +50,18 @@ struct PromptWalk: @unchecked Sendable {
   /// The `commline` lines of the given sections, with the placeholders filled and nothing else
   /// changed.
   func lines(_ sections: [String], projects: [String] = []) throws -> [[String]] {
-    try Self.commands().filter {
+    let project = "'<project folder>'"
+    return try Self.commands().filter {
       sections.contains($0.section) && $0.words.first == ".build/release/commline"
     }.map { command in
-      command.words.dropFirst().flatMap { word -> [String] in
-        word == "<project" ? projects : word == "folder>" ? [] : [word]
-      }.map { $0.replacingOccurrences(of: "<repository>", with: repository.url.path) }
+      let filled = command.words.dropFirst().joined(separator: " ")
+        .replacingOccurrences(
+          of: "--projects \(project)",
+          with: projects.map { "--projects \($0)" }.joined(separator: " ")
+        )
+        .replacingOccurrences(of: "<repository>", with: repository.url.path)
+      // The fixture paths hold no space, so the quotes of the prompt can go.
+      return filled.replacingOccurrences(of: "'", with: "").split(separator: " ").map(String.init)
     }
   }
 

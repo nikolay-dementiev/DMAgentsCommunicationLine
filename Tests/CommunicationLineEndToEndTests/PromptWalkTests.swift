@@ -45,16 +45,15 @@ struct PromptWalkTests {
     #expect(again.output.contains(told), "\(again.output)\(again.errors)")
 
     let after = try walk.files()
-    for (file, bytes) in before {
+    // An install that was there goes on writing its own files; everything else is untouched.
+    for (file, bytes) in before where !mayStay(file) {
       #expect(after[file] == bytes, "as before: \(file)")
     }
     let left = after.keys.filter { before[$0] == nil && !mayStay($0) }
     #expect(left.allSatisfy { after[$0] == Data("{}\n".utf8) }, "only what is listed: \(left)")
-
-    for line in try walk.lines(["Undo"]) where line.first == "uninstall" {
-      let result = try walk.run(line)
-      try #require(result.status == 0, "\(line): \(result.output)\(result.errors)")
-    }
+    // An agent that was taken back leaves no settings script behind.
+    let scripts = after.keys.filter { $0.contains("agents_settings_") && $0.hasSuffix(".sh") }
+    #expect(kept != nil || scripts.isEmpty, "\(scripts)")
   }
 
   private func project(_ walk: PromptWalk, _ name: String) throws -> String {
@@ -65,14 +64,19 @@ struct PromptWalkTests {
   }
 
   private func agent(_ name: String, _ client: String, _ folder: String, hook: Bool) -> String {
-    #"{"name":"\#(name)","client":"\#(client)","folder":"\#(folder)","#
-      + #""instruction_file":"\#(folder)/CLAUDE.local.md""# + (hook ? #","hook":true"# : "") + "}"
+    // The file the prompt names for that client.
+    let file = client == "codex" ? "AGENTS.override.md" : "CLAUDE.local.md"
+    return #"{"name":"\#(name)","client":"\#(client)","folder":"\#(folder)","#
+      + #""instruction_file":"\#(folder)/\#(file)""# + (hook ? #","hook":true"# : "") + "}"
   }
 
-  @Test func test_newMailInTheDatabase_twoAgentsAndAHook_andNothingLeftButWhatIsListed()
-    async throws
-  {
+  @Test(arguments: [false, true])
+  func test_newMailInTheDatabase_twoAgentsAndAHook_andNothingLeftButWhatIsListed(
+    commlineRuns: Bool
+  ) async throws {
     let walk = try PromptWalk()
+    // Somebody may have installed commline before: the prompt is followed all the same.
+    if commlineRuns { _ = try await walk.installed.install() }
     let agents = [
       agent("builder", "claude-code", try project(walk, "builder"), hook: true),
       agent("reviewer", "codex", try project(walk, "reviewer"), hook: false),

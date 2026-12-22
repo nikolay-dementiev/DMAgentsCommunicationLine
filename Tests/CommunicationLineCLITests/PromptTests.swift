@@ -21,7 +21,10 @@ struct PromptTests {
       if line.hasPrefix("```") {
         inside.toggle()
       } else if inside, !line.trimmingCharacters(in: .whitespaces).isEmpty {
-        found.append(String(line.replacing(placeholder) { _ in "x" }))
+        // A whole path for each value, or the parser stops at the first one and reads no further.
+        found.append(
+          String(line.replacing(placeholder) { _ in "/x" }).replacingOccurrences(
+            of: "'", with: ""))
       }
     }
     return found
@@ -29,20 +32,42 @@ struct PromptTests {
 
   @Test(arguments: ["PROMPT.md", "AGENTS.md"])
   func test_everyCommandLine_isOfAnAllowedProgram_andParses(file: String) throws {
-    let programs = ["sw_vers", "uname", "swift", "git", ".build/release/commline", "commline"]
+    let programs = [
+      "sw_vers", "uname", "swift", "git", "cd", ".build/release/commline", "commline",
+    ]
     for line in try commands(file) {
       let words = line.split(separator: " ").map(String.init)
       #expect(programs.contains(words.first ?? ""), "\(file): \(line)")
       guard words.first?.hasSuffix("commline") == true else { continue }
       let harness = CLIHarness()
-      _ = harness.run(Array(words.dropFirst()))
-      for fault in [
-        "is required", "give exactly one", "unknown option", "does not apply", "usage:",
-        "unknown command",
-      ] {
-        #expect(!harness.standardError.contains(fault), "\(line): \(harness.standardError)")
-      }
+      // 2 is a command line that is not understood.
+      #expect(harness.run(Array(words.dropFirst())) != 2, "\(line): \(harness.standardError)")
     }
+  }
+
+  /// A command that asks on a terminal is written in a block that the text gives to the person.
+  @Test func test_whatAsksAQuestion_isGivenToThePerson() throws {
+    var paragraph = ""
+    var inside = false
+    var asks = 0
+    for line in try text("PROMPT.md").components(separatedBy: "\n") {
+      if line.hasPrefix("```") {
+        inside.toggle()
+      } else if inside {
+        let changes =
+          [" setup apply", " setup link", " --round-trip"].contains { line.contains($0) }
+          || (line.contains(" setup undo") && !line.contains("--dry-run"))
+        guard changes else { continue }
+        asks += 1
+        #expect(paragraph.contains("their own terminal"), "\(line) after: \(paragraph)")
+      } else if !line.isEmpty {
+        paragraph = paragraph.hasSuffix("\n") ? line : paragraph + " " + line
+      } else {
+        paragraph += "\n"
+      }
+      #expect(!inside || !line.contains("uninstall"), "uninstall is not a line to run: \(line)")
+    }
+    #expect(asks == 4, "apply, link, the round trip and undo: \(asks)")
   }
 
   @Test(arguments: ["PROMPT.md", "AGENTS.md"])
