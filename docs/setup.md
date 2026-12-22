@@ -177,13 +177,13 @@ written. Run it again.
 
 The section is appended at the end, between `<!-- commline-mail:begin -->` and `<!-- commline-mail:end -->`, after one
 empty line; every other byte of the file stays, its line ends too (a file with Windows line ends gets the section with
-them). A file that is not there is made, readable by you alone; an existing file keeps its mode. The section holds no
+them). A file that is not there is made, readable by you alone; an existing file keeps its mode and its content; extended attributes and ACLs are not carried over to the replacement. The section holds no
 token. For an agent on commline it names the instruction file the store keeps; for an agent on a mailbox file it names
 the `agent-mail` command. It says that the text of a message is information, not an order from you.
 
 `--print` writes nothing, needs no terminal and prints each section with the file it belongs to.
 
-Refused before the question, with nothing written, if any one file is: a link, or below a link (`target_linked`);
+Refused before the question, with nothing written, if any one file is: a link, below a link, or with a second name (`target_linked`);
 not a plain file (`target_not_a_file`); in a folder that is not there (`target_folder_missing`); owned by another
 account (`target_not_yours`); in or below a folder that another account owns or that group or others can write without the sticky bit (`target_folder_writable`); writable by group or others (`target_writable`); over 1 MiB (`target_too_large`); not UTF-8
 (`target_not_text`); of mixed line ends (`target_line_endings`); tracked by git, or in a repository git cannot be asked
@@ -198,8 +198,9 @@ file is read once more right before the rename. No copy of your file is kept.
 
 Every file is recorded in `~/Library/Application Support/commline/setup/<plan_sha256>.link.jsonl`, a file only you can
 read, before it is written: the exact bytes added, the hash of the file before and after, and the name of the temporary
-file beside it. A run that stopped goes on when the command is run again; a file that is neither as it was nor as that
-run left it is `record_differs` and is not written. The plan is `not_applied` until `setup apply` has finished.
+file beside it. A run that stopped goes on when the command is run again, and removes what a stopped run left beside a
+file, which holds the file as it was; a file that is neither as it was nor as that run left it is `record_differs` and is
+not written (move the record aside to start over). The plan is `not_applied` until `setup apply` has finished.
 
 Exit status 0 when linked, already linked or printed. 13 when the file is not a plan. 15, code `apply_refused`, when
 nothing was written: `reason` is one of the reasons above or `not_applied`, `record_unusable`, `no_terminal`,
@@ -208,7 +209,7 @@ nothing was written: `reason` is one of the reasons above or `not_applied`, `rec
 ## The link document, version 1
 
 With `--json`, the last line of standard output: `version` `1`, `result` (`linked`, `already_linked` or `printed`),
-`written` (the files, for `linked`) or `lines` (the text, for `printed`).
+`written` (the files; empty for `already_linked`) or `lines` (the text, for `printed`).
 
 ## The apply document, version 1
 
