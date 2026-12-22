@@ -5,9 +5,12 @@ public struct PathAccess: Equatable, Sendable {
   public let isOwn: Bool
   public let isWritableByOthers: Bool
   public let size: Int
+  /// How many names the file has: a second name would keep the old bytes.
+  public let names: Int
 
-  public init(isOwn: Bool, isWritableByOthers: Bool, size: Int = 0) {
+  public init(isOwn: Bool, isWritableByOthers: Bool, size: Int = 0, names: Int = 1) {
     self.size = size
+    self.names = names
     self.isOwn = isOwn
     self.isWritableByOthers = isWritableByOthers
   }
@@ -22,10 +25,6 @@ public protocol AccessProbe: Sendable {
   func untrustedFolder(above path: String) -> String?
 }
 
-extension AccessProbe {
-  public func untrustedFolder(above path: String) -> String? { nil }
-}
-
 public struct DiskAccessProbe: AccessProbe {
   public init() {}
 
@@ -34,7 +33,8 @@ public struct DiskAccessProbe: AccessProbe {
     guard lstat(path, &info) == 0 else { return nil }
     return PathAccess(
       isOwn: info.st_uid == getuid(),
-      isWritableByOthers: info.st_mode & (S_IWGRP | S_IWOTH) != 0, size: Int(info.st_size))
+      isWritableByOthers: info.st_mode & (S_IWGRP | S_IWOTH) != 0, size: Int(info.st_size),
+      names: Int(info.st_nlink))
   }
 
   /// The group of administrators owns the folders of the system and the home of an admin account.
@@ -84,7 +84,7 @@ public struct LinkTarget {
 
     public var reason: String {
       switch code {
-      case .linked: "it is a link, or a folder on the way to it is"
+      case .linked: "it is a link, has a second name, or a folder on the way to it is a link"
       case .notAFile: "it is not a plain file"
       case .folderMissing: "its folder is not there"
       case .notYours: "it belongs to another account"
@@ -132,6 +132,12 @@ public struct LinkTarget {
     guard !between(folder).contains(where: { files.kind(of: $0) == .link }) else {
       throw Refusal(.linked, path)
     }
+    // Outside the home no folder is walked by name, so the real place of the folder must be it.
+    if !folder.hasPrefix(home + "/"), files.kind(of: folder) == .folder,
+      URL(fileURLWithPath: folder).resolvingSymlinksInPath().path != folder
+    {
+      throw Refusal(.linked, path)
+    }
     switch files.kind(of: folder) {
     case .folder: break
     case .absent: throw Refusal(.folderMissing, path)
@@ -153,6 +159,7 @@ public struct LinkTarget {
   private func contents(of path: String) throws -> Data {
     guard let found = access.access(of: path), found.isOwn else { throw Refusal(.notYours, path) }
     guard !found.isWritableByOthers else { throw Refusal(.writable, path) }
+    guard found.names == 1 else { throw Refusal(.linked, path) }
     guard found.size <= Self.limit else { throw Refusal(.tooLarge, path) }
     let data = try files.contents(of: path, limit: Self.limit)
     guard String(data: data, encoding: .utf8) != nil else { throw Refusal(.notText, path) }

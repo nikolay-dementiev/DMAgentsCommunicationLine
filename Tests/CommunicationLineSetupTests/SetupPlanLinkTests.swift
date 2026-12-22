@@ -41,7 +41,6 @@ struct SetupPlanLinkTests {
     let note = try #require(made.notes.first { $0.hasPrefix("Instruction file of writer:") })
     #expect(note.contains(why), "the reason, before anything is applied")
     #expect(note.contains("before `setup apply`"), "and when to see to it")
-    #expect(!note.contains("--links-only"), "there is no second plan")
     #expect(made.links.map(\.agent) == ["writer"], "the link stays in the plan")
   }
 

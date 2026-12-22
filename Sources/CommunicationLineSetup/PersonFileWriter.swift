@@ -2,10 +2,17 @@ import Foundation
 
 /// The one way setup writes a file of the person.
 public struct PersonFileWriter: Sendable {
-  public enum Failure: Error, Equatable {
+  public enum Failure: Error, Equatable, CustomStringConvertible {
     /// The file is not what was read, and it was left as it is.
     case changed(String)
     case unwritable(String, String)
+
+    public var description: String {
+      switch self {
+      case .changed(let path): "\(path) is not what was read"
+      case .unwritable(let path, let why): "\(path) cannot be written: \(why)"
+      }
+    }
   }
 
   private static let stranded = "changed during the write; what it held is now in"

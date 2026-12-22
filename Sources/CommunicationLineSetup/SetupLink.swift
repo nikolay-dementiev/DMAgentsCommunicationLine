@@ -63,6 +63,7 @@ public struct SetupLink {
     }
     let first = try read(sections)
     let pending = first.filter { $0.state == .absent }
+    try finishEarlierRun(first, planSHA256: saved.sha256)
     guard !pending.isEmpty else { return .alreadyLinked }
     guard prompt.isInteractive else {
       throw ApplyRefused(code: "no_terminal", reason: "run it yourself in a terminal")
@@ -147,29 +148,66 @@ public struct SetupLink {
         guard state != .differs else {
           throw ApplyRefused(
             code: "block_differs",
-            reason: "\(clean(path)) holds a mail marker and not the section this writes; "
-              + "nothing was changed")
+            reason: "\(clean(path)) holds a mail marker and not the section this writes")
         }
         return Reading(section: section, data: data, state: state)
       } catch let refusal as LinkTarget.Refusal {
         throw ApplyRefused(
           code: refusal.code.rawValue,
-          reason: "\(clean(path)): \(refusal.reason); \(refusal.wayOut); nothing was changed")
+          reason: "\(clean(path)): \(refusal.reason); \(refusal.wayOut)")
       }
     }
   }
 
   // MARK: - The run
 
-  private func write(_ pending: [Reading], planSHA256: String) throws -> [String] {
-    let journal: LinkJournal
+  /// An earlier run may have been cut off after the exchange: the old bytes of the file then lie
+  /// beside it. They are removed whatever the file holds now, and a block that is there as that
+  /// run meant it to be is written down as done.
+  private func finishEarlierRun(_ readings: [Reading], planSHA256: String) throws {
+    guard FileManager.default.fileExists(atPath: LinkJournal.url(planSHA256, home: home).path)
+    else { return }
+    let journal = try openJournal(planSHA256)
+    for reading in readings {
+      let path = reading.section.link.path
+      guard journal.state.intents[path] != nil, !journal.state.done.contains(path) else {
+        continue
+      }
+      try removeTemporaries(of: path, journal: journal)
+      if reading.state == .present { try journal.done(path) }
+    }
+  }
+
+  private func openJournal(_ planSHA256: String) throws -> LinkJournal {
     do {
-      journal = try LinkJournal.open(planSHA256: planSHA256, home: home)
+      return try LinkJournal.open(planSHA256: planSHA256, home: home)
     } catch ApplyJournal.Failure.busy {
       throw ApplyRefused(code: "record_unusable", reason: "another run holds this plan")
     } catch {
       throw ApplyRefused(code: "record_unusable", reason: "\(error)")
     }
+  }
+
+  private static func isTemporary(_ name: String) -> Bool {
+    name.range(of: #"^\.commline-link-[0-9A-F]{8}\.tmp$"#, options: .regularExpression) != nil
+  }
+
+  private func removeTemporaries(of path: String, journal: LinkJournal) throws {
+    let folder = (path as NSString).deletingLastPathComponent
+    for name in journal.state.temporaries[path] ?? [] where Self.isTemporary(name) {
+      let left = (folder as NSString).appendingPathComponent(name)
+      // Only a plain file that an earlier run named; anything else is not ours to remove.
+      guard DiskFileProbe().kind(of: left) == .file else { continue }
+      guard unlink(left) == 0 else {
+        throw ApplyIncomplete(
+          reason: "\(clean(left)) holds the bytes of the file as they were and cannot be removed: "
+            + String(cString: strerror(errno)))
+      }
+    }
+  }
+
+  private func write(_ pending: [Reading], planSHA256: String) throws -> [String] {
+    let journal = try openJournal(planSHA256)
     // A run that was cut off knows which file it meant to write; any other state is not its own.
     for reading in pending {
       let path = reading.section.link.path
@@ -181,7 +219,7 @@ public struct SetupLink {
         throw ApplyRefused(
           code: "record_differs",
           reason: "\(clean(path)) is neither as it was before the run that stopped nor as that run "
-            + "left it; the record is \(journal.url.path); nothing was changed")
+            + "left it; to start over move the record aside: \(clean(journal.url.path))")
       }
     }
     var written: [String] = []
@@ -189,13 +227,21 @@ public struct SetupLink {
       do {
         try add(reading, journal: journal)
         written.append(reading.section.link.path)
+      } catch let incomplete as ApplyIncomplete {
+        throw incomplete
       } catch let refused as ApplyRefused where written.isEmpty {
         throw refused
       } catch let refused as ApplyRefused {
         throw ApplyIncomplete(reason: "\(refused.reason); run it again to go on")
+      } catch let incomplete as ApplyIncomplete {
+        throw incomplete
+      } catch let refusal as LinkTarget.Refusal {
+        throw ApplyIncomplete(
+          reason: "\(clean(refusal.path)): \(refusal.reason); run it again to go on")
       } catch {
         throw ApplyIncomplete(
-          reason: "\(error); the record of the run is \(journal.url.path); run it again to go on")
+          reason: "\(clean("\(error)")); the record of the run is "
+            + "\(clean(journal.url.path)); run it again to go on")
       }
     }
     return written
@@ -207,12 +253,7 @@ public struct SetupLink {
       throw ApplyRefused(code: "target_line_endings", reason: "\(clean(link.path)) mixes line ends")
     }
     let temporary = ".commline-link-\(UUID().uuidString.prefix(8)).tmp"
-    for name in journal.state.temporaries[link.path] ?? [] {
-      let left = ((link.path as NSString).deletingLastPathComponent as NSString)
-        .appendingPathComponent(name)
-      // Only a plain file of ours that an earlier run named.
-      if DiskFileProbe().kind(of: left) == .file { unlink(left) }
-    }
+    try removeTemporaries(of: link.path, journal: journal)
     let new = (reading.data ?? Data()) + added
     try journal.intend(
       .init(

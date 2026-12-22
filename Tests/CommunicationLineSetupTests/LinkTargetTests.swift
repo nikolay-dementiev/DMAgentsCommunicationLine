@@ -9,6 +9,7 @@ private struct Tracked: TrackingProbe {
 
 private struct OfAnother: AccessProbe {
   func access(of path: String) -> PathAccess? { .init(isOwn: false, isWritableByOthers: false) }
+  func untrustedFolder(above path: String) -> String? { nil }
 }
 
 struct LinkTargetTests {
@@ -45,7 +46,7 @@ struct LinkTargetTests {
     ("folder", "target_not_a_file"), ("noFolder", "target_folder_missing"),
     ("groupWritable", "target_writable"), ("tooLarge", "target_too_large"),
     ("notText", "target_not_text"), ("mixed", "target_line_endings"),
-    ("folderOthersWrite", "target_folder_writable"),
+    ("hardLink", "target_linked"), ("folderOthersWrite", "target_folder_writable"),
     ("folderGroupWrites", "target_folder_writable"),
   ])
   func test_whatIsNotToBeWritten_isRefused(case name: String, code: String) throws {
@@ -67,6 +68,8 @@ struct LinkTargetTests {
     case "noFolder": file = folder.appendingPathComponent("none/CLAUDE.local.md")
     case "groupWritable":
       try manager.setAttributes([.posixPermissions: 0o620], ofItemAtPath: file.path)
+    case "hardLink":
+      try manager.linkItem(at: file, to: folder.appendingPathComponent("second-name.md"))
     case "folderOthersWrite":
       try manager.setAttributes([.posixPermissions: 0o757], ofItemAtPath: folder.path)
     case "folderGroupWrites":
