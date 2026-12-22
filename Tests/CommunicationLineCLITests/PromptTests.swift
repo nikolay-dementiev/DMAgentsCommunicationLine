@@ -1,0 +1,120 @@
+import CommunicationLineCLI
+import Foundation
+import Testing
+
+/// `PROMPT.md`, `AGENTS.md` and the README say nothing about a command that is not so, and ask an
+/// agent to run nothing that writes.
+struct PromptTests {
+  private static let root = URL(fileURLWithPath: #filePath)
+    .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+
+  private func text(_ name: String) throws -> String {
+    try String(contentsOf: Self.root.appendingPathComponent(name), encoding: .utf8)
+  }
+
+  /// The lines inside the code blocks, with every placeholder filled.
+  private func commands(_ name: String) throws -> [String] {
+    var inside = false
+    var found: [String] = []
+    let placeholder = try Regex("<[^>]+>")
+    for line in try text(name).components(separatedBy: "\n") {
+      if line.hasPrefix("```") {
+        inside.toggle()
+      } else if inside, !line.trimmingCharacters(in: .whitespaces).isEmpty {
+        found.append(String(line.replacing(placeholder) { _ in "x" }))
+      }
+    }
+    return found
+  }
+
+  @Test(arguments: ["PROMPT.md", "AGENTS.md"])
+  func test_everyCommandLine_isOfAnAllowedProgram_andParses(file: String) throws {
+    let programs = ["sw_vers", "uname", "swift", "git", ".build/release/commline", "commline"]
+    for line in try commands(file) {
+      let words = line.split(separator: " ").map(String.init)
+      #expect(programs.contains(words.first ?? ""), "\(file): \(line)")
+      guard words.first?.hasSuffix("commline") == true else { continue }
+      let harness = CLIHarness()
+      _ = harness.run(Array(words.dropFirst()))
+      for fault in [
+        "is required", "give exactly one", "unknown option", "does not apply", "usage:",
+        "unknown command",
+      ] {
+        #expect(!harness.standardError.contains(fault), "\(line): \(harness.standardError)")
+      }
+    }
+  }
+
+  @Test(arguments: ["PROMPT.md", "AGENTS.md"])
+  func test_noCommandLine_writesAFileOrCarriesAToken(file: String) throws {
+    for line in try commands(file) {
+      let words = line.split(separator: " ").map(String.init)
+      for word in words {
+        #expect(!word.contains(">") && !word.contains("<<"), "no redirection: \(line)")
+        #expect(!["rm", "mv", "cp", "tee", "cat", "script"].contains(word), "no writing: \(line)")
+        #expect(!word.hasPrefix("--token"), "no token on a line: \(line)")
+      }
+      #expect(!line.contains("sed -i"), "no editing: \(line)")
+    }
+  }
+
+  @Test func test_thePrompt_hasTheSevenSectionsInOrder() throws {
+    let headings = try text("PROMPT.md").components(separatedBy: "\n")
+      .filter { $0.hasPrefix("## ") }.map { String($0.dropFirst(3)) }
+
+    #expect(
+      headings == [
+        "Preflight", "Discover", "Questions", "Setup by the tools", "Doctor", "What was written",
+        "Undo",
+      ], "\(headings)")
+  }
+
+  @Test func test_theGuideForAgents_hasOneTableOfTwoRows_first() throws {
+    let lines = try text("AGENTS.md").components(separatedBy: "\n")
+    let start = try #require(lines.firstIndex { $0.hasPrefix("|") }, "a table")
+    let table = lines[start...].prefix { $0.hasPrefix("|") }
+
+    #expect(table.count == 4, "a head, a rule and two rows: \(table)")
+    #expect(!lines[..<start].contains { $0.hasPrefix("## ") }, "before any section")
+  }
+
+  @Test func test_theReadme_beginsWithStartHere() throws {
+    let first = try text("README.md").components(separatedBy: "\n").first { $0.hasPrefix("## ") }
+
+    #expect(first == "## Start here", "\(String(describing: first))")
+  }
+
+  @Test(arguments: ["PROMPT.md", "AGENTS.md", "README.md", "docs/setup.md"])
+  func test_everyRelativeLink_andAnchor_resolves(file: String) throws {
+    let folder = Self.root.appendingPathComponent(file).deletingLastPathComponent()
+    let link = try Regex(#"\]\(([^)\s]+)\)"#)
+    for match in try text(file).matches(of: link) {
+      let target = String(match.output[1].substring ?? "")
+      guard !target.hasPrefix("http"), !target.hasPrefix("mailto:") else { continue }
+      let parts = target.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false)
+      let path =
+        parts[0].isEmpty
+        ? Self.root.appendingPathComponent(file)
+        : folder.appendingPathComponent(String(parts[0])).standardizedFileURL
+      #expect(FileManager.default.fileExists(atPath: path.path), "\(file): \(target)")
+      guard parts.count == 2, path.pathExtension == "md" else { continue }
+      let anchors = try String(contentsOf: path, encoding: .utf8).components(separatedBy: "\n")
+        .filter { $0.hasPrefix("#") }.map { line in
+          line.drop { $0 == "#" || $0 == " " }.lowercased()
+            .filter { $0.isLetter || $0.isNumber || $0 == " " || $0 == "-" || $0 == "_" }
+            .replacingOccurrences(of: " ", with: "-")
+        }
+      #expect(anchors.contains(String(parts[1])), "\(file): \(target)")
+    }
+  }
+
+  @Test(arguments: ["PROMPT.md", "AGENTS.md", "README.md"])
+  func test_noText_callsARoleASourceOfRights(file: String) throws {
+    let claim = try Regex(#"(?i)\brole\b[^.]*\b(grants?|allows?|permits?|gives? (a |the )?right)"#)
+    for line in try text(file).components(separatedBy: "\n") {
+      #expect(
+        line.firstMatch(of: claim) == nil || line.lowercased().contains("no right"),
+        "\(file): \(line)")
+    }
+  }
+}
