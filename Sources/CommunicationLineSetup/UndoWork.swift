@@ -9,7 +9,8 @@ enum UndoItem: Equatable {
   case mail(name: String, arguments: [String])
   case grant(id: Int64, reader: String, target: String)
   case rule(from: String, to: String)
-  case principal(id: String, name: String)
+  /// `cut` marks one of a step that did not finish.
+  case principal(id: String, name: String, cut: Bool)
   case commandFile(path: String, name: String, principal: String)
   case mailbox(String)
   case uninstall
@@ -27,20 +28,23 @@ struct UndoWork {
   private let undo: SetupUndo
   private let saved: SavedPlan
   private let journal: ApplyJournal.State
-  private var principals: [(id: String, name: String)] = []
+  private var principals: [(id: String, name: String, cut: Bool)] = []
+  /// The agents are in the store and no service is there to ask for them.
+  private var unreachable = false
 
   private var layout: HostLayout { HostLayout(home: undo.home) }
 
-  init(_ undo: SetupUndo, saved: SavedPlan) throws {
+  /// `journal` is the state of a record the caller holds; without one it is read here.
+  init(_ undo: SetupUndo, saved: SavedPlan, journal: ApplyJournal.State?) throws {
     self.undo = undo
     self.saved = saved
-    journal = try ApplyJournal.read(planSHA256: saved.sha256, home: undo.home)
+    self.journal = try journal ?? ApplyJournal.read(planSHA256: saved.sha256, home: undo.home)
     try blocks()
     try agents()
     try mail()
     try rights()
     for principal in principals {
-      items.append(.principal(id: principal.id, name: principal.name))
+      items.append(.principal(id: principal.id, name: principal.name, cut: principal.cut))
     }
     files()
     try install()
@@ -67,8 +71,8 @@ struct UndoWork {
         continue
       }
       switch BlockRemoval.of(
-        try undo.files.contents(of: path, limit: LinkTarget.limit),
-        intent: intent)
+        try undo.files.contents(of: path, limit: LinkTarget.limit), intent: intent,
+        done: link.done.contains(path))
       {
       case .nothing: continue
       case .keep: kept.append("\(undo.clean(path)) (the mail section in it was edited)")
@@ -85,28 +89,42 @@ struct UndoWork {
   /// The principals this run made and that are still enabled.
   private mutating func agents() throws {
     let adds = begun(["agent", "add"])
-    guard !adds.isEmpty, serviceRuns else { return }
+    guard !adds.isEmpty else { return }
+    guard serviceRuns else {
+      if undo.files.kind(of: layout.databaseURL.path) != .absent {
+        unreachable = true
+        let names = adds.map { undo.clean(ApplyStoreSteps.value("--name", $0.arguments)) }
+        kept.append(
+          "the agents \(names.joined(separator: ", ")) and their rights (commline is not "
+            + "installed; run commline install, then this again)")
+      }
+      return
+    }
     let store = try store()
     for step in adds {
       let name = ApplyStoreSteps.value("--name", step.arguments)
       let enabled = try store.enabled(step.arguments)
       if let id = journal.made[step.id] {
-        if enabled.contains(id) { principals.append((id, name)) }
+        if enabled.contains(id) { principals.append((id, name, false)) }
       } else {
-        principals += try store.leftovers(step.arguments).map { ($0, name) }
+        principals += try store.leftovers(step.arguments).filter(enabled.contains).map {
+          ($0, name, true)
+        }
       }
     }
   }
 
   private mutating func mail() throws {
+    // Known from the plan even when the run stopped before its mail steps.
+    settingsFolder =
+      saved.steps.first { $0.program == "mail-settings" }.flatMap {
+        ApplyStoreSteps.option("--settings-dir", $0.arguments)
+      } ?? undo.home.appendingPathComponent(".config/agent-mail").path
     let steps = saved.steps.filter {
       $0.program == "mail-settings" && $0.arguments.first == "add-agent"
         && (journal.done.contains($0.id) || journal.started.contains($0.id))
     }
-    guard
-      let folder = steps.first.flatMap({ ApplyStoreSteps.option("--settings-dir", $0.arguments) })
-    else { return }
-    settingsFolder = folder
+    guard let folder = settingsFolder, !steps.isEmpty else { return }
     let present = try MasterAgents.names(in: folder, files: undo.files)
     for step in steps {
       let words = step.arguments
@@ -195,7 +213,7 @@ struct UndoWork {
       let name = ApplyStoreSteps.value("--name", step.arguments)
       let path = AgentSetup.commandFile(named: name, in: layout).path
       guard let id = principal(named: name), undo.files.kind(of: path) == .file else { continue }
-      if contains(path, id) {
+      if unchanged(path, id) {
         items.append(.commandFile(path: path, name: name, principal: id))
       } else {
         kept.append("\(undo.clean(path)) (it was changed)")
@@ -215,13 +233,16 @@ struct UndoWork {
     }
   }
 
-  private func contains(_ path: String, _ text: String) -> Bool {
+  /// As the run left it; without a recorded hash, as far as it still names the principal.
+  private func unchanged(_ path: String, _ id: String) -> Bool {
+    let data: Data
     do {
-      let data = try undo.files.contents(of: path, limit: LinkTarget.limit)
-      return data.range(of: Data(text.utf8)) != nil
+      data = try undo.files.contents(of: path, limit: LinkTarget.limit)
     } catch {
       return false
     }
+    if let recorded = journal.after[path] { return PlanSteps.hex(data) == recorded }
+    return data.range(of: Data(id.utf8)) != nil
   }
 
   static func isEmpty(_ path: String) -> Bool {
@@ -230,10 +251,18 @@ struct UndoWork {
   }
 
   private mutating func install() throws {
-    guard !begun(["install"]).isEmpty else { return }
+    let installs = saved.steps.filter {
+      $0.arguments.first == "install" && journal.done.contains($0.id)
+    }
+    // Only an install this run finished, over nothing that was there before it, is its own.
+    guard let step = installs.first, step.writes.allSatisfy({ $0.before == nil }), !unreachable
+    else { return }
     let mail = MailLayout(home: undo.home)
     guard serviceRuns || undo.files.kind(of: mail.manifestURL.path) != .absent else { return }
     var users: [String] = []
+    if step.arguments.contains("--mail-only"), serviceRuns {
+      users.append("commline was installed after it")
+    }
     let ours = Set(principals.map(\.id))
     if serviceRuns, try store().enabledPrincipals().contains(where: { !ours.contains($0) }) {
       users.append("another agent is enabled")
@@ -282,7 +311,14 @@ struct UndoWork {
           "Stop \(screen.names([reader])) reading the mail of \(screen.names([target])).")
       case .rule(let from, let to):
         reads.append("Stop group \(screen.names([from])) sending to group \(screen.names([to])).")
-      case .principal(_, let name): disabled.append(name)
+      case .principal(let id, let name, let cut):
+        if cut {
+          reads.append(
+            "Disable what the stopped run left of \(screen.names([name])) (principal \(screen.clean(id)))."
+          )
+        } else {
+          disabled.append(name)
+        }
       case .commandFile(let path, _, _): commands.append(screen.short(path))
       case .mailbox(let path): mailboxes.append(screen.short(path))
       case .uninstall: uninstall = true
@@ -323,6 +359,21 @@ struct UndoWork {
 
 /// The names in the mail settings, read as they are on disk.
 enum MasterAgents {
+  /// Whether any entry of the settings names `path`.
+  static func uses(_ path: String, in folder: String, files: any FileProbe) throws -> Bool {
+    let master = folder + "/agents_settings.json"
+    guard files.kind(of: master) != .absent else { return false }
+    let document = try JSONSerialization.jsonObject(
+      with: files.contents(of: master, limit: 8 << 20))
+    func holds(_ value: Any) -> Bool {
+      if let text = value as? String { return text == path }
+      if let list = value as? [Any] { return list.contains(where: holds) }
+      if let object = value as? [String: Any] { return object.values.contains(where: holds) }
+      return false
+    }
+    return holds(document)
+  }
+
   static func names(in folder: String, files: any FileProbe) throws -> Set<String> {
     let path = folder + "/agents_settings.json"
     guard files.kind(of: path) != .absent else { return [] }

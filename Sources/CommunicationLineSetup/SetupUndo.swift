@@ -54,22 +54,16 @@ public struct SetupUndo {
     guard saved.isIntact else { throw PlanInvalid(reason: "does not hash to its name") }
     let journal = ApplyJournal.url(saved.sha256, home: home)
     guard FileManager.default.fileExists(atPath: journal.path) else { return .nothing }
-    let work: UndoWork
-    do {
-      work = try UndoWork(self, saved: saved)
-    } catch let refused as ApplyRefused {
-      throw refused
-    } catch {
-      throw ApplyRefused(code: "undo_refused", reason: "\(error)")
-    }
+    let work = try read(saved, journal: nil)
     let screen = UndoScreen(home: home.path, otherHome: otherHome, clean: clean)
     let items = work.items
     if items.isEmpty {
-      try retire(saved)
+      // Nothing to ask about. The record is put away only when nothing is left to come back for.
+      if work.kept.isEmpty, !dryRun { try retire(saved) }
       return work.kept.isEmpty ? .nothing : .undone(kept: work.kept)
     }
     let question = screen.text(
-      sha256: saved.sha256, will: work.lines(screen), kept: work.kept)
+      sha256: saved.sha256, will: work.lines(screen), kept: work.kept + work.stays)
     if dryRun {
       return .planned(
         question.split(separator: "\n", omittingEmptySubsequences: false).dropLast()
@@ -82,21 +76,40 @@ public struct SetupUndo {
     guard answer == "y" || answer == "yes" else {
       throw ApplyRefused(code: "declined", reason: "not confirmed")
     }
+    // Held until the records are dealt with: no apply of this plan goes in meanwhile.
+    let lock: ApplyJournal
+    do {
+      lock = try ApplyJournal.open(planSHA256: saved.sha256, home: home)
+    } catch {
+      throw ApplyRefused(code: "undo_refused", reason: "another run holds this plan: \(error)")
+    }
     // What was shown has to be what is there still.
-    let again = try UndoWork(self, saved: saved)
+    let again = try read(saved, journal: lock.state)
     guard again.items == items else {
       throw ApplyRefused(code: "undo_refused", reason: "changed while you read the question")
     }
     let kept: [String]
     do {
       kept = try UndoExecution(self, saved: saved, work: again).run()
-      try retire(saved)
+      // While something is kept, the record stays, so that a later run can finish.
+      if kept.isEmpty { try retire(saved) }
     } catch let stopped as ApplyIncomplete {
       throw stopped
     } catch {
       throw ApplyIncomplete(reason: "\(clean("\(error)")); run it again to go on")
     }
+    withExtendedLifetime(lock) {}
     return .undone(kept: kept)
+  }
+
+  private func read(_ saved: SavedPlan, journal: ApplyJournal.State?) throws -> UndoWork {
+    do {
+      return try UndoWork(self, saved: saved, journal: journal)
+    } catch let refused as ApplyRefused {
+      throw refused
+    } catch {
+      throw ApplyRefused(code: "undo_refused", reason: "\(error)")
+    }
   }
 
   /// The records of a plan that is taken back are kept under another name, so that the plan can

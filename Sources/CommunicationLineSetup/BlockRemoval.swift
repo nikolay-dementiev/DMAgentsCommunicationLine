@@ -10,11 +10,16 @@ enum BlockRemoval: Equatable {
   /// Our marker is there, but not the section as it was written.
   case keep
 
-  static func of(_ current: Data, intent: LinkJournal.Intent) -> BlockRemoval {
+  static func of(_ current: Data, intent: LinkJournal.Intent, done: Bool) -> BlockRemoval {
     if PlanSteps.hex(current) == intent.after {
       if intent.before == "absent" { return .delete }
       let rest = current.dropLast(intent.added.count)
       return PlanSteps.hex(Data(rest)) == intent.before ? .replace(Data(rest)) : .keep
+    }
+    // Without its done line the write may never have happened: a section that is there in
+    // another file than the run would have left is not proven to be the run's.
+    if !done {
+      return current.range(of: Data(MailBlock.begin.utf8)) == nil ? .nothing : .keep
     }
     // The person edited the file: only our section goes, and only when it is there once, whole.
     var lead = 0

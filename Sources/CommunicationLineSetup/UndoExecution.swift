@@ -39,10 +39,13 @@ struct UndoExecution {
     let journal = try LinkJournal.open(planSHA256: saved.sha256, home: undo.home, kind: "undo")
     // A run that was cut off may have left the old bytes beside a file.
     try Temporaries.remove(journal.state, clean: undo.clean)
+    // So may a cut `setup link`; its record is put away with the rest.
+    let linked = try LinkJournal.read(planSHA256: saved.sha256, home: undo.home)
+    try Temporaries.remove(linked, clean: undo.clean)
     for intent in intents {
       let path = intent.path
       let current = try undo.files.contents(of: path, limit: LinkTarget.limit)
-      switch BlockRemoval.of(current, intent: intent) {
+      switch BlockRemoval.of(current, intent: intent, done: linked.done.contains(path)) {
       case .nothing: continue
       case .keep: kept.append("\(undo.clean(path)) (the mail section in it was edited)")
       case .delete:
@@ -90,7 +93,8 @@ struct UndoExecution {
       planFile: file.path, sha256: PlanSteps.hex(data), settingsFolder: folder, bindings: [])
     guard status == 0 else {
       throw ApplyIncomplete(
-        reason: "mail-settings ended with status \(status); run it again to go on")
+        reason: "mail-settings ended with status \(status); if it does not know the remove steps, "
+          + "run commline install --mail-only; then run this again")
     }
     let present = try MasterAgents.names(in: folder, files: undo.files)
     let still = Set(removals.map(\.0)).intersection(present)
@@ -114,11 +118,19 @@ struct UndoExecution {
       layout: HostLayout(home: undo.home), connect: undo.connect, token: try undo.ownerToken())
     for item in work.items {
       switch item {
-      case .grant(let id, let reader, _):
-        if !sparing.contains(reader) { try store.revoke(id) }
+      case .grant(let id, let reader, let target):
+        if sparing.contains(reader) {
+          kept.append("\(undo.clean(reader)) still reads \(undo.clean(target))")
+        } else {
+          try store.revoke(id)
+        }
       case .rule(let from, let to): try store.removeRule(from: from, to: to)
-      case .principal(let id, let name):
-        if !sparing.contains(name) { try store.disable(id) }
+      case .principal(let id, let name, _):
+        if sparing.contains(name) {
+          kept.append("the agent \(undo.clean(name)) stays enabled")
+        } else {
+          try store.disable(id)
+        }
       default: continue
       }
     }
@@ -129,11 +141,20 @@ struct UndoExecution {
       let path: String
       switch item {
       case .commandFile(let file, let name, _):
-        if sparing.contains(name) { continue }
+        if sparing.contains(name) {
+          kept.append("\(undo.clean(file)) (its agent stays)")
+          continue
+        }
         path = file
       case .mailbox(let file):
         if undo.files.kind(of: file) == .file, !UndoWork.isEmpty(file) {
           kept.append("\(undo.clean(file)) (it holds mail)")
+          continue
+        }
+        if let folder = work.settingsFolder,
+          try MasterAgents.uses(file, in: folder, files: undo.files)
+        {
+          kept.append("\(undo.clean(file)) (an agent still uses it)")
           continue
         }
         path = file

@@ -9,7 +9,11 @@ public enum UndoRecords {
     let folder = ApplyJournal.url("x", home: home).deletingLastPathComponent()
     let record: URL
     if let journal {
-      record = URL(fileURLWithPath: journal)
+      record = URL(fileURLWithPath: journal).standardizedFileURL
+      guard record.deletingLastPathComponent().path == folder.standardizedFileURL.path else {
+        throw ApplyRefused(
+          code: "another_home", reason: "\(journal) is not a record of this home; give --home")
+      }
     } else {
       let found = try records(in: folder)
       guard found.count < 2 else {

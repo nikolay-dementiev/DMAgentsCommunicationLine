@@ -160,13 +160,19 @@ public final class ApplyJournal {
       if state.unfinished.contains(step) { state.changed.insert(step) }
       state.unfinished.insert(step)
       state.started.insert(step)
-    case ("again", _): state = State()
+    case ("again", _):
+      // What an earlier run of this plan added stays the plan's own.
+      let added = state.added.filter(\.value)
+      state = State()
+      state.added = added
     case ("end", _): state.finished = true
     case ("done", .some(let step)):
       guard let writes = entry["writes"] as? [[String: String]] else { throw Failure.damaged }
       state.done.insert(step)
       if let made = entry["made"] as? String { state.made[step] = made }
-      if let added = entry["added"] as? Bool { state.added[step] = added }
+      if let added = entry["added"] as? Bool, state.added[step] != true {
+        state.added[step] = added
+      }
       state.unfinished.remove(step)
       for write in writes {
         guard let path = write["path"], let hash = write["hash"] else { throw Failure.damaged }
