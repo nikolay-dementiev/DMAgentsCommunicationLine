@@ -64,17 +64,20 @@ public struct SetupLink {
     let sections = try sections(saved)
     let screen = LinkScreen(
       home: home.path, otherHome: otherHome, clean: clean)
+    let hook = hookLink()
+    let bindings = try hook.map { try $0.all(saved, principals: try principals(saved)) } ?? []
     if print {
-      return .printed(
-        screen.printed(
-          sections.map {
-            .init(path: $0.link.path, agent: $0.link.agent, isNew: false, block: $0.block)
-          }))
+      let items = sections.map {
+        LinkScreen.Item(path: $0.link.path, agent: $0.link.agent, isNew: false, block: $0.block)
+      }
+      return .printed(screen.printed(items) + (try hook?.printed(bindings) ?? []))
     }
     let first = try read(sections)
     let pending = first.filter { $0.state == .absent }
     try finishEarlierRun(first, planSHA256: saved.sha256)
-    guard !pending.isEmpty else { return .alreadyLinked }
+    try hook?.finishEarlierRun(planSHA256: saved.sha256)
+    let hooked = try hook?.work(bindings) ?? HookLink.Work()
+    guard !pending.isEmpty || !hooked.isEmpty else { return .alreadyLinked }
     guard prompt.isInteractive else {
       throw ApplyRefused(code: "no_terminal", reason: "run it yourself in a terminal")
     }
@@ -83,8 +86,10 @@ public struct SetupLink {
         path: $0.section.link.path, agent: $0.section.link.agent, isNew: $0.data == nil,
         block: $0.section.block)
     }
-    let answer = prompt.ask(
-      screen.text(plan: path, sha256: saved.sha256, items: items))?.lowercased()
+    let question = screen.text(
+      plan: path, sha256: saved.sha256, items: items,
+      hooks: try hook?.screen(hooked, short: screen.short) ?? [])
+    let answer = prompt.ask(question)?.lowercased()
     guard answer == "y" || answer == "yes" else {
       throw ApplyRefused(code: "declined", reason: "not confirmed")
     }
@@ -97,12 +102,49 @@ public struct SetupLink {
         reason: "changed while you read the question: \(moved.map(clean).joined(separator: ", ")); "
           + "run it again")
     }
+    guard try hook?.work(bindings) ?? HookLink.Work() == hooked else {
+      throw ApplyRefused(
+        code: "target_changed",
+        reason: "a client file or a binding changed while you read the question; run it again")
+    }
     // The record of apply is held while the files are written: an undo cannot put it away, and
     // one that did while the question stood is seen.
     let applied = try heldRecord(saved.sha256)
-    let files = try write(pending, planSHA256: saved.sha256)
+    var files = pending.isEmpty ? [] : try write(pending, planSHA256: saved.sha256)
+    do {
+      files += try hook?.write(hooked, planSHA256: saved.sha256) ?? []
+    } catch let refused as ApplyRefused where files.isEmpty {
+      throw refused
+    } catch let incomplete as ApplyIncomplete {
+      throw incomplete
+    } catch {
+      throw ApplyIncomplete(reason: "\(clean("\(error)")); run it again to go on")
+    }
     withExtendedLifetime(applied) {}
     return .linked(files)
+  }
+
+  private func hookLink() -> HookLink? {
+    hooks.map {
+      HookLink(
+        home: home, files: DiskFileProbe(), moved: moved, writer: writer, runner: $0, clean: clean)
+    }
+  }
+
+  /// The principal the run made for each agent on commline.
+  private func principals(_ saved: SavedPlan) throws -> [String: String] {
+    let applied: ApplyJournal.State
+    do {
+      applied = try ApplyJournal.read(planSHA256: saved.sha256, home: home)
+    } catch {
+      throw ApplyRefused(code: "record_unusable", reason: "the record of apply: \(error)")
+    }
+    return Dictionary(
+      saved.steps.compactMap { step -> (String, String)? in
+        guard step.arguments.starts(with: ["agent", "add"]), let id = applied.made[step.id]
+        else { return nil }
+        return (ApplyStoreSteps.value("--name", step.arguments), id)
+      }, uniquingKeysWith: { first, _ in first })
   }
 
   // MARK: - What goes where
@@ -129,13 +171,7 @@ public struct SetupLink {
     let groups = Dictionary(
       answers.groups.flatMap { group in group.agents.map { ($0.name, group.name) } },
       uniquingKeysWith: { first, _ in first })
-    let principals = Dictionary(
-      saved.steps.compactMap { step -> (String, String)? in
-        guard step.arguments.starts(with: ["agent", "add"]),
-          let id = applied.made[step.id]
-        else { return nil }
-        return (ApplyStoreSteps.value("--name", step.arguments), id)
-      }, uniquingKeysWith: { first, _ in first })
+    let principals = try principals(saved)
     return try saved.links.filter { $0.kind == .instruction }.map { link in
       let group = groups[link.agent] ?? ""
       if onFile.contains(link.agent) {

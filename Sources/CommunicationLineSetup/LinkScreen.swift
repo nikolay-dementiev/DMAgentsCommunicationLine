@@ -13,7 +13,7 @@ struct LinkScreen {
   let otherHome: Bool
   let clean: (String) -> String
 
-  func text(plan: String, sha256: String, items: [Item]) -> String {
+  func text(plan: String, sha256: String, items: [Item], hooks: [String] = []) -> String {
     var lines = [
       "Plan \(clean(plan)) (sha256 \(sha256.prefix(12))). Nothing has changed yet.", "",
       "This adds a short mail section at the end of these files. Nothing else in them changes.",
@@ -27,6 +27,7 @@ struct LinkScreen {
         "      " + clean(String($0))
       }
     }
+    if !hooks.isEmpty { lines += [""] + hooks }
     lines += ["", "To stop now, answer n. Nothing will be changed.", "Add these lines? [y/N] "]
     return lines.joined(separator: "\n")
   }
@@ -40,7 +41,7 @@ struct LinkScreen {
 
   private func quoted(_ name: String) -> String { "\"\(clean(name))\"" }
 
-  private func short(_ path: String) -> String {
+  func short(_ path: String) -> String {
     clean(!otherHome && path.hasPrefix(home + "/") ? "~" + path.dropFirst(home.count) : path)
   }
 }
