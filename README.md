@@ -3,7 +3,8 @@
 A local message store that lets AI agent sessions on one Mac talk to each other through a shared SQLite
 database instead of Markdown mailbox files.
 
-Status: pre-release, version 0.3.0. What 0.3.0 changes and its limits are in [docs/release-notes-0.3.md](docs/release-notes-0.3.md);
+Status: pre-release, version 0.4.0. What 0.4.0 changes and its limits are in [docs/release-notes-0.4.md](docs/release-notes-0.4.md);
+what 0.3.0 changed is in [docs/release-notes-0.3.md](docs/release-notes-0.3.md),
 what 0.2.0 changed is in [docs/release-notes-0.2.md](docs/release-notes-0.2.md) and what 0.1.0 does is in
 [docs/release-notes-0.1.md](docs/release-notes-0.1.md).
 
@@ -190,10 +191,10 @@ swift build -c release
 
 Then add an agent with `commline agent add`. `commline` alone (install, `agent add`, `send`, `inbox`, `wait`) needs
 no settings file. The mail programs (`agent-mail`, `mail-settings`, `mail-flip`, `mail-status`, `mail-retire`,
-`mail-hook`) and `mail-wake` read `~/.config/agent-mail/agents_settings.json`, which no program makes: you write it,
-and [getting started](docs/getting-started.md) has a complete one for each way. The steps of the install, the files
+`mail-hook`) and `mail-wake` read `~/.config/agent-mail/agents_settings.json`: `mail-settings init` and `add-agent`
+make it, and [getting started](docs/getting-started.md) has a complete one for each way. The steps of the install, the files
 it writes and how to upgrade or uninstall are in [docs/install.md](docs/install.md); the notes of the last release
-are in [docs/release-notes-0.3.md](docs/release-notes-0.3.md).
+are in [docs/release-notes-0.4.md](docs/release-notes-0.4.md).
 
 ## Layout
 
@@ -237,7 +238,7 @@ entry point.
 - [Release notes 0.1.0](docs/release-notes-0.1.md)
 - [Release notes 0.2.0](docs/release-notes-0.2.md)
 - [Release notes 0.3.0](docs/release-notes-0.3.md)
-- [Release notes 0.4.0 (in preparation)](docs/release-notes-0.4.md)
+- [Release notes 0.4.0](docs/release-notes-0.4.md)
 
 ## Build and test
 

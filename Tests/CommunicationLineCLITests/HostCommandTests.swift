@@ -73,7 +73,7 @@ struct HostCommandTests {
     let status = harness.run(["--version"])
 
     #expect(status == 0, "--version succeeds")
-    #expect(harness.standardOutput == "0.3.0\n", "only the version string")
+    #expect(harness.standardOutput == "0.4.0\n", "only the version string")
     #expect(harness.connectedSockets.isEmpty, "no service is asked")
   }
 

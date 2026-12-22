@@ -3,7 +3,7 @@ import Foundation
 import SQLite3
 import Testing
 
-/// 0.3.0 installed over what the two released versions and a development build left. The home folder
+/// This version installed over what two released versions and a development build left. The home folder
 /// and the programs are temporary and launchd is a recording stand-in: nothing here touches a real
 /// account.
 struct UpgradeFromReleasesTests {

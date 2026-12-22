@@ -1,5 +1,5 @@
 /// The one place that names the release. `commline --version` and `commline-service --version`
 /// both print it.
 public enum ProductVersion {
-  public static let current = "0.3.0"
+  public static let current = "0.4.0"
 }
