@@ -287,6 +287,12 @@ An agent on commline is written in a plan with placeholders, because its princip
 that writes a principal or a token file itself, a missing binding and a binding the plan has no agent for are refused.
 `commline setup apply` passes these.
 
+A plan of `setup undo` holds `remove-agent` steps instead, with the principal or the mailbox and role that the run gave the
+agent; a plan that both adds and removes is refused. An agent goes only while the master still holds it that way. One that
+changed since, has mail waiting or is listed as a contact is kept and named (`changed`, `mail_waiting`,
+`listed_as_contact`, `mail_unknown`); one that is already gone counts as done. It asks once, and mailboxes and mail stay.
+With `--json`: `removed`, `unchanged` and `kept` (`name`, `code`).
+
 An agent that is already there as planned is left alone, so a second run finishes an interrupted one.
 
 Exit 0 when done or nothing is left to do, 3 when refused and nothing was changed, 1 when an agent failed after the

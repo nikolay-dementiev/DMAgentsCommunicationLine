@@ -200,6 +200,8 @@ public struct CommandRunner {
         try host.link(
           home: invocation.single("home"), planFile: plan, printOnly: printOnly, asJSON: asJSON)
       }
+    case ["setup", "undo"]:
+      return try runUndo(invocation)
     case ["owner", "recover"]:
       try check(invocation, positionals: [])
       let asJSON = invocation.flags.contains("json")
@@ -259,6 +261,33 @@ public struct CommandRunner {
       throw HostFailure.command(invocation.words, error)
     }
     return CommandExitStatus.success.rawValue
+  }
+
+  /// `setup undo` ends with 17 when something was kept. The report is the output of either ending.
+  private func runUndo(_ invocation: Invocation) throws -> Int32 {
+    try check(invocation, positionals: [])
+    let plan = invocation.single("plan")
+    let file = plan ?? invocation.single("journal") ?? ""
+    let output: UndoOutput
+    do {
+      output = try host.undo(
+        home: invocation.single("home"), planFile: plan,
+        journalFile: invocation.single("journal"), dryRun: invocation.flags.contains("dry-run"),
+        ownerToken: { path in
+          try tokenReader.read(tokenFile: invocation.single("token-file") ?? path)
+        }, asJSON: invocation.flags.contains("json"))
+    } catch let error as PlanInvalid {
+      throw SetupFailure.plan(error, file: file, command: invocation.words)
+    } catch let error as ApplyRefused {
+      throw SetupFailure.refused(error, file: file, command: invocation.words)
+    } catch let error as ApplyIncomplete {
+      throw SetupFailure.incomplete(error, file: file, command: invocation.words)
+    } catch {
+      throw HostFailure.command(invocation.words, error)
+    }
+    output.lines.forEach(standardOutput)
+    return output.kept
+      ? CommandExitStatus.undoKept.rawValue : CommandExitStatus.success.rawValue
   }
 
   /// `agent check` ends with 12 when a file is not the same. The report is the output of either

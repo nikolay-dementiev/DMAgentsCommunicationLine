@@ -15,6 +15,7 @@ struct FailureJSONTests {
   private static let moreFields = [
     "answers_refused": ["field", "file", "reason"], "plan_checks_failed": ["failures"],
     "apply_refused": ["file", "reason"], "apply_incomplete": ["file", "reason"],
+    "undo_refused": ["file", "reason"], "undo_incomplete": ["file", "reason"],
   ]
 
   /// Runs a line that fails and returns the code and message of the one document it printed.

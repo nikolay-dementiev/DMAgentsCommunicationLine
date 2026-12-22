@@ -125,6 +125,16 @@ final class RecordingHost: HostCommands {
     return try host.link(home: home, planFile: planFile, printOnly: printOnly, asJSON: asJSON)
   }
 
+  func undo(
+    home: String?, planFile: String?, journalFile: String?, dryRun: Bool,
+    ownerToken: (String) throws -> String, asJSON: Bool
+  ) throws -> UndoOutput {
+    calls.append("setup undo")
+    return try host.undo(
+      home: home, planFile: planFile, journalFile: journalFile, dryRun: dryRun,
+      ownerToken: ownerToken, asJSON: asJSON)
+  }
+
   func mailWake(enable: Bool, home: String?) throws -> [String] {
     calls.append(enable ? "mail-wake enable" : "mail-wake disable")
     return try host.mailWake(enable: enable, home: home)

@@ -18,6 +18,11 @@ public final class ApplyJournal {
     public var finished = false
     /// The principal each done `agent add` step made.
     public var made: [String: String] = [:]
+    /// For a done `grant add` or `rule add`: whether the run added it or found it there. A step
+    /// without an entry cannot be told.
+    public var added: [String: Bool] = [:]
+    /// What `setup undo` has taken back; a later undo leaves it, whoever has made it again.
+    public var undone: Set<String> = []
     /// Steps begun and not yet ended, and steps that a run of them may have changed something.
     var unfinished: Set<String> = []
     var changed: Set<String> = []
@@ -80,14 +85,21 @@ public final class ApplyJournal {
     try append(["event": "start", "step": step, "writes": Self.list(writes)])
   }
 
-  public func done(_ step: String, writes: [SetupPlan.Write], made: String? = nil) throws {
+  public func done(
+    _ step: String, writes: [SetupPlan.Write], made: String? = nil, added: Bool? = nil
+  ) throws {
     var fields: [String: Any] = ["event": "done", "step": step, "writes": Self.list(writes)]
     fields["made"] = made
+    fields["added"] = added
     try append(fields)
   }
 
   public func failed(_ step: String, code: String) throws {
     try append(["event": "failed", "step": step, "code": code])
+  }
+
+  public func undone(_ key: String) throws {
+    try append(["event": "undone", "key": key])
   }
 
   public func finish() throws {
@@ -154,12 +166,26 @@ public final class ApplyJournal {
       if state.unfinished.contains(step) { state.changed.insert(step) }
       state.unfinished.insert(step)
       state.started.insert(step)
-    case ("again", _): state = State()
+    case ("again", _):
+      // What an earlier run of this plan added stays the plan's own.
+      // Unless it was taken back since: what is found there again is then someone else's.
+      let added = state.added.filter {
+        $0.value && !state.undone.contains("grant:" + $0.key)
+          && !state.undone.contains("rule:" + $0.key)
+      }
+      state = State()
+      state.added = added
     case ("end", _): state.finished = true
+    case ("undone", _):
+      guard let key = entry["key"] as? String else { throw Failure.damaged }
+      state.undone.insert(key)
     case ("done", .some(let step)):
       guard let writes = entry["writes"] as? [[String: String]] else { throw Failure.damaged }
       state.done.insert(step)
       if let made = entry["made"] as? String { state.made[step] = made }
+      if let added = entry["added"] as? Bool, state.added[step] != true {
+        state.added[step] = added
+      }
       state.unfinished.remove(step)
       for write in writes {
         guard let path = write["path"], let hash = write["hash"] else { throw Failure.damaged }

@@ -77,6 +77,16 @@ extension CommandSpecs {
         home, jsonFlag,
       ]),
     .local(
+      ["setup", "undo"], .host,
+      "take back what setup apply and link made of one plan, after one question in your terminal; "
+        + "keeps the mail database, all mail and what someone else uses",
+      options: [
+        .value("plan", "file", "the plan file that was applied"),
+        .value("journal", "file", "or the record of the run; with neither, the one there is"),
+        .flag("dry-run", "print what would be done, ask nothing and change nothing"),
+        ownerTokenFile, home, jsonFlag,
+      ], atMostOneOf: [["plan", "journal"]]),
+    .local(
       ["agent", "add"], .owner,
       "create an agent with its token file, instruction file and mail command",
       options: [

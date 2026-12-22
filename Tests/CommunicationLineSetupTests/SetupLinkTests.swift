@@ -248,6 +248,21 @@ struct SetupLinkTests {
       "no other file was written, and no record was begun")
   }
 
+  @Test func test_aPlanThatWasUndoneWhileTheQuestionStood_isNotLinked() throws {
+    let world = try World()
+    let folder = world.fixture.layout.supportFolder.appendingPathComponent("setup")
+    world.prompt.meanwhile = {
+      for name in try FileManager.default.contentsOfDirectory(atPath: folder.path)
+      where name.hasSuffix(".jsonl") {
+        try FileManager.default.removeItem(at: folder.appendingPathComponent(name))
+      }
+    }
+
+    #expect(refusal { try world.link() } == "not_applied", "the run it belongs to is gone")
+
+    #expect(world.text(world.writerFile) == nil, "nothing was written")
+  }
+
   @Test func test_oneRefusedFile_refusesTheRun() throws {
     let world = try World()
     try world.fixture.write("mine\n", to: world.readerFile, mode: 0o666)

@@ -112,17 +112,6 @@ final class ManualWaiterTimekeeper: WaiterTimekeeper, @unchecked Sendable {
     return true
   }
 
-  /// A task that moves the time forward by `step` whenever something sleeps.
-  func drive(step: Duration) -> Task<Void, Never> {
-    Task {
-      while !Task.isCancelled {
-        await untilSleeping()
-        if Task.isCancelled { return }
-        advance(by: step)
-      }
-    }
-  }
-
   private func isSleeping(for length: Duration?) -> Bool {
     lock.withLock { isSleepingLocked(for: length) }
   }

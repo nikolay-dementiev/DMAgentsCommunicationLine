@@ -162,10 +162,9 @@ private struct Rig {
     let waiter = rig.waiter()
     let run = Task { try await waiter.run() }
     await rig.source.waitStarted.untilCalled()
-    await rig.clock.untilSleeping()
+    await rig.clock.untilSleeping(for: fast.pollInterval)
     rig.file.put(copy(.file, idA))
-    let drive = rig.clock.drive(step: .milliseconds(50))
-    defer { drive.cancel() }
+    rig.clock.advance(by: fast.pollInterval)
     let outcome = try await run.value
     #expect(outcome.exitStatus == .ok, "file mail woke the waiter although the child was parked")
     #expect(rig.source.cancelled, "the parked child was cancelled on exit")
@@ -253,12 +252,18 @@ private struct Rig {
   @Test func anUnreachableServiceIsRetriedAndWakesOnlyAfterTheLimit() async throws {
     let rig = Rig()
     rig.source.onWait = { _ in throw WaitFailure.unreachable("service unreachable (exit 3)") }
-    let drive = rig.clock.drive(step: .milliseconds(20))
-    defer { drive.cancel() }
-    let outcome = try await rig.waiter().run()
+    let waiter = rig.waiter()
+    let run = Task { try await waiter.run() }
+    // The clock moves only while the waiter rests between two tries, so a slow child costs no try.
+    let tries = Int(fast.unreachableLimit / fast.retryInterval)
+    for _ in 0..<tries {
+      await rig.clock.untilSleeping(for: fast.retryInterval)
+      rig.clock.advance(by: fast.retryInterval)
+    }
+    let outcome = try await run.value
     #expect(outcome.exitStatus == .channelFailure, "after the limit it is a wake")
     #expect(rig.clock.now() >= fast.unreachableLimit, "not before the limit")
-    #expect(rig.source.waitCalls >= 3, "it retried meanwhile: \(rig.source.waitCalls)")
+    #expect(rig.source.waitCalls == tries + 1, "one try each interval: \(rig.source.waitCalls)")
   }
 
   @Test func aServiceThatComesBackBeforeTheLimitCausesNoWake() async throws {
@@ -269,9 +274,13 @@ private struct Rig {
       commline.put(copy(.commline, idA))
       return .mail
     }
-    let drive = rig.clock.drive(step: .milliseconds(20))
-    defer { drive.cancel() }
-    let outcome = try await rig.waiter().run()
+    let waiter = rig.waiter()
+    let run = Task { try await waiter.run() }
+    for _ in 0..<2 {
+      await rig.clock.untilSleeping(for: fast.retryInterval)
+      rig.clock.advance(by: fast.retryInterval)
+    }
+    let outcome = try await run.value
     #expect(outcome.exitStatus == .ok, "mail after the restart")
     #expect(try rig.state.health(of: .commline) == nil, "nothing was marked")
   }
@@ -303,10 +312,9 @@ private struct Rig {
     let rig = Rig()
     let waiter = rig.waiter(withSource: false)
     let run = Task { try await waiter.run() }
-    await rig.clock.untilSleeping()
+    await rig.clock.untilSleeping(for: fast.pollInterval)
     rig.file.put(copy(.file, idA))
-    let drive = rig.clock.drive(step: .milliseconds(50))
-    defer { drive.cancel() }
+    rig.clock.advance(by: fast.pollInterval)
     #expect(try await run.value.exitStatus == .ok, "file mail woke it")
   }
 
@@ -325,8 +333,7 @@ private struct Rig {
     rig.file.fail(with: ChannelError.unavailable("mailbox unreadable"))
     let waiter = rig.waiter(withSource: false)
     let run = Task { try await waiter.run() }
-    let drive = rig.clock.drive(step: .milliseconds(50))
-    defer { drive.cancel() }
+    await rig.clock.elapse(fast.unreachableLimit, step: fast.pollInterval)
     let outcome = try await run.value
     guard case .channelFailure(let channel, let reason) = outcome else {
       Issue.record("expected a channel failure, got \(outcome)")
@@ -361,10 +368,9 @@ private struct Rig {
       for: .file)
     let waiter = rig.waiter(withSource: false)
     let run = Task { try await waiter.run() }
-    await rig.clock.untilSleeping()
+    await rig.clock.untilSleeping(for: fast.pollInterval)
     rig.file.put(copy(.file, idA))
-    let drive = rig.clock.drive(step: .milliseconds(50))
-    defer { drive.cancel() }
+    rig.clock.advance(by: fast.pollInterval)
     _ = try await run.value
     #expect(try rig.state.health(of: .file) == nil, "a healthy answer clears the old mark")
   }

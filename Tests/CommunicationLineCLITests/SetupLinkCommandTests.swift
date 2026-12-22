@@ -90,3 +90,50 @@ struct SetupLinkCommandTests {
     }
   }
 }
+
+struct SetupUndoCommandTests {
+  /// Applied and linked, with a master that lists nobody, as after the agents were taken out.
+  private func linked() throws -> Linkable {
+    let linkable = try Linkable()
+    #expect(try linkable.world.apply() == 0, "applied: \(linkable.world.errors)")
+    #expect(try linkable.link() == 0, "linked: \(linkable.world.errors)")
+    try Data(#"{"version":1,"families":{},"agents":{}}"#.utf8).write(
+      to: URL(fileURLWithPath: linkable.world.home + "/.config/agent-mail/agents_settings.json"))
+    return linkable
+  }
+
+  @Test func test_undo_keepsAMailboxThatHoldsSomething_andEndsWith17() throws {
+    let linkable = try linked()
+
+    let status = try linkable.world.run(["setup", "undo", "--json"])
+
+    #expect(status == 17, "done, with something kept: \(linkable.world.errors)")
+    #expect(linkable.world.errors.isEmpty, "the report is on standard output")
+    let document = try linkable.document()
+    #expect(document["result"] as? String == "undone", "what happened")
+    let kept = try #require(document["kept"] as? [String], "what was kept")
+    #expect(kept.contains { $0.contains("MAILBOX") || $0.contains("boxes") }, "named: \(kept)")
+    #expect(!FileManager.default.fileExists(atPath: linkable.file), "the section is taken back")
+  }
+
+  @Test func test_dryRun_printsTheScreen_andChangesNothing() throws {
+    let linkable = try linked()
+    let before = try linkable.world.files()
+
+    #expect(try linkable.world.run(["setup", "undo", "--dry-run"]) == 0, "nothing kept yet")
+
+    #expect(linkable.world.output.contains("This will:"), "the screen")
+    #expect(try linkable.world.files() == before, "nothing changed")
+  }
+
+  @Test func test_twoRecords_areNotGuessedBetween() throws {
+    let linkable = try linked()
+    let setup = linkable.world.home + "/Library/Application Support/commline/setup"
+    try Data().write(
+      to: URL(fileURLWithPath: setup + "/" + String(repeating: "a", count: 64) + ".jsonl"))
+
+    #expect(try linkable.world.run(["setup", "undo", "--json"]) == 15, "refused")
+
+    #expect(linkable.world.errors.contains("several_records"), "\(linkable.world.errors)")
+  }
+}

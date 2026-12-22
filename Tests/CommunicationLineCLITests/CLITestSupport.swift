@@ -160,6 +160,13 @@ final class FakeHost: HostCommands, @unchecked Sendable {
     try result.get()
   }
 
+  func undo(
+    home: String?, planFile: String?, journalFile: String?, dryRun: Bool,
+    ownerToken: (String) throws -> String, asJSON: Bool
+  ) throws -> UndoOutput {
+    UndoOutput(lines: try result.get(), kept: false)
+  }
+
   func mailWake(enable: Bool, home: String?) throws -> [String] {
     lock.withLock { mailWakeRecords.append(MailWakeCall(enable: enable, home: home)) }
     return try result.get()

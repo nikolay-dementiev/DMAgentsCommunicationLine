@@ -25,6 +25,10 @@ last release.
 - **`commline setup link --plan <file>`** adds one short mail section to the instruction file of each agent that names
   one, after the plan was applied: it shows every line, asks once in your terminal and writes nothing else. `--print`
   writes nothing and prints what to paste. See [setup](setup.md#setup-link).
+- **`commline setup undo`** takes back what apply and link made of one plan: the added sections, the mail settings
+  entries, grants and rules, the agents (disabled, never deleted), their command files and an empty mailbox it made.
+  The programs stay; `commline uninstall` removes them. It shows one list and asks once. Exit status 17 (`undo_kept`) says that
+  it kept something and names it. See [setup](setup.md#setup-undo).
 - **`mail-settings init`, `add-agent` and `remove-agent`** make the settings file and put agents into it, so no
   JSON is written by hand. `add-agent` looks before it writes; `remove-agent` does not remove an agent whose mail
   waits, and leaves its files. See [the switch kit](agent-mail/kit.md#mail-settings-init).

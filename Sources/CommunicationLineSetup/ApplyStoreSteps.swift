@@ -21,8 +21,8 @@ struct ApplyStoreSteps {
     ).add(request, ownerToken: token).principalID
   }
 
-  /// Adds the grant of a `grant add` step, unless the store holds it from an earlier run.
-  func grant(_ words: [String], principals: [String: String]) throws {
+  /// Adds the grant of a `grant add` step, unless the store holds it. True when it was added now.
+  func grant(_ words: [String], principals: [String: String]) throws -> Bool {
     func principal(_ option: String) throws -> String {
       let placeholder = Self.value(option, words)
       let name = String(placeholder.dropFirst("<principal:".count).dropLast())
@@ -46,16 +46,61 @@ struct ApplyStoreSteps {
       grant["revoked"] != .bool(true) && arguments.allSatisfy { grant[$0.key] == $0.value }
     }
     if !held { try call("grant.add", arguments) }
+    return !held
   }
 
-  /// `rule add <from> <to>`
-  func allow(_ words: [String]) throws {
+  /// `rule add <from> <to>`. True when the rule was added now.
+  func allow(_ words: [String]) throws -> Bool {
     guard words.count > 3 else { throw ApplyIncomplete(reason: "a rule step names no groups") }
     let arguments: [String: WireValue] = ["from": .string(words[2]), "to": .string(words[3])]
     let held = try list("rule.list", "rules").contains { rule in
       arguments.allSatisfy { rule[$0.key] == $0.value }
     }
     if !held { try call("rule.add", arguments) }
+    return !held
+  }
+
+  // MARK: - Taking back
+
+  /// The enabled principals of the family and name of this step.
+  func enabled(_ words: [String]) throws -> [String] {
+    try principals(of: Self.request(words)).filter(\.enabled).map(\.id)
+  }
+
+  func enabledPrincipals() throws -> [(id: String, family: String)] {
+    try list("principal.list", "principals").compactMap { principal in
+      guard principal["enabled"] != .bool(false), case .string(let id)? = principal["id"],
+        case .string(let family)? = principal["family"]
+      else { return nil }
+      return (id, family)
+    }
+  }
+
+  /// The grants in force of a principal on that target.
+  func grants(reader: String, kind: String, target: String) throws -> [Int64] {
+    try list("grant.list", "grants").compactMap { grant in
+      guard grant["revoked"] != .bool(true), grant["reader_kind"] == .string("principal"),
+        grant["reader"] == .string(reader), grant["target_kind"] == .string(kind),
+        grant["target"] == .string(target), case .integer(let id)? = grant["id"]
+      else { return nil }
+      return id
+    }
+  }
+
+  func holdsRule(from: String, to: String) throws -> Bool {
+    try list("rule.list", "rules").contains {
+      $0["from"] == .string(from) && $0["to"] == .string(to)
+    }
+  }
+
+  func revoke(_ grant: Int64) throws { try call("grant.revoke", ["id": .integer(grant)]) }
+
+  func removeRule(from: String, to: String) throws {
+    try call("rule.remove", ["from": .string(from), "to": .string(to)])
+  }
+
+  func disable(_ principal: String) throws {
+    try call("principal.disable", ["principal": .string(principal)])
   }
 
   // MARK: - What an earlier run left

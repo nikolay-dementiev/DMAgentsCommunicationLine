@@ -34,7 +34,7 @@ struct Person: ConsentPrompt {
   func ask(_ question: String) -> String? { answer(question) }
 }
 
-private struct Programs: ApplyRunner {
+struct Programs: ApplyRunner {
   let installer: () throws -> Void
   let serviceInstaller: () throws -> Void
   let tool: String

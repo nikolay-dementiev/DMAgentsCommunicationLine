@@ -59,7 +59,7 @@ extension ApplyTool {
 
   /// Controls, direction marks and line separators are written out, so that no text from a file
   /// can repaint the screen.
-  private static func printable(_ text: String) -> String {
+  static func printable(_ text: String) -> String {
     text.unicodeScalars.reduce(into: "") { out, scalar in
       switch scalar.value {
       case 0..<0x20, 0x7F...0x9F, 0x200E, 0x200F, 0x2028...0x202E, 0x2066...0x2069:

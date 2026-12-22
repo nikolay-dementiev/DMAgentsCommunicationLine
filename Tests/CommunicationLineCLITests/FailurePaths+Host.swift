@@ -119,8 +119,21 @@ extension FailurePath {
       FakeHost(
         result: .failure(ApplyRefused(code: "target_writable", reason: "/f: it can be changed")))
     }
+    let undo = ["setup", "undo", "--plan", "/p.json"]
+    var refusedUndo = FailurePath(
+      name: "undo refused", arguments: undo, status: .applyRefused, code: "undo_refused",
+      text: ["commline: setup undo: declined: /p.json: not confirmed; nothing was changed"])
+    refusedUndo.jsonMessage = "/p.json: not confirmed; nothing was changed"
+    refusedUndo.host = {
+      FakeHost(result: .failure(ApplyRefused(code: "declined", reason: "not confirmed")))
+    }
+    var stoppedUndo = FailurePath(
+      name: "undo stopped", arguments: undo, status: .applyIncomplete, code: "undo_incomplete",
+      text: ["commline: setup undo: step_failed: /p.json: cut"])
+    stoppedUndo.jsonMessage = "/p.json: cut"
+    stoppedUndo.host = { FakeHost(result: .failure(ApplyIncomplete(reason: "cut"))) }
     return [
-      refusedAnswers, checks, refusedApply, stopped, refusedLink,
+      refusedAnswers, checks, refusedApply, stopped, refusedLink, refusedUndo, stoppedUndo,
       failed(["install"]), failed(["uninstall"]), failed(["owner", "recover"]),
       failed(["agent", "add"], owner + ["--family", "f", "--role", "agent", "--name", "a"]),
       failed(["family", "migrate"], owner + ["--plan", "/p.json"]), plan,

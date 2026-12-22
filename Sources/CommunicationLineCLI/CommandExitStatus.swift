@@ -34,6 +34,9 @@ public enum CommandExitStatus: Int32, Sendable, CaseIterable {
   case applyRefused = 15
   /// `setup apply` stopped part of the way; run it again to go on.
   case applyIncomplete = 16
+  /// `setup undo` is done and kept something it was to take back. The report names it, on
+  /// standard output, and nothing is on standard error.
+  case undoKept = 17
 
   /// The status of a failure of the given class. Never `success`.
   public init(failureClass: WireErrorClass) {
@@ -67,8 +70,9 @@ extension CommandExitStatus {
     case .notInstalled: return "wait --until-mail found no store folder: not installed here"
     case .filesDiffer: return "agent check found a file that differs, is missing or cannot be read"
     case .answersRefused: return "setup refused its answers or plan file"
-    case .applyRefused: return "setup apply changed nothing"
-    case .applyIncomplete: return "setup apply stopped part of the way"
+    case .applyRefused: return "setup apply, link or undo changed nothing"
+    case .applyIncomplete: return "setup apply, link or undo stopped part of the way"
+    case .undoKept: return "setup undo is done and kept something, which it names"
     case .planChecksFailed: return "setup plan: this machine did not pass a check"
     }
   }
@@ -95,6 +99,7 @@ extension CommandExitStatus {
     case .answersRefused: return "answers_refused"
     case .applyRefused: return "apply_refused"
     case .applyIncomplete: return "apply_incomplete"
+    case .undoKept: return "undo_kept"
     case .planChecksFailed: return "plan_checks_failed"
     }
   }

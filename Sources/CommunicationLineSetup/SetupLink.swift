@@ -87,7 +87,12 @@ public struct SetupLink {
         reason: "changed while you read the question: \(moved.map(clean).joined(separator: ", ")); "
           + "run it again")
     }
-    return .linked(try write(pending, planSHA256: saved.sha256))
+    // The record of apply is held while the files are written: an undo cannot put it away, and
+    // one that did while the question stood is seen.
+    let applied = try heldRecord(saved.sha256)
+    let files = try write(pending, planSHA256: saved.sha256)
+    withExtendedLifetime(applied) {}
+    return .linked(files)
   }
 
   // MARK: - What goes where
@@ -99,6 +104,11 @@ public struct SetupLink {
       applied = try ApplyJournal.read(planSHA256: saved.sha256, home: home)
     } catch {
       throw ApplyRefused(code: "record_unusable", reason: "the record of apply: \(error)")
+    }
+    guard applied.undone.isEmpty else {
+      throw ApplyRefused(
+        code: "partly_undone",
+        reason: "this plan is partly undone; run `commline setup undo` again until nothing is kept")
     }
     guard applied.finished else {
       throw ApplyRefused(
@@ -173,8 +183,23 @@ public struct SetupLink {
       guard journal.state.intents[path] != nil, !journal.state.done.contains(path) else {
         continue
       }
-      try removeTemporaries(of: path, journal: journal)
+      try Temporaries.remove(of: path, state: journal.state, clean: clean)
       if reading.state == .present { try journal.done(path) }
+    }
+  }
+
+  private func heldRecord(_ planSHA256: String) throws -> ApplyJournal {
+    let gone = ApplyRefused(
+      code: "not_applied", reason: "the plan was undone while you read the question")
+    guard
+      FileManager.default.fileExists(atPath: ApplyJournal.url(planSHA256, home: home).path)
+    else { throw gone }
+    do {
+      let journal = try ApplyJournal.open(planSHA256: planSHA256, home: home)
+      guard journal.state.finished, journal.state.undone.isEmpty else { throw gone }
+      return journal
+    } catch ApplyJournal.Failure.busy {
+      throw ApplyRefused(code: "record_unusable", reason: "another run holds this plan")
     }
   }
 
@@ -185,24 +210,6 @@ public struct SetupLink {
       throw ApplyRefused(code: "record_unusable", reason: "another run holds this plan")
     } catch {
       throw ApplyRefused(code: "record_unusable", reason: "\(error)")
-    }
-  }
-
-  private static func isTemporary(_ name: String) -> Bool {
-    name.range(of: #"^\.commline-link-[0-9A-F]{8}\.tmp$"#, options: .regularExpression) != nil
-  }
-
-  private func removeTemporaries(of path: String, journal: LinkJournal) throws {
-    let folder = (path as NSString).deletingLastPathComponent
-    for name in journal.state.temporaries[path] ?? [] where Self.isTemporary(name) {
-      let left = (folder as NSString).appendingPathComponent(name)
-      // Only a plain file that an earlier run named; anything else is not ours to remove.
-      guard DiskFileProbe().kind(of: left) == .file else { continue }
-      guard unlink(left) == 0 else {
-        throw ApplyIncomplete(
-          reason: "\(clean(left)) holds the bytes of the file as they were and cannot be removed: "
-            + String(cString: strerror(errno)))
-      }
     }
   }
 
@@ -251,7 +258,7 @@ public struct SetupLink {
       throw ApplyRefused(code: "target_line_endings", reason: "\(clean(link.path)) mixes line ends")
     }
     let temporary = ".commline-link-\(UUID().uuidString.prefix(8)).tmp"
-    try removeTemporaries(of: link.path, journal: journal)
+    try Temporaries.remove(of: link.path, state: journal.state, clean: clean)
     let new = (reading.data ?? Data()) + added
     try journal.intend(
       .init(

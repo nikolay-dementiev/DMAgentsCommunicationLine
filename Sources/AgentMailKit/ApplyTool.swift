@@ -8,7 +8,7 @@ enum ApplyTool {
   static let valued: Set<String> = ["--plan", "--plan-sha256"]
 
   /// The person has answered for the whole list.
-  private struct Answered: Terminal {
+  struct Answered: Terminal {
     var isInteractive: Bool { true }
     func ask(_ question: String) -> String? { "y" }
   }
@@ -23,6 +23,10 @@ enum ApplyTool {
         path: path, sha256: sha, settingsDir: options.settingsDir,
         binds: options.lists["--bind"] ?? [])
       let master = try load(options, dependencies: dependencies)
+      guard plan.removals.isEmpty else {
+        return try await ApplyRemoval.run(
+          path, plan: plan, master: master, options: options, dependencies: dependencies)
+      }
       let present = plan.adds.indices.filter { isThere(plan.adds[$0], in: master) }
       let pending = plan.adds.indices.filter { !present.contains($0) }
       let unchanged = present.map { plan.adds[$0].name }
@@ -65,7 +69,7 @@ enum ApplyTool {
 
   // MARK: - Before the question
 
-  private static func load(_ options: KitArguments, dependencies: KitDependencies) throws
+  static func load(_ options: KitArguments, dependencies: KitDependencies) throws
     -> MasterFile?
   {
     let store = MasterStore(
@@ -74,12 +78,12 @@ enum ApplyTool {
     return try store.load().file
   }
 
-  private static func masterBytes(_ options: KitArguments) throws -> Data? {
+  static func masterBytes(_ options: KitArguments) throws -> Data? {
     let path = "\(options.settingsDir)/\(MasterStore.masterName)"
     return try NoFollow.exists(path) ? try NoFollow.readData(path) : nil
   }
 
-  private static func isThere(_ add: ApplyPlan.Add, in master: MasterFile?) -> Bool {
+  static func isThere(_ add: ApplyPlan.Add, in master: MasterFile?) -> Bool {
     guard let agent = master?.agents[add.name], agent.family == add.family,
       AgentOwnership.samePath(agent.stateDir, add.stateDir)
     else { return false }
@@ -162,7 +166,7 @@ enum ApplyTool {
     return try await AddAgentTool.run(parsed, dependencies: answered)
   }
 
-  private static func refusal(of result: KitResult) -> KitFailure? {
+  static func refusal(of result: KitResult) -> KitFailure? {
     guard result.status != KitExit.done.rawValue else { return nil }
     let document =
       (try? JSONSerialization.jsonObject(with: Data(result.stdout.utf8))) as? [String: Any]

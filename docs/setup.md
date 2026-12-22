@@ -205,12 +205,53 @@ not written (move the record aside to start over). The plan is `not_applied` unt
 
 Exit status 0 when linked, already linked or printed. 13 when the file is not a plan. 15, code `apply_refused`, when
 nothing was written: `reason` is one of the reasons above or `not_applied`, `record_unusable`, `no_terminal`,
-`declined`, `target_changed`, `record_differs`. 16, code `apply_incomplete`, when it stopped after it had begun.
+`declined`, `target_changed`, `record_differs`, `partly_undone` (finish `setup undo` first). 16, code `apply_incomplete`, when it stopped after it had begun.
 
 ## The link document, version 1
 
 With `--json`, the last line of standard output: `version` `1`, `result` (`linked`, `already_linked` or `printed`),
 `written` (the files; empty for `already_linked`) or `lines` (the text, for `printed`).
+
+## Setup undo
+
+```
+commline setup undo [--plan <file> | --journal <record>] [--dry-run] [--token-file <path>] [--home <path>] [--json]
+```
+
+Takes back what `setup apply` and `setup link` made of one plan, and nothing else: only what their records name, and
+only while it is still as they say. With neither option the one record of the home is used; several are listed with
+their date and groups and the run is refused (`several_records`). It shows what it will do, lists what stays, and ends
+with `Undo? [y/N]`; `--dry-run` prints that screen, asks nothing and changes nothing.
+
+In this order: the added sections (a file that nobody edited gets back its bytes, a file that link made is deleted; in
+an edited file only the section goes, and only when it is there once and unchanged); the agents leave the mail settings
+(`mail-settings apply` asks once more); the grants and send rules the run added are taken back; the agents are
+disabled, never deleted; their command files and a mailbox the run made and that is still empty are deleted. The mail
+database and all mail stay.
+
+Undo never uninstalls the programs: the screen lists them under Kept with `commline uninstall` as the way to remove
+them, and that alone does not give exit status 17.
+
+Kept and named, with exit status 17: a file or section that was changed, or is now a link or folder; an agent the mail
+settings keep (mail waiting for it, or listed as a contact) with its principal and command file; an agent of the plan
+in the mail settings that this run did not finish putting there, with its principal and command file; a mailbox that
+holds mail or that another agent uses; a send rule that other enabled agents of its two groups use, or whose origin
+the record does not say. A command file is looked at again right before it goes.
+
+Each thing taken back is written into the record of apply, so a later undo of the same plan leaves it, even when
+another plan has made it again. A run that stopped is continued by the same command. While something is kept the
+records stay, so that a later run can finish once it is free; when nothing is left the record of apply is renamed
+`<sha>.undone-<n>.jsonl`, and the plan can be applied again. An agent a stopped run left is named with its principal on
+the screen. A record made before the plan copy was always kept needs `--plan` (`no_plan_copy`).
+
+Exit status 0 when all was taken back or there was nothing to do; 13 when the file is not a plan; 15, code
+`undo_refused`, when nothing was changed; 16, code `undo_incomplete`, when it stopped after it had begun; 17 when
+something was kept.
+
+## The undo document, version 1
+
+With `--json`, the last line of standard output: `version` `1`, `result` (`undone`, `nothing` or `planned`), `kept`
+(what was kept, each with its reason), and for `planned` `lines` (the screen).
 
 ## The apply document, version 1
 

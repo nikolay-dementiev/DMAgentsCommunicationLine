@@ -23,13 +23,16 @@ enum SetupFailure {
 
   static func refused(_ refusal: ApplyRefused, file: String, command: [String]) -> CommandFailure {
     applyFailure(
-      .applyRefused, refusal.code, refusal.reason + "; nothing was changed", file, command)
+      command == ["setup", "undo"] ? .undoRefused : .applyRefused, refusal.code,
+      refusal.reason + "; nothing was changed", file, command)
   }
 
   static func incomplete(_ failure: ApplyIncomplete, file: String, command: [String])
     -> CommandFailure
   {
-    applyFailure(.applyIncomplete, "step_failed", failure.reason, file, command)
+    applyFailure(
+      command == ["setup", "undo"] ? .undoIncomplete : .applyIncomplete, "step_failed",
+      failure.reason, file, command)
   }
 
   private static func applyFailure(

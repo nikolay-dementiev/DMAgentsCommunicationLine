@@ -4,7 +4,7 @@
 JSON looks like, what a failure under `--json` looks like, and which outcomes are exceptions. The documents of
 single commands have their own pages: [agent documents](agent-documents.md) for `send`, `inbox`, `read` and
 `wait`, the [whoami document](agent-documents.md#whoami) for `whoami`, [health](health.md) for `health`, the [settings list](settings.md#the-settings-list-document) and [settings audit](settings.md#the-settings-audit-document) documents for `setting list` and `setting audit`, [the command page](cli.md#family-migrate) for the report of
-`family migrate`, the [discover document](setup.md#the-discover-document-version-1) for `setup discover`, the [plan document](setup.md#the-plan-document-version-1) for `setup plan`, the [apply document](setup.md#the-apply-document-version-1) for `setup apply`, the [link document](setup.md#the-link-document-version-1) for `setup link`, the [agent check document](agents.md#the-agent-check-document) for `agent check`, and the [host commands](#host-commands) below for `install`, `uninstall`, `owner recover` and
+`family migrate`, the [discover document](setup.md#the-discover-document-version-1) for `setup discover`, the [plan document](setup.md#the-plan-document-version-1) for `setup plan`, the [apply document](setup.md#the-apply-document-version-1) for `setup apply`, the [link document](setup.md#the-link-document-version-1) for `setup link`, the [undo document](setup.md#the-undo-document-version-1) for `setup undo`, the [agent check document](agents.md#the-agent-check-document) for `agent check`, and the [host commands](#host-commands) below for `install`, `uninstall`, `owner recover` and
 `agent add`. The catalog of commands, their options and the exit statuses is the [help document](help-document.md).
 
 ## Stability rule
@@ -72,10 +72,12 @@ line, the second the codes of the service, with the status of their class.
 |---|---|---|
 | `usage` | 2 | The command line is wrong. Nothing was sent |
 | `plan_refused` | 2 | `family migrate` refused its plan file |
-| `answers_refused` | 13 | `setup plan` refused its answers file, or `setup apply` or `setup link` its plan file (`reason` `plan_invalid`). The object has `reason`, `file` and `field`; see [setup](setup.md#refused-answers) |
+| `answers_refused` | 13 | `setup plan` refused its answers file, or `setup apply`, `setup link` or `setup undo` its plan file (`reason` `plan_invalid`). The object has `reason`, `file` and `field`; see [setup](setup.md#refused-answers) |
 | `plan_checks_failed` | 14 | `setup plan` made no plan for this machine. `failures` lists every check with `code`, `field` and `reason`; see [setup](setup.md#failed-checks) |
 | `apply_refused` | 15 | `setup apply` or `setup link` changed nothing. The object has `reason` and `file`; see [setup](setup.md#setup-apply) |
 | `apply_incomplete` | 16 | `setup apply` or `setup link` stopped after it had begun. The object has `reason` and `file`; run the command again |
+| `undo_refused` | 15 | `setup undo` changed nothing. The object has `reason` and `file`; see [setup](setup.md#setup-undo) |
+| `undo_incomplete` | 16 | `setup undo` stopped after it had begun. The object has `reason` and `file`; run the command again |
 | `token_input` | 10 | The token file is missing, unreadable, not private or empty, or no token was supplied |
 | `token_file_not_created` | 1 | The file named by `--token-out` could not be created |
 | `token_not_saved` | 1 | The credential was issued and its token could not be saved |
