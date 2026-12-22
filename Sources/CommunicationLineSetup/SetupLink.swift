@@ -173,7 +173,7 @@ public struct SetupLink {
       guard journal.state.intents[path] != nil, !journal.state.done.contains(path) else {
         continue
       }
-      try removeTemporaries(of: path, journal: journal)
+      try Temporaries.remove(of: path, state: journal.state, clean: clean)
       if reading.state == .present { try journal.done(path) }
     }
   }
@@ -185,24 +185,6 @@ public struct SetupLink {
       throw ApplyRefused(code: "record_unusable", reason: "another run holds this plan")
     } catch {
       throw ApplyRefused(code: "record_unusable", reason: "\(error)")
-    }
-  }
-
-  private static func isTemporary(_ name: String) -> Bool {
-    name.range(of: #"^\.commline-link-[0-9A-F]{8}\.tmp$"#, options: .regularExpression) != nil
-  }
-
-  private func removeTemporaries(of path: String, journal: LinkJournal) throws {
-    let folder = (path as NSString).deletingLastPathComponent
-    for name in journal.state.temporaries[path] ?? [] where Self.isTemporary(name) {
-      let left = (folder as NSString).appendingPathComponent(name)
-      // Only a plain file that an earlier run named; anything else is not ours to remove.
-      guard DiskFileProbe().kind(of: left) == .file else { continue }
-      guard unlink(left) == 0 else {
-        throw ApplyIncomplete(
-          reason: "\(clean(left)) holds the bytes of the file as they were and cannot be removed: "
-            + String(cString: strerror(errno)))
-      }
     }
   }
 
@@ -251,7 +233,7 @@ public struct SetupLink {
       throw ApplyRefused(code: "target_line_endings", reason: "\(clean(link.path)) mixes line ends")
     }
     let temporary = ".commline-link-\(UUID().uuidString.prefix(8)).tmp"
-    try removeTemporaries(of: link.path, journal: journal)
+    try Temporaries.remove(of: link.path, state: journal.state, clean: clean)
     let new = (reading.data ?? Data()) + added
     try journal.intend(
       .init(

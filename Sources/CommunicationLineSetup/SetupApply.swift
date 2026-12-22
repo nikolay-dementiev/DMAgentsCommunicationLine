@@ -263,7 +263,7 @@ public struct SetupApply {
     // The approved bytes are kept beside the record: `setup undo` reads them, and the mail tool
     // runs from them.
     let copy = journal.url.deletingPathExtension().appendingPathExtension("plan.json")
-    try keep(data, at: copy)
+    try PrivateCopy.write(data, to: copy, clean: clean)
     let done = finished(saved, journal.state)
     let left = saved.steps.filter { !done.contains($0.id) }
     for step in left where step.program == "commline" {
@@ -311,18 +311,6 @@ public struct SetupApply {
       for step in mail { try journal.done(step.id, writes: try after(step)) }
     }
     try journal.finish()
-  }
-
-  private func keep(_ data: Data, at copy: URL) throws {
-    do {
-      try FileManager.default.removeItem(at: copy)
-    } catch CocoaError.fileNoSuchFile {
-      // No earlier run left one.
-    }
-    guard
-      FileManager.default.createFile(
-        atPath: copy.path, contents: data, attributes: [.posixPermissions: 0o600])
-    else { throw ApplyIncomplete(reason: "\(copy.path) cannot be written") }
   }
 
   /// One step of `commline`, written down before it runs.

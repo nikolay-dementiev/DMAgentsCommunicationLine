@@ -56,13 +56,17 @@ public final class LinkJournal {
     close(descriptor)
   }
 
-  public static func url(_ planSHA256: String, home: URL) -> URL {
-    HostLayout(home: home).supportFolder.appendingPathComponent("setup/\(planSHA256).link.jsonl")
+  /// `kind` is `link`, or `undo` for the record of what `setup undo` wrote.
+  public static func url(_ planSHA256: String, home: URL, kind: String = "link") -> URL {
+    HostLayout(home: home).supportFolder.appendingPathComponent(
+      "setup/\(planSHA256).\(kind).jsonl")
   }
 
   /// Opens the record of the plan and holds it until the object goes: one run at a time links a plan.
-  public static func open(planSHA256: String, home: URL) throws -> LinkJournal {
-    let url = url(planSHA256, home: home)
+  public static func open(planSHA256: String, home: URL, kind: String = "link") throws
+    -> LinkJournal
+  {
+    let url = url(planSHA256, home: home, kind: kind)
     do {
       try FileManager.default.createDirectory(
         at: url.deletingLastPathComponent(), withIntermediateDirectories: true,
