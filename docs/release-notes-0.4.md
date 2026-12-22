@@ -25,6 +25,9 @@ last release.
 - **`commline setup link --plan <file>`** adds one short mail section to the instruction file of each agent that names
   one, after the plan was applied: it shows every line, asks once in your terminal and writes nothing else. `--print`
   writes nothing and prints what to paste. See [setup](setup.md#setup-link).
+- **The hook** for an agent whose answers ask for it (`"hook": true`): `setup link` binds it and adds the entry to
+  Claude Code's, Codex's or Copilot CLI's file, `setup undo` takes both back. See [setup](setup.md#the-hook).
+- **`mail-hook unbind`** with the agent named removes only an equal binding, and the same `bind` again succeeds.
 - **`commline setup undo`** takes back what apply and link made of one plan: the added sections, the mail settings
   entries, grants and rules, the agents (disabled, never deleted), their command files and an empty mailbox it made.
   The programs stay; `commline uninstall` removes them. It shows one list and asks once. Exit status 17 (`undo_kept`) says that

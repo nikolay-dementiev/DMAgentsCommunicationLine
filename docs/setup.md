@@ -74,7 +74,7 @@ Unknown fields, repeated keys and wrong types are refused.
 | `version` | integer | `1` |
 | `channel` | string | `commline` or `file`: the channel of the new agents |
 | `groups` | array | `name` and `agents`; a group is a family |
-| `groups[].agents[]` | object | `name`, `client` (`claude-code`, `codex`, `gemini-cli`, `qwen-code`, `copilot-cli`), `folder` (absolute), and optionally `label` and `instruction_file` |
+| `groups[].agents[]` | object | `name`, `client` (`claude-code`, `codex`, `gemini-cli`, `qwen-code`, `copilot-cli`), `folder` (absolute), and optionally `label`, `instruction_file` and `hook` (`true` for [the hook](#the-hook)) |
 | `reads` | array, optional | `reader` and exactly one of `agent` and `group`: who may read whose mail |
 | `sends_across` | array, optional | `from_group` and `to_group`: who may write to another group |
 | `mailboxes` | array, optional | `path`, `group`, `use` (`register` or `leave`) and `roles` (agent name to address) |
@@ -99,7 +99,7 @@ only in `commands_for_you`.
 | `answers_sha256` | the hash of the answers file |
 | `discover` | `platform`, the state of `commline`, `master_sha256` (or `absent`) |
 | `steps` | `id`, `program`, `arguments`, `writes` (`path` and `before`: the hash of the file now, or `absent`) and `creates_in` (folders the step may add files to whose names are not known before it runs). `<principal:name>` and `<token:name>` are filled by the run |
-| `links` | `agent`, `kind` (`instruction`) and `path` of each instruction file `setup link` adds to. The plan holds no hash of it: `link` reads the file when it shows it |
+| `links` | `agent`, `kind` (`instruction` or `hook`) and `path` of each file `setup link` adds to. The plan holds no hash of it: `link` reads the file when it shows it |
 | `access` | `kind` (`grant`, `send_rule`, `mailbox_reader`; an enabled principal already in a group is a `send_rule` to it). A read of a group is listed as the family itself, each
 enabled principal already in it and each new agent; a note says that agents who join later are read too, `who`, `whose`, `source`: a field of the answers, or `existing` for a right that is there already and reaches a new agent |
 | `notes` | what the person should know before agreeing |
@@ -207,6 +207,31 @@ Exit status 0 when linked, already linked or printed. 13 when the file is not a 
 nothing was written: `reason` is one of the reasons above or `not_applied`, `record_unusable`, `no_terminal`,
 `declined`, `target_changed`, `record_differs`, `partly_undone` (finish `setup undo` first). 16, code `apply_incomplete`, when it stopped after it had begun.
 
+### The hook
+
+An agent whose answers say `"hook": true` also gets the [hook](agent-mail/hooks.md) that tells it of mail when a turn
+ends. `link` first binds each such agent to its folder with `mail-hook bind`, then adds one entry per event to the file
+of its client, on the same question, which shows the entries and the bindings:
+
+| Client | File |
+|---|---|
+| Claude Code | `~/.claude/settings.json` |
+| Codex (runs it only after you trust it with `/hooks`) | `~/.codex/hooks.json` |
+| Copilot CLI (a file of its own) | `~/.copilot/hooks/agent-mail.json` |
+
+For Gemini CLI and Qwen Code no file is written. Only the added text changes: every other byte of the file stays, and an
+identical entry that is there already is found and not added again. A client session that is already open may keep the
+old hook until it is started again.
+
+Refused, with nothing written: a client that is not listed (`hook_unsupported_client`), a config folder moved by
+`CLAUDE_CONFIG_DIR`, `CODEX_HOME` or `COPILOT_HOME` (`hook_folder_moved`), `/` or your home as the agent's folder
+(`hook_folder_wide`), a folder that is not there (`hook_folder_missing`), two agents of one client in one folder
+(`hook_shared_folder`), a folder bound to another agent (`hook_bound`), a home with a quote, a backslash or a control
+character for Codex and Copilot (`hook_home_not_quotable`), a client file that is not plain JSON
+(`hook_file_unreadable`), hooks turned off (`hooks_off`), managed settings (`hook_managed`), and a file that already
+runs `mail-hook` with an entry of its own (`hook_present`). `setup plan` says the same in its notes. A binding that
+`mail-hook` refuses stops the run (`apply_incomplete`) before any client file is touched.
+
 ## The link document, version 1
 
 With `--json`, the last line of standard output: `version` `1`, `result` (`linked`, `already_linked` or `printed`),
@@ -223,11 +248,16 @@ only while it is still as they say. With neither option the one record of the ho
 their date and groups and the run is refused (`several_records`). It shows what it will do, lists what stays, and ends
 with `Undo? [y/N]`; `--dry-run` prints that screen, asks nothing and changes nothing.
 
-In this order: the added sections (a file that nobody edited gets back its bytes, a file that link made is deleted; in
+In this order: the bindings `link` made (removed only when equal), then the hook entries, unless another binding of
+that client needs them; the added sections (a file that nobody edited gets back its bytes, a file that link made is deleted; in
 an edited file only the section goes, and only when it is there once and unchanged); the agents leave the mail settings
 (`mail-settings apply` asks once more); the grants and send rules the run added are taken back; the agents are
 disabled, never deleted; their command files and a mailbox the run made and that is still empty are deleted. The mail
 database and all mail stay.
+
+A file that nobody edited gets back its bytes, a file that link made is deleted; in an edited file only entries that
+are still exactly ours go, and one that was changed and still runs `mail-hook` is kept and named, since the hook may
+still run. The `commline uninstall` line also names each client file and binding that still uses the programs.
 
 Undo never uninstalls the programs: the screen lists them under Kept with `commline uninstall` as the way to remove
 them, and that alone does not give exit status 17.
