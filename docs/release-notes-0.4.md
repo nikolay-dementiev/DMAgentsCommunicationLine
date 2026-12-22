@@ -26,8 +26,8 @@ last release.
   one, after the plan was applied: it shows every line, asks once in your terminal and writes nothing else. `--print`
   writes nothing and prints what to paste. See [setup](setup.md#setup-link).
 - **`commline setup undo`** takes back what apply and link made of one plan: the added sections, the mail settings
-  entries, grants and rules, the agents (disabled, never deleted), their command files, an empty mailbox it made and,
-  when nothing else uses them, the programs. It shows one list and asks once. Exit status 17 (`undo_kept`) says that
+  entries, grants and rules, the agents (disabled, never deleted), their command files and an empty mailbox it made.
+  The programs stay; `commline uninstall` removes them. It shows one list and asks once. Exit status 17 (`undo_kept`) says that
   it kept something and names it. See [setup](setup.md#setup-undo).
 - **`mail-settings init`, `add-agent` and `remove-agent`** make the settings file and put agents into it, so no
   JSON is written by hand. `add-agent` looks before it writes; `remove-agent` does not remove an agent whose mail
