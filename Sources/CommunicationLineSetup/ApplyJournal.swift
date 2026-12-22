@@ -168,7 +168,11 @@ public final class ApplyJournal {
       state.started.insert(step)
     case ("again", _):
       // What an earlier run of this plan added stays the plan's own.
-      let added = state.added.filter(\.value)
+      // Unless it was taken back since: what is found there again is then someone else's.
+      let added = state.added.filter {
+        $0.value && !state.undone.contains("grant:" + $0.key)
+          && !state.undone.contains("rule:" + $0.key)
+      }
       state = State()
       state.added = added
     case ("end", _): state.finished = true

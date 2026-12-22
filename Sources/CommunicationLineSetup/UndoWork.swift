@@ -257,7 +257,13 @@ struct UndoWork {
       let name = ApplyStoreSteps.value("--name", step.arguments)
       let path = AgentSetup.commandFile(named: name, in: layout).path
       let key = "command:" + step.id
-      guard !taken(key), !spared.contains(name), let id = principal(named: name) else { continue }
+      guard !taken(key), !spared.contains(name) else { continue }
+      guard let id = principal(named: name) else {
+        if undo.files.kind(of: path) != .absent {
+          kept.append("\(undo.clean(path)) (which agent of the run it belonged to cannot be told)")
+        }
+        continue
+      }
       switch undo.files.kind(of: path) {
       case .absent: gone.append(key)
       case .file:
@@ -279,7 +285,9 @@ struct UndoWork {
       switch undo.files.kind(of: path) {
       case .absent: gone.append(key)
       case .file where !journal.done.contains(step.id) || spared.contains(name):
-        kept.append("\(undo.clean(path)) (the run did not finish adding its agent)")
+        kept.append(
+          "\(undo.clean(path)) (the run did not finish adding its agent; delete it yourself if "
+            + "nothing uses it)")
       case .file where !Self.isEmpty(path): kept.append("\(undo.clean(path)) (it holds mail)")
       case .file: add(.mailbox(path), key)
       default: kept.append("\(undo.clean(path)) (it is no longer a plain file)")

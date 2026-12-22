@@ -57,7 +57,7 @@ public struct SetupUndo {
     let items = work.items
     if items.isEmpty {
       // Nothing to ask about. The record is put away only when nothing is left to come back for.
-      if work.kept.isEmpty, !dryRun { try retire(saved) }
+      if !dryRun { try settle(saved, work) }
       return work.kept.isEmpty ? .nothing : .undone(kept: work.kept)
     }
     let question = screen.text(
@@ -108,6 +108,15 @@ public struct SetupUndo {
     } catch {
       throw ApplyRefused(code: "undo_refused", reason: "\(error)")
     }
+  }
+
+  /// Nothing is left to take back: the record is put away, or, while something is kept, it gets
+  /// what is gone already, so that nobody's later one is taken for it.
+  private func settle(_ saved: SavedPlan, _ work: UndoWork) throws {
+    guard !work.kept.isEmpty else { return try retire(saved) }
+    guard !work.gone.isEmpty else { return }
+    let record = try ApplyJournal.open(planSHA256: saved.sha256, home: home)
+    for key in work.gone { try record.undone(key) }
   }
 
   /// The records of a plan that is taken back are kept under another name, so that the plan can

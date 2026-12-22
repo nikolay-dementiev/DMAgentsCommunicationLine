@@ -105,6 +105,11 @@ public struct SetupLink {
     } catch {
       throw ApplyRefused(code: "record_unusable", reason: "the record of apply: \(error)")
     }
+    guard applied.undone.isEmpty else {
+      throw ApplyRefused(
+        code: "partly_undone",
+        reason: "this plan is partly undone; run `commline setup undo` again until nothing is kept")
+    }
     guard applied.finished else {
       throw ApplyRefused(
         code: "not_applied", reason: "this plan was not applied; run `commline setup apply` first")
@@ -191,7 +196,7 @@ public struct SetupLink {
     else { throw gone }
     do {
       let journal = try ApplyJournal.open(planSHA256: planSHA256, home: home)
-      guard journal.state.finished else { throw gone }
+      guard journal.state.finished, journal.state.undone.isEmpty else { throw gone }
       return journal
     } catch ApplyJournal.Failure.busy {
       throw ApplyRefused(code: "record_unusable", reason: "another run holds this plan")
