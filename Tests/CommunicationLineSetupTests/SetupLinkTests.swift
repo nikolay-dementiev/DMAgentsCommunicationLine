@@ -1,0 +1,311 @@
+import CommunicationLineInstall
+import CommunicationLineSetup
+import CommunicationLineWire
+import CryptoKit
+import Foundation
+import Testing
+
+private final class Prompt: ConsentPrompt, @unchecked Sendable {
+  var isInteractive = true
+  var answer: String? = "y"
+  /// What happens while the question stands.
+  var meanwhile: () throws -> Void = {}
+  private(set) var questions: [String] = []
+
+  func ask(_ question: String) -> String? {
+    questions.append(question)
+    do { try meanwhile() } catch { return "the question failed: \(error)" }
+    return answer
+  }
+}
+
+/// A writer that stops once, as a cut run does, and otherwise writes.
+private final class Cut: PersonFiles, @unchecked Sendable {
+  var failures = 0
+  private(set) var temporaries: [String] = []
+
+  func write(_ data: Data, to path: String, over expected: Data?, temporary: String) throws {
+    temporaries.append(temporary)
+    if failures > 0 {
+      failures -= 1
+      throw PersonFileWriter.Failure.unwritable(path, "cut")
+    }
+    try PersonFileWriter().write(data, to: path, over: expected, temporary: temporary)
+  }
+}
+
+/// A home with a plan that was applied: two agents on commline, each with an instruction file.
+private struct World {
+  let fixture: SetupFixture
+  let writerFile: URL
+  let readerFile: URL
+  let planData: Data
+  let planPath = "/tmp/plan.json"
+  let prompt = Prompt()
+
+  init(applied: Bool = true, channel: String = "commline") throws {
+    fixture = try SetupFixture()
+    writerFile = fixture.home.appendingPathComponent("work/writer/CLAUDE.local.md")
+    readerFile = fixture.home.appendingPathComponent("work/reader/CLAUDE.local.md")
+    let answers =
+      #"{"version":1,"channel":"\#(channel)","mailbox_folder":"\#(fixture.home.path)/boxes","#
+      + #""groups":[{"name":"demo","agents":["#
+      + #"{"name":"writer","client":"claude-code","folder":"/tmp/p","instruction_file":"\#(writerFile.path)"},"#
+      + #"{"name":"reader","client":"codex","folder":"/tmp/q","instruction_file":"\#(readerFile.path)"}]}]}"#
+    let data = Data(answers.utf8)
+    let report = SetupDiscovery(
+      home: fixture.home, userID: 501, launchd: fixture.launchd,
+      system: OperatingSystemVersion(majorVersion: 26, minorVersion: 0, patchVersion: 0),
+      walkLimit: 10_000
+    ).run(DiscoveryRequest(projects: [], mailboxes: []))
+    let plan = try SetupPlanner(home: fixture.home, discovery: report)
+      .plan(
+        SetupAnswers.parse(data), data: data, existing: ExistingAccess(), planPath: "/tmp/plan.json"
+      )
+    planData = try WireCoding.encode(plan.jsonValue)
+    if applied {
+      let journal = try ApplyJournal.open(planSHA256: plan.sha256, home: fixture.home)
+      for (index, step) in plan.steps.enumerated() {
+        let id = "step-\(index + 1)"
+        try journal.start(id, writes: step.writes)
+        let made = step.arguments.starts(with: ["agent", "add"]) ? "principal-\(index + 1)" : nil
+        try journal.done(id, writes: step.writes, made: made)
+      }
+      try journal.finish()
+      for index in 1...2 {
+        let instructions = fixture.layout.storeFolder
+          .appendingPathComponent("agents/principal-\(index).md")
+        try fixture.write("instructions\n", to: instructions)
+      }
+    }
+  }
+
+  func link(
+    files: any PersonFiles = PersonFileWriter(), tracked: Bool = false, print: Bool = false
+  ) throws -> SetupLink.Outcome {
+    try SetupLink(
+      home: fixture.home, prompt: prompt, writer: files,
+      target: LinkTarget(home: fixture.home, tracking: NeverTracked()), clean: { $0 }
+    ).run(planData, path: planPath, print: print)
+  }
+
+  func text(_ file: URL) -> String? { try? String(contentsOf: file, encoding: .utf8) }
+
+  /// Every file under the home with its hash, so that a run can be compared byte for byte.
+  func tree() -> [String: String] {
+    var found: [String: String] = [:]
+    let root = fixture.root.path
+    let walker = FileManager.default.enumerator(atPath: root)
+    while let name = walker?.nextObject() as? String {
+      let path = root + "/" + name
+      var isFolder: ObjCBool = false
+      guard FileManager.default.fileExists(atPath: path, isDirectory: &isFolder),
+        !isFolder.boolValue
+      else { continue }
+      found[name] = (try? Data(contentsOf: URL(fileURLWithPath: path))).map {
+        SHA256.hash(data: $0).map { String(format: "%02x", $0) }.joined()
+      }
+    }
+    return found
+  }
+}
+
+private struct NeverTracked: TrackingProbe {
+  func isTracked(_ path: String) -> Bool { false }
+}
+
+struct SetupLinkTests {
+  private func refusal(_ work: () throws -> some Any) -> String? {
+    do {
+      _ = try work()
+      return nil
+    } catch let refused as ApplyRefused {
+      return refused.code
+    } catch let stopped as ApplyIncomplete {
+      return "incomplete: \(stopped.reason)"
+    } catch {
+      return "\(error)"
+    }
+  }
+
+  @Test func test_linkingAddsOneSectionToEachFile_andNothingElseChanges() throws {
+    let world = try World()
+    try world.fixture.write("my notes\n", to: world.writerFile, mode: 0o644)
+    let before = world.tree()
+
+    let outcome = try world.link()
+
+    #expect(
+      outcome == .linked([world.writerFile.path, world.readerFile.path]), "both, in plan order")
+    let written = try #require(world.text(world.writerFile))
+    #expect(written.hasPrefix("my notes\n\n<!-- commline-mail:begin -->\n"), "after the old bytes")
+    #expect(written.contains("principal-1.md"), "where the instructions of this agent are")
+    #expect(world.text(world.readerFile)?.contains("principal-2.md") == true, "and of the other")
+    let after = world.tree()
+    let changed = Set(after.keys).union(before.keys).filter { after[$0] != before[$0] }
+    #expect(
+      changed.filter { !$0.contains("/setup/") }.count == 2,
+      "only the two files, and the record of the run")
+    let mode =
+      try FileManager.default.attributesOfItem(atPath: world.writerFile.path)[
+        .posixPermissions] as? Int
+    #expect(mode == 0o644, "the mode of the file the person had")
+  }
+
+  @Test func test_theQuestion_showsEveryLineThatIsAdded() throws {
+    let world = try World()
+
+    _ = try world.link()
+
+    let question = try #require(world.prompt.questions.first)
+    #expect(question.contains("new     "), "a file that does not exist yet is said to be new")
+    #expect(question.contains("<!-- commline-mail:end -->"), "the whole section is shown")
+    #expect(question.hasSuffix("Add these lines? [y/N] "), "one question")
+  }
+
+  @Test(arguments: [nil, "n", "", "maybe"] as [String?])
+  func test_anythingButYes_changesNothing(answer: String?) throws {
+    let world = try World()
+    world.prompt.answer = answer
+    let before = world.tree()
+
+    #expect(refusal { try world.link() } == "declined", "stopped")
+
+    #expect(world.tree() == before, "not a byte moved, not even a record")
+  }
+
+  @Test func test_withoutATerminal_nothingIsAsked_andNothingIsChanged() throws {
+    let world = try World()
+    world.prompt.isInteractive = false
+    let before = world.tree()
+
+    #expect(refusal { try world.link() } == "no_terminal", "a person answers it")
+
+    #expect(world.tree() == before, "nothing moved")
+    #expect(world.prompt.questions.isEmpty, "nobody was asked")
+  }
+
+  @Test func test_print_writesNothing_andNeedsNoTerminal() throws {
+    let world = try World()
+    world.prompt.isInteractive = false
+    let before = world.tree()
+
+    let outcome = try world.link(print: true)
+
+    guard case .printed(let lines) = outcome else {
+      Issue.record("it prints")
+      return
+    }
+    #expect(lines.contains(world.writerFile.path), "the file each section goes to")
+    #expect(lines.contains("<!-- commline-mail:begin -->"), "and the section")
+    #expect(world.tree() == before, "nothing moved")
+  }
+
+  @Test func test_aSecondRun_findsItDone_andAsksNothing() throws {
+    let world = try World()
+    _ = try world.link()
+    let once = world.tree()
+    world.prompt.isInteractive = false
+
+    let outcome = try world.link()
+
+    #expect(outcome == .alreadyLinked, "nothing to add")
+    #expect(world.tree() == once, "nothing moved")
+  }
+
+  @Test func test_aFileThatChangesWhileTheQuestionStands_isNotWritten_andNeitherIsTheOther() throws
+  {
+    let world = try World()
+    try world.fixture.write("mine\n", to: world.writerFile)
+    world.prompt.meanwhile = {
+      try world.fixture.write("mine, edited\n", to: world.writerFile)
+    }
+    let before = world.tree()
+
+    #expect(
+      refusal { try world.link() } == "target_changed", "the lines shown are not what is there")
+
+    #expect(world.tree() == before, "no file was written, and no record was begun")
+  }
+
+  @Test func test_oneRefusedFile_refusesTheRun() throws {
+    let world = try World()
+    try world.fixture.write("mine\n", to: world.readerFile, mode: 0o666)
+    let before = world.tree()
+
+    #expect(refusal { try world.link() } == "target_writable", "named by its reason")
+
+    #expect(world.tree() == before, "the other file was not written either")
+    #expect(world.prompt.questions.isEmpty, "and nobody was asked about it")
+  }
+
+  @Test func test_aSectionWithOtherWords_isNotOverwritten() throws {
+    let world = try World()
+    try world.fixture.write("<!-- commline-mail:begin -->\nmine\n", to: world.readerFile)
+
+    #expect(refusal { try world.link() } == "block_differs", "it is not ours to replace")
+  }
+
+  @Test func test_beforeApply_thereIsNothingToLink() throws {
+    let world = try World(applied: false)
+
+    #expect(refusal { try world.link() } == "not_applied", "run apply first")
+  }
+
+  @Test func test_aCutRun_goesOn_andLeavesOneSection() throws {
+    let world = try World()
+    try world.fixture.write("mine\n", to: world.writerFile)
+    let cut = Cut()
+    cut.failures = 1
+
+    let stopped = refusal { try world.link(files: cut) }
+    #expect(stopped?.hasPrefix("incomplete") == true, "stopped, and said so")
+    #expect(world.text(world.writerFile) == "mine\n", "the file is as it was")
+    let outcome = try world.link(files: cut)
+
+    #expect(outcome == .linked([world.writerFile.path, world.readerFile.path]), "both now")
+    let text = try #require(world.text(world.writerFile))
+    #expect(text.components(separatedBy: "commline-mail:begin").count == 2, "one section")
+    #expect(Set(cut.temporaries).count == 3, "each write has a name of its own")
+  }
+
+  @Test func test_aFileEditedAfterACutRun_isNotWritten() throws {
+    let world = try World()
+    try world.fixture.write("mine\n", to: world.writerFile)
+    let cut = Cut()
+    cut.failures = 1
+    _ = refusal { try world.link(files: cut) }
+    try world.fixture.write("mine, and more\n", to: world.writerFile)
+
+    #expect(
+      refusal { try world.link(files: cut) } == "record_differs", "the record knows another file")
+
+    #expect(world.text(world.writerFile) == "mine, and more\n", "left as the person has it")
+  }
+
+  @Test func test_theRecord_holdsTheBytesAndBothHashesBeforeTheWrite() throws {
+    let world = try World()
+    try world.fixture.write("mine\n", to: world.writerFile)
+    let cut = Cut()
+    cut.failures = 1
+    _ = refusal { try world.link(files: cut) }
+
+    let record = try LinkJournal.read(
+      planSHA256: SavedPlanName.of(world.planData), home: world.fixture.home)
+
+    let intent = try #require(record.intents[world.writerFile.path])
+    #expect(
+      String(decoding: intent.added, as: UTF8.self).hasPrefix("\n<!-- commline-mail:begin -->"),
+      "the exact bytes")
+    #expect(intent.before.count == 64, "the hash of the file as it was")
+    #expect(intent.after.count == 64 && intent.after != intent.before, "and as it will be")
+    #expect(intent.temporary.hasSuffix(".tmp"), "the name of the file beside it")
+    #expect(record.done.isEmpty, "nothing ended")
+  }
+}
+
+private enum SavedPlanName {
+  static func of(_ data: Data) throws -> String {
+    try SavedPlan(data).sha256
+  }
+}
