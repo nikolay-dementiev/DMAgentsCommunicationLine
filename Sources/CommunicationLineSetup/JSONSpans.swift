@@ -133,7 +133,7 @@ struct JSONSpans {
     let start = index
     while index < bytes.count, ![9, 10, 13, 32, 44, 93, 125].contains(bytes[index]) { index += 1 }
     let word = String(decoding: bytes[start..<index], as: UTF8.self)
-    let number = #"^-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?$"#
+    let number = #"^-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?\z"#
     guard
       ["true", "false", "null"].contains(word)
         || word.range(of: number, options: .regularExpression) != nil

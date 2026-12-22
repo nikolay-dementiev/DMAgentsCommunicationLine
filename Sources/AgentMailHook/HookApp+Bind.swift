@@ -71,7 +71,11 @@ extension HookApp {
       let folder: String
       do { folder = try Self.realFolder(asked) } catch { folder = asked }
       // With the agent named, only the entry that binds exactly that agent goes.
-      let named = arguments["--as"] != nil || arguments["--name"] != nil
+      let agentOptions = [
+        "--as", "--settings-dir", "--state-dir", "--name", "--store", "--token-file", "--commline",
+      ]
+      // Any of them asks for an exact entry; an incomplete agent is refused, not widened.
+      let named = agentOptions.contains { arguments[$0] != nil }
       let only = named ? try agent(of: arguments) : nil
       try WakeConfigStore(path: arguments.config).update { config in
         let before = config.agents.count

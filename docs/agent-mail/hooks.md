@@ -41,7 +41,7 @@ For an agent that has only `commline`:
 ```
 
 `bind` asks the agent's mail first and writes nothing when it does not answer, or when the token file belongs to
-another name. It refuses `/`, your home folder and a second entry for one client and folder.
+another name. It refuses `/`, your home folder and a different second entry for one client and folder.
 
 ## 2. Add the entry to the client
 

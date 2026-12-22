@@ -22,7 +22,11 @@ public enum HookFile {
     }
   }
 
+  /// Entries added one after another are taken out in the reverse order, so that the containers
+  /// the first of them made can go.
   public static func adding(_ entry: Data, to data: Data, event: String) throws -> Change {
+    // Offsets count from the start, which a slice does not.
+    let data = Data(data)
     let spans = try JSONSpans(data)
     guard spans.root.kind == .object, let added = JSONSpans.value(entry) else {
       throw Refusal.notAnObject
@@ -45,11 +49,13 @@ public enum HookFile {
       made = [.hooks, .event]
     }
     try prove(new, is: data, changedBy: added, event: event, adding: true)
+    // What could not be read again could not be taken out.
+    _ = try JSONSpans(new)
     return Change(data: new, made: made)
   }
 
   public static func removing(_ entry: Data, from change: Change, event: String) throws -> Data {
-    let data = change.data
+    let data = Data(change.data)
     let spans = try JSONSpans(data)
     guard spans.root.kind == .object, let wanted = JSONSpans.value(entry) as? NSObject,
       let hooks = spans.child("hooks", of: spans.root),

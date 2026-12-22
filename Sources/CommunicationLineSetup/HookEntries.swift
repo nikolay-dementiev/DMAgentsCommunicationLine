@@ -109,6 +109,7 @@ public enum HookEntries {
       }
       return (value as? [Any])?.contains(where: holds) ?? false
     }
-    return JSONSpans.value(data).map(holds) ?? false
+    let document = JSONSpans.value(data) as? [String: Any]
+    return document?["hooks"].map(holds) ?? false
   }
 }
