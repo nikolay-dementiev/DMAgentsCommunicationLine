@@ -65,7 +65,7 @@ struct AgentCheckCommandTests {
       CommandExitStatus.filesDiffer.meaning.contains("agent check"), "its meaning names the command"
     )
     #expect(
-      CommandExitStatus.allCases.map(\.rawValue) == Array(0...17),
+      CommandExitStatus.allCases.map(\.rawValue) == Array(0...18),
       "the table is 0 to 12 without a gap")
   }
 

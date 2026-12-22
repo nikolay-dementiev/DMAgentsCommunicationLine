@@ -8,11 +8,19 @@ private final class Screen: @unchecked Sendable {
   var text = ""
 }
 
+/// The words `setup apply` gave to the mail tool, which a test runs itself.
+final class MailToolWords: @unchecked Sendable {
+  var words: [String] = []
+}
+
 /// The installed programs in a fixture home, `setup` run against their service, and the built
 /// `mail-hook` doing what the written entries say.
-private struct HookedWorld {
+struct HookedWorld {
   let installed: InstalledWorld
   let token: String
+  let mailTool = MailToolWords()
+  /// With `instructions`, each hooked agent has an instruction file and `codex` reads `claude`.
+  var instructions = false
   var layout: HostLayout { installed.layout }
   var home: URL { layout.home }
 
@@ -43,7 +51,8 @@ private struct HookedWorld {
         return "y"
       },
       // The mail tool is not this test's subject; `mail-hook` is run for real.
-      runTool: { program, words in
+      runTool: { [mailTool] program, words in
+        if program.hasSuffix("/mail-settings") { mailTool.words = words }
         guard program.hasSuffix("/mail-hook") else { return 0 }
         let child = try Child(URL(fileURLWithPath: program), words)
         return child.waitForExit() ?? -1
@@ -61,14 +70,18 @@ private struct HookedWorld {
     var entries: [String] = []
     for (name, client) in Self.agents {
       try FileManager.default.createDirectory(at: folder(name), withIntermediateDirectories: true)
-      let hook = client.isEmpty ? "" : #","hook":true"#
+      var hook = client.isEmpty ? "" : #","hook":true"#
+      if instructions, !client.isEmpty {
+        hook += #","instruction_file":""# + folder(name).path + #"/CLAUDE.local.md""#
+      }
       entries.append(
         #"{"name":""# + name + #"","client":""# + (client.isEmpty ? "claude-code" : client)
           + #"","folder":""# + folder(name).path + #"""# + hook + "}")
     }
     let answers =
       #"{"version":1,"channel":"commline","groups":[{"name":"demo","agents":["#
-      + entries.joined(separator: ",") + "]}]}"
+      + entries.joined(separator: ",") + "]}]"
+      + (instructions ? #","reads":[{"reader":"codex","agent":"claude"}]}"# : "}")
     try Data(answers.utf8).write(to: home.appendingPathComponent("answers.json"))
     for words in [
       [
@@ -82,7 +95,7 @@ private struct HookedWorld {
     }
   }
 
-  private func principals() throws -> [String: String] {
+  func principals() throws -> [String: String] {
     let response = try SocketServiceConnection(socketPath: layout.socketURL.path).exchange(
       WireRequest(token: token, operation: "principal.list", arguments: [:]))
     guard case .object(let fields)? = response.result,

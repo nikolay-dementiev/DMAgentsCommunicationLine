@@ -135,6 +135,14 @@ final class RecordingHost: HostCommands {
       ownerToken: ownerToken, asJSON: asJSON)
   }
 
+  func doctor(
+    home: String?, roundTrip: Bool, ownerToken: (String) throws -> String, asJSON: Bool
+  ) throws -> DoctorOutput {
+    calls.append("setup doctor")
+    return try host.doctor(
+      home: home, roundTrip: roundTrip, ownerToken: ownerToken, asJSON: asJSON)
+  }
+
   func mailWake(enable: Bool, home: String?) throws -> [String] {
     calls.append(enable ? "mail-wake enable" : "mail-wake disable")
     return try host.mailWake(enable: enable, home: home)
