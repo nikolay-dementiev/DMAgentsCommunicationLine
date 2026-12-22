@@ -450,6 +450,68 @@ struct DoctorTests {
     #expect(well.state(report, "agent.hook") == .problem, "\(report.checks)")
   }
 
+  @Test func test_aBadTokenOfAnotherHome_isNotMendedByTouchingThisOne() throws {
+    var well = try Well()
+    well.token = nil
+    let owner = well.hooked.world.fixture.layout.ownerTokenURL
+
+    let kept = try #require(try well.run().checks.first { $0.id == "service" })
+    #expect(kept.fix.isEmpty, "the home has a token; only the file given was bad: \(kept.fix)")
+    try FileManager.default.removeItem(at: owner)
+    let lost = try #require(try well.run().checks.first { $0.id == "service" })
+
+    #expect(lost.fix.contains("--home"), "it names the home that was looked at: \(lost.fix)")
+  }
+
+  @Test func test_aRunThatNeverFinished_andWasReplaced_isNotNamed() throws {
+    let well = try Well()
+    let folder = well.hooked.world.fixture.layout.supportFolder.appendingPathComponent("setup")
+    let name = try #require(
+      try FileManager.default.contentsOfDirectory(atPath: folder.path).first {
+        $0.hasSuffix(".jsonl") && $0.count == 70
+      })
+    let lines = try String(contentsOf: folder.appendingPathComponent(name), encoding: .utf8)
+    // An earlier attempt of the same agents that stopped: the same plan, without its end.
+    let old = String(repeating: "0", count: 64)
+    let cut = lines.split(separator: "\n").dropLast().joined(separator: "\n") + "\n"
+    let sha = String(name.dropLast(6))
+    let record = folder.appendingPathComponent(old + ".jsonl")
+    try Data(cut.replacingOccurrences(of: sha, with: old).utf8).write(to: record)
+    let plan = try Data(contentsOf: folder.appendingPathComponent(sha + ".plan.json"))
+    try plan.write(to: folder.appendingPathComponent(old + ".plan.json"))
+    try FileManager.default.setAttributes(
+      [.modificationDate: Date(timeIntervalSinceNow: -3600)], ofItemAtPath: record.path)
+
+    let report = try well.run()
+
+    #expect(!report.checks.contains { $0.id == "records" }, "\(report.checks)")
+  }
+
+  @Test func test_anAgentGoneFromTheSettings_getsTheAddCommand_alsoWhenMailStatusFails() throws {
+    let well = try Well()
+    try well.hooked.world.fixture.write(
+      #"{"version":1,"families":{},"agents":{}}"#,
+      to: well.home.appendingPathComponent(".config/agent-mail/agents_settings.json"))
+    well.programs.status = "no family named demo"
+
+    let check = try #require(
+      try well.run().checks.first { $0.id == "agent.mail_settings" && $0.subject == "writer" })
+
+    #expect(check.fix.contains("add-agent"), "\(check)")
+  }
+
+  @Test func test_aHookAnotherRunAdded_isStillSeenAsThere() throws {
+    let well = try Well()
+    let folder = well.hooked.world.fixture.layout.supportFolder.appendingPathComponent("setup")
+    for name in try FileManager.default.contentsOfDirectory(atPath: folder.path)
+    where name.hasSuffix(".hook.jsonl") {
+      try FileManager.default.removeItem(at: folder.appendingPathComponent(name))
+    }
+
+    #expect(
+      well.state(try well.run(), "agent.hook") == .ok, "the entries and the binding are there")
+  }
+
   private func breakIt(_ what: String, _ well: Well) throws {
     let fixture = well.hooked.world.fixture
     switch what {
