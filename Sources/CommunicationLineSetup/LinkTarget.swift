@@ -16,6 +16,14 @@ public struct PathAccess: Equatable, Sendable {
 public protocol AccessProbe: Sendable {
   /// Nil when it cannot be asked. A link is not followed.
   func access(of path: String) -> PathAccess?
+  /// The first folder above `path`, from `/` down, that another account owns or that others can
+  /// write without the sticky bit: there they can replace what is inside. Nil when none, or when
+  /// it cannot be asked.
+  func untrustedFolder(above path: String) -> String?
+}
+
+extension AccessProbe {
+  public func untrustedFolder(above path: String) -> String? { nil }
 }
 
 public struct DiskAccessProbe: AccessProbe {
@@ -27,6 +35,26 @@ public struct DiskAccessProbe: AccessProbe {
     return PathAccess(
       isOwn: info.st_uid == getuid(),
       isWritableByOthers: info.st_mode & (S_IWGRP | S_IWOTH) != 0, size: Int(info.st_size))
+  }
+
+  /// The group of administrators owns the folders of the system and the home of an admin account.
+  private static let administrators: gid_t = 80
+
+  public func untrustedFolder(above path: String) -> String? {
+    var folder = "/"
+    var parts = path.split(separator: "/").dropLast().map(String.init)
+    while true {
+      var info = stat()
+      guard lstat(folder, &info) == 0 else { return folder }
+      let sticky = info.st_mode & S_ISVTX != 0
+      let owned = info.st_uid == getuid() || info.st_uid == 0
+      let others = info.st_mode & S_IWOTH != 0
+      let group = info.st_mode & S_IWGRP != 0 && info.st_gid != Self.administrators
+      if !owned || (!sticky && (others || group)) { return folder }
+      guard !parts.isEmpty else { return nil }
+      let next = parts.removeFirst()
+      folder = folder == "/" ? "/" + next : folder + "/" + next
+    }
   }
 }
 
@@ -43,6 +71,7 @@ public struct LinkTarget {
       case notText = "target_not_text"
       case lineEndings = "target_line_endings"
       case tracked = "target_tracked"
+      case folderWritable = "target_folder_writable"
     }
 
     public let code: Code
@@ -63,6 +92,8 @@ public struct LinkTarget {
       case .tooLarge: "it is over 1 MiB"
       case .notText: "it is not UTF-8 text"
       case .lineEndings: "it mixes two kinds of line ends"
+      case .folderWritable:
+        "a folder on the way to it belongs to another account or can be written by others"
       case .tracked: "git tracks it, or cannot say: the added lines would be published"
       }
     }
@@ -71,7 +102,8 @@ public struct LinkTarget {
       switch code {
       case .tracked: "name a file git does not track, such as CLAUDE.local.md"
       case .folderMissing: "create the folder"
-      case .writable: "take away the write right of others"
+      case .writable, .folderWritable:
+        "take away the write right of others, or name a file elsewhere"
       default: "name another file, or correct this one"
       }
     }
@@ -106,6 +138,7 @@ public struct LinkTarget {
     case .link: throw Refusal(.linked, path)
     default: throw Refusal(.notAFile, path)
     }
+    guard access.untrustedFolder(above: path) == nil else { throw Refusal(.folderWritable, path) }
     var data: Data?
     switch files.kind(of: path) {
     case .absent: break
