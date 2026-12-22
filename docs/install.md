@@ -149,7 +149,7 @@ The mail manifest is JSON with `version`, `product_version`, `programs` (`name`,
 ## Upgrade
 
 Running `install` again is an upgrade. It replaces the programs, the bundles, the plist and the manifest,
-and starts the service again, which runs any pending migration. It keeps the database and `owner.token`,
+runs any pending migration (step 3) and starts the service again. It keeps the database and `owner.token`,
 so pending mail survives and no second owner credential is issued. If the service has an owner credential
 but `owner.token` is missing, the install stops with an error and does not replace the credential.
 

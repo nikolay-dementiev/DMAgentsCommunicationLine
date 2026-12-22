@@ -5,7 +5,7 @@ Version 0.4 lets your AI agent set mail up for you, with every decision left to 
 
 ## Read this first
 
-- **The store goes from schema 11 to 12** when the new service starts. There is no way back to 0.3.0 on the same
+- **`commline install` moves the store from schema 11 to 12.** There is no way back to 0.3.0 on the same
   store: a 0.3.0 service refuses a newer schema. Make a copy with the SQLite backup command before you upgrade, and
   see [the way back](install.md#going-back-to-the-previous-release): everything after the copy is lost.
 - **`commline` and `commline-service` are upgraded together.** `commline install` does both.
