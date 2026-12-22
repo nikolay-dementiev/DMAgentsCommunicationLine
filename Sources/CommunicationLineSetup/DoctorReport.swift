@@ -16,10 +16,15 @@ public struct DoctorCheck: Equatable, Sendable {
   public let state: State
   /// What was found, or why it was not looked at.
   public let text: String
-  /// The command that mends a problem; empty when there is nothing to run.
+  /// The command that mends a problem; empty when no command does.
   public let fix: String
+  /// Where no command mends it: what to look at, in words or with a command that only shows.
+  public let look: String
 
-  public init(id: String, subject: String, state: State, text: String, fix: String = "") {
+  public init(
+    id: String, subject: String, state: State, text: String, fix: String = "", look: String = ""
+  ) {
+    self.look = look
     self.id = id
     self.subject = subject
     self.state = state
@@ -31,11 +36,16 @@ public struct DoctorCheck: Equatable, Sendable {
     .init(id: id, subject: subject, state: .ok, text: text)
   }
 
-  static func problem(_ id: String, _ subject: String, _ text: String, fix: String = "")
-    -> DoctorCheck
-  {
-    .init(id: id, subject: subject, state: .problem, text: text, fix: fix)
+  static func problem(
+    _ id: String, _ subject: String, _ text: String, fix: [String] = [], look: String = ""
+  ) -> DoctorCheck {
+    .init(
+      id: id, subject: subject, state: .problem, text: text,
+      fix: fix.isEmpty ? "" : ShellLine.of(fix), look: look)
   }
+
+  /// What is said of it in one piece, as the JSON document holds it.
+  var full: String { look.isEmpty ? text : "\(text) To look at it: \(look)" }
 
   // What a fault keeps from being looked at is a `problem`; `notChecked` is for what no program
   // can know, and for what hangs on a fault already named.
@@ -68,7 +78,7 @@ public struct DoctorReport: Equatable, Sendable {
         checks.map {
           .object([
             "id": .string($0.id), "subject": .string($0.subject),
-            "state": .string($0.state.rawValue), "text": .string($0.text), "fix": .string($0.fix),
+            "state": .string($0.state.rawValue), "text": .string($0.full), "fix": .string($0.fix),
           ])
         }),
     ])
@@ -93,6 +103,7 @@ public struct DoctorReport: Equatable, Sendable {
         for check in bad {
           lines.append("      " + clean(check.text))
           if !check.fix.isEmpty { lines.append("      To fix: " + clean(check.fix)) }
+          if !check.look.isEmpty { lines.append("      To look at it: " + clean(check.look)) }
         }
       }
     }

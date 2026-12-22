@@ -75,6 +75,15 @@ extension Doctor {
     return answer.output
   }
 
+  /// A message that was sent and not acknowledged stays pending, so it is named.
+  private func named(_ message: String, _ work: () throws -> Void) throws {
+    do {
+      try work()
+    } catch {
+      throw ProbeFailure(description: "\(error); message \(message) is still pending")
+    }
+  }
+
   private func throughCommline(_ agent: DoctorRecords.Agent) throws {
     guard let id = agent.principal else { throw ProbeFailure(description: "no principal") }
     let token = layout.storeFolder.appendingPathComponent("agents/\(id).token").path
@@ -83,8 +92,10 @@ extension Doctor {
       layout.clientBinary.path,
       words + ["send", "--to", id, "--subject", Self.subject, "--body", Self.body]
     ).trimmingCharacters(in: .whitespacesAndNewlines)
-    _ = try succeed(layout.clientBinary.path, words + ["read", message])
-    _ = try succeed(layout.clientBinary.path, words + ["acknowledge", message])
+    try named(message) {
+      _ = try succeed(layout.clientBinary.path, words + ["read", message])
+      _ = try succeed(layout.clientBinary.path, words + ["acknowledge", message])
+    }
   }
 
   private func throughMailbox(_ agent: DoctorRecords.Agent, from sender: DoctorRecords.Agent)
@@ -111,7 +122,9 @@ extension Doctor {
     let items = (JSONSpans.value(Data(inbox.utf8)) as? [String: Any])?["items"] as? [[String: Any]]
     guard let key = items?.first(where: { $0["subject"] as? String == subject })?["key"] as? String
     else { throw ProbeFailure(description: "it is not in the inbox") }
-    _ = try succeed(program, who(agent.name) + ["read", key])
-    _ = try succeed(program, who(agent.name) + ["ack", key])
+    try named(key) {
+      _ = try succeed(program, who(agent.name) + ["read", key])
+      _ = try succeed(program, who(agent.name) + ["ack", key])
+    }
   }
 }

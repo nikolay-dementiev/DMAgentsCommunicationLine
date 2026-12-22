@@ -38,7 +38,7 @@ extension Doctor {
       checks.append(
         .problem(
           "service", "Service", "the owner token cannot be read: \(error)",
-          fix: "commline owner recover, or give its file with --token-file"))
+          fix: [commlineProgram, "owner", "recover"]))
       return nil
     }
     do {
@@ -50,7 +50,9 @@ extension Doctor {
       return store
     } catch {
       checks.append(
-        .problem("service", "Service", "it does not answer: \(error)", fix: "commline install"))
+        .problem(
+          "service", "Service", "it does not answer: \(error)",
+          look: "the log \(layout.logURL.path); `commline install` starts the service again"))
       return nil
     }
   }
@@ -59,8 +61,10 @@ extension Doctor {
     if case .string(let text)? = value { text } else { "" }
   }
 
-  private func again(_ agent: DoctorRecords.Agent) -> String {
-    "make a new plan and run commline setup apply (the old one is \(agent.plan))"
+  private func owner(_ words: [String]) -> [String] {
+    [commlineProgram] + words + [
+      "--store", layout.storeFolder.path, "--token-file", layout.ownerTokenURL.path,
+    ]
   }
 
   func onCommline(_ agent: DoctorRecords.Agent, store: Store?) -> [DoctorCheck] {
@@ -70,7 +74,7 @@ extension Doctor {
       return [
         .problem(
           "agent.principal", name, "apply did not finish making it",
-          fix: "commline setup apply --plan \(agent.plan)")
+          fix: setupCommand(["apply", "--plan", agent.plan]))
       ]
     }
     var checks: [DoctorCheck] = []
@@ -89,7 +93,9 @@ extension Doctor {
         .problem(
           "agent.principal", name,
           listed == nil ? "the store has no principal \(id)" : "its principal is disabled",
-          fix: again(agent)))
+          look:
+            "a disabled principal cannot be enabled and its name stays taken; set the agent up "
+            + "again under a new name"))
     }
     checks += tokenAndFiles(agent, id: id, serviceAnswers: store != nil)
     checks.append(rights(agent, store: store))
@@ -103,14 +109,17 @@ extension Doctor {
     let file = layout.storeFolder.appendingPathComponent("agents/\(id).token").path
     guard let found = access.access(of: file), files.kind(of: file) == .file else {
       return [
-        .problem("agent.token", name, "its token file is not there: \(file)", fix: again(agent))
+        .problem(
+          "agent.token", name, "its token file is not there: \(file)",
+          look: "no command makes it again; set the agent up under a new name")
       ]
     }
     var info = stat()
     guard found.isOwn, lstat(file, &info) == 0, info.st_mode & 0o077 == 0 else {
       return [
         .problem(
-          "agent.token", name, "others can read its token file \(file)", fix: "chmod 600 '\(file)'")
+          "agent.token", name, "others can read its token file \(file)",
+          fix: ["/bin/chmod", "600", file])
       ]
     }
     guard serviceAnswers else {
@@ -122,11 +131,17 @@ extension Doctor {
         .trimmingCharacters(in: .whitespacesAndNewlines)
       let who = try ask("whoami", token: token)
       guard Self.text(who["principal_id"]) == id else {
-        return [.problem("agent.token", name, "its token is another agent's", fix: again(agent))]
+        return [
+          .problem(
+            "agent.token", name, "its token is another agent's",
+            look: "the file \(file) was overwritten; set the agent up under a new name")
+        ]
       }
     } catch {
       return [
-        .problem("agent.token", name, "the service refuses its token: \(error)", fix: again(agent))
+        .problem(
+          "agent.token", name, "the service refuses its token: \(error)",
+          look: "set the agent up under a new name")
       ]
     }
     var checks: [DoctorCheck] = [.ok("agent.token", name, "token")]
@@ -134,18 +149,20 @@ extension Doctor {
       let client: AgentClient? = agent.answers.client == .claudeCode ? .claudeCode : nil
       let report = try AgentCheck(layout: layout, storeFolder: layout.storeFolder, connect: connect)
         .check(token: token, client: client)
+      let show = ShellLine.of([
+        commlineProgram, "agent", "check", "--store", layout.storeFolder.path, "--token-file", file,
+      ])
       checks.append(
         report.allSame
           ? .ok("agent.files", name, "its files")
           : .problem(
             "agent.files", name, "its instruction or command file is not as it was made",
-            fix: "commline agent check --store '\(layout.storeFolder.path)' --token-file '\(file)'")
-      )
+            look: "see the difference with \(show)"))
     } catch {
       checks.append(
         .problem(
           "agent.files", name, "its files cannot be compared: \(error)",
-          fix: "commline agent check --store '\(layout.storeFolder.path)' --token-file '\(file)'"))
+          look: "see whether the service answers and the files are readable"))
     }
     return checks
   }
@@ -164,6 +181,7 @@ extension Doctor {
       }, uniquingKeysWith: { first, _ in first })
     let me = "<principal:\(name)>"
     var missing: [String] = []
+    var mend: [String] = []
     for step in agent.steps where step.arguments.starts(with: ["grant", "add"]) {
       let words = step.arguments
       guard ApplyStoreSteps.value("--reader-principal", words) == me else { continue }
@@ -176,7 +194,12 @@ extension Doctor {
         $0["revoked"] != .bool(true) && Self.text($0["reader"]) == agent.principal
           && Self.text($0["target"]) == target
       }
-      if !held { missing.append("reading \(family ?? other)") }
+      if !held {
+        missing.append("reading \(family ?? other)")
+        mend = owner(
+          ["grant", "add", "--reader-principal", agent.principal ?? ""]
+            + (family.map { ["--target-family", $0] } ?? ["--target-principal", target]))
+      }
     }
     for step in agent.steps where step.arguments.starts(with: ["rule", "add"]) {
       let words = step.arguments
@@ -184,12 +207,15 @@ extension Doctor {
       let held = store.rules.contains {
         Self.text($0["from"]) == words[2] && Self.text($0["to"]) == words[3]
       }
-      if !held { missing.append("sending from \(words[2]) to \(words[3])") }
+      if !held {
+        missing.append("sending from \(words[2]) to \(words[3])")
+        mend = owner(["rule", "add", words[2], words[3]])
+      }
     }
     return missing.isEmpty
       ? .ok("agent.rights", name, "rights")
       : .problem(
         "agent.rights", name, "a right of the plan is gone: \(missing.joined(separator: ", "))",
-        fix: again(agent))
+        fix: mend, look: missing.count > 1 ? "run doctor again after this; more are missing" : "")
   }
 }

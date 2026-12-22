@@ -37,6 +37,18 @@ public struct Doctor {
   var layout: HostLayout { HostLayout(home: home) }
   var mail: MailLayout { MailLayout(home: home) }
 
+  /// The installed `commline`, which is not on the path.
+  var commlineProgram: String {
+    FileManager.default.isExecutableFile(atPath: layout.clientBinary.path)
+      ? layout.clientBinary.path : "commline"
+  }
+
+  /// A `setup` command of this `commline`, on the home that was looked at.
+  func setupCommand(_ words: [String]) -> [String] {
+    let other = home.path != FileManager.default.homeDirectoryForCurrentUser.path
+    return [commlineProgram, "setup"] + words + (other ? ["--home", home.path] : [])
+  }
+
   func mailProgram(_ name: String) -> String {
     mail.binFolder.appendingPathComponent(name).path
   }
@@ -46,12 +58,20 @@ public struct Doctor {
     var checks = records.unreadable.map {
       DoctorCheck.problem(
         "records", "Records", "a record cannot be read: \($0)",
-        fix: "look at the file, or move it aside and set up again")
+        look: "open the file; moving it aside and setting up again starts it anew")
+    }
+    checks += records.unfinished.map { run in
+      .problem(
+        "records", "Records",
+        run.partlyUndone
+          ? "the plan of \(run.groups) is partly undone"
+          : "apply of the plan of \(run.groups) did not finish; run it again",
+        fix: setupCommand([run.partlyUndone ? "undo" : "apply", "--plan", run.plan]))
     }
     guard !records.agents.isEmpty else {
       return DoctorReport(
         checks: checks,
-        notes: records.unreadable.isEmpty
+        notes: records.unreadable.isEmpty && records.unfinished.isEmpty
           ? ["Nothing was set up by `commline setup` on this Mac."] : [])
     }
     checks += installed(records.agents)
@@ -63,7 +83,10 @@ public struct Doctor {
       checks += inMailSettings(agent, statuses: settings)
       checks += instructions(agent)
       checks += hook(agent)
-      checks.append(recentError(agent))
+      let fine = checks.contains {
+        $0.id == "agent.mail_settings" && $0.subject == agent.name && $0.state == .ok
+      }
+      checks.append(recentError(agent, fineNow: fine))
       if agent.answers.instructionFile == nil, !agent.answers.hook {
         checks.append(
           .notChecked(
@@ -87,7 +110,9 @@ public struct Doctor {
       return [
         .problem(
           "programs", "Programs", "not there or not runnable: \(missing.joined(separator: ", "))",
-          fix: commline ? "commline install" : "commline install --mail-only")
+          look: commline
+            ? "install commline again (`commline install` from its release)"
+            : "install the mail programs again (`commline install --mail-only` from the release)")
       ]
     }
     var versions: [String] = []
@@ -100,14 +125,15 @@ public struct Doctor {
           return [
             .problem(
               "programs", "Programs", "\(program) does not say its version",
-              fix: "commline install")
+              look: "install commline again (`commline install` from its release)")
           ]
         }
         versions.append(String(version))
       } catch {
         return [
           .problem(
-            "programs", "Programs", "\(program) cannot be run: \(error)", fix: "commline install")
+            "programs", "Programs", "\(program) cannot be run: \(error)",
+            look: "install commline again (`commline install` from its release)")
         ]
       }
     }
@@ -116,7 +142,7 @@ public struct Doctor {
         .problem(
           "programs", "Programs",
           "the mail tools are \(versions[0]) and commline is \(versions.last ?? "")",
-          fix: "commline install")
+          look: "install commline again, so that both are one version")
       ]
     }
     return [.ok("programs", "Programs", "version \(versions[0])")]

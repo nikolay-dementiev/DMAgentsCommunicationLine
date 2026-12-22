@@ -53,26 +53,46 @@ extension Doctor {
   ) -> [DoctorCheck] {
     let name = agent.name
     var checks: [DoctorCheck] = []
-    let apply = "commline setup apply --plan \(agent.plan)"
+    let look = ShellLine.of(
+      [mailProgram("mail-status"), agent.group, "--settings-dir", settingsFolder(agent)])
     switch statuses[agent.group] {
     case .success(let status) where !status.names.contains(name):
-      checks.append(.problem("agent.mail_settings", name, "not in the mail settings", fix: apply))
+      checks.append(
+        .problem("agent.mail_settings", name, "not in the mail settings", fix: add(agent)))
     case .success(let status):
       if let reasons = status.degraded[name] {
         checks.append(
           .problem(
-            "agent.mail_settings", name, reasons.joined(separator: "; "), fix: "mail-status"))
+            "agent.mail_settings", name, reasons.joined(separator: "; "), look: look))
       } else {
         checks.append(entry(agent))
       }
     case .failure(let why):
-      checks.append(.problem("agent.mail_settings", name, why.description, fix: "mail-status"))
+      checks.append(.problem("agent.mail_settings", name, why.description, look: look))
     case nil:
-      checks.append(
-        .problem("agent.mail_settings", name, "its group was not asked", fix: "mail-status"))
+      checks.append(.problem("agent.mail_settings", name, "its group was not asked", look: look))
     }
     if agent.onFile { checks.append(mailbox(agent)) }
     return checks
+  }
+
+  /// The `add-agent` of the plan, with what apply learned in place of its placeholders.
+  private func add(_ agent: DoctorRecords.Agent) -> [String] {
+    let name = agent.name
+    guard
+      var words = agent.steps.first(where: { $0.arguments.starts(with: ["add-agent", name]) })?
+        .arguments
+    else { return [] }
+    if let id = agent.principal {
+      let token = layout.storeFolder.appendingPathComponent("agents/\(id).token").path
+      words = words.map {
+        $0 == "<principal:\(name)>" ? id : $0 == "<token:\(name)>" ? token : $0
+      }
+      words += ["--binary", layout.clientBinary.path]
+    } else if words.contains("--principal") {
+      return []
+    }
+    return [mailProgram("mail-settings")] + words
   }
 
   /// The entry has to be the one the plan gave: a healthy one that points elsewhere gets mail
@@ -80,16 +100,17 @@ extension Doctor {
   private func entry(_ agent: DoctorRecords.Agent) -> DoctorCheck {
     let name = agent.name
     let path = settingsFolder(agent) + "/agents_settings.json"
-    let apply = "commline setup apply --plan \(agent.plan)"
+    let look = ShellLine.of(
+      [mailProgram("mail-status"), agent.group, "--settings-dir", settingsFolder(agent)])
     let document: [String: Any]?
     do {
       document = JSONSpans.value(try files.contents(of: path, limit: 8 << 20)) as? [String: Any]
     } catch {
       return .problem(
-        "agent.mail_settings", name, "\(path) cannot be read: \(error)", fix: "mail-status")
+        "agent.mail_settings", name, "\(path) cannot be read: \(error)", look: look)
     }
     guard let found = (document?["agents"] as? [String: Any])?[name] as? [String: Any] else {
-      return .problem("agent.mail_settings", name, "not in the mail settings", fix: apply)
+      return .problem("agent.mail_settings", name, "not in the mail settings", fix: add(agent))
     }
     let words =
       agent.steps.first { $0.arguments.starts(with: ["add-agent", name]) }?.arguments ?? []
@@ -107,7 +128,7 @@ extension Doctor {
       ? .ok("agent.mail_settings", name, "mail settings")
       : .problem(
         "agent.mail_settings", name, "the mail settings now point elsewhere than the plan did",
-        fix: "mail-status")
+        look: look)
   }
 
   private func mailbox(_ agent: DoctorRecords.Agent) -> DoctorCheck {
@@ -115,14 +136,15 @@ extension Doctor {
     let words =
       agent.steps.first { $0.arguments.starts(with: ["add-agent", name]) }?.arguments ?? []
     guard let path = ApplyStoreSteps.option("--mailbox", words) else {
-      return .problem("agent.mailbox", name, "the plan names no mailbox", fix: "make a new plan")
+      return .problem("agent.mailbox", name, "the plan names no mailbox", look: agent.plan)
     }
     guard files.kind(of: path) == .file, let found = access.access(of: path) else {
       return .problem("agent.mailbox", name, "its mailbox is not there: \(path)")
     }
     if !found.isOwn || found.isWritableByOthers {
       return .problem(
-        "agent.mailbox", name, "others can change its mailbox \(path)", fix: "chmod go-w '\(path)'")
+        "agent.mailbox", name, "others can change its mailbox \(path)",
+        fix: ["/bin/chmod", "go-w", path])
     }
     return access.canWrite(path)
       ? .ok("agent.mailbox", name, "mailbox")
@@ -133,7 +155,7 @@ extension Doctor {
     guard let file = agent.answers.instructionFile else { return [] }
     let name = agent.name
     let path = URL(fileURLWithPath: file).standardizedFileURL.path
-    let link = "commline setup link --plan \(agent.plan)"
+    let link = setupCommand(["link", "--plan", agent.plan])
     guard let intent = agent.link.intents[path], agent.link.done.contains(path) else {
       return [
         .problem(
@@ -152,7 +174,7 @@ extension Doctor {
       return [
         .problem(
           "agent.instructions", name, "\(path) cannot be read: \(error)",
-          fix: "make the file readable")
+          look: "make the file readable")
       ]
     }
     let marker = Data(MailBlock.begin.utf8)
@@ -164,7 +186,14 @@ extension Doctor {
     let what =
       data.range(of: marker) == nil
       ? "the mail section is missing from \(path)" : "the mail section in \(path) was changed"
-    return [.problem("agent.instructions", name, what + ", or is there twice", fix: link)]
+    // A changed section is not overwritten by link: the person takes it out first.
+    return data.range(of: marker) == nil
+      ? [.problem("agent.instructions", name, what, fix: link)]
+      : [
+        .problem(
+          "agent.instructions", name, what + ", or is there twice",
+          look: "take the section out of the file, then run \(ShellLine.of(link))")
+      ]
   }
 
   /// A mail section nobody's record knows: an agent reads instructions that lead nowhere sure.
@@ -193,13 +222,13 @@ extension Doctor {
             .problem(
               "instructions.unknown_marker", "Other files",
               "\(path) holds a mail section that no record of setup knows",
-              fix: "remove the section, or set it up again with commline setup"))
+              look: "remove the section if nothing needs it"))
         }
       } catch {
         checks.append(
           .problem(
             "instructions.unknown_marker", "Other files", "\(path) cannot be read",
-            fix: "make the file readable"))
+            look: "make the file readable"))
       }
     }
     return checks
@@ -209,7 +238,7 @@ extension Doctor {
     guard agent.answers.hook, let client = HookSetup.client(agent.answers.client) else { return [] }
     let name = agent.name
     let setup = HookSetup(home: home, files: files, moved: moved)
-    let link = "commline setup link --plan \(agent.plan)"
+    let link = setupCommand(["link", "--plan", agent.plan])
     var checks: [DoctorCheck] = []
     if client == .codex {
       checks.append(
@@ -219,7 +248,7 @@ extension Doctor {
     let folder = RealFolder.path(agent.answers.folder)
     if let problem = setup.problem(of: agent.answers, among: [agent.answers]) {
       return checks + [
-        .problem("agent.hook", name, "hook: \(problem.why)", fix: problem.wayOut)
+        .problem("agent.hook", name, "hook: \(problem.why)", look: problem.wayOut)
       ]
     }
     let path = setup.path(of: client)
@@ -255,7 +284,8 @@ extension Doctor {
       guard files.kind(of: mailProgram("mail-hook")) == .file else {
         return checks + [
           .problem(
-            "agent.hook", name, "mail-hook is not there", fix: "commline install --mail-only")
+            "agent.hook", name, "mail-hook is not there",
+            look: "install the mail programs again")
         ]
       }
       checks.append(.ok("agent.hook", name, "hook"))
@@ -269,7 +299,7 @@ extension Doctor {
   private static let failures: Set<String> = ["wake_channel_failure", "degraded", "hook_skipped"]
 
   /// The last failure an event log of the agent holds, when it is younger than a day.
-  func recentError(_ agent: DoctorRecords.Agent) -> DoctorCheck {
+  func recentError(_ agent: DoctorRecords.Agent, fineNow: Bool) -> DoctorCheck {
     let name = agent.name
     let words =
       agent.steps.first { $0.arguments.starts(with: ["add-agent", name]) }?.arguments ?? []
@@ -294,11 +324,16 @@ extension Doctor {
       } catch {
         return .problem(
           "agent.recent_error", name, "\(path) cannot be read: \(error)",
-          fix: "make the log readable")
+          look: "make the log readable")
       }
     }
     guard let last else { return .ok("agent.recent_error", name, "no error in the last day") }
     let time = Date(timeIntervalSince1970: last.at / 1000).formatted(.iso8601)
-    return .problem("agent.recent_error", name, "last error at \(time): \(last.detail)")
+    // An error that was overcome is a fact; it is a problem while the agent is degraded.
+    return fineNow
+      ? .ok("agent.recent_error", name, "last error at \(time), fine since")
+      : .problem(
+        "agent.recent_error", name, "last error at \(time): \(last.detail)",
+        look: "the event log of the agent")
   }
 }
