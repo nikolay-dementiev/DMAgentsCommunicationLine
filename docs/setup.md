@@ -188,7 +188,8 @@ not a plain file (`target_not_a_file`); in a folder that is not there (`target_f
 account (`target_not_yours`); in or below a folder that another account owns or that group or others can write without the sticky bit (`target_folder_writable`); writable by group or others (`target_writable`); over 1 MiB (`target_too_large`); not UTF-8
 (`target_not_text`); of mixed line ends (`target_line_endings`); tracked by git, or in a repository git cannot be asked
 about, since the added lines would be published (`target_tracked`; git is asked with `core.fsmonitor` off and only when
-the developer tools are there); or already holding a marker with other words (`block_differs`). `setup plan` says the
+the developer tools are there); in a work tree where git does not ignore it (`target_not_ignored`; add the line the message gives to
+`.git/info/exclude`); or already holding a marker with other words (`block_differs`). `setup plan` says the
 same in its notes, before apply, with the way out. A section that is there already, byte for byte, is done: a second run
 asks nothing.
 
