@@ -172,7 +172,7 @@ struct HookLink {
     }
     lines += [
       "", "A client session that is already open may keep the old hook until it is started again.",
-      "Not checked: settings pushed to this Mac by device management or by a server.",
+      "Not checked: settings a server pushes, and Codex's requirements.toml.",
     ]
     return lines
   }

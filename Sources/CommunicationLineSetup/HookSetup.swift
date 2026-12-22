@@ -24,10 +24,19 @@ struct HookSetup {
   let moved: Set<ClientID>
 
   private static let limit = 1 << 20
-  private static let managedSettings = URL(fileURLWithPath: "/Library")
-    .appendingPathComponent("Application Support")
-    .appendingPathComponent("ClaudeCode")
-    .appendingPathComponent("managed-settings.json").path
+  /// Where Claude Code's managed settings lie on a Mac: the file, the folder of further files
+  /// and the profile a device manager installs.
+  private static let managedSettings: [String] = {
+    let library = URL(fileURLWithPath: "/Library")
+    let folder = library.appendingPathComponent("Application Support")
+      .appendingPathComponent("ClaudeCode")
+    return [
+      folder.appendingPathComponent("managed-settings.json").path,
+      folder.appendingPathComponent("managed-settings.d").path,
+      library.appendingPathComponent("Managed Preferences")
+        .appendingPathComponent("com.anthropic.claudecode.plist").path,
+    ]
+  }()
 
   static func client(_ id: ClientID) -> HookClient? { HookClient(rawValue: id.rawValue) }
 
@@ -103,7 +112,7 @@ struct HookSetup {
         wayOut: "`--print` shows the entry")
     }
     if client == .claudeCode,
-      files.kind(of: Self.managedSettings) != .absent
+      Self.managedSettings.contains(where: { files.kind(of: $0) != .absent })
     {
       return Problem(
         code: "hook_managed", why: "managed settings are in force on this Mac",
@@ -192,7 +201,8 @@ struct HookSetup {
     do {
       let text = String(decoding: try files.contents(of: path, limit: Self.limit), as: UTF8.self)
       // `hooks`, `features.hooks` and `features = { hooks = false }`, the names bare or quoted.
-      let name = #"["']?hooks["']?\s*=\s*false\b"#
+      // `codex_hooks` is the older name of the key, still read.
+      let name = #"["']?(codex_)?hooks["']?\s*=\s*false\b"#
       let table = #"["']?features["']?"#
       return [
         #"(?m)^\s*"# + name, #"(?m)^\s*"# + table + #"\s*\.\s*"# + name,
