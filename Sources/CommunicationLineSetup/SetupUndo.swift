@@ -56,9 +56,7 @@ public struct SetupUndo {
     let screen = UndoScreen(home: home.path, otherHome: otherHome, clean: clean)
     let items = work.items
     if items.isEmpty {
-      // Nothing to ask about. The record is put away only when nothing is left to come back for.
-      if !dryRun { try settle(saved, work) }
-      return work.kept.isEmpty ? .nothing : .undone(kept: work.kept)
+      return try nothingToAsk(saved, found: work, dryRun: dryRun)
     }
     let question = screen.text(
       sha256: saved.sha256, will: work.lines(screen), kept: work.kept + work.stays)
@@ -75,12 +73,7 @@ public struct SetupUndo {
       throw ApplyRefused(code: "declined", reason: "not confirmed")
     }
     // Held until the records are dealt with: no apply of this plan goes in meanwhile.
-    let lock: ApplyJournal
-    do {
-      lock = try ApplyJournal.open(planSHA256: saved.sha256, home: home)
-    } catch {
-      throw ApplyRefused(code: "undo_refused", reason: "another run holds this plan: \(error)")
-    }
+    let lock = try hold(saved)
     // What was shown has to be what is there still.
     let again = try read(saved, journal: lock.state)
     guard again.items == items else {
@@ -105,18 +98,42 @@ public struct SetupUndo {
       return try UndoWork(self, saved: saved, journal: journal)
     } catch let refused as ApplyRefused {
       throw refused
+    } catch ApplyJournal.Failure.busy {
+      throw ApplyRefused(code: "undo_refused", reason: "another run holds this plan")
     } catch {
       throw ApplyRefused(code: "undo_refused", reason: "\(error)")
     }
   }
 
+  private func hold(_ saved: SavedPlan) throws -> ApplyJournal {
+    do {
+      return try ApplyJournal.open(planSHA256: saved.sha256, home: home)
+    } catch ApplyJournal.Failure.busy {
+      throw ApplyRefused(code: "undo_refused", reason: "another run holds this plan")
+    } catch {
+      throw ApplyRefused(code: "undo_refused", reason: "the record cannot be opened: \(error)")
+    }
+  }
+
   /// Nothing is left to take back: the record is put away, or, while something is kept, it gets
-  /// what is gone already, so that nobody's later one is taken for it.
-  private func settle(_ saved: SavedPlan, _ work: UndoWork) throws {
-    guard !work.kept.isEmpty else { return try retire(saved) }
-    guard !work.gone.isEmpty else { return }
-    let record = try ApplyJournal.open(planSHA256: saved.sha256, home: home)
-    for key in work.gone { try record.undone(key) }
+  /// what is gone already, so that nobody's later one is taken for it. An apply may have gone in
+  /// since the first look, so the record is held and everything is read again under it.
+  private func nothingToAsk(_ saved: SavedPlan, found: UndoWork, dryRun: Bool) throws -> Outcome {
+    var work = found
+    if !dryRun {
+      let record = try hold(saved)
+      work = try read(saved, journal: record.state)
+      guard work.items.isEmpty else {
+        throw ApplyRefused(code: "undo_refused", reason: "changed just now; run it again")
+      }
+      if work.kept.isEmpty {
+        try retire(saved)
+      } else {
+        for key in work.gone { try record.undone(key) }
+      }
+      withExtendedLifetime(record) {}
+    }
+    return work.kept.isEmpty ? .nothing : .undone(kept: work.kept)
   }
 
   /// The records of a plan that is taken back are kept under another name, so that the plan can
