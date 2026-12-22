@@ -11,14 +11,17 @@ enum UndoItem: Equatable {
   case rule(from: String, to: String)
   /// `cut` marks one of a step that did not finish.
   case principal(id: String, name: String, cut: Bool)
-  case commandFile(path: String, name: String, principal: String)
+  case commandFile(path: String, name: String, principal: String, recorded: String?)
   case mailbox(String)
-  case uninstall
 }
 
 /// What the run of a plan made and is still there, read from its records and from the machine.
 struct UndoWork {
   private(set) var items: [UndoItem] = []
+  /// For each item the key under which the record says it was taken back.
+  private(set) var keys: [String] = []
+  /// Keys of what is not there any more: written down too, so that nobody's later one is taken.
+  private(set) var gone: [String] = []
   /// What was to be taken back and will not be.
   private(set) var kept: [String] = []
   /// What always stays; listed, and no surprise.
@@ -28,9 +31,9 @@ struct UndoWork {
   private let undo: SetupUndo
   private let saved: SavedPlan
   private let journal: ApplyJournal.State
-  private var principals: [(id: String, name: String, cut: Bool)] = []
-  /// The agents are in the store and no service is there to ask for them.
-  private var unreachable = false
+  private var principals: [(id: String, name: String, cut: Bool, key: String)] = []
+  /// Agents of the plan that someone uses outside this run: nothing of theirs is taken back.
+  private var spared: Set<String> = []
 
   private var layout: HostLayout { HostLayout(home: undo.home) }
 
@@ -43,12 +46,19 @@ struct UndoWork {
     try agents()
     try mail()
     try rights()
-    for principal in principals {
-      items.append(.principal(id: principal.id, name: principal.name, cut: principal.cut))
+    for principal in principals where !spared.contains(principal.name) {
+      add(.principal(id: principal.id, name: principal.name, cut: principal.cut), principal.key)
     }
     files()
-    try install()
+    programs()
   }
+
+  private mutating func add(_ item: UndoItem, _ key: String) {
+    items.append(item)
+    keys.append(key)
+  }
+
+  private func taken(_ key: String) -> Bool { journal.undone.contains(key) }
 
   /// The steps the run began, done or not.
   private func begun(_ first: [String]) -> [SavedPlan.Step] {
@@ -65,7 +75,12 @@ struct UndoWork {
   private mutating func blocks() throws {
     let link = try LinkJournal.read(planSHA256: saved.sha256, home: undo.home)
     for path in link.intents.keys.sorted() {
-      guard let intent = link.intents[path], undo.files.kind(of: path) != .absent else { continue }
+      let key = "link:" + path
+      guard let intent = link.intents[path], !taken(key) else { continue }
+      guard undo.files.kind(of: path) != .absent else {
+        gone.append(key)
+        continue
+      }
       guard undo.files.kind(of: path) == .file else {
         kept.append("\(undo.clean(path)) (it is no longer a plain file)")
         continue
@@ -74,10 +89,10 @@ struct UndoWork {
         try undo.files.contents(of: path, limit: LinkTarget.limit), intent: intent,
         done: link.done.contains(path))
       {
-      case .nothing: continue
+      case .nothing: gone.append(key)
       case .keep: kept.append("\(undo.clean(path)) (the mail section in it was edited)")
-      case .delete: items.append(.block(intent, deletes: true))
-      case .replace: items.append(.block(intent, deletes: false))
+      case .delete: add(.block(intent, deletes: true), key)
+      case .replace: add(.block(intent, deletes: false), key)
       }
     }
   }
@@ -88,11 +103,10 @@ struct UndoWork {
 
   /// The principals this run made and that are still enabled.
   private mutating func agents() throws {
-    let adds = begun(["agent", "add"])
+    let adds = begun(["agent", "add"]).filter { !taken("agent:" + $0.id) }
     guard !adds.isEmpty else { return }
     guard serviceRuns else {
       if undo.files.kind(of: layout.databaseURL.path) != .absent {
-        unreachable = true
         let names = adds.map { undo.clean(ApplyStoreSteps.value("--name", $0.arguments)) }
         kept.append(
           "the agents \(names.joined(separator: ", ")) and their rights (commline is not "
@@ -104,13 +118,15 @@ struct UndoWork {
     for step in adds {
       let name = ApplyStoreSteps.value("--name", step.arguments)
       let enabled = try store.enabled(step.arguments)
-      if let id = journal.made[step.id] {
-        if enabled.contains(id) { principals.append((id, name, false)) }
-      } else {
-        principals += try store.leftovers(step.arguments).filter(enabled.contains).map {
-          ($0, name, true)
+      let key = "agent:" + step.id
+      let found: [(id: String, cut: Bool)] =
+        if let id = journal.made[step.id] {
+          enabled.contains(id) ? [(id, false)] : []
+        } else {
+          try store.leftovers(step.arguments).filter(enabled.contains).map { ($0, true) }
         }
-      }
+      if found.isEmpty { gone.append(key) }
+      principals += found.map { ($0.id, name, $0.cut, key) }
     }
   }
 
@@ -122,34 +138,49 @@ struct UndoWork {
       } ?? undo.home.appendingPathComponent(".config/agent-mail").path
     let steps = saved.steps.filter {
       $0.program == "mail-settings" && $0.arguments.first == "add-agent"
-        && (journal.done.contains($0.id) || journal.started.contains($0.id))
     }
     guard let folder = settingsFolder, !steps.isEmpty else { return }
     let present = try MasterAgents.names(in: folder, files: undo.files)
     for step in steps {
       let words = step.arguments
       let name = words.dropFirst().first ?? ""
-      guard present.contains(name) else { continue }
+      let key = "mail:" + step.id
+      let begun = journal.done.contains(step.id) || journal.started.contains(step.id)
+      guard !taken(key) else { continue }
+      guard present.contains(name) else {
+        if begun { gone.append(key) }
+        continue
+      }
       var arguments = ["remove-agent", name]
       for option in ["--family", "--state-dir", "--settings-dir"] {
         arguments += [option, ApplyStoreSteps.value(option, words)]
       }
+      // An entry is the run's when it holds the principal the run made, or when the step that
+      // added a file agent ended: a mailbox and a role say nothing about who wrote them.
+      var ours = begun
       if ApplyStoreSteps.option("--principal", words) != nil {
-        guard let id = principal(named: name) else {
-          kept.append(
-            "\(undo.clean(name)) in the mail settings (which principal it has is unknown)")
-          continue
+        if let id = principal(named: name) {
+          let store = ApplyStoreSteps.value("--store", words)
+          arguments += [
+            "--principal", id, "--token-file", "\(store)/agents/\(id).token", "--store", store,
+          ]
+        } else {
+          ours = false
         }
-        let store = ApplyStoreSteps.value("--store", words)
-        arguments += [
-          "--principal", id, "--token-file", "\(store)/agents/\(id).token", "--store", store,
-        ]
       } else {
         for option in ["--mailbox", "--role"] {
           arguments += [option, ApplyStoreSteps.value(option, words)]
         }
+        ours = journal.done.contains(step.id)
       }
-      items.append(.mail(name: name, arguments: arguments))
+      if ours {
+        add(.mail(name: name, arguments: arguments), key)
+      } else {
+        spared.insert(name)
+        kept.append(
+          "\(undo.clean(name)) in the mail settings, which this run did not finish putting there, "
+            + "and its agent; if it is not used: mail-settings remove-agent \(undo.clean(name))")
+      }
     }
     if undo.files.kind(of: folder + "/history") != .absent {
       stays.append("\(undo.clean(folder))/history (earlier copies of the mail settings)")
@@ -162,8 +193,8 @@ struct UndoWork {
   }
 
   private mutating func rights() throws {
-    let grants = begun(["grant", "add"])
-    let rules = begun(["rule", "add"])
+    let grants = begun(["grant", "add"]).filter { !taken("grant:" + $0.id) }
+    let rules = begun(["rule", "add"]).filter { !taken("rule:" + $0.id) }
     guard !grants.isEmpty || !rules.isEmpty, serviceRuns else { return }
     let store = try store()
     for step in grants {
@@ -174,8 +205,8 @@ struct UndoWork {
       let family = ApplyStoreSteps.option("--target-family", step.arguments)
       let target =
         family ?? Self.placeholder(ApplyStoreSteps.value("--target-principal", step.arguments))
-      guard let readerID = principal(named: reader),
-        let targetID = family ?? principal(named: target)
+      guard !spared.contains(reader), family != nil || !spared.contains(target),
+        let readerID = principal(named: reader), let targetID = family ?? principal(named: target)
       else { continue }
       guard !done || journal.added[step.id] == true else {
         kept.append(
@@ -183,17 +214,30 @@ struct UndoWork {
         )
         continue
       }
-      for id in try store.grants(
+      let held = try store.grants(
         reader: readerID, kind: family == nil ? "principal" : "family", target: targetID)
-      {
-        items.append(.grant(id: id, reader: reader, target: target))
-      }
+      if held.isEmpty { gone.append("grant:" + step.id) }
+      for id in held { add(.grant(id: id, reader: reader, target: target), "grant:" + step.id) }
     }
+    let ours = Set(principals.filter { !spared.contains($0.name) }.map(\.id))
     for step in rules {
       let words = step.arguments
-      guard words.count > 3, try store.holdsRule(from: words[2], to: words[3]) else { continue }
+      guard words.count > 3 else { continue }
+      guard try store.holdsRule(from: words[2], to: words[3]) else {
+        gone.append("rule:" + step.id)
+        continue
+      }
       if journal.added[step.id] == true {
-        items.append(.rule(from: words[2], to: words[3]))
+        let others = try store.enabledPrincipals().contains {
+          !ours.contains($0.id) && (words[2] == $0.family || words[3] == $0.family)
+        }
+        if others {
+          kept.append(
+            "the send rule \(undo.clean(words[2])) to \(undo.clean(words[3])) (other agents of "
+              + "these groups use it)")
+        } else {
+          add(.rule(from: words[2], to: words[3]), "rule:" + step.id)
+        }
       } else if journal.added[step.id] == nil {
         kept.append(
           "the send rule \(undo.clean(words[2])) to \(undo.clean(words[3])); if it is yours no more: "
@@ -212,78 +256,61 @@ struct UndoWork {
     where ApplyStoreSteps.option("--client", step.arguments) != nil {
       let name = ApplyStoreSteps.value("--name", step.arguments)
       let path = AgentSetup.commandFile(named: name, in: layout).path
-      guard let id = principal(named: name), undo.files.kind(of: path) == .file else { continue }
-      if unchanged(path, id) {
-        items.append(.commandFile(path: path, name: name, principal: id))
-      } else {
-        kept.append("\(undo.clean(path)) (it was changed)")
+      let key = "command:" + step.id
+      guard !taken(key), !spared.contains(name), let id = principal(named: name) else { continue }
+      switch undo.files.kind(of: path) {
+      case .absent: gone.append(key)
+      case .file:
+        let recorded = journal.after[path]
+        if Self.unchanged(path, id: id, recorded: recorded, files: undo.files) {
+          add(.commandFile(path: path, name: name, principal: id, recorded: recorded), key)
+        } else {
+          kept.append("\(undo.clean(path)) (it was changed)")
+        }
+      default: kept.append("\(undo.clean(path)) (it is no longer a plain file)")
       }
     }
-    for step in saved.steps
-    where step.arguments.contains("--create-mailbox")
-      && (journal.done.contains(step.id) || journal.started.contains(step.id))
-    {
+    for step in saved.steps where step.arguments.contains("--create-mailbox") {
       let path = ApplyStoreSteps.value("--mailbox", step.arguments)
-      guard undo.files.kind(of: path) == .file else { continue }
-      if Self.isEmpty(path) {
-        items.append(.mailbox(path))
-      } else {
-        kept.append("\(undo.clean(path)) (it holds mail)")
+      let name = step.arguments.dropFirst().first ?? ""
+      let key = "mailbox:" + step.id
+      let begun = journal.done.contains(step.id) || journal.started.contains(step.id)
+      guard begun, !taken(key) else { continue }
+      switch undo.files.kind(of: path) {
+      case .absent: gone.append(key)
+      case .file where !journal.done.contains(step.id) || spared.contains(name):
+        kept.append("\(undo.clean(path)) (the run did not finish adding its agent)")
+      case .file where !Self.isEmpty(path): kept.append("\(undo.clean(path)) (it holds mail)")
+      case .file: add(.mailbox(path), key)
+      default: kept.append("\(undo.clean(path)) (it is no longer a plain file)")
       }
     }
   }
 
+  /// Undo never uninstalls: what else uses the programs cannot be told from a record.
+  private mutating func programs() {
+    let mail = MailLayout(home: undo.home)
+    guard serviceRuns || undo.files.kind(of: mail.manifestURL.path) != .absent else { return }
+    let home = undo.otherHome ? " --home \(undo.clean(undo.home.path))" : ""
+    stays.append("the commline programs; to remove them too: commline uninstall\(home)")
+  }
+
   /// As the run left it; without a recorded hash, as far as it still names the principal.
-  private func unchanged(_ path: String, _ id: String) -> Bool {
+  static func unchanged(_ path: String, id: String, recorded: String?, files: any FileProbe) -> Bool
+  {
     let data: Data
     do {
-      data = try undo.files.contents(of: path, limit: LinkTarget.limit)
+      data = try files.contents(of: path, limit: LinkTarget.limit)
     } catch {
       return false
     }
-    if let recorded = journal.after[path] { return PlanSteps.hex(data) == recorded }
+    if let recorded { return PlanSteps.hex(data) == recorded }
     return data.range(of: Data(id.utf8)) != nil
   }
 
   static func isEmpty(_ path: String) -> Bool {
     var info = stat()
     return lstat(path, &info) == 0 && info.st_size == 0
-  }
-
-  private mutating func install() throws {
-    let installs = saved.steps.filter {
-      $0.arguments.first == "install" && journal.done.contains($0.id)
-    }
-    // Only an install this run finished, over nothing that was there before it, is its own.
-    guard let step = installs.first, step.writes.allSatisfy({ $0.before == nil }), !unreachable
-    else { return }
-    let mail = MailLayout(home: undo.home)
-    guard serviceRuns || undo.files.kind(of: mail.manifestURL.path) != .absent else { return }
-    var users: [String] = []
-    if step.arguments.contains("--mail-only"), serviceRuns {
-      users.append("commline was installed after it")
-    }
-    let ours = Set(principals.map(\.id))
-    if serviceRuns, try store().enabledPrincipals().contains(where: { !ours.contains($0) }) {
-      users.append("another agent is enabled")
-    }
-    let answers = try SetupAnswers.parse(saved.answers)
-    let names = Set(answers.groups.flatMap { $0.agents.map(\.name) })
-    if let settingsFolder,
-      try MasterAgents.names(in: settingsFolder, files: undo.files).contains(where: {
-        !names.contains($0)
-      })
-    {
-      users.append("the mail settings hold another agent")
-    }
-    users += ProgramUsers(home: undo.home, files: undo.files)
-      .naming(folders: answers.groups.flatMap { $0.agents.map(\.folder) })
-      .map { "\(undo.clean($0)) names the programs" }
-    if users.isEmpty {
-      items.append(.uninstall)
-    } else {
-      kept.append("the commline programs (\(users.joined(separator: "; ")))")
-    }
   }
 
   // MARK: - The screen
@@ -296,7 +323,6 @@ struct UndoWork {
     var disabled: [String] = []
     var commands: [String] = []
     var mailboxes: [String] = []
-    var uninstall = false
     for item in items {
       switch item {
       case .block(let intent, let deletes):
@@ -319,9 +345,8 @@ struct UndoWork {
         } else {
           disabled.append(name)
         }
-      case .commandFile(let path, _, _): commands.append(screen.short(path))
+      case .commandFile(let path, _, _, _): commands.append(screen.short(path))
       case .mailbox(let path): mailboxes.append(screen.short(path))
-      case .uninstall: uninstall = true
       }
     }
     var lines: [String] = []
@@ -347,11 +372,6 @@ struct UndoWork {
     if !commands.isEmpty { lines.append("Delete \(commands.joined(separator: " and ")).") }
     if !mailboxes.isEmpty {
       lines.append("Delete the empty mailbox \(mailboxes.joined(separator: " and ")).")
-    }
-    if uninstall {
-      lines.append(
-        "Remove the commline programs and stop its service. The mail database and all mail stay on "
-          + "this Mac.")
     }
     return lines
   }

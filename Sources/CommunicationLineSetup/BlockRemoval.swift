@@ -45,7 +45,12 @@ enum BlockRemoval: Equatable {
       start -= separator.count
     }
     var rest = Data(current[..<start])
-    rest.append(current[range.upperBound...])
+    let after = current[range.upperBound...]
+    // Cutting must not join a line of the person to the next one.
+    if !after.isEmpty, let last = rest.last, last != 10 {
+      rest.append(contentsOf: block.contains(13) ? Data([13, 10]) : Data([10]))
+    }
+    rest.append(after)
     return .replace(rest)
   }
 }

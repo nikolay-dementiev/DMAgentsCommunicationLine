@@ -8,8 +8,6 @@ public protocol UndoRunner {
   func mailSettings(
     planFile: String, sha256: String, settingsFolder: String, bindings: [String]
   ) throws -> Int32
-  /// `commline uninstall`, which keeps the store and all mail.
-  func uninstall() throws
 }
 
 /// Takes back what the run of one plan made, and nothing else: what the records of apply and link
@@ -90,7 +88,7 @@ public struct SetupUndo {
     }
     let kept: [String]
     do {
-      kept = try UndoExecution(self, saved: saved, work: again).run()
+      kept = try UndoExecution(self, saved: saved, work: again, record: lock).run()
       // While something is kept, the record stays, so that a later run can finish.
       if kept.isEmpty { try retire(saved) }
     } catch let stopped as ApplyIncomplete {

@@ -8,8 +8,10 @@ struct UndoExecution {
   private let undo: SetupUndo
   private let saved: SavedPlan
   private let work: UndoWork
+  private let record: ApplyJournal
 
-  init(_ undo: SetupUndo, saved: SavedPlan, work: UndoWork) {
+  init(_ undo: SetupUndo, saved: SavedPlan, work: UndoWork, record: ApplyJournal) {
+    self.record = record
     self.undo = undo
     self.saved = saved
     self.work = work
@@ -18,18 +20,17 @@ struct UndoExecution {
   /// What was to be taken back and was not.
   func run() throws -> [String] {
     var kept = work.kept
+    for key in work.gone { try record.undone(key) }
     try blocks(&kept)
     let still = try mail(&kept)
     try store(sparing: still, &kept)
     try files(sparing: still, &kept)
-    if work.items.contains(.uninstall) {
-      if still.isEmpty {
-        try undo.runner.uninstall()
-      } else {
-        kept.append("the commline programs (an agent is still in the mail settings)")
-      }
-    }
     return kept
+  }
+
+  private func taken(_ item: UndoItem) throws {
+    guard let index = work.items.firstIndex(of: item) else { return }
+    try record.undone(work.keys[index])
   }
 
   private func blocks(_ kept: inout [String]) throws {
@@ -46,12 +47,13 @@ struct UndoExecution {
       let path = intent.path
       let current = try undo.files.contents(of: path, limit: LinkTarget.limit)
       switch BlockRemoval.of(current, intent: intent, done: linked.done.contains(path)) {
-      case .nothing: continue
+      case .nothing: try record.undone("link:" + path)
       case .keep: kept.append("\(undo.clean(path)) (the mail section in it was edited)")
       case .delete:
         guard unlink(path) == 0 || errno == ENOENT else {
           throw ApplyIncomplete(reason: "\(undo.clean(path)) cannot be deleted")
         }
+        try record.undone("link:" + path)
       case .replace(let rest):
         let temporary = ".commline-link-\(UUID().uuidString.prefix(8)).tmp"
         try journal.intend(
@@ -61,6 +63,7 @@ struct UndoExecution {
         do {
           try undo.writer.write(rest, to: path, over: current, temporary: temporary)
           try journal.done(path)
+          try record.undone("link:" + path)
         } catch PersonFileWriter.Failure.changed {
           kept.append("\(undo.clean(path)) (it changed while it was written)")
         }
@@ -97,6 +100,9 @@ struct UndoExecution {
           + "run commline install --mail-only; then run this again")
     }
     let present = try MasterAgents.names(in: folder, files: undo.files)
+    for (name, arguments) in removals where !present.contains(name) {
+      try taken(.mail(name: name, arguments: arguments))
+    }
     let still = Set(removals.map(\.0)).intersection(present)
     for name in still.sorted() {
       kept.append(
@@ -123,13 +129,17 @@ struct UndoExecution {
           kept.append("\(undo.clean(reader)) still reads \(undo.clean(target))")
         } else {
           try store.revoke(id)
+          try taken(item)
         }
-      case .rule(let from, let to): try store.removeRule(from: from, to: to)
+      case .rule(let from, let to):
+        try store.removeRule(from: from, to: to)
+        try taken(item)
       case .principal(let id, let name, _):
         if sparing.contains(name) {
           kept.append("the agent \(undo.clean(name)) stays enabled")
         } else {
           try store.disable(id)
+          try taken(item)
         }
       default: continue
       }
@@ -140,9 +150,14 @@ struct UndoExecution {
     for item in work.items {
       let path: String
       switch item {
-      case .commandFile(let file, let name, _):
+      case .commandFile(let file, let name, let id, let recorded):
         if sparing.contains(name) {
           kept.append("\(undo.clean(file)) (its agent stays)")
+          continue
+        }
+        // Looked at again: the second question of the mail tool may have stood for long.
+        guard UndoWork.unchanged(file, id: id, recorded: recorded, files: undo.files) else {
+          kept.append("\(undo.clean(file)) (it was changed)")
           continue
         }
         path = file
@@ -163,6 +178,7 @@ struct UndoExecution {
       guard unlink(path) == 0 || errno == ENOENT else {
         throw ApplyIncomplete(reason: "\(undo.clean(path)) cannot be deleted")
       }
+      try taken(item)
     }
   }
 }

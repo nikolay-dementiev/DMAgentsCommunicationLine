@@ -21,6 +21,8 @@ public final class ApplyJournal {
     /// For a done `grant add` or `rule add`: whether the run added it or found it there. A step
     /// without an entry cannot be told.
     public var added: [String: Bool] = [:]
+    /// What `setup undo` has taken back; a later undo leaves it, whoever has made it again.
+    public var undone: Set<String> = []
     /// Steps begun and not yet ended, and steps that a run of them may have changed something.
     var unfinished: Set<String> = []
     var changed: Set<String> = []
@@ -96,6 +98,10 @@ public final class ApplyJournal {
     try append(["event": "failed", "step": step, "code": code])
   }
 
+  public func undone(_ key: String) throws {
+    try append(["event": "undone", "key": key])
+  }
+
   public func finish() throws {
     try append(["event": "end"])
   }
@@ -166,6 +172,9 @@ public final class ApplyJournal {
       state = State()
       state.added = added
     case ("end", _): state.finished = true
+    case ("undone", _):
+      guard let key = entry["key"] as? String else { throw Failure.damaged }
+      state.undone.insert(key)
     case ("done", .some(let step)):
       guard let writes = entry["writes"] as? [[String: String]] else { throw Failure.damaged }
       state.done.insert(step)

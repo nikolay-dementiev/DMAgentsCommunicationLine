@@ -87,7 +87,12 @@ public struct SetupLink {
         reason: "changed while you read the question: \(moved.map(clean).joined(separator: ", ")); "
           + "run it again")
     }
-    return .linked(try write(pending, planSHA256: saved.sha256))
+    // The record of apply is held while the files are written: an undo cannot put it away, and
+    // one that did while the question stood is seen.
+    let applied = try heldRecord(saved.sha256)
+    let files = try write(pending, planSHA256: saved.sha256)
+    withExtendedLifetime(applied) {}
+    return .linked(files)
   }
 
   // MARK: - What goes where
@@ -175,6 +180,21 @@ public struct SetupLink {
       }
       try Temporaries.remove(of: path, state: journal.state, clean: clean)
       if reading.state == .present { try journal.done(path) }
+    }
+  }
+
+  private func heldRecord(_ planSHA256: String) throws -> ApplyJournal {
+    let gone = ApplyRefused(
+      code: "not_applied", reason: "the plan was undone while you read the question")
+    guard
+      FileManager.default.fileExists(atPath: ApplyJournal.url(planSHA256, home: home).path)
+    else { throw gone }
+    do {
+      let journal = try ApplyJournal.open(planSHA256: planSHA256, home: home)
+      guard journal.state.finished else { throw gone }
+      return journal
+    } catch ApplyJournal.Failure.busy {
+      throw ApplyRefused(code: "record_unusable", reason: "another run holds this plan")
     }
   }
 

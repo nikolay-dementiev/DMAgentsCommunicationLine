@@ -67,11 +67,12 @@ struct ApplyStoreSteps {
     try principals(of: Self.request(words)).filter(\.enabled).map(\.id)
   }
 
-  func enabledPrincipals() throws -> [String] {
+  func enabledPrincipals() throws -> [(id: String, family: String)] {
     try list("principal.list", "principals").compactMap { principal in
-      guard principal["enabled"] != .bool(false), case .string(let id)? = principal["id"]
+      guard principal["enabled"] != .bool(false), case .string(let id)? = principal["id"],
+        case .string(let family)? = principal["family"]
       else { return nil }
-      return id
+      return (id, family)
     }
   }
 

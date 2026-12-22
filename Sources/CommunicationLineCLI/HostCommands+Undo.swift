@@ -3,22 +3,8 @@ import CommunicationLineSetup
 import CommunicationLineWire
 import Foundation
 
-extension Programs {
-  /// The same mail tool, and the uninstall that keeps the store.
-  struct Undoing: UndoRunner {
-    let programs: Programs
-    let remove: () throws -> Void
-
-    func mailSettings(
-      planFile: String, sha256: String, settingsFolder: String, bindings: [String]
-    ) throws -> Int32 {
-      try programs.mailSettings(
-        planFile: planFile, sha256: sha256, settingsFolder: settingsFolder, bindings: bindings)
-    }
-
-    func uninstall() throws { try remove() }
-  }
-}
+/// The same mail tool as apply uses.
+extension Programs: UndoRunner {}
 
 extension SystemHostCommands {
   public func undo(
@@ -39,9 +25,7 @@ extension SystemHostCommands {
       installer: {}, serviceInstaller: {},
       tool: MailLayout(home: layout.home).binFolder.appendingPathComponent("mail-settings").path,
       run: runTool)
-    let runner = Programs.Undoing(programs: programs) {
-      _ = try self.uninstall(home: home, deleteData: false, asJSON: false)
-    }
+    let runner = programs
     let tokenPath = layout.ownerTokenURL.path
     // The token is read when it is needed and is kept nowhere.
     let outcome = try withoutActuallyEscaping(ownerToken) { ownerToken in
