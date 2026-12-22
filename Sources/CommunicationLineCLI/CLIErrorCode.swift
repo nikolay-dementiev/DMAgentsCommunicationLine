@@ -13,6 +13,10 @@ public enum CLIErrorCode: String, CaseIterable, Sendable {
   case applyRefused = "apply_refused"
   /// `setup apply` stopped after it had begun; its journal says how far it came.
   case applyIncomplete = "apply_incomplete"
+  /// `setup undo` changed nothing; `reason` says why.
+  case undoRefused = "undo_refused"
+  /// `setup undo` stopped after it had begun; run it again to go on.
+  case undoIncomplete = "undo_incomplete"
   case tokenInput = "token_input"
   case tokenFileNotCreated = "token_file_not_created"
   /// The credential was issued and its token could not be saved.
@@ -30,8 +34,8 @@ public enum CLIErrorCode: String, CaseIterable, Sendable {
     switch self {
     case .usage, .planRefused: return .usage
     case .answersRefused: return .answersRefused
-    case .applyRefused: return .applyRefused
-    case .applyIncomplete: return .applyIncomplete
+    case .applyRefused, .undoRefused: return .applyRefused
+    case .applyIncomplete, .undoIncomplete: return .applyIncomplete
     case .planChecksFailed: return .planChecksFailed
     case .tokenInput: return .tokenInput
     case .serviceUnreachable: return .unreachable

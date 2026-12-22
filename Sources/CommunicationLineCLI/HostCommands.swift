@@ -4,6 +4,17 @@ import CommunicationLineWire
 import Foundation
 
 /// What `agent check` found: the lines to print and whether every checked file is the same.
+/// What `setup undo` says; `kept` when it left something it was to take back.
+public struct UndoOutput: Equatable, Sendable {
+  public let lines: [String]
+  public let kept: Bool
+
+  public init(lines: [String], kept: Bool) {
+    self.lines = lines
+    self.kept = kept
+  }
+}
+
 public struct AgentCheckOutput: Equatable, Sendable {
   public let lines: [String]
   public let allSame: Bool
@@ -48,6 +59,12 @@ public protocol HostCommands {
   /// Adds the mail section to the instruction files of an applied plan after one question on the
   /// terminal of the person. With `printOnly` it writes nothing and returns the text to paste.
   func link(home: String?, planFile: String, printOnly: Bool, asJSON: Bool) throws -> [String]
+  /// Takes back what the run of one plan made, after one question. With neither file, the one
+  /// record there is. With `dryRun` it changes nothing.
+  func undo(
+    home: String?, planFile: String?, journalFile: String?, dryRun: Bool,
+    ownerToken: (String) throws -> String, asJSON: Bool
+  ) throws -> UndoOutput
   /// Gives the owner a new token without the old one, for a lost or never written token file. It
   /// stops the service while the database changes and starts it again.
   func recoverOwner(home: String?, asJSON: Bool) throws -> [String]
