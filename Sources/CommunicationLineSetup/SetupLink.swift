@@ -233,8 +233,6 @@ public struct SetupLink {
         throw refused
       } catch let refused as ApplyRefused {
         throw ApplyIncomplete(reason: "\(refused.reason); run it again to go on")
-      } catch let incomplete as ApplyIncomplete {
-        throw incomplete
       } catch let refusal as LinkTarget.Refusal {
         throw ApplyIncomplete(
           reason: "\(clean(refusal.path)): \(refusal.reason); run it again to go on")
