@@ -14,6 +14,8 @@ struct HookSetup {
   struct Added: Equatable {
     let event: String
     let made: [HookFile.Container]
+    /// The entry as it was put in: undo cuts these bytes, whatever a later version would write.
+    let entry: Data
   }
 
   let home: URL
@@ -67,7 +69,27 @@ struct HookSetup {
         why: "\(sharing.map(\.name).joined(separator: ", ")) would share the folder with it",
         wayOut: "give each agent a folder of its own, or ask for one hook")
     }
+    if client == .claudeCode, let off = projectSettingsOff(folder) {
+      return Problem(
+        code: "hooks_off", why: "hooks are turned off in \(off)", wayOut: "turn them on")
+    }
     return problem(ofFileFor: client)
+  }
+
+  private func projectSettingsOff(_ folder: String) -> String? {
+    for name in [".claude/settings.json", ".claude/settings.local.json"] {
+      let path = folder + "/" + name
+      guard files.kind(of: path) == .file else { continue }
+      do {
+        let data = try files.contents(of: path, limit: Self.limit)
+        if (JSONSpans.value(data) as? [String: Any])?["disableAllHooks"] as? Bool == true {
+          return path
+        }
+      } catch {
+        return path
+      }
+    }
+    return nil
   }
 
   /// The entries the client's file needs, or why it cannot take them.
@@ -93,6 +115,13 @@ struct HookSetup {
         wayOut: "turn them on, or ask for no hook")
     }
     let path = path(of: client)
+    do {
+      try LinkTarget(home: home, files: files).clientFile(path)
+    } catch let refusal as LinkTarget.Refusal {
+      return Problem(code: refusal.code.rawValue, why: refusal.reason, wayOut: refusal.wayOut)
+    } catch {
+      return Problem(code: "hook_file_unreadable", why: "it cannot be read", wayOut: "correct it")
+    }
     guard files.kind(of: path) != .absent else { return nil }
     let data: Data
     do {
@@ -114,7 +143,13 @@ struct HookSetup {
         code: "hook_file_unreadable", why: "it is not plain JSON this can add to",
         wayOut: "correct it, or ask for no hook")
     }
-    let document = JSONSpans.value(data) as? [String: Any] ?? [:]
+    guard let document = JSONSpans.value(data) as? [String: Any],
+      shaped(document, for: entries)
+    else {
+      return Problem(
+        code: "hook_file_unreadable", why: "its hooks are not where this can add one",
+        wayOut: "correct it, or ask for no hook")
+    }
     if document["disableAllHooks"] as? Bool == true {
       return Problem(
         code: "hooks_off", why: "hooks are turned off in it", wayOut: "turn them on")
@@ -124,6 +159,12 @@ struct HookSetup {
         code: "hook_present", why: "it already names mail-hook in an entry of its own",
         wayOut: "remove that entry")
       : nil
+  }
+
+  private func shaped(_ document: [String: Any], for entries: [HookEntries.Entry]) -> Bool {
+    guard let value = document["hooks"] else { return true }
+    guard let hooks = value as? [String: Any] else { return false }
+    return entries.allSatisfy { hooks[$0.event] == nil || hooks[$0.event] is [Any] }
   }
 
   /// Whether an entry that is not one of ours runs `mail-hook`.
@@ -150,7 +191,13 @@ struct HookSetup {
     guard files.kind(of: path) != .absent else { return false }
     do {
       let text = String(decoding: try files.contents(of: path, limit: Self.limit), as: UTF8.self)
-      return text.range(of: #"(?m)^\s*hooks\s*=\s*false\b"#, options: .regularExpression) != nil
+      // `hooks`, `features.hooks` and `features = { hooks = false }`, the names bare or quoted.
+      let name = #"["']?hooks["']?\s*=\s*false\b"#
+      let table = #"["']?features["']?"#
+      return [
+        #"(?m)^\s*"# + name, #"(?m)^\s*"# + table + #"\s*\.\s*"# + name,
+        #"(?m)^\s*"# + table + #"\s*=\s*\{[^}\n]*?"# + name,
+      ].contains { text.range(of: $0, options: .regularExpression) != nil }
     } catch {
       return true
     }
@@ -170,7 +217,9 @@ struct HookSetup {
     let entries = try HookEntries.of(client, home: home.path)
     if client == .copilot {
       let own = Self.own(entries)
-      return (own, current == own ? [] : entries.map { Added(event: $0.event, made: []) })
+      return (
+        own, current == own ? [] : entries.map { Added(event: $0.event, made: [], entry: $0.entry) }
+      )
     }
     var data = current ?? Data("{}\n".utf8)
     var added: [Added] = []
@@ -181,7 +230,7 @@ struct HookSetup {
       if list.contains(where: { ($0 as? NSObject) == wanted }) { continue }
       let change = try HookFile.adding(entry.entry, to: data, event: entry.event)
       data = change.data
-      added.append(Added(event: entry.event, made: change.made))
+      added.append(Added(event: entry.event, made: change.made, entry: entry.entry))
     }
     return (data, added)
   }

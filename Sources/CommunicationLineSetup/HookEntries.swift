@@ -104,7 +104,8 @@ public enum HookEntries {
       if let object = value as? [String: Any] { return object.values.contains(where: holds) }
       return (value as? [Any])?.contains(where: holds) ?? false
     }
-    let document = JSONSpans.value(data) as? [String: Any]
-    return document?["hooks"].map(holds) ?? false
+    // What cannot be read may run anything.
+    guard let document = JSONSpans.value(data) as? [String: Any] else { return true }
+    return document["hooks"].map(holds) ?? false
   }
 }

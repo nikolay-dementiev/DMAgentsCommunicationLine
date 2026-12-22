@@ -92,13 +92,14 @@ struct HookLink {
   }
 
   /// What is not there yet.
-  func work(_ bindings: [Binding]) throws -> Work {
+  func work(_ bindings: [Binding], planSHA256: String) throws -> Work {
     guard !bindings.isEmpty else { return Work() }
     let program = MailLayout(home: home).binFolder.appendingPathComponent("mail-hook").path
     guard files.kind(of: program) == .file else {
       throw ApplyRefused(code: "not_installed", reason: "\(clean(program)) is not there")
     }
     let bound = try WakeBindings.read(home: home, files: files).lines
+    let record = try LinkJournal.read(planSHA256: planSHA256, home: home, kind: "hook")
     var work = Work()
     for binding in bindings {
       let there = bound.first {
@@ -110,7 +111,10 @@ struct HookLink {
           reason: "\(clean(binding.folder)) is bound to \(clean(there.name)) already; "
             + "unbind it first")
       }
-      if there == nil { work.bindings.append(binding) }
+      // A binding the record only meant to make is work still: binding it again succeeds.
+      let unfinished =
+        record.intents[binding.key] != nil && !record.done.contains(binding.key)
+      if there == nil || unfinished { work.bindings.append(binding) }
     }
     for client in HookClient.allCases {
       let agents = bindings.filter { $0.client == client }.map(\.agent)
@@ -168,6 +172,7 @@ struct HookLink {
     }
     lines += [
       "", "A client session that is already open may keep the old hook until it is started again.",
+      "Not checked: settings pushed to this Mac by device management or by a server.",
     ]
     return lines
   }
@@ -182,9 +187,14 @@ struct HookLink {
           + "docs/agent-mail/hooks.md")
     }
     for client in HookClient.allCases where bindings.contains(where: { $0.client == client }) {
-      lines.append(setup.path(of: client))
-      lines += try shown(
-        client, events: try HookEntries.of(client, home: home.path).map(\.event))
+      do {
+        let events = try HookEntries.of(client, home: home.path).map(\.event)
+        lines.append(clean(setup.path(of: client)))
+        lines += try shown(client, events: events)
+      } catch HookEntries.Refusal.homeNotQuotable {
+        lines.append(
+          "\(client.rawValue): no entry is printed, the home cannot be put into a command line")
+      }
       lines.append("")
     }
     let program = MailLayout(home: home).binFolder.appendingPathComponent("mail-hook").path
@@ -196,7 +206,7 @@ struct HookLink {
   }
 
   /// One shell word.
-  private static func word(_ text: String) -> String {
+  static func word(_ text: String) -> String {
     "'" + text.replacingOccurrences(of: "'", with: "'\\''", options: .literal) + "'"
   }
 
@@ -219,7 +229,7 @@ struct HookLink {
     let url = LinkJournal.url(planSHA256, home: home, kind: "hook")
     guard FileManager.default.fileExists(atPath: url.path) else { return }
     let journal = try open(planSHA256)
-    try Temporaries.remove(journal.state, clean: clean)
+    try Temporaries.require(try Temporaries.remove(journal.state, clean: clean))
     for (path, intent) in journal.state.intents
     where !journal.state.done.contains(path) && !path.hasPrefix("binding:") {
       if try read(path).map(PlanSteps.hex) == intent.after { try journal.done(path) }
@@ -307,10 +317,12 @@ struct HookRecord: Equatable {
     else { return nil }
     var added: [HookSetup.Added] = []
     for item in list {
-      guard let event = item["event"] as? String, let made = item["made"] as? [String] else {
-        return nil
-      }
-      added.append(.init(event: event, made: made.compactMap(HookFile.Container.init)))
+      guard let event = item["event"] as? String, let made = item["made"] as? [String],
+        let entry = item["entry"] as? String
+      else { return nil }
+      added.append(
+        .init(event: event, made: made.compactMap(HookFile.Container.init), entry: Data(entry.utf8))
+      )
     }
     self.init(client: client, created: created, added: added)
   }
@@ -319,7 +331,12 @@ struct HookRecord: Equatable {
     try JSONSerialization.data(
       withJSONObject: [
         "client": client.rawValue, "created": created,
-        "added": added.map { ["event": $0.event, "made": $0.made.map(\.rawValue)] },
+        "added": added.map {
+          [
+            "event": $0.event, "made": $0.made.map(\.rawValue),
+            "entry": String(decoding: $0.entry, as: UTF8.self),
+          ] as [String: Any]
+        },
       ] as [String: Any], options: [.sortedKeys])
   }
 }

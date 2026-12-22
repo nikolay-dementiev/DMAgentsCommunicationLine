@@ -58,8 +58,8 @@ struct UndoExecution {
     let written = try LinkJournal.read(planSHA256: saved.sha256, home: undo.home, kind: "hook")
     let journal = try LinkJournal.open(
       planSHA256: saved.sha256, home: undo.home, kind: "hook-undo")
-    try Temporaries.remove(journal.state, clean: undo.clean)
-    try Temporaries.remove(written, clean: undo.clean)
+    kept += try Temporaries.remove(journal.state, clean: undo.clean)
+    kept += try Temporaries.remove(written, clean: undo.clean)
     for item in work.items {
       guard case .hook(let path, let added, _) = item, let intent = written.intents[path] else {
         continue
@@ -70,12 +70,10 @@ struct UndoExecution {
         continue
       }
       let current = try undo.files.contents(of: path, limit: LinkTarget.limit)
-      switch try HookRemoval.of(
-        current, record: added, intent: intent, home: undo.home.path)
-      {
-      case .nothing: try taken(item)
-      case .keep:
-        kept.append("\(undo.clean(path)) (the hook entry was changed; the hook may still run)")
+      let removal = HookRemoval.of(current, record: added, intent: intent)
+      // A file that still runs the hook is not written down as taken back: it is named again.
+      switch removal.action {
+      case .nothing: if !removal.stillRuns { try taken(item) }
       case .delete:
         guard unlink(path) == 0 || errno == ENOENT else {
           throw ApplyIncomplete(reason: "\(undo.clean(path)) cannot be deleted")
@@ -90,7 +88,7 @@ struct UndoExecution {
         do {
           try undo.writer.write(rest, to: path, over: current, temporary: temporary)
           try journal.done(path)
-          try taken(item)
+          if !removal.stillRuns { try taken(item) }
         } catch PersonFileWriter.Failure.changed {
           kept.append("\(undo.clean(path)) (it changed while it was written; the hook may run)")
         }
@@ -104,10 +102,10 @@ struct UndoExecution {
     }
     let journal = try LinkJournal.open(planSHA256: saved.sha256, home: undo.home, kind: "undo")
     // A run that was cut off may have left the old bytes beside a file.
-    try Temporaries.remove(journal.state, clean: undo.clean)
+    kept += try Temporaries.remove(journal.state, clean: undo.clean)
     // So may a cut `setup link`; its record is put away with the rest.
     let linked = try LinkJournal.read(planSHA256: saved.sha256, home: undo.home)
-    try Temporaries.remove(linked, clean: undo.clean)
+    kept += try Temporaries.remove(linked, clean: undo.clean)
     for intent in intents {
       let path = intent.path
       let current = try undo.files.contents(of: path, limit: LinkTarget.limit)

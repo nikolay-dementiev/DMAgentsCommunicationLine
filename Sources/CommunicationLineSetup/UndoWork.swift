@@ -120,9 +120,16 @@ struct UndoWork {
       // A run that did not finish the binding cannot say the line is its own.
       guard record.done.contains(key) else {
         if bound.contains(.init(client: parts[0], folder: parts[1], name: intent.agent)) {
+          let command =
+            [
+              MailLayout(home: undo.home).binFolder.appendingPathComponent("mail-hook").path,
+              "unbind", "--config", WakeBindings.url(home: undo.home).path, "--client", parts[0],
+              "--folder", parts[1],
+            ] + words
           kept.append(
             "the binding of \(undo.clean(intent.agent)) in \(undo.clean(parts[1])) (the run did "
-              + "not finish it; if it is not used: mail-hook unbind)")
+              + "not finish it; if it is not used: "
+              + undo.clean(command.map(HookLink.word).joined(separator: " ")) + ")")
         }
         continue
       }
@@ -157,13 +164,14 @@ struct UndoWork {
           "the hook in \(undo.clean(path)) (another binding of \(written.client.rawValue) uses it)")
         continue
       }
-      switch try HookRemoval.of(
+      let removal = HookRemoval.of(
         try undo.files.contents(of: path, limit: LinkTarget.limit), record: written,
-        intent: intent, home: undo.home.path)
-      {
-      case .nothing: gone.append(key)
-      case .keep:
-        kept.append("\(undo.clean(path)) (the hook entry was changed; the hook may still run)")
+        intent: intent)
+      if removal.stillRuns {
+        kept.append("\(undo.clean(path)) (it still runs mail-hook, or cannot be read)")
+      }
+      switch removal.action {
+      case .nothing: if !removal.stillRuns { gone.append(key) }
       case .delete: add(.hook(path: path, record: written, deletes: true), key)
       case .replace: add(.hook(path: path, record: written, deletes: false), key)
       }

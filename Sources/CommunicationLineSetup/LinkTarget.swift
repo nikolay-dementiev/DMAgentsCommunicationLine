@@ -23,6 +23,8 @@ public protocol AccessProbe: Sendable {
   /// write without the sticky bit: there they can replace what is inside. Nil when none, or when
   /// it cannot be asked.
   func untrustedFolder(above path: String) -> String?
+  /// Whether the file or folder at `path` can be written by the caller and is not locked.
+  func canWrite(_ path: String) -> Bool
 }
 
 public struct DiskAccessProbe: AccessProbe {
@@ -35,6 +37,12 @@ public struct DiskAccessProbe: AccessProbe {
       isOwn: info.st_uid == getuid(),
       isWritableByOthers: info.st_mode & (S_IWGRP | S_IWOTH) != 0, size: Int(info.st_size),
       names: Int(info.st_nlink))
+  }
+
+  public func canWrite(_ path: String) -> Bool {
+    var info = stat()
+    guard lstat(path, &info) == 0, Darwin.access(path, W_OK) == 0 else { return false }
+    return info.st_flags & UInt32(UF_IMMUTABLE | UF_APPEND | SF_IMMUTABLE | SF_APPEND) == 0
   }
 
   /// The group of administrators owns the folders of the system and the home of an admin account.
@@ -72,6 +80,7 @@ public struct LinkTarget {
       case lineEndings = "target_line_endings"
       case tracked = "target_tracked"
       case folderWritable = "target_folder_writable"
+      case locked = "target_locked"
       case notIgnored = "target_not_ignored"
     }
 
@@ -99,6 +108,7 @@ public struct LinkTarget {
       case .folderWritable:
         "a folder on the way to it belongs to another account or can be written by others"
       case .tracked: "git tracks it, or cannot say: the added lines would be published"
+      case .locked: "it, or its folder, is locked or cannot be written"
       case .notIgnored: "git does not ignore it: the next add would publish the added lines"
       }
     }
@@ -167,12 +177,37 @@ public struct LinkTarget {
     return data
   }
 
-  private func contents(of path: String) throws -> Data {
+  /// The checks of a client's settings file: those of an instruction file without git, and that
+  /// it can be written. The folders may be missing; they are made under what is there.
+  func clientFile(_ path: String) throws {
+    var folder = (path as NSString).deletingLastPathComponent
+    guard !between(folder).contains(where: { files.kind(of: $0) == .link }) else {
+      throw Refusal(.linked, path)
+    }
+    while files.kind(of: folder) == .absent, folder != "/" {
+      folder = (folder as NSString).deletingLastPathComponent
+    }
+    guard files.kind(of: folder) == .folder else { throw Refusal(.notAFile, path) }
+    guard access.untrustedFolder(above: folder + "/file") == nil else {
+      throw Refusal(.folderWritable, path)
+    }
+    guard access.canWrite(folder) else { throw Refusal(.locked, path) }
+    switch files.kind(of: path) {
+    case .absent: return
+    case .file: _ = try contents(of: path, asText: false)
+    case .link: throw Refusal(.linked, path)
+    default: throw Refusal(.notAFile, path)
+    }
+    guard access.canWrite(path) else { throw Refusal(.locked, path) }
+  }
+
+  private func contents(of path: String, asText: Bool = true) throws -> Data {
     guard let found = access.access(of: path), found.isOwn else { throw Refusal(.notYours, path) }
     guard !found.isWritableByOthers else { throw Refusal(.writable, path) }
     guard found.names == 1 else { throw Refusal(.linked, path) }
     guard found.size <= Self.limit else { throw Refusal(.tooLarge, path) }
     let data = try files.contents(of: path, limit: Self.limit)
+    guard asText else { return data }
     guard String(data: data, encoding: .utf8) != nil else { throw Refusal(.notText, path) }
     guard MailBlock.addition(of: "", to: data) != nil else { throw Refusal(.lineEndings, path) }
     return data

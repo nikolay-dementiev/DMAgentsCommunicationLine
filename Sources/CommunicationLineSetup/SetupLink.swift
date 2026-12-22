@@ -79,7 +79,7 @@ public struct SetupLink {
     let pending = first.filter { $0.state == .absent }
     try finishEarlierRun(first, planSHA256: saved.sha256)
     try hook?.finishEarlierRun(planSHA256: saved.sha256)
-    let hooked = try hook?.work(bindings) ?? HookLink.Work()
+    let hooked = try hook?.work(bindings, planSHA256: saved.sha256) ?? HookLink.Work()
     guard !pending.isEmpty || !hooked.isEmpty else { return .alreadyLinked }
     guard prompt.isInteractive else {
       throw ApplyRefused(code: "no_terminal", reason: "run it yourself in a terminal")
@@ -105,7 +105,7 @@ public struct SetupLink {
         reason: "changed while you read the question: \(moved.map(clean).joined(separator: ", ")); "
           + "run it again")
     }
-    guard try hook?.work(bindings) ?? HookLink.Work() == hooked else {
+    guard try hook?.work(bindings, planSHA256: saved.sha256) ?? HookLink.Work() == hooked else {
       throw ApplyRefused(
         code: "target_changed",
         reason: "a client file or a binding changed while you read the question; run it again")
@@ -232,7 +232,8 @@ public struct SetupLink {
       guard journal.state.intents[path] != nil, !journal.state.done.contains(path) else {
         continue
       }
-      try Temporaries.remove(of: path, state: journal.state, clean: clean)
+      try Temporaries.require(
+        try Temporaries.remove(of: path, state: journal.state, clean: clean))
       if reading.state == .present { try journal.done(path) }
     }
   }
@@ -307,7 +308,8 @@ public struct SetupLink {
       throw ApplyRefused(code: "target_line_endings", reason: "\(clean(link.path)) mixes line ends")
     }
     let temporary = ".commline-link-\(UUID().uuidString.prefix(8)).tmp"
-    try Temporaries.remove(of: link.path, state: journal.state, clean: clean)
+    try Temporaries.require(
+      try Temporaries.remove(of: link.path, state: journal.state, clean: clean))
     let new = (reading.data ?? Data()) + added
     try journal.intend(
       .init(

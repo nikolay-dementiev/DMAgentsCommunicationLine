@@ -28,11 +28,18 @@ public final class LinkJournal {
     }
   }
 
+  /// A file beside a file of the person, named by an intent, and what it may hold that is ours.
+  public struct Left: Equatable, Sendable {
+    public let name: String
+    public let before: String
+    public let after: String
+  }
+
   public struct State: Equatable, Sendable {
     /// The last intent of each file.
     public var intents: [String: Intent] = [:]
     /// Every temporary name an intent used, in order, for the files that have no `done` line.
-    public var temporaries: [String: [String]] = [:]
+    public var temporaries: [String: [Left]] = [:]
     public var done: Set<String> = []
 
     public init() {}
@@ -154,7 +161,8 @@ public final class LinkJournal {
       state.intents[path] = Intent(
         path: path, agent: agent, added: added, before: before, after: after,
         temporary: temporary)
-      state.temporaries[path, default: []].append(temporary)
+      state.temporaries[path, default: []].append(
+        .init(name: temporary, before: before, after: after))
       state.done.remove(path)
     case "done":
       guard let path = entry["path"] as? String, state.intents[path] != nil else { throw damaged }
