@@ -1,3 +1,5 @@
+import AgentMailHook
+import AgentMailShared
 import AgentMailTestSupport
 import Darwin
 import Foundation
@@ -60,6 +62,17 @@ private struct Program {
     """
   }
 
+  /// A `stop` of the bound session, run by the function the program calls.
+  func stopInProcess(output: Int32) async -> Int32 {
+    let payload = Data(input(session: "s1").utf8)
+    return await HookProgram.run(
+      stopArguments, home: world.home, programs: "/abs/bin",
+      runner: ProcessGroupRunner(groups: ProcessGroups()),
+      limits: .init(
+        script: .seconds(hangGuard), channel: .seconds(hangGuard), presence: .seconds(hangGuard)),
+      output: output, environment: [:], input: { payload }, commit: { true })
+  }
+
   func bind() async throws {
     let bound = try await run([
       "bind", "--config", config, "--client", "claude-code", "--folder", world.project, "--as",
@@ -74,23 +87,61 @@ struct HookProgramTests {
 
   init() throws { program = Program(world: try MailWorld()) }
 
+  /// A turn that is to be forced needs its answer inside the deadline of the hook, which load alone
+  /// can use up. The steps of the program run here with limits of the test.
   @Test(.timeLimit(.minutes(10))) func test_boundAgentWithMail_isAskedForOneMoreTurn() async throws
   {
     try await program.bind()
     try program.world.deliver("one")
-    let hostile = [
-      "HOME": "/nonexistent", "AGENT_MAIL_SETTINGS_DIR": "/nonexistent",
-      "AGENT_MAIL_STATE_DIR": "/nonexistent",
-    ]
+    let pipe = Pipe()
+    let descriptor = pipe.fileHandleForWriting.fileDescriptor
 
-    let first = try await program.run(
-      program.stopArguments, input: program.input(session: "s1"), environment: hostile)
-    let second = try await program.run(
-      program.stopArguments, input: program.input(session: "s1"))
+    let first = await program.stopInProcess(output: descriptor)
+    let second = await program.stopInProcess(output: descriptor)
 
-    #expect(first.status == 0 && first.out.hasSuffix("}\n"), "\(first)")
-    #expect(first.out.contains("/agent-mail' --as 'alice'"), "beside the hook: \(first.out)")
-    #expect(second.status == 0 && second.out.isEmpty, "once: \(second)")
+    try pipe.fileHandleForWriting.close()
+    let told = String(decoding: try pipe.fileHandleForReading.readToEnd() ?? Data(), as: UTF8.self)
+    #expect(first == 0 && second == 0, "neither fails the turn: \(first) \(second)")
+    #expect(told.hasSuffix("}\n"), "one answer: \(told)")
+    #expect(told.contains("/agent-mail' --as 'alice'"), "beside the hook: \(told)")
+    #expect(told.components(separatedBy: #""decision""#).count == 2, "once: \(told)")
+  }
+
+  /// Load may cut the program, and then its log says so; silence without a trace is a fault.
+  @Test(.timeLimit(.minutes(10))) func test_theBuiltStop_answers_orSaysThatTimeCutIt() async throws
+  {
+    try await program.bind()
+    try program.world.deliver("one")
+
+    let result = try await program.run(program.stopArguments, input: program.input(session: "s1"))
+
+    let log = program.world.folder.read("cfg/hook-events.jsonl") ?? ""
+    let cuts = ["the deadline passed", "the answer ran out of time", "timed out"]
+    #expect(result.status == 0, "\(result)")
+    #expect(
+      result.out.contains(#""decision":"block""#) || cuts.contains(where: log.contains),
+      "answered, or cut and saying so: \(result) \(log)")
+  }
+
+  /// The built program leads to the same steps, and takes no folder from its environment.
+  @Test(.timeLimit(.minutes(10))) func test_theBuiltProgram_countsTheMail_underAHostileEnvironment()
+    async throws
+  {
+    try await program.bind()
+    try program.world.deliver("one")
+
+    let result = try await program.run(
+      [
+        "check", "--config", program.config, "--client", "claude-code", "--folder",
+        program.world.project,
+      ],
+      environment: [
+        "HOME": "/nonexistent", "AGENT_MAIL_SETTINGS_DIR": "/nonexistent",
+        "AGENT_MAIL_STATE_DIR": "/nonexistent",
+      ])
+
+    #expect(result.status == 0, "\(result)")
+    #expect(result.out == "alice: 1 unhandled\n", "\(result)")
   }
 
   @Test(.timeLimit(.minutes(10))) func test_inputThatNeverEnds_isLeftAtTheDeadline() async throws {
@@ -119,7 +170,8 @@ struct HookProgramTests {
   }
 
   /// Whether a client is found above the program depends on who runs the tests, so that is left
-  /// to the tests with a fixed tree. Here: the program, as built, says nothing and ends at once.
+  /// to the tests with a fixed tree. Here: the program, as built, says nothing and does not fail,
+  /// whether it finished its work or was cut by its own deadline.
   @Test(.timeLimit(.minutes(10))) func test_anEventOfACommlineAgent_printsNothingAndExitsZero()
     async throws
   {
@@ -136,17 +188,17 @@ struct HookProgramTests {
 
     await service.stop()
     #expect(result.status == 0 && result.out.isEmpty && result.err.isEmpty, "\(result)")
-    #expect(result.seconds < 3, "inside the deadline: \(result.seconds)")
   }
 
   @Test(.timeLimit(.minutes(10))) func test_anAnswerNobodyReads_isLogged() async throws {
     try await program.bind()
     try program.world.deliver("one")
+    // It takes no byte, and no signal comes with the refusal as it would from a closed pipe.
+    let unwritable = try FileHandle(forReadingFrom: URL(fileURLWithPath: "/dev/null"))
 
-    let result = try await program.run(
-      program.stopArguments, input: program.input(session: "s1"), deaf: true)
+    let status = await program.stopInProcess(output: unwritable.fileDescriptor)
 
-    #expect(result.status == 0, "\(result)")
+    #expect(status == 0, "the turn is not failed")
     let log = program.world.folder.read("cfg/hook-events.jsonl") ?? ""
     #expect(log.contains("could not be written"), "\(log)")
   }

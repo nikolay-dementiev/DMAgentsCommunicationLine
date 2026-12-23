@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Writes one upgrade fixture: a whole store made by the code of one revision.
 
-Usage: make-upgrade-store.py <bin-dir> <out-dir> [--mail-id]
+Usage: make-upgrade-store.py <bin-dir> <out-dir> [--mail-id] [--grant]
 
 <bin-dir> holds the `commline` and `commline-service` built from the revision the fixture is for
 (build them from a clean export of that revision, for example `git archive <rev> | tar -x -C <dir>`
 followed by `swift build --product commline --product commline-service`). <out-dir> must not exist.
-`--mail-id` is for a revision whose `send` takes `--mail-id` (schema 9 and later).
+`--mail-id` is for a revision whose `send` takes `--mail-id` (schema 9 and later). `--grant` adds one
+read grant, for a revision that has `grant add` (schema 10 and later).
 
 The script starts a throw-away service, runs a fixed scenario through real `commline` commands,
 stops the service, folds the write-ahead log into the database and writes:
@@ -30,6 +31,7 @@ import time
 
 BIN, OUT = sys.argv[1], sys.argv[2]
 WITH_MAIL_ID = "--mail-id" in sys.argv[3:]
+WITH_GRANT = "--grant" in sys.argv[3:]
 if os.path.exists(OUT):
     raise SystemExit(f"{OUT} exists")
 
@@ -71,6 +73,9 @@ try:
         principals[name] = principal
     run(["rule", "add", "fam", "other"], token="owner")
     run(["setting", "set", "messaging.wait", "30", "--scope", "global"], token="owner")
+    if WITH_GRANT:
+        run(["grant", "add", "--reader-principal", principals["lead"], "--target-family", "other"],
+            token="owner")
     observer = run(["observer", "issue", "--token-out", f"{TOKENS}/observer.token"], token="owner",
                    check=False).returncode == 0
 
@@ -108,6 +113,7 @@ for leftover in ("commline.sock", "commline.lock", "commline.sqlite-wal", "comml
 
 manifest = {
     "schema_version": version,
+    "grants": 1 if WITH_GRANT else 0,
     "principals": principals,
     "observer": observer,
     "messages": messages,

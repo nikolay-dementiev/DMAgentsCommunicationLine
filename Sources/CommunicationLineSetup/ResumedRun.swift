@@ -70,7 +70,10 @@ public struct ResumedRun: Sendable {
     }
     let kit = report.mailKit
     var commline = report.commline
-    if installedService, let before = CommlineFinding.State(rawValue: saved.commline) {
+    // A service that another home started meanwhile is not the work of this run.
+    if installedService, report.commline.state != .otherHome,
+      let before = CommlineFinding.State(rawValue: saved.commline)
+    {
       commline = CommlineFinding(
         state: before, binary: commline.binary, store: commline.store,
         ownerTokenPresent: commline.ownerTokenPresent)

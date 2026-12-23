@@ -52,7 +52,6 @@ struct HookLink {
   {
     let answers = try SetupAnswers.parse(saved.answers)
     let asking = answers.groups.flatMap(\.agents).filter(\.hook)
-    let layout = HostLayout(home: home)
     return try asking.compactMap { agent -> Binding? in
       if printing, HookSetup.client(agent.client) == nil { return nil }
       if !printing, let problem = setup.problem(of: agent, among: asking) {
@@ -70,14 +69,14 @@ struct HookLink {
       let folder = RealFolder.path(agent.folder)
       let words: [String]
       if let id = principals[agent.name] {
-        words = [
-          "--name", agent.name, "--store", layout.storeFolder.path, "--token-file",
-          layout.storeFolder.appendingPathComponent("agents/\(id).token").path, "--commline",
-          layout.clientBinary.path,
-          // Without it `mail-hook` takes the home of the account, not the one that is set up.
-          "--state-dir",
-          home.appendingPathComponent(".local/state/agent-mail/hook-commline/\(agent.name)").path,
-        ]
+        let reach = Self.commlineReach(of: agent.name, principal: id, home: home)
+        words =
+          ["--name", agent.name]
+          + [
+            ("--store", "store"), ("--token-file", "token_file"), ("--commline", "binary"),
+            // Without it `mail-hook` takes the home of the account, not the one that is set up.
+            ("--state-dir", "state_dir"),
+          ].flatMap { option, key in [option, reach[key] ?? ""] }
       } else if let added = saved.steps.first(where: {
         $0.arguments.starts(with: ["add-agent", agent.name])
       }) {
@@ -92,6 +91,18 @@ struct HookLink {
       }
       return Binding(agent: agent.name, client: client, folder: folder, words: words)
     }
+  }
+
+  /// What the line of a commline agent has to name, by the names of `wake.json`.
+  static func commlineReach(of name: String, principal: String, home: URL) -> [String: String] {
+    let layout = HostLayout(home: home)
+    return [
+      "store": layout.storeFolder.path,
+      "token_file": layout.storeFolder.appendingPathComponent("agents/\(principal).token").path,
+      "binary": layout.clientBinary.path,
+      "state_dir": home.appendingPathComponent(".local/state/agent-mail/hook-commline/\(name)")
+        .path,
+    ]
   }
 
   /// What is not there yet.

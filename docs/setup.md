@@ -47,7 +47,7 @@ made, 1 when it was not, 2 for a usage error.
 |---|---|
 | `version` | `1` |
 | `platform` | `os`, and `supported` (macOS 26 or later) |
-| `commline` | `state`: `running`, `stopped`, `absent` or `unknown`; `binary`, `store`, `owner_token_present` |
+| `commline` | `state`: `running`, `stopped`, `absent`, `other_home` or `unknown`; `binary`, `store`, `owner_token_present` |
 | `mail_kit` | `state`: `present`, `absent` or `unknown`; `master`: `readable`, `absent`, `invalid`, `unknown_version` or `unknown`; `agents`: `name`, `family`, `mode`, `mailbox` |
 | `clients` | per client: `id`, `state` (`found`, `not_found`, `unknown`) and `files` |
 | `shared_files` | the `AGENTS.md` files of the named folders, which several clients read |
@@ -57,7 +57,7 @@ made, 1 when it was not, 2 for a usage error.
 | `unknown` | `path` and `why` |
 | `truncated` | `true` when the walk stopped at its limit |
 
-`channel` is what a new agent should get: `file` where commline cannot run, `keep` where agents are
+`channel` is what a new agent should get: `file` where commline cannot run (also `other_home`: the account already runs the commline of another home), `keep` where agents are
 already set up, `unknown` where something could not be read, and `commline` otherwise.
 
 ## Setup plan
@@ -120,10 +120,12 @@ Exit status 13, code `answers_refused`; `reason` is one of `answers_invalid`, `u
 ## Failed checks
 
 Exit status 14, code `plan_checks_failed`; every failed check is in `failures`: `platform_unsupported`,
-`commline_unreadable`, `master_unreadable`, `discovery_truncated`, `agent_exists`, `role_taken`, `state_dir_taken`,
+`commline_unreadable`, `commline_other_home`, `master_unreadable`, `discovery_truncated`, `agent_exists`, `role_taken`, `state_dir_taken`,
 `instruction_file_linked`, `instruction_file_shared` (two agents name one file), `mailbox_unsupported`, `mailbox_of_another_group`, `mailbox_named_twice`,
 `mailbox_folder_needed`, `command_file_exists`, `plan_file_exists`. Nothing is written. With the `commline` channel,
 a store that is there while the service does not run is `commline_unreadable`: the rights it holds cannot be listed.
+One service runs for an account: where it is that of another home, the `commline` channel is refused with
+`commline_other_home` and the `file` channel goes on.
 
 ## Setup apply
 

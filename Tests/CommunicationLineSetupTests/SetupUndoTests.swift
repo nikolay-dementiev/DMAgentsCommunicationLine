@@ -282,6 +282,31 @@ struct SetupUndoTests {
     #expect(done.text(done.commandFile) == edited, "the edit of the person stays")
   }
 
+  @Test func test_aCommandFileOfAStepThatNeverEnded_isKeptAndNamed() throws {
+    let done = try Done()
+    // The run made the file and stopped before it wrote down that the step ended: there is no
+    // hash to compare with, and the person has added to the file since.
+    let folder = done.world.fixture.layout.supportFolder.appendingPathComponent("setup")
+    let name = try #require(done.records.first { $0.count == 70 }, "the record: \(done.records)")
+    let record = folder.appendingPathComponent(name)
+    let lines = try String(contentsOf: record, encoding: .utf8).split(separator: "\n")
+      .filter { !$0.contains(#""event":"end""#) && !$0.contains(#""made":"#) }
+    try done.world.fixture.write(lines.joined(separator: "\n") + "\n", to: record)
+    let edited = (done.text(done.commandFile) ?? "") + "my own line\n"
+    try done.world.fixture.write(edited, to: done.commandFile)
+
+    let outcome = try done.undo()
+
+    #expect(done.text(done.commandFile) == edited, "the file of the person stays")
+    guard case .undone(let kept) = outcome else {
+      Issue.record("undone with something kept, not \(outcome)")
+      return
+    }
+    #expect(
+      kept.contains { $0.contains("commline-writer.md") && $0.contains("delete it yourself") },
+      "and it is named with the way out: \(kept)")
+  }
+
   @Test func test_whatAStoppedRunLeft_isNamedByItsPrincipalOnTheScreen() throws {
     let done = try Done(loses: "principal.create")
 

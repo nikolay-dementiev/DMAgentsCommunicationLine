@@ -1,80 +1,56 @@
-# CommunicationLine 0.4.0 (in preparation)
+# CommunicationLine 0.4.0
 
-This page lists what the 0.4 line adds so far. It is not a release yet: `commline --version` prints the version of the
-last release.
+Version 0.4 lets your AI agent set mail up for you, with every decision left to you. `commline --version` and
+`commline-service --version` print `0.4.0`. This page is for a reader who has 0.3.0 or nothing.
 
 ## Read this first
 
-- **The store goes from schema 11 to 12** when the new service starts. There is no way back on the same store: an
-  older service refuses a newer schema. Make a copy with the SQLite backup command before you upgrade, and see
-  [the way back](install.md#going-back-to-the-previous-release).
+- **`commline install` moves the store from schema 11 to 12.** There is no way back to 0.3.0 on the same
+  store: a 0.3.0 service refuses a newer schema. Make a copy with the SQLite backup command before you upgrade, and
+  see [the way back](install.md#going-back-to-the-previous-release): everything after the copy is lost.
 - **`commline` and `commline-service` are upgraded together.** `commline install` does both.
+- **Notifications now come from `commline.app`.** Run `commline mail-wake enable` in a terminal once and allow them.
+  Until then `mail-wake` shows nothing, and `mail-wake status` says so.
 
 ## New
 
-- **[PROMPT.md](../PROMPT.md)** is what you give your AI agent to set mail up: one list of questions, then the
-  `setup` commands, with every question of theirs answered by you. [AGENTS.md](../AGENTS.md) is the guide for agents.
-- **`commline setup discover`** says what is already set up on a machine: the version of macOS, commline, the mail
-  kit, five clients' instruction files and mailbox files. It writes nothing. See [setup](setup.md).
-- **`commline setup plan`** turns the answers of a setup into a plan: the commands, the files they write, and every
-  new right to read or to send. It changes nothing but the plan file. New exit statuses 13 (`answers_refused`) and
-  14 (`plan_checks_failed`). See [setup](setup.md#setup-plan).
-- **`commline setup apply --plan <file>`** runs a plan in your terminal. It makes the plan again from its answers, shows
-  every step, right and file, asks once, and runs only that. The mail steps run through the new
-  `mail-settings apply`, which asks once more. A run that stopped goes on when the command is run again. A plan for
-  commline also installs the service, makes the agents, grants and send rules, and puts them into the mail settings. New exit statuses 15
-  (`apply_refused`) and 16 (`apply_incomplete`). See [setup](setup.md#setup-apply).
-- **`commline setup link --plan <file>`** adds one short mail section to the instruction file of each agent that names
-  one, after the plan was applied: it shows every line, asks once in your terminal and writes nothing else. `--print`
-  writes nothing and prints what to paste. See [setup](setup.md#setup-link).
-- **`commline setup doctor`** says whether mail reaches every agent `setup` made, and for each problem what to run. It
-  changes nothing; `--round-trip` sends one test message to each agent after one question. New exit status 18
-  (`problems_found`). See [setup](setup.md#setup-doctor).
-- **The hook** for an agent whose answers ask for it (`"hook": true`): `setup link` binds it and adds the entry to
-  Claude Code's, Codex's or Copilot CLI's file, `setup undo` takes both back. See [setup](setup.md#the-hook).
-- **`mail-hook unbind`** with the agent named removes only an equal binding, and the same `bind` again succeeds.
-- **`commline setup undo`** takes back what apply and link made of one plan: the added sections, the mail settings
-  entries, grants and rules, the agents (disabled, never deleted), their command files and an empty mailbox it made.
-  The programs stay; `commline uninstall` removes them. It shows one list and asks once. Exit status 17 (`undo_kept`) says that
-  it kept something and names it. See [setup](setup.md#setup-undo).
-- **`mail-settings init`, `add-agent` and `remove-agent`** make the settings file and put agents into it, so no
-  JSON is written by hand. `add-agent` looks before it writes; `remove-agent` does not remove an agent whose mail
-  waits, and leaves its files. See [the switch kit](agent-mail/kit.md#mail-settings-init).
-- **`commline events`** prints what changed in the mail an agent may read, one JSON line per event, with
-  `--follow` as it happens. See [events](events.md).
-- **Two settings** cap the runs that follow: `limits.followers.principal` (2) and `limits.followers.global` (16).
-  A request past a cap is refused with `too_many_followers`.
-- **A new error**, `position_unknown`, answers an `--after` position above any the store ever gave.
-- **An address book across families.** An agent of the master file may list `contacts`: agents of other families that
-  it may write to. `mail-settings contact add|remove <agent> <target>` edits the list, `agent-mail send --to` takes
-  `family/name` (a bare name still works when only one peer has it), and a peer is printed with its family. A
-  contact is one way and is reached through commline; the owner rule of the service stays family-wide. See
-  [the switch kit](agent-mail/kit.md#the-address-book-across-families).
-- **`health`, `whoami` and the principal list count a following run as listening**, like a parked `wait`.
+- **Give [PROMPT.md](../PROMPT.md) to your AI agent.** It asks you one list of questions and runs the `setup`
+  commands. Every command that changes something asks you in your own terminal. [AGENTS.md](../AGENTS.md) is the
+  guide for agents.
+- **[`commline setup`](setup.md)**: `discover` says what is there, `plan` writes down every step, right and file,
+  `apply` runs the plan after one question, `link` adds a short mail section to instruction files and, if you asked,
+  a hook, `doctor` says whether mail reaches every agent, `undo` takes back what the run made and keeps the mail.
+- **`mail-settings init`, `add-agent` and `remove-agent`** make the settings file, so no JSON is written by hand.
+  See [the switch kit](agent-mail/kit.md#mail-settings-init).
+- **[`commline events`](events.md)** prints what changed in the mail an agent may read, one JSON line per event.
+- **Contacts across families** let an agent write to a named agent of another family, one way. See
+  [the address book](agent-mail/kit.md#the-address-book-across-families).
+- **`mail-hook unbind`** can remove one exact binding.
 
 ## Changed
 
-- `send --body-file` and the body of `agent-mail send` keep a leading byte order mark in the body, byte for byte.
+- A click on a notification opens a window with who has mail. A notice that macOS does not show no longer counts
+  as told. Titles say how much waits; with hidden previews they carry counts only. See
+  [wake](agent-mail/wake.md#the-notification-program).
+- `send --body-file` and the body of `agent-mail send` keep a leading byte order mark.
+- `health`, `whoami` and the principal list count a running `events --follow` as listening.
 
-- **Notifications come from `commline.app`**, assembled and signed on your Mac by `commline install`, not from
-  Script Editor. Run `commline mail-wake enable` in a terminal once and allow them; until then `mail-wake` shows
-  nothing and `mail-wake status` says so. A click opens a window with who has mail. A notice that macOS does not
-  show no longer counts as told. See [wake](agent-mail/wake.md#the-notification-program).
-- The titles of notifications carry the news ("ann has 3 unhandled mails"); with hidden previews they carry counts
-  only. `mail-wake status` says what macOS allows.
+## Known limits
 
-## Measured
+- macOS 26 or newer. To build from source you need Swift 6.2 or newer.
+- The ready build of the release page is not signed through Apple's developer program and not notarised. See
+  [install](install.md#install-a-ready-build).
+- `commline.app` is signed on your Mac for your Mac only; it is not notarised by Apple.
+- `setup` adds hooks for Claude Code, Codex and Copilot CLI only. The hook entries follow each client's
+  documentation; [the hook page](agent-mail/hooks.md) says which are not checked by hand yet.
+- While `undo` keeps something, `doctor` calls the run partly undone, and running `undo` again keeps the same.
+- A turn that never ends with one of the events a client sends keeps its session shown as busy.
+- Only the first page of a `commline` inbox is counted by `mail-hook`.
+- A closed session with no hook is announced by `mail-wake` up to 30 minutes late.
+- At most two `events --follow` runs per agent, and 16 in all, by default.
+- The database keeps agents apart by their keys. It does not protect against a program of your own account that
+  reads the files, and mailbox files have no access control at all.
 
-On a store made of messages of 1 KB with two recipients each, half of them acknowledged by one of the two, read by
-`commline events --json` from the start to `caught_up`, with an optimised build of both programs:
+## Not in this release
 
-| Messages | Event lines | Time to `caught_up` | Memory of the service after the run |
-|---|---|---|---|
-| 10 000 | 15 001 | 2.8 s | 26 MB |
-| 100 000 | 150 001 | 27 s | 28 MB |
-
-Upgrading a store of schema 11 with 100 000 messages and 200 000 deliveries (189 MB) to schema 12: the service answers
-0.44 s after its start and the database file grows by 10 MB. Every message keeps its place before the acknowledgements
-of it, the messages stay in order, and the integrity check of the database passes.
-
-The history comes page by page, so the first line is there at once and the service does not grow with the history.
+Starting a closed session by itself: `mail-wake` tells you, and you open the session.

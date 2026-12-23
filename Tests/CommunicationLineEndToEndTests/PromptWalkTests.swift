@@ -138,6 +138,24 @@ struct PromptWalkTests {
     }
   }
 
+  /// A second home of an account that runs commline: the whole file-channel way still works.
+  @Test func test_besideACommlineOfAnotherHome_theFileChannelGoesAllTheWay() async throws {
+    let walk = try PromptWalk()
+    walk.installed.launchd.holdsAnotherHome()
+    let agents = [
+      agent("builder", "claude-code", try project(walk, "builder"), hook: true),
+      agent("reviewer", "codex", try project(walk, "reviewer"), hook: false),
+    ]
+    let answers =
+      #"{"version":1,"channel":"file","mailbox_folder":"\#(walk.home.path)/mail","#
+      + #""groups":[{"name":"demo","agents":["# + agents.joined(separator: ",") + "]}]}"
+
+    try await offPool {
+      try self.walk(walk, answers: answers, roundTrip: true, kept: "(it holds mail)") {}
+    }
+    #expect(walk.installed.launchd.calls.isEmpty, "launchd was told nothing")
+  }
+
   @Test func test_anExistingMailbox_isUsedAsItIs_andNoLineOfItChanges() async throws {
     let walk = try PromptWalk()
     let folder = try project(walk, "shop")

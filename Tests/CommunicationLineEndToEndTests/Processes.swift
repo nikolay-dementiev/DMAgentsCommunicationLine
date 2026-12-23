@@ -23,8 +23,27 @@ func builtExecutable(_ name: String) throws -> URL {
 /// dispatch pool is no place either: one test of the service target fills it on purpose, and the
 /// test targets run in one process.
 func offPool<Value: Sendable>(_ work: @escaping @Sendable () -> Value) async -> Value {
-  await withCheckedContinuation { continuation in
-    Thread.detachNewThread { continuation.resume(returning: work()) }
+  let once = SingleRun(work)
+  return await withCheckedContinuation { continuation in
+    Thread.detachNewThread {
+      // What `work` holds is let go before the caller goes on. It may be the last reference to a
+      // home with a running service, and the process may end right after.
+      guard let value = once.run() else { return }
+      continuation.resume(returning: value)
+    }
+  }
+}
+
+private final class SingleRun<Value>: @unchecked Sendable {
+  private var work: (@Sendable () -> Value)?
+
+  init(_ work: @escaping @Sendable () -> Value) { self.work = work }
+
+  /// Runs the work and drops it. Called once, by one thread.
+  func run() -> Value? {
+    let value = work?()
+    work = nil
+    return value
   }
 }
 

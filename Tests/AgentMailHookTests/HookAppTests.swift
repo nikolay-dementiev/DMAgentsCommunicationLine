@@ -423,3 +423,32 @@ struct HookBindTests {
     #expect(await harness.run(["--version"]).out == AgentMailVersion.current, "the release only")
   }
 }
+
+/// The tight limits belong to a hook event: a person who typed the command waits for it.
+struct HookPersonCommandTests {
+  private let world: MailWorld
+
+  init() throws {
+    world = try MailWorld()
+    // Longer than a hook event allows its settings script.
+    try world.script("sleep 1.5\ncat '\(world.folder.file("alice.json"))'")
+  }
+
+  private func run(_ command: String, _ extra: [String]) async -> (status: Int32, err: String) {
+    let app = HookApp(
+      home: world.home, programs: "/abs/bin", runner: ProcessGroupRunner(groups: ProcessGroups()))
+    let result = await app.run(
+      [command, "--config", world.folder.file("cfg/wake.json"), "--client", "claude-code"] + extra,
+      environment: [:], input: { Data() }, commit: { true })
+    return (result.status, result.complaints.joined(separator: "\n"))
+  }
+
+  @Test func test_bindAndCheck_waitForASettingsScriptThatAHookEventWouldGiveUpOn() async {
+    let bound = await run(
+      "bind", ["--folder", world.project, "--as", "alice", "--state-dir", world.stateDir])
+    #expect(bound.status == 0, "bind: \(bound.err)")
+
+    let checked = await run("check", ["--folder", world.project])
+    #expect(checked.status == 0, "check: \(checked.err)")
+  }
+}

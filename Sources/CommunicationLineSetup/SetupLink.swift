@@ -105,7 +105,11 @@ public struct SetupLink {
         reason: "changed while you read the question: \(moved.map(clean).joined(separator: ", ")); "
           + "run it again")
     }
-    guard try hook?.work(bindings, planSHA256: saved.sha256) ?? HookLink.Work() == hooked else {
+    // Where the hooks go is looked at again too: a folder can have become a link meanwhile.
+    let now = try hook.map { try $0.all(saved, principals: try principals(saved)) } ?? []
+    guard now == bindings,
+      try hook?.work(bindings, planSHA256: saved.sha256) ?? HookLink.Work() == hooked
+    else {
       throw ApplyRefused(
         code: "target_changed",
         reason: "a client file or a binding changed while you read the question; run it again")

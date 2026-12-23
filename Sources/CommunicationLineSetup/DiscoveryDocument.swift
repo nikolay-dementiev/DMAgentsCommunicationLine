@@ -25,6 +25,8 @@ extension DiscoveryReport {
     switch (commline.state, mailKit.master) {
     case (.unknown, _), (_, .unknown), (_, .invalid), (_, .unknownVersion):
       return advise(.unknown, "something here could not be read; see unknown")
+    case (.otherHome, _):
+      return advise(.file, "commline of this account runs in another home folder")
     case (.running, _), (.stopped, _):
       return advise(.commline, "commline is installed")
     case (.absent, _):

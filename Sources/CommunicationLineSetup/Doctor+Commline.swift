@@ -190,6 +190,13 @@ extension Doctor {
     return checks
   }
 
+  /// Neither revoked nor past its end: what the service lets a reader use.
+  private func isInForce(_ grant: [String: WireValue]) -> Bool {
+    guard grant["revoked"] != .bool(true) else { return false }
+    guard case .integer(let end)? = grant["expires_at_ms"] else { return true }
+    return Double(end) > now.timeIntervalSince1970 * 1000
+  }
+
   /// The grants and send rules its plan gave.
   private func rights(_ agent: DoctorRecords.Agent, store: Store?) -> DoctorCheck {
     let name = agent.name
@@ -214,7 +221,9 @@ extension Doctor {
           .dropLast())
       let target = family ?? principals[other] ?? ""
       let held = store.grants.contains {
-        $0["revoked"] != .bool(true) && Self.text($0["reader"]) == agent.principal
+        isInForce($0) && Self.text($0["reader_kind"]) == "principal"
+          && Self.text($0["reader"]) == agent.principal
+          && Self.text($0["target_kind"]) == (family == nil ? "principal" : "family")
           && Self.text($0["target"]) == target
       }
       if !held {

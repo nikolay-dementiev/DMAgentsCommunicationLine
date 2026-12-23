@@ -41,6 +41,19 @@ In this order:
    hold the install.
 10. Places the mail programs and their manifest.
 
+## Install a ready build
+
+A release may carry a ready build for macOS 26. It is not signed through Apple's developer program and not notarised:
+the release page says how to download it with `curl` or `gh`, and how to check it. Do not download it with a browser.
+
+```
+tar -xzf commline-<version>-macos.tar.gz
+./commline-<version>-macos/commline install
+```
+
+The same command upgrades an earlier installation. To set up with [PROMPT.md](../PROMPT.md) from a ready build, skip
+its build step and use the `commline` of the unpacked folder.
+
 ## The mail programs
 
 `agent-mail`, `mail-settings`, `mail-flip`, `mail-status`, `mail-retire`, `mail-hook` and `mail-wake` are placed
@@ -136,14 +149,14 @@ The mail manifest is JSON with `version`, `product_version`, `programs` (`name`,
 ## Upgrade
 
 Running `install` again is an upgrade. It replaces the programs, the bundles, the plist and the manifest,
-and starts the service again, which runs any pending migration. It keeps the database and `owner.token`,
+runs any pending migration (step 3) and starts the service again. It keeps the database and `owner.token`,
 so pending mail survives and no second owner credential is issued. If the service has an owner credential
 but `owner.token` is missing, the install stops with an error and does not replace the credential.
 
 ### Copy the store first
 
-A release that changes the schema cannot be undone on the same store: 0.3.0 moves it from schema 10 to 11, and
-the service of 0.2.0 refuses schema 11. The copy made before the install is the only way back. The store runs
+A release that changes the schema cannot be undone on the same store: 0.4.0 moves it from schema 11 to 12, and
+the service of 0.3.0 refuses schema 12. The copy made before the install is the only way back. The store runs
 with a write-ahead log, so `cp` of `commline.sqlite` alone loses the mail that is still only in the log. Use the
 SQLite backup command, which is part of macOS, while the service runs. The folder is private because the copy
 holds the mail:
@@ -157,7 +170,7 @@ mkdir -m 700 "$HOME/commline-backup" && \
 The block stops at the first command that fails. A folder `commline-backup` that is already there stops it on
 purpose, so that a second run never writes over a copy you made earlier: use another folder name.
 
-The last command prints `ok` and then the schema version of the store you copied (10 for 0.2.0).
+The last command prints `ok` and then the schema version of the store you copied (11 for 0.3.0).
 
 ### Going back to the previous release
 

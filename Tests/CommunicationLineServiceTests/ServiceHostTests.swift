@@ -128,8 +128,10 @@ private func leaveStaleSocket(at path: String) throws {
     #expect(throws: (any Error).self, "the connection is closed without an answer") {
       _ = try ask(host, WireRequest(token: nil, operation: "owner.credential"))
     }
+    let ownFolder = shortFolder()
+    defer { try? FileManager.default.removeItem(at: ownFolder) }
     let owner = try ServiceHost.start(
-      storeFolder: shortFolder(), peerReader: FixedPeerReader(userID: geteuid()))
+      storeFolder: ownFolder, peerReader: FixedPeerReader(userID: geteuid()))
     defer { owner.stop() }
     #expect(
       try ask(owner, WireRequest(token: nil, operation: "no.such.op")).failure?.code == .badRequest,

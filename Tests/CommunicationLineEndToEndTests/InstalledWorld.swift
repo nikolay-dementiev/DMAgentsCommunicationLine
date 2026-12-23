@@ -33,7 +33,9 @@ final class ProcessLaunchd: LaunchdControl, @unchecked Sendable {
     recorded.append("bootstrap")
     job = LoadedJob(plistPath: plist.path, programPath: program)
     guard startsService else { return }
-    child = try Child(URL(fileURLWithPath: program), Array(arguments.dropFirst()))
+    let started = try Child(URL(fileURLWithPath: program), Array(arguments.dropFirst()))
+    LeftServices.shared.add(started.process.processIdentifier, program: program)
+    child = started
   }
 
   func bootout(label: String, userID: UInt32) throws {
@@ -42,6 +44,13 @@ final class ProcessLaunchd: LaunchdControl, @unchecked Sendable {
       job = nil
     }
     stop()
+  }
+
+  /// The account already runs the commline of some other home.
+  func holdsAnotherHome() {
+    lock.withLock {
+      job = LoadedJob(plistPath: "/elsewhere/service.plist", programPath: "/elsewhere/service")
+    }
   }
 
   /// Ends the service this job started, if one runs.
@@ -53,7 +62,9 @@ final class ProcessLaunchd: LaunchdControl, @unchecked Sendable {
       return child
     }
     running?.terminate()
-    _ = running?.waitForExit()
+    if let running, running.waitForExit() != nil {
+      LeftServices.shared.remove(running.process.processIdentifier)
+    }
   }
 }
 
@@ -208,5 +219,37 @@ final class InstalledWorld: @unchecked Sendable {
       }
     }
     return found
+  }
+}
+
+/// The services this test process started and has not stopped. When the process ends with one still
+/// running, it is stopped, named, and the run fails: a test or a helper let go of its home too late.
+final class LeftServices: @unchecked Sendable {
+  static let shared = LeftServices()
+  private let lock = NSLock()
+  private var running: [pid_t: String] = [:]
+
+  private init() {
+    atexit { LeftServices.shared.endTheRun() }
+  }
+
+  func add(_ identifier: pid_t, program: String) { lock.withLock { running[identifier] = program } }
+
+  func remove(_ identifier: pid_t) { lock.withLock { running[identifier] = nil } }
+
+  private func endTheRun() {
+    let left = lock.withLock { running }
+    guard !left.isEmpty else { return }
+    for (identifier, program) in left {
+      kill(identifier, SIGKILL)
+      FileHandle.standardError.write(Data("LEFT RUNNING after the tests: \(program)\n".utf8))
+      // The test home the program sits in: `/tmp/<name>`.
+      let home = NSString.path(
+        withComponents: Array((program as NSString).pathComponents.prefix(3)))
+      do { try FileManager.default.removeItem(atPath: home) } catch {
+        FileHandle.standardError.write(Data("could not remove \(home): \(error)\n".utf8))
+      }
+    }
+    _exit(1)
   }
 }

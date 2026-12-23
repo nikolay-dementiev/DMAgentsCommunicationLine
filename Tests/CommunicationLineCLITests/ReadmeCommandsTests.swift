@@ -101,6 +101,6 @@ struct ReadmeCommandsTests {
     #expect(quick.contains("swift build -c release"), "Quick start builds the release")
     #expect(quick.contains(".build/release/commline install"), "and installs it")
     #expect(quick.contains("docs/install.md"), "and points at the install page")
-    #expect(quick.contains("docs/release-notes-0.3.md"), "and at the notes of this release")
+    #expect(quick.contains("docs/release-notes-0.4.md"), "and at the notes of this release")
   }
 }

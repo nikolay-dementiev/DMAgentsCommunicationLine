@@ -85,7 +85,10 @@ struct PromptWalk: @unchecked Sendable {
         guard program.hasSuffix("/mail-settings") else {
           let child = try Child(
             URL(fileURLWithPath: program), words, environment: ["HOME": home.path])
-          return child.waitForExit() ?? -1
+          let status = child.waitForExit() ?? -1
+          // A program that refuses says why on its own error output, which a shell would show.
+          if status != 0 { screen.text += child.standardError }
+          return status
         }
         // The one program that asks on a terminal, answered here with the built code.
         let result = awaited {

@@ -24,15 +24,13 @@ of the four is checked by hand yet, and the page says so. A file-only agent send
 
 ## What you do by hand, in order
 
-1. Write the settings file, `~/.config/agent-mail/agents_settings.json`. Every mail program needs it, and so does
-   `mail-wake`. [Getting started](../getting-started.md) has a complete one for each way, and
+The [setup commands](../setup.md) do steps 1 and 2 from a list of answers.
+
+1. Make the settings file, `~/.config/agent-mail/agents_settings.json`, with `mail-settings init` and `add-agent`
+   ([kit](kit.md#mail-settings-init)). Every mail program needs it, and so does `mail-wake`.
+   [Getting started](../getting-started.md) has a complete one for each way, and
    [the kit page](kit.md#the-master-file) lists every field.
 2. For an agent with the hook: bind its folder and add the entry to the client ([hooks](hooks.md)).
 3. For the notification: `commline mail-wake enable`, then `mail-wake status` ([wake](wake.md#start-and-stop)).
 
 What a notification shows on a locked screen is on [the trust page](../trust-model.md#what-stands-on-the-lock-screen).
-
-## Not in 0.3
-
-A command that makes the settings file, setup led by an agent and the event command of 0.4 are not part of this
-release.

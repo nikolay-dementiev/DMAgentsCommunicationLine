@@ -115,7 +115,7 @@ extension HookApp {
   private func counted(
     _ binding: WakeBinding, complaints: Complaints
   ) async throws -> MailCounter.Waiting {
-    switch await counter(complaints).count(binding) {
+    switch await patientCounter(complaints).count(binding) {
     case .skipped(let reason):
       throw Refused(description: "the agent does not answer: \(reason)")
     case .waiting(let waiting): return waiting
@@ -142,7 +142,7 @@ extension HookApp {
         executable: binary,
         arguments: ["--store", store, "--token-file", tokenFile, "--json", "whoami"],
         environment: ["HOME": home, "PATH": "/usr/bin:/bin", "LC_ALL": "C"]),
-      timeout: channelTimeout)
+      timeout: HookLimits.personTimeout)
     guard result.status == 0 else { throw Refused(description: "commline whoami failed") }
     let answer = try JSONSerialization.jsonObject(with: result.stdout) as? [String: Any]
     guard let found = answer?["name"] as? String, found == name else {

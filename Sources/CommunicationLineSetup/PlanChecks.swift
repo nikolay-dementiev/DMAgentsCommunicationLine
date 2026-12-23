@@ -26,12 +26,7 @@ struct PlanChecks {
     if discovery.truncated {
       fail(.discoveryTruncated, "projects", "too many files to look through; name fewer folders")
     }
-    // A stopped service cannot be asked what it grants, and starting it puts that in force.
-    if answers.channel == .commline, ![.running, .unknown].contains(discovery.commline.state),
-      files.kind(of: HostLayout(home: home).databaseURL.path) != .absent
-    {
-      fail(.commlineUnreadable, "commline", "its store is there; start it so its rights are seen")
-    }
+    if answers.channel == .commline { checkService(fail: fail) }
     for group in answers.groups {
       for agent in group.agents {
         check(agent, fail: fail)
@@ -55,6 +50,25 @@ struct PlanChecks {
   }
 
   private typealias Fail = (CheckFailure.Code, String, String) -> Void
+
+  /// What the service of this account means for agents that are to use commline.
+  private func checkService(fail: Fail) {
+    switch discovery.commline.state {
+    case .otherHome:
+      fail(
+        .commlineOtherHome, "commline",
+        "commline of this account runs in another home folder and only one can run; "
+          + "use the file channel, or set up that home")
+    // A stopped service cannot be asked what it grants, and starting it puts that in force.
+    case .stopped, .absent:
+      if files.kind(of: HostLayout(home: home).databaseURL.path) != .absent {
+        fail(.commlineUnreadable, "commline", "its store is there; start it so its rights are seen")
+      }
+    // Its rights can be asked, or the unknown state is refused already.
+    case .running, .unknown:
+      break
+    }
+  }
 
   private func check(_ agent: SetupAnswers.Agent, fail: Fail) {
     let others = discovery.mailKit.agents

@@ -461,6 +461,7 @@ prompt of such a session waits for it; an agent bound with `--name` needs no scr
 | the settings script | 0.8 s |
 | one mail channel | 1.2 s |
 | one presence report | 0.5 s |
+| the settings script and each channel for `bind` and `check`, which a person waits for | 10 s |
 | parents looked at for the client | 12 |
 | input, state | 1 MiB each |
 | ledger of handled mail | 4 MiB |

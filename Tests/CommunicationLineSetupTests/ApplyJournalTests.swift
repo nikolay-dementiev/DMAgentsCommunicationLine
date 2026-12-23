@@ -81,6 +81,36 @@ struct ApplyJournalTests {
     }
   }
 
+  @Test(arguments: ["apply", "link"])
+  func test_readingARecord_changesNeitherItsBytesNorItsMode(kind: String) throws {
+    let fixture = try SetupFixture()
+    let url: URL
+    if kind == "apply" {
+      let journal = try ApplyJournal.open(planSHA256: sha, home: fixture.home)
+      try journal.start("step-1", writes: [])
+      url = journal.url
+    } else {
+      let journal = try LinkJournal.open(planSHA256: sha, home: fixture.home)
+      try journal.intend(
+        .init(path: "/a", agent: "a", added: Data(), before: "absent", after: "h", temporary: "t"))
+      url = journal.url
+    }
+    let cut = try Data(contentsOf: url) + Data(#"{"v":1,"event":"do"#.utf8)
+    try cut.write(to: url)
+    try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: url.path)
+
+    if kind == "apply" {
+      let state = try ApplyJournal.read(planSHA256: sha, home: fixture.home)
+      #expect(state.started == ["step-1"], "the whole lines are read")
+    } else {
+      let state = try LinkJournal.read(planSHA256: sha, home: fixture.home)
+      #expect(state.intents.keys.sorted() == ["/a"], "the whole lines are read")
+    }
+
+    #expect(try Data(contentsOf: url) == cut, "\(kind): not a byte is written")
+    #expect(try mode(url) == 0o644, "\(kind): and the mode is left")
+  }
+
   @Test func test_aLinkInPlaceOfTheJournal_isNotFollowed() throws {
     let fixture = try SetupFixture()
     let url: URL

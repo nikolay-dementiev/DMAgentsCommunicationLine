@@ -39,6 +39,17 @@ final class FakeHook: HookRunner {
       let found = arguments.firstIndex(of: name).map { arguments[$0 + 1] } ?? ""
       return name == "--folder" ? resolved(found) : found
     }
+    // The fields of the line, as `mail-hook` writes them from its options.
+    func reached(_ name: String) -> [String: String] {
+      var fields = ["name": name]
+      for (option, key) in [
+        ("--store", "store"), ("--token-file", "token_file"), ("--commline", "binary"),
+        ("--state-dir", "state_dir"), ("--settings-dir", "settings_dir"),
+      ] where arguments.contains(option) {
+        fields[key] = value(option)
+      }
+      return fields
+    }
     var agents = entries
     let kind = arguments.contains("--as") ? "facade" : "commline"
     let name = value(arguments.contains("--as") ? "--as" : "--name")
@@ -51,7 +62,7 @@ final class FakeHook: HookRunner {
       guard bindStatus == 0 else { return bindStatus }
       if !agents.contains(where: same) {
         agents.append([
-          "client": value("--client"), "folder": value("--folder"), kind: ["name": name],
+          "client": value("--client"), "folder": value("--folder"), kind: reached(name),
         ])
       }
     } else {
@@ -119,6 +130,46 @@ struct Hooked {
 }
 
 struct HookLinkTests {
+  @Test func test_aClientFolderSwappedForALinkWhileTheQuestionStands_isRefused() throws {
+    let hooked = try Hooked()
+    let folder = hooked.settings.deletingLastPathComponent()
+    let elsewhere = hooked.world.fixture.home.appendingPathComponent("elsewhere")
+    try hooked.world.fixture.write(
+      Hooked.before, to: elsewhere.appendingPathComponent("settings.json"))
+    hooked.prompt.whileAsked = {
+      try? FileManager.default.removeItem(at: folder)
+      try? FileManager.default.createSymbolicLink(at: folder, withDestinationURL: elsewhere)
+    }
+
+    let refused = #expect(throws: ApplyRefused.self) { try hooked.link() }
+
+    #expect(refused?.code == "target_linked", "\(String(describing: refused))")
+    #expect(
+      try String(contentsOf: elsewhere.appendingPathComponent("settings.json"), encoding: .utf8)
+        == Hooked.before, "nothing is written where the link leads")
+    #expect(hooked.hook.entries.isEmpty, "and no folder is bound")
+  }
+
+  @Test func test_aParentOfAnAgentFolderSwappedForALinkWhileTheQuestionStands_isRefused() throws {
+    let hooked = try Hooked()
+    let home = hooked.world.fixture.home
+    let folder = home.appendingPathComponent("hooked")
+    let elsewhere = home.appendingPathComponent("never-shown")
+    for name in ["writer", "reader"] {
+      try FileManager.default.createDirectory(
+        at: elsewhere.appendingPathComponent(name), withIntermediateDirectories: true)
+    }
+    hooked.prompt.whileAsked = {
+      try? FileManager.default.removeItem(at: folder)
+      try? FileManager.default.createSymbolicLink(at: folder, withDestinationURL: elsewhere)
+    }
+
+    let refused = #expect(throws: ApplyRefused.self) { try hooked.link() }
+
+    #expect(refused?.code == "target_changed", "\(String(describing: refused))")
+    #expect(hooked.hook.entries.isEmpty, "and no folder is bound")
+  }
+
   @Test func test_link_bindsEachAgent_thenAddsOneHookToTheClientFile() throws {
     let hooked = try Hooked()
 
