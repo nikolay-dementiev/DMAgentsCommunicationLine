@@ -239,6 +239,10 @@ a `commline-*.md` command, a `CommunicationLine_*.bundle` under the program fold
 symbolic link. It keeps the store folder, with the database and all
 tokens, and prints its path.
 
+From a kept store folder it removes the files of the runner of starts: the named files of its `start` folder, and
+that folder when nothing else is in it. A link in place of the folder is left alone. The stop file
+`autostart.stop` stays with the store, so starts that were stopped are still stopped after the next install.
+
 `--delete-data` also removes the store folder, but only when no delivery is pending. It counts the pending
 mail before it changes anything and again after the service has stopped. If any mail is pending it refuses,
 prints the count and removes nothing. Acknowledge the mail first, or keep the data. If mail arrives while the service is stopping, the

@@ -253,6 +253,38 @@ Every window runs on the wall clock read at the start of the service plus the ti
 sleep included. Setting the wall clock, forward or back, gives no room back; a correction reaches the windows at
 the next start of the service.
 
+### The runner
+
+The runner is the part that decides when to ask for a start, in the library `CommunicationLineStart`. It asks a
+*starter* whether a session is quiet and to post the line into it. No program of commline runs it and no starter
+is written yet, so nobody is woken.
+
+It looks every 15 seconds. It asks for a start when the turn of the session has been over for 120 seconds and the
+oldest letter that counts has waited 60 seconds, the longest waiting agent first and never two at once. Around one
+start it looks at the stop file, asks the starter once more, calls `start.reserve`, writes the id of the start to
+its journal and flushes it to the disk, looks at the stop file again, posts, calls `start.report` and clears the
+journal. After an interruption a start named in the journal is reported `posted`, because the line may be there,
+and an open start without a word that the journal does not name is reported `not_posted`. A report that does not
+arrive is repeated before anything else is started.
+
+It says one state for each agent:
+
+| State | Meaning | Reasons |
+|---|---|---|
+| `ready` | The mail is being handled, or will be within minutes | |
+| `held` | The person is to be told | `no_activity` (posted, no turn after 60 seconds), `unresolved` (open for 30 minutes), `not_handled` (the start ended and its letters wait), `not_posted`, `late` (mail has waited five minutes), `limit` (a pair, agent or global limit, or the budget), and every reason of a refusal or of the starter |
+| `off` | No start will be made | `stopped`; an agent with nothing that counts is not listed |
+| `unknown` | The service or the starter does not answer | |
+
+A letter whose chain has used up `limits.starts.depth` or `limits.starts.root` counts for no start, so no state
+speaks of it.
+
+Its files are in the folder `start` of the store folder (mode 0700, files 0600): `lock` (one runner for a store),
+`journal`, `state.json` and `start.log`, which holds fixed words, agent ids and start ids only and is emptied when
+it passes 1 MiB. A file is replaced in one step and never written through a link; one that cannot be read counts as
+empty and the log says so. `state.json` carries the time it was written, and a reader takes one older than 60
+seconds as `unknown`.
+
 ## Retention and cleanup
 
 Cleanup runs every `cleanup.interval` seconds and when the owner sends `health.cleanup`. In one transaction it

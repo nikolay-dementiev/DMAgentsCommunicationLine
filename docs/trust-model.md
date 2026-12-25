@@ -41,6 +41,9 @@ separation between agents of one account. This is the only mode of this release.
 - **The stop of all starts from your account.** The stop is a file in the store folder. `commline autostart
   resume` asks for the owner token, but any program that runs as you can delete the file, and then starts are
   admitted again.
+- **The files of the runner from your account.** Any program that runs as you can read, change or delete the
+  journal, the state and the log in the `start` folder of the store. A changed journal or state misleads the runner
+  and the reader of the state; it admits no start, which only the service does.
 - **What the limits of starts do not stop.** They stop mistakes and misled agents, not a hostile program of your
   account. Depth and roots bound an agent that reports its turns honestly: one that reports its turn over while it
   still works, or that ends its turn and is started again by its own background work, writes letters with a new

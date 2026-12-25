@@ -82,7 +82,7 @@ These act on the machine, not on the service, and need no `--store`, `--socket` 
 | Command | Options | What it does |
 |---|---|---|
 | `install` | `--home <folder>` (not empty), `--mail-only`, `--json` | Installs the service and the mail programs for the caller; with `--mail-only` the mail programs only. See [install](install.md) |
-| `uninstall` | `--home <folder>` (not empty), `--delete-data`, `--json` | Removes what the install wrote; keeps the store unless `--delete-data` and no mail is pending |
+| `uninstall` | `--home <folder>` (not empty), `--delete-data`, `--json` | Removes what the install wrote and the `start` folder of the store; keeps the rest of the store unless `--delete-data` and no mail is pending |
 | `mail-wake enable` | `--home <folder>` (not empty) | Starts the login item of `mail-wake` for the caller, now and at every login. `install` places the program and never starts it. See [wake](agent-mail/wake.md) |
 | `mail-wake disable` | `--home <folder>` (not empty) | Stops `mail-wake` and removes its login item; `uninstall` does this first and refuses to go on when it fails |
 | `autostart stop` | `--store <folder>` (default the installed one), `--token-file <path>` (default the owner token file of the store), `--home <folder>` (not empty) | Stops every start of an agent at once. Needs neither the service nor a token, works twice and stays after a reboot. It does not end a turn that has begun: that goes on in its session. Lists the open starts when a token can be read and the service answers, else says so and still succeeds |
