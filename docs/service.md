@@ -230,6 +230,10 @@ The starter alone knows whether the line was posted. Its first `posted` for an e
 outcome stays. Its first `not_posted` makes the outcome `not_posted`: the start costs nothing, charges no root
 and the letters it saw can count again. It still counts for the count and pair limits.
 
+The rule about an unknown id holds for one starter, which asks for one agent at a time and writes the id down
+before it posts. A starter that loses the answer to `start.reserve` learns the id only when new mail waits for the
+agent: until then `start.waiting` does not list it and `start.reserve` answers `nothing_waits`.
+
 A letter written while its sender has an open start takes its roots from that start and is one deeper than it.
 The letters that counted for a start give it their roots, charged, and their greatest depth. A letter that arrives
 while the start is open adds its roots and depth only when a live start rule of the recipient covers its sender
@@ -297,6 +301,10 @@ The bound for the owner. At most 16 connections are held unclassified. When a ne
 - Health scans every pending delivery older than the moment of the call to find the overdue ones, because the
   threshold can differ per principal. The scan is bounded by the pending quota of each principal.
 - The memory of the last cleanup is lost when the service restarts.
+- A start takes a late report of an earlier session, sent from the same process, for a replacement and ends.
+- A letter that arrives in an open start can bring a root that is used up. Letters written earlier in that start
+  then stop counting too.
+- A `not_posted` that arrives more than 8 days late can make mail seen by an older, deleted start count again.
 - After a restart the service believes the wall clock: a clock set wrong while it was stopped moves the windows
   of starts, and starts that lie in the future then still count.
 - `stop()` is bounded by the grace periods only while no request is stuck in the store; a request
