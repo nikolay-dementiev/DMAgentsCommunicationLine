@@ -68,7 +68,7 @@ extension HookedWorld {
     let host = SystemHostCommands(
       executableFolder: try builtExecutable("commline").deletingLastPathComponent(), userID: 501,
       defaultHome: home, launchd: installed.launchd, connect: connect, hasTerminal: { true },
-      askPerson: { _ in "y" }, runTool: { _, _ in 0 })
+      askPerson: { _ in "y" }, runTool: { _, _, _ in 0 })
     let status = CommandRunner(
       connect: connect, tokenReader: TokenReader(standardInput: { nil }),
       standardOutput: { output += $0 + "\n" }, standardError: { output += $0 + "\n" }, host: host

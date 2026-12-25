@@ -59,7 +59,7 @@ private struct SetupWorld {
       askPerson: {
         screen.text += $0
         return "y"
-      }, runTool: { _, _ in 0 })
+      }, runTool: { _, _, _ in 0 })
     let status = CommandRunner(
       connect: connect, tokenReader: TokenReader(standardInput: { nil }),
       standardOutput: { _ in }, standardError: { errors += $0 + "\n" }, host: host

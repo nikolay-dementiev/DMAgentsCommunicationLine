@@ -9,11 +9,20 @@ import Foundation
 public enum ForegroundProgram {
   private static let signalOffset: Int32 = 128
 
-  public static func run(_ path: String, _ arguments: [String]) throws -> Int32 {
+  /// `errors` takes the error output of the program; by default it is that of the caller.
+  public static func run(
+    _ path: String, _ arguments: [String], errors: Int32 = STDERR_FILENO
+  ) throws -> Int32 {
     var argv = ([path] + arguments).map { strdup($0) } + [nil]
     defer { argv.forEach { free($0) } }
     var child: pid_t = 0
-    let spawned = posix_spawn(&child, path, nil, nil, &argv, environ)
+    var actions: posix_spawn_file_actions_t?
+    posix_spawn_file_actions_init(&actions)
+    defer { posix_spawn_file_actions_destroy(&actions) }
+    if errors != STDERR_FILENO {
+      posix_spawn_file_actions_adddup2(&actions, errors, STDERR_FILENO)
+    }
+    let spawned = posix_spawn(&child, path, &actions, nil, &argv, environ)
     guard spawned == 0 else {
       throw ApplyIncomplete(reason: "\(path) cannot be run: \(String(cString: strerror(spawned)))")
     }
@@ -83,7 +92,7 @@ extension SystemHostCommands {
       installer: { _ = try installer.installMailPrograms() },
       serviceInstaller: { _ = try installer.install() },
       tool: MailLayout(home: layout.home).binFolder.appendingPathComponent("mail-settings").path,
-      run: runTool)
+      run: { [runTool] in try runTool($0, $1, STDERR_FILENO) })
     let ownerTokenPath = layout.ownerTokenURL.path
     // The token is read when it is needed and is kept nowhere.
     let outcome = try withoutActuallyEscaping(ownerToken) { ownerToken in

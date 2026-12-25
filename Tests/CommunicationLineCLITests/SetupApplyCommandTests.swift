@@ -12,9 +12,8 @@ final class Box<Value>: @unchecked Sendable {
 
 /// Stands for `mail-settings apply`: makes the files the plan copy lists for its steps. The two
 /// families share no code, so what the real tool writes is proven by its own tests.
-private func mailSettings(_ calls: Box<[[String]]>) -> @Sendable (String, [String]) throws -> Int32
-{
-  { path, arguments in
+private func mailSettings(_ calls: Box<[[String]]>) -> MailHook.Run {
+  { path, arguments, _ in
     calls.value.append([path] + arguments)
     let data = try Data(contentsOf: URL(fileURLWithPath: arguments[2]))
     guard sha256(data) == arguments[4] else { return 3 }

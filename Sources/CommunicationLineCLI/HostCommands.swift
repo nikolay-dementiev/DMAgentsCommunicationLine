@@ -118,7 +118,8 @@ public struct SystemHostCommands: HostCommands {
   private let hasTerminal: @Sendable () -> Bool
   private let environment: [String: String]
   let askPerson: @Sendable (String) -> String?
-  let runTool: @Sendable (String, [String]) throws -> Int32
+  let runTool: MailHook.Run
+  let sayError: @Sendable (Data) throws -> Void
   var interactive: Bool { hasTerminal() }
   var programs: URL { executableFolder }
   var user: UInt32 { userID }
@@ -136,10 +137,14 @@ public struct SystemHostCommands: HostCommands {
     hasTerminal: @escaping @Sendable () -> Bool = { false },
     environment: [String: String] = [:],
     askPerson: @escaping @Sendable (String) -> String? = { _ in nil },
-    runTool: @escaping @Sendable (String, [String]) throws -> Int32 = ForegroundProgram.run
+    runTool: @escaping MailHook.Run = { try ForegroundProgram.run($0, $1, errors: $2) },
+    sayError: @escaping @Sendable (Data) throws -> Void = {
+      try FileHandle.standardError.write(contentsOf: $0)
+    }
   ) {
     self.askPerson = askPerson
     self.runTool = runTool
+    self.sayError = sayError
     self.environment = environment
     self.executableFolder = executableFolder
     self.userID = userID
