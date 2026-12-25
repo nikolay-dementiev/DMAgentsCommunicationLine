@@ -6,7 +6,7 @@ import Testing
 /// nothing else.
 struct StarterAccessTests {
   private static let allowed: Set<String> = [
-    "whoami", "start.waiting", "start.reserve", "start.report",
+    "whoami", "start.waiting", "start.reserve", "start.report", "start.list",
   ]
 
   private struct World {
