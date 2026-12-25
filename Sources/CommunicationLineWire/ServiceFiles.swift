@@ -6,4 +6,9 @@ public enum ServiceFiles {
   public static let lockName = "commline.lock"
   /// While this file is there, no agent is started.
   public static let stopName = "autostart.stop"
+  /// The folder of the runner inside the store folder, and every file it writes there.
+  public static let startFolderName = "start"
+  public static let startFileNames = [
+    "lock", "journal", "journal.new", "state.json", "state.json.new", "start.log",
+  ]
 }

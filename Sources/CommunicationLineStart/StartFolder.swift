@@ -1,4 +1,5 @@
 import CommunicationLineDomain
+import CommunicationLineWire
 import Darwin
 import Foundation
 
@@ -29,7 +30,7 @@ public struct StartFileError: Error, Equatable, CustomStringConvertible {
 /// The files of the runner inside the store folder. Holding one of these is holding the lock: only
 /// one runner works on a store.
 public final class StartFolder: StartJournal, StartStateWriting, StartLogging {
-  public static let name = "start"
+  public static let name = ServiceFiles.startFolderName
   static let logLimit = 1 << 20
 
   private let folder: String

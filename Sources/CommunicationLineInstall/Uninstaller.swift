@@ -1,5 +1,6 @@
 import CommunicationLineApplication
 import CommunicationLineStore
+import CommunicationLineWire
 import Darwin
 import Foundation
 
@@ -149,7 +150,7 @@ public struct Uninstaller {
     var removed = mailRemoval?.removed ?? []
     removed += try remove(manifest)
     // The store goes before the manifest, so that a failure here can be retried.
-    if deleteData { try removeStore(manifest) }
+    if deleteData { try removeStore(manifest) } else { removed += try removeRunnerFiles(manifest) }
     removed += try removeManifest()
     // Best effort, as for the program folder: it stays when something else lives in it.
     if deleteData { rmdir(layout.supportFolder.path) }
@@ -333,6 +334,17 @@ public struct Uninstaller {
     if unlink(path) == 0 { return true }
     if errno == ENOENT { return false }
     throw UninstallError.filesystem("\(path): \(String(cString: strerror(errno)))")
+  }
+
+  /// The files of the runner say nothing without a program that reads them. Only its own names
+  /// are removed, and only from a real folder.
+  private func removeRunnerFiles(_ manifest: Manifest) throws -> [String] {
+    let folder = manifest.storeFolder + "/" + ServiceFiles.startFolderName
+    var status = stat()
+    guard lstat(folder, &status) == 0, status.st_mode & S_IFMT == S_IFDIR else { return [] }
+    for name in ServiceFiles.startFileNames { _ = try unlinkFile(folder + "/" + name) }
+    // Best effort: the folder stays when the user put something in it.
+    return rmdir(folder) == 0 ? [folder] : []
   }
 
   private func removeStore(_ manifest: Manifest) throws {
