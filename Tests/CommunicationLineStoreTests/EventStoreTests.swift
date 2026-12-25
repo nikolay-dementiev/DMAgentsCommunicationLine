@@ -24,7 +24,7 @@ import Testing
         INSERT INTO principals (id, family, role, display_name, enabled, created_at_ms)
         VALUES ('carol', 'alpha', NULL, 'carol', 1, 3);
         """)
-      messages = SQLiteMessageStore(store: store)
+      messages = SQLiteMessageStore(store: store, processes: TableProcesses())
       events = SQLiteEventStore(store: store)
     }
 

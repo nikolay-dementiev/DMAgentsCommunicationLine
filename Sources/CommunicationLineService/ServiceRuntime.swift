@@ -80,7 +80,8 @@ public final class ServiceRuntime {
     let listening = MergedListeningRegistry([waitQuota, followers])
     let storage = StorageService(store: SQLiteStorageStore(store: store), settings: settings)
     let messages = MessageService(
-      store: SignallingMessageStore(base: SQLiteMessageStore(store: store), changes: changes),
+      store: SignallingMessageStore(
+        base: SQLiteMessageStore(store: store, processes: processes), changes: changes),
       rights: SQLiteRightsStore(store: store),
       authenticator: identity, settings: settings, identifiers: UUIDIdentifierSource(),
       clock: clock, arrival: arrival,

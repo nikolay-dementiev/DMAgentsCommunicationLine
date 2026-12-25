@@ -6,13 +6,16 @@ import SQLite3
 /// Stores messages and their deliveries in the SQLite database.
 public final class SQLiteMessageStore: MessageStore {
   private let store: SQLiteStore
+  private let processes: any ProcessInspecting
   // The send transaction reads principals and rules on the same connection that writes the message,
   // so these two readers are built here from the one store rather than injected.
   private let identity: SQLiteIdentityStore
   private let rights: SQLiteRightsStore
 
-  public init(store: SQLiteStore) {
+  /// `processes` says whether the client of an open start still runs.
+  public init(store: SQLiteStore, processes: any ProcessInspecting) {
     self.store = store
+    self.processes = processes
     identity = SQLiteIdentityStore(store: store)
     rights = SQLiteRightsStore(store: store)
   }

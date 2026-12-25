@@ -18,7 +18,8 @@ import Testing
 
   @Test func test_readOnAnotherThread_waitsForAnOpenSendTransactionToCommit() async throws {
     let fixture = try MessagingFixture()
-    nonisolated(unsafe) let store = SQLiteMessageStore(store: fixture.identity.store)
+    nonisolated(unsafe) let store = SQLiteMessageStore(
+      store: fixture.identity.store, processes: TableProcesses())
     let inTransaction = DispatchSemaphore(value: 0)
     let proceed = DispatchSemaphore(value: 0)
     let sender = fixture.alpha.id

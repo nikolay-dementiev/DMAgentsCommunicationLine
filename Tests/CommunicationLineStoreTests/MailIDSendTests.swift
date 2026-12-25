@@ -126,7 +126,8 @@ import Testing
       nonisolated(unsafe) let stores = try (0..<callers).map { _ in
         SQLiteMessageStore(
           store: try SQLiteStore.open(
-            at: path, busyTimeoutMilliseconds: 10_000, migrations: SchemaMigrations.all))
+            at: path, busyTimeoutMilliseconds: 10_000, migrations: SchemaMigrations.all),
+          processes: TableProcesses())
       }
       let sender = fixture.alpha.id
       let recipient = fixture.alphaPeer.id
