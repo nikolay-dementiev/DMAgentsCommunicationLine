@@ -9,7 +9,7 @@ struct SilentServiceTests {
     var error: (any Error)?
   }
 
-  @Test func test_anExchangeWithADeadline_givesUpWhenNothingAnswers() throws {
+  @Test func test_anExchangeWithADeadline_givesUpWhenNothingAnswers() async throws {
     let path = "/tmp/cls-" + UUID().uuidString.prefix(8).lowercased()
     let listening = try UnixSocket.makeStreamSocket()
     defer {
@@ -31,7 +31,7 @@ struct SilentServiceTests {
       }
       done.signal()
     }
-    let returned = done.wait(timeout: .now() + 20) == .success
+    let returned = await offPool { done.wait(timeout: .now() + 20) == .success }
 
     #expect(returned, "the deadline ends the exchange")
     let unreachable =
