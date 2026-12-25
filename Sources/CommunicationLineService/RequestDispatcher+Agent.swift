@@ -100,6 +100,13 @@ extension RequestDispatcher {
     return WireMapping.waitingPage(page)
   }
 
+  func performReserve(token: CredentialToken, arguments: Arguments) throws -> WireValue {
+    let answer = try starts.reserve(
+      agent: PrincipalID(try arguments.string("agent")), kind: try arguments.string("kind"),
+      sessionID: try arguments.string("session_id"), starterToken: token)
+    return WireMapping.startAnswer(answer)
+  }
+
   /// The report as the request words it. It names no principal: the token does.
   private static func sessionReport(_ arguments: Arguments) throws -> SessionReport {
     guard arguments.values["principal"] == nil else {

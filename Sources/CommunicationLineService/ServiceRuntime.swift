@@ -56,7 +56,8 @@ public final class ServiceRuntime {
   public static func open(
     storeFolder: URL, clock: (any WallClock)? = nil,
     reporter: any FailureReporter = StandardErrorReporter(),
-    processes: any ProcessInspecting = SystemProcessInspector()
+    processes: any ProcessInspecting = SystemProcessInspector(),
+    elapsed: (any ElapsedTimeSource)? = nil
   ) throws -> ServiceRuntime {
     let catalog = try BundledSettingsCatalogSource.shipped.load()
     let busyTimeout = try integerDefault(of: "store.busy_timeout", in: catalog)
@@ -108,6 +109,11 @@ public final class ServiceRuntime {
       storage: storage,
       cleanup: cleanup, identity: identity, directory: directory, listening: listening,
       clock: clock, startedAt: clock.now())
+    let starts = StartAdmissionService(
+      ledger: SQLiteStartLedger(store: store), presence: SQLitePresenceStore(store: store),
+      principals: SQLiteIdentityStore(store: store), processes: processes, waits: waitQuota,
+      authenticator: identity, settings: settings,
+      clock: BoundedClock(wall: clock, elapsed: elapsed ?? ContinuousElapsedTime()))
     let dispatcher = RequestDispatcher(
       identity: identity, rights: rights, settings: settings, messages: messages,
       activity: activity, cleanup: cleanup, health: health, directory: directory,
@@ -124,7 +130,7 @@ public final class ServiceRuntime {
       startRules: StartRuleService(
         rules: SQLiteStartRuleStore(store: store), principals: SQLiteIdentityStore(store: store),
         authenticator: identity, settings: settings, clock: clock),
-      frameMaximum: frameMaximum, transactions: transactions, reporter: reporter)
+      starts: starts, frameMaximum: frameMaximum, transactions: transactions, reporter: reporter)
     return ServiceRuntime(
       dispatcher: dispatcher, frameMaximum: frameMaximum,
       cleanupInterval: try positiveSeconds("cleanup.interval", settings), cleanup: cleanup,

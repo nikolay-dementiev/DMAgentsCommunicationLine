@@ -21,6 +21,7 @@ enum Operation: String, CaseIterable {
   case startRuleRemove = "start_rule.remove"
   case startRuleList = "start_rule.list"
   case startWaiting = "start.waiting"
+  case startReserve = "start.reserve"
   case grantAdd = "grant.add"
   case grantRevoke = "grant.revoke"
   case grantList = "grant.list"
@@ -46,7 +47,7 @@ extension Operation {
     case .send, .inbox, .read, .acknowledge, .wait, .events, .presenceReport: return [.principal]
     case .settingGet, .settingList: return [.owner, .principal]
     case .health, .principalList: return [.owner, .observer]
-    case .startWaiting: return [.starter]
+    case .startWaiting, .startReserve: return [.starter]
     case .whoami: return [.owner, .observer, .starter, .principal]
     case .ownerCredential, .principalCreate, .principalDisable, .principalEnable,
       .credentialIssue, .observerIssue, .observerRevoke, .starterIssue, .starterRevoke, .grantAdd,
@@ -79,6 +80,7 @@ public struct RequestDispatcher: @unchecked Sendable {
   let presence: PresenceService
   let follow: EventFollowService
   let startRules: StartRuleService
+  let starts: StartAdmissionService
   /// The largest frame the service writes; an `events` answer is cut to fit it.
   let frameMaximum: Int
   private let transactions: any TransactionRunner
@@ -89,12 +91,14 @@ public struct RequestDispatcher: @unchecked Sendable {
     messages: MessageService, activity: ActivityService, cleanup: CleanupRunner,
     health: HealthService, directory: DirectoryService, caller: CallerService,
     presence: PresenceService, follow: EventFollowService, startRules: StartRuleService,
+    starts: StartAdmissionService,
     frameMaximum: Int,
     transactions: any TransactionRunner, reporter: any FailureReporter
   ) {
     self.frameMaximum = frameMaximum
     self.follow = follow
     self.startRules = startRules
+    self.starts = starts
     self.directory = directory
     self.caller = caller
     self.presence = presence
@@ -217,6 +221,8 @@ public struct RequestDispatcher: @unchecked Sendable {
       return WireMapping.caller(try caller.describe(token: try token(of: request)))
     case .startWaiting:
       return try performWaiting(token: try token(of: request), arguments: arguments)
+    case .startReserve:
+      return try performReserve(token: try token(of: request), arguments: arguments)
     case .activityList:
       return try performActivity(token: try token(of: request), arguments: arguments)
     case .health:
