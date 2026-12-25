@@ -206,20 +206,31 @@ import Testing
     #expect(try open(scratch).schemaVersion() == 14, "the real migration still applies after it")
   }
 
-  /// The store holds a rule and a pending letter that it covers; the letter has no depth.
-  @Test func test_mailStoredBeforeSchema14_startsNobody() throws {
-    let scratch = try copy(of: "schema-13")
-    let raw = try RawDatabase(path: scratch.storePath)
-    #expect(try raw.integer("SELECT count(*) FROM start_rules") == 1, "the fixture holds a rule")
-
+  /// Every pending letter of the fixture gets a rule that covers it, so that only its unknown depth
+  /// keeps it from counting; with a depth the same letters count.
+  @Test(arguments: ["schema-12", "schema-13"])
+  func test_mailStoredBeforeSchema14_startsNobody(name: String) throws {
+    let scratch = try copy(of: name)
     let store = try open(scratch)
+    let raw = try RawDatabase(path: scratch.storePath)
+    try raw.execute("DELETE FROM start_rules")
+    try raw.execute(
+      """
+      INSERT INTO start_rules (agent, source_kind, source, kind, created_at_ms, after_seq)
+      SELECT DISTINCT d.recipient, 'principal', m.sender, 'wake', 0, 0 FROM deliveries d
+      JOIN messages m ON m.seq = d.message_seq
+      WHERE d.state = 'pending' AND d.recipient <> m.sender
+      """)
+    let rules = SQLiteStartRuleStore(store: store)
+    let reach = StartReach(depth: 3, root: 6)
 
-    #expect(
-      try SQLiteStartRuleStore(store: store).waiting(
-        after: nil, limit: 10, within: StartReach(depth: 3, root: 6)
-      )
-      .isEmpty,
-      "old mail is never a reason")
+    let before = try rules.waiting(after: nil, limit: 10, within: reach)
+    try raw.execute("DROP TRIGGER messages_are_immutable")
+    try raw.execute("UPDATE messages SET depth = 0")
+    let withADepth = try rules.waiting(after: nil, limit: 10, within: reach)
+
+    #expect(before.isEmpty, "\(name): old mail is never a reason")
+    #expect(!withADepth.isEmpty, "\(name): the letters and the rules are there to count")
   }
 
   @Test(arguments: released)
