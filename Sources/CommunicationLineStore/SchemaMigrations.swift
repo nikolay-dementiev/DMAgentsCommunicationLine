@@ -573,6 +573,8 @@ public enum SchemaMigrations {
         start_id INTEGER NOT NULL,
         root INTEGER NOT NULL,
         charged INTEGER NOT NULL CHECK (charged IN (0, 1)),
+        -- The letter that brought the root into the start; 0 for the roots of its reasons.
+        brought_by INTEGER NOT NULL,
         PRIMARY KEY (start_id, root)
       ) WITHOUT ROWID
       """,
@@ -590,7 +592,7 @@ public enum SchemaMigrations {
         "activity_at_ms", "ended_at_ms", "outcome", "shown_through",
       ],
       "start_senders": ["start_id", "sender"],
-      "start_roots": ["start_id", "root", "charged"],
+      "start_roots": ["start_id", "root", "charged", "brought_by"],
       "messages": [
         "seq", "id", "sender", "subject", "body", "created_at_ms", "mail_id", "depth",
         "origin_start",

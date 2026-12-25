@@ -64,13 +64,13 @@ extension SQLiteMessageStore {
     if let origin {
       try store.database.execute(
         """
-        INSERT OR IGNORE INTO start_roots (start_id, root, charged)
-        SELECT ?1, root, 0 FROM start_roots WHERE start_id = ?2
+        INSERT OR IGNORE INTO start_roots (start_id, root, charged, brought_by)
+        SELECT ?1, root, 0, ?3 FROM start_roots WHERE start_id = ?2
         """,
-        [.integer(start.id), .integer(origin.id)])
+        [.integer(start.id), .integer(origin.id), .integer(sequence)])
     } else {
       try store.database.execute(
-        "INSERT OR IGNORE INTO start_roots (start_id, root, charged) VALUES (?1, ?2, 0)",
+        "INSERT OR IGNORE INTO start_roots (start_id, root, charged, brought_by) VALUES (?1, ?2, 0, ?2)",
         [.integer(start.id), .integer(sequence)])
     }
     try store.database.execute(

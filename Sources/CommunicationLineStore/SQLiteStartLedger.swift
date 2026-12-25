@@ -88,22 +88,24 @@ public final class SQLiteStartLedger: StartLedger {
   /// The pending letters of `?1` that may be a reason: `?2` is the greatest depth, `?3` the starts
   /// a root has. Mail at or under the greatest mark of the agent was seen by an earlier start. A
   /// root is used up when `?3` starts are charged to it; a letter written in a start has the roots
-  /// of that start.
+  /// that start had then, the ones brought by a letter before it.
   static let candidatesSQL = """
     WITH spent AS MATERIALIZED (
       SELECT root FROM start_roots WHERE charged = 1 GROUP BY root HAVING count(*) >= ?3),
     used_up AS MATERIALIZED (
-      SELECT DISTINCT start_id FROM start_roots WHERE root IN (SELECT root FROM spent))
+      SELECT start_id, min(brought_by) AS since FROM start_roots
+      WHERE root IN (SELECT root FROM spent) GROUP BY start_id)
     SELECT d.message_seq AS seq, m.sender AS sender
     FROM deliveries d
     CROSS JOIN messages m ON m.seq = d.message_seq
     CROSS JOIN principals s ON s.id = m.sender AND s.enabled = 1
     CROSS JOIN principals a ON a.id = d.recipient AND a.enabled = 1
+    LEFT JOIN used_up u ON u.start_id = m.origin_start
     WHERE d.recipient = ?1 AND d.state = 'pending' AND m.sender <> ?1
       AND d.message_seq > coalesce((SELECT max(shown_through) FROM starts WHERE agent = ?1), 0)
       AND m.depth IS NOT NULL AND m.depth <= ?2 AND ?3 > 0
       AND CASE WHEN m.origin_start IS NULL THEN m.seq NOT IN (SELECT root FROM spent)
-        ELSE m.origin_start NOT IN (SELECT start_id FROM used_up) END
+        ELSE u.since IS NULL OR u.since >= m.seq END
       AND EXISTS (
         SELECT 1 FROM start_rules r
         WHERE r.agent = ?1 AND r.revoked_at_ms IS NULL AND d.message_seq > r.after_seq
@@ -217,13 +219,14 @@ public final class SQLiteStartLedger: StartLedger {
     // Last: a root charged here changes which letters count.
     try store.database.execute(
       """
-      INSERT INTO start_roots (start_id, root, charged)
-      SELECT \(id), root, 1 FROM (
+      INSERT INTO start_roots (start_id, root, charged, brought_by)
+      SELECT \(id), root, 1, 0 FROM (
         SELECT seq AS root FROM (\(reasons)) WHERE origin_start IS NULL
         UNION
         SELECT r.root FROM (
-          SELECT DISTINCT origin_start FROM (\(reasons)) WHERE origin_start IS NOT NULL) o
-        CROSS JOIN start_roots r ON r.start_id = o.origin_start)
+          SELECT origin_start, max(seq) AS latest FROM (\(reasons))
+          WHERE origin_start IS NOT NULL GROUP BY origin_start) o
+        CROSS JOIN start_roots r ON r.start_id = o.origin_start AND r.brought_by < o.latest)
       """, writing)
     return Int(letters)
   }

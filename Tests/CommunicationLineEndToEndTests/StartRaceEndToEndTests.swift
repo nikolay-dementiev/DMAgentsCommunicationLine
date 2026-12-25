@@ -115,7 +115,7 @@ import Testing
     let answers = try await race(world, token, [agent, agent])
 
     #expect(
-      answers == ["admitted", "nothing_waits"], "one start: the second finds the letter used")
+      answers == ["admitted", "start_open"], "one start: the second finds it open")
   }
 
   @Test func test_twoProcessesForTheLastPlaceOfAll_oneStarts() async throws {

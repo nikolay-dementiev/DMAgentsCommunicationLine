@@ -65,7 +65,8 @@ public final class SQLiteStartRuleStore: StartRuleStore {
     WITH spent AS MATERIALIZED (
       SELECT root FROM start_roots WHERE charged = 1 GROUP BY root HAVING count(*) >= ?5),
     used_up AS MATERIALIZED (
-      SELECT DISTINCT start_id FROM start_roots WHERE root IN (SELECT root FROM spent))
+      SELECT start_id, min(brought_by) AS since FROM start_roots
+      WHERE root IN (SELECT root FROM spent) GROUP BY start_id)
     SELECT r.agent, group_concat(DISTINCT r.kind), count(DISTINCT d.message_seq),
       min(m.created_at_ms) AS oldest
     FROM start_rules r
@@ -76,9 +77,10 @@ public final class SQLiteStartRuleStore: StartRuleStore {
     CROSS JOIN messages m
       ON m.seq = d.message_seq AND m.sender <> r.agent AND m.depth IS NOT NULL AND m.depth <= ?4
     CROSS JOIN principals s ON s.id = m.sender AND s.enabled = 1
+    LEFT JOIN used_up u ON u.start_id = m.origin_start
     WHERE r.revoked_at_ms IS NULL AND ?5 > 0
       AND CASE WHEN m.origin_start IS NULL THEN m.seq NOT IN (SELECT root FROM spent)
-        ELSE m.origin_start NOT IN (SELECT start_id FROM used_up) END
+        ELSE u.since IS NULL OR u.since >= m.seq END
       AND ((r.source_kind = 'principal' AND r.source = s.id)
         OR (r.source_kind = 'family' AND r.source = s.family))
     GROUP BY r.agent
