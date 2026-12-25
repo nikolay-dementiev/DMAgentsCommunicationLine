@@ -121,6 +121,18 @@ commline starter issue --token-out <new token file> --store <store folder> --tok
 commline starter revoke --store <store folder> --token-file <token file>
 commline starter revoke --store <store folder> --token-file <token file> --json
 
+commline autostart allow --agent <principal id> --from-principal <principal id> --store <store folder> --token-file <token file>
+commline autostart allow --agent <principal id> --from-principal <principal id> --store <store folder> --token-file <token file> --json
+
+commline autostart allow --agent <principal id> --from-family <family> --store <store folder> --token-file <token file>
+commline autostart allow --agent <principal id> --from-family <family> --store <store folder> --token-file <token file> --json
+
+commline autostart disallow <rule id> --store <store folder> --token-file <token file>
+commline autostart disallow <rule id> --store <store folder> --token-file <token file> --json
+
+commline autostart rights --agent <principal id> --store <store folder> --token-file <token file>
+commline autostart rights --agent <principal id> --store <store folder> --token-file <token file> --json
+
 commline rule add <from family> <to family> --store <store folder> --token-file <token file>
 commline rule add <from family> <to family> --store <store folder> --token-file <token file> --json
 

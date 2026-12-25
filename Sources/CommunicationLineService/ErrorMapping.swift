@@ -20,6 +20,7 @@ public enum ErrorMapping {
     case let error as RequestError: return request(error)
     case let error as IdentityError: return identity(error)
     case let error as RightsError: return rights(error)
+    case let error as StartRuleError: return startRule(error)
     case let error as MessagingError: return messaging(error)
     case let error as MessageError: return message(error)
     case let error as SettingsServiceError: return settings(error)
@@ -82,6 +83,15 @@ public enum ErrorMapping {
     case .invalidRule: return (.invalidRule, "the rule or grant is not valid")
     case .expiryInThePast: return (.expiryInThePast, "the expiry is not in the future")
     case .unknownGrant(let id): return (.unknownGrant, "no grant \(id)")
+    }
+  }
+
+  private static func startRule(_ error: StartRuleError) -> (WireErrorCode, String) {
+    switch error {
+    case .unsupportedKind(let kind):
+      return (.unsupportedStartKind, "the kind of start \(kind) is not supported")
+    case .ownSource: return (.invalidRule, "an agent cannot be started by its own letters")
+    case .unknownRule(let id): return (.unknownStartRule, "no start rule \(id)")
     }
   }
 

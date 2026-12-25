@@ -123,6 +123,9 @@ observer is refused every operation that is not marked so, with a permission err
 | `observer.revoke` | owner | none | empty. Succeeds when no observer token exists |
 | `starter.issue` | owner | none | `token` (shown once). Replaces the starter token that was issued before |
 | `starter.revoke` | owner | none | empty. Succeeds when no starter token exists |
+| `start_rule.add` | owner | `agent`, `kind` (`wake`), and one of `source_principal`, `source_family` | `id` of the live rule of this agent, source and kind; a new one only when there is none |
+| `start_rule.remove` | owner | `id` | empty. Revoking a revoked rule changes nothing |
+| `start_rule.list` | owner | `agent` optional | `rules`: `id`, `agent`, `source_kind` (`principal` or `family`), `source`, `kind`, `created_at_ms`, `revoked_at_ms` (`null` while live) |
 
 `wait` blocks the connection. It returns `mail` as soon as the caller has pending mail (also mail that
 was pending when it was called) and `timeout` when the time runs out. The time is capped by

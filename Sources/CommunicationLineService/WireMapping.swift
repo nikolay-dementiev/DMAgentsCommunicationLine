@@ -175,6 +175,23 @@ enum WireMapping {
     return .object(fields)
   }
 
+  static func startRule(_ rule: StartRule) -> WireValue {
+    let (sourceKind, source): (String, String)
+    switch rule.source {
+    case .principal(let id): (sourceKind, source) = ("principal", id.rawValue)
+    case .family(let name): (sourceKind, source) = ("family", name)
+    }
+    func milliseconds(_ date: Date) -> WireValue {
+      .integer(Int64((date.timeIntervalSince1970 * 1000).rounded()))
+    }
+    return .object([
+      "id": .integer(rule.id), "agent": .string(rule.agent.rawValue),
+      "source_kind": .string(sourceKind), "source": .string(source),
+      "kind": .string(rule.kind.rawValue), "created_at_ms": milliseconds(rule.createdAt),
+      "revoked_at_ms": rule.revokedAt.map(milliseconds) ?? .null,
+    ])
+  }
+
   static func grant(_ stored: StoredReadGrant) -> WireValue {
     let reader: (String, String)
     switch stored.grant.reader {

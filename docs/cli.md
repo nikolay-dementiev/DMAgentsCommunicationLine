@@ -65,6 +65,9 @@ when the service fails or answers without a token. Standard output carries only 
 | `observer revoke` | owner | Revokes the observer token. Succeeds when none exists |
 | `starter issue` | owner | `--token-out <path>`. Issues the token of the program that starts agents (no program of commline does yet); it can call `whoami` only and replaces the one issued before |
 | `starter revoke` | owner | Revokes the starter token. Succeeds when none exists |
+| `autostart allow` | owner | `--agent <principal id>` and one of `--from-principal <principal id>`, `--from-family <name>`. Says that letters of that source may be a reason to start the agent, and prints the id of the rule. Nothing starts an agent yet. Allowing what is already allowed prints the id of the rule that is there |
+| `autostart disallow <rule-id>` | owner | Revokes a rule |
+| `autostart rights` | owner | `--agent <principal id>` optional. One line for each rule, revoked ones too: id, agent, source, kind, when revoked |
 | `events` | any | `--json` (required), `--after <position>`, `--follow`. Prints one JSON line per event of the mail the caller may read, then `caught_up`; with `--follow` it keeps printing. See [events](events.md) |
 | `wait` | any | `--timeout <seconds>`. Prints `mail` or `timeout`. |
 | `presence report` | any | `--client`, `--coverage wakes\|turn_end\|none`, `--session-id`, `--state open\|ended`, `--turn busy\|idle`, `--client-pid <pid>` (required when `open`). Stores what the client session of the token's agent is doing, for `reach` in [health](health.md#reach). Prints `ok`, or with `--json` an empty object |

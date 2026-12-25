@@ -35,6 +35,7 @@ enum Renderer {
         [$0["from"], $0["to"]].map(string).joined(separator: "\t")
       }
     case .grants: return array(fields["grants"]).map(grant)
+    case .startRules: return array(fields["rules"]).map(startRule)
     case .activity: return activity(fields)
     case .health: return health(fields)
     case .eventStream: return []
@@ -309,6 +310,14 @@ enum Renderer {
       "Subject: \(string(fields["subject"]))", "Mail-Id: \(string(fields["mail_id"]))", "",
       body(fields["body"]),
     ]
+  }
+
+  private static func startRule(_ entry: [String: WireValue]) -> String {
+    [
+      scalar(entry["id"]), string(entry["agent"]),
+      "\(string(entry["source_kind"])):\(string(entry["source"]))", string(entry["kind"]),
+      entry["revoked_at_ms"].map(scalarOrEmpty) ?? "",
+    ].joined(separator: "\t")
   }
 
   private static func grant(_ entry: [String: WireValue]) -> String {

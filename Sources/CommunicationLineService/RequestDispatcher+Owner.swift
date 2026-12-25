@@ -63,6 +63,8 @@ extension RequestDispatcher {
             family: try arguments.optionalString("family"), ownerToken: token
           ).map(WireMapping.rule))
       ])
+    case .startRuleAdd, .startRuleRemove, .startRuleList:
+      return try performStartRule(operation, token: token, arguments: arguments)
     case .grantAdd, .grantRevoke, .grantList:
       return try performGrant(operation, token: token, arguments: arguments)
     case .settingList:
@@ -77,6 +79,36 @@ extension RequestDispatcher {
       return try performSetting(operation, token: token, arguments: arguments)
     default:
       throw RequestError.badRequest("not an owner operation")
+    }
+  }
+
+  private func performStartRule(
+    _ operation: Operation, token: CredentialToken, arguments: Arguments
+  )
+    throws -> WireValue
+  {
+    switch operation {
+    case .startRuleAdd:
+      let principal = try arguments.optionalString("source_principal")
+      let family = try arguments.optionalString("source_family")
+      let source: StartSource
+      switch (principal, family) {
+      case (let id?, nil): source = .principal(PrincipalID(id))
+      case (nil, let name?): source = .family(name)
+      default:
+        throw RequestError.badRequest("give one of source_principal and source_family")
+      }
+      let id = try startRules.allow(
+        agent: PrincipalID(try arguments.string("agent")), source: source,
+        kind: try arguments.string("kind"), ownerToken: token)
+      return .object(["id": .integer(id)])
+    case .startRuleRemove:
+      try startRules.disallow(id: try arguments.integer("id"), ownerToken: token)
+      return .object([:])
+    default:
+      let rules = try startRules.list(
+        agent: try arguments.optionalString("agent").map { PrincipalID($0) }, ownerToken: token)
+      return .object(["rules": .array(rules.map(WireMapping.startRule))])
     }
   }
 

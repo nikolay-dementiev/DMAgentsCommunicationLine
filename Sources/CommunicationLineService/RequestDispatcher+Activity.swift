@@ -62,6 +62,13 @@ extension RequestDispatcher {
       return [argument("principal")].compactMap { $0 }
     case .grantAdd:
       return [resultText("id"), argument("reader"), argument("target")].compactMap { $0 }
+    case .startRuleAdd:
+      return [
+        resultText("id"), argument("agent"),
+        argument("source_principal")
+          ?? argument("source_family"),
+      ].compactMap { $0 }
+    case .startRuleRemove: return [argument("id")].compactMap { $0 }
     case .ruleAdd, .ruleRemove: return [argument("from"), argument("to")].compactMap { $0 }
     case .settingGet, .settingSet, .settingAudit: return [argument("key")].compactMap { $0 }
     default: return []

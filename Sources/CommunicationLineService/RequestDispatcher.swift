@@ -17,6 +17,9 @@ enum Operation: String, CaseIterable {
   case observerRevoke = "observer.revoke"
   case starterIssue = "starter.issue"
   case starterRevoke = "starter.revoke"
+  case startRuleAdd = "start_rule.add"
+  case startRuleRemove = "start_rule.remove"
+  case startRuleList = "start_rule.list"
   case grantAdd = "grant.add"
   case grantRevoke = "grant.revoke"
   case grantList = "grant.list"
@@ -45,7 +48,7 @@ extension Operation {
     case .whoami: return [.owner, .observer, .starter, .principal]
     case .ownerCredential, .principalCreate, .principalDisable, .principalEnable,
       .credentialIssue, .observerIssue, .observerRevoke, .starterIssue, .starterRevoke, .grantAdd,
-      .grantRevoke, .grantList,
+      .grantRevoke, .grantList, .startRuleAdd, .startRuleRemove, .startRuleList,
       .ruleAdd, .ruleRemove, .ruleList, .settingSet, .settingAudit, .activityList, .healthCleanup:
       return [.owner]
     }
@@ -73,6 +76,7 @@ public struct RequestDispatcher: @unchecked Sendable {
   let caller: CallerService
   let presence: PresenceService
   let follow: EventFollowService
+  let startRules: StartRuleService
   /// The largest frame the service writes; an `events` answer is cut to fit it.
   let frameMaximum: Int
   private let transactions: any TransactionRunner
@@ -82,11 +86,13 @@ public struct RequestDispatcher: @unchecked Sendable {
     identity: IdentityService, rights: RightsService, settings: SettingsService,
     messages: MessageService, activity: ActivityService, cleanup: CleanupRunner,
     health: HealthService, directory: DirectoryService, caller: CallerService,
-    presence: PresenceService, follow: EventFollowService, frameMaximum: Int,
+    presence: PresenceService, follow: EventFollowService, startRules: StartRuleService,
+    frameMaximum: Int,
     transactions: any TransactionRunner, reporter: any FailureReporter
   ) {
     self.frameMaximum = frameMaximum
     self.follow = follow
+    self.startRules = startRules
     self.directory = directory
     self.caller = caller
     self.presence = presence

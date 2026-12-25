@@ -121,7 +121,7 @@ operations of each kind:
 | Kind | Operations |
 |---|---|
 | kind `principal` | `acknowledge`, `events`, `inbox`, `presence.report`, `read`, `send`, `setting.get`, `setting.list`, `wait`, `whoami` |
-| kind `owner` | `activity.list`, `credential.issue`, `grant.add`, `grant.list`, `grant.revoke`, `health`, `health.cleanup`, `observer.issue`, `observer.revoke`, `owner.credential`, `principal.create`, `principal.disable`, `principal.enable`, `principal.list`, `rule.add`, `rule.list`, `rule.remove`, `setting.audit`, `setting.get`, `setting.list`, `setting.set`, `starter.issue`, `starter.revoke`, `whoami` |
+| kind `owner` | `activity.list`, `credential.issue`, `grant.add`, `grant.list`, `grant.revoke`, `health`, `health.cleanup`, `observer.issue`, `observer.revoke`, `owner.credential`, `principal.create`, `principal.disable`, `principal.enable`, `principal.list`, `rule.add`, `rule.list`, `rule.remove`, `setting.audit`, `setting.get`, `setting.list`, `setting.set`, `start_rule.add`, `start_rule.list`, `start_rule.remove`, `starter.issue`, `starter.revoke`, `whoami` |
 | kind `observer` | `health`, `principal.list`, `whoami` |
 | kind `starter` | `whoami` |
 

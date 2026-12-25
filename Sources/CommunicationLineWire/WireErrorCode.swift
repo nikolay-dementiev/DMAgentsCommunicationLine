@@ -46,6 +46,8 @@ public enum WireErrorCode: String, Sendable, Codable, CaseIterable {
   case invalidMailID = "invalid_mail_id"
   case positionUnknown = "position_unknown"
   case tooManyFollowers = "too_many_followers"
+  case unsupportedStartKind = "unsupported_start_kind"
+  case unknownStartRule = "unknown_start_rule"
   case `internal` = "internal"
 
   public var errorClass: WireErrorClass {
@@ -56,12 +58,13 @@ public enum WireErrorCode: String, Sendable, Codable, CaseIterable {
     case .tokenRequired, .unknownToken, .tokenRevoked, .principalDisabled: return .authentication
     case .ownerRequired, .agentRequired, .recipientRefused: return .permission
     case .unknownPrincipal, .unknownFamily, .unknownRecipient, .messageUnavailable, .unknownGrant,
-      .unknownKey:
+      .unknownKey, .unknownStartRule:
       return .notFound
     case .invalidName, .invalidRule, .invalidPageLimit, .invalidSetting, .noRecipients,
       .tooManyRecipients, .subjectTooLarge, .bodyTooLarge, .expiryInThePast, .scopeNotAllowed,
       .subjectRequired,
-      .subjectNotAllowed, .invalidValue, .duplicateMailID, .invalidMailID, .positionUnknown:
+      .subjectNotAllowed, .invalidValue, .duplicateMailID, .invalidMailID, .positionUnknown,
+      .unsupportedStartKind:
       return .invalidInput
     case .internal: return .internal
     }
