@@ -28,9 +28,9 @@ struct BlockingPrimitiveGuardTests {
   /// reported, because only these exact lines are allowed.
   static let lineAllowList: [String: [String: String]] = [
     "Tests/CommunicationLineCLITests/EventsStopTests.swift": [
-      "private func hold() { _ = release.wait(timeout: .now() + 30) }":
+      "private func hold() { release.wait() }":
         "runs on the request threads of the runner under test, which starts inside offPool",
-      "_ = signals.ending.wait(timeout: .now() + 10)":
+      "signals.endedOnItsThread.wait()":
         "asked by the runner under test, which runs inside offPool",
     ],
     "Tests/AgentMailAdaptersTests/HardDeadlineExpiryTests.swift": [
