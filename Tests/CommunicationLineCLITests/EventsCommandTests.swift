@@ -111,11 +111,11 @@ struct EventsCommandTests {
 
     let requests = outcome.harness.connection.requests
     #expect(
-      requests.first?.arguments["run"] == nil && requests.first?.arguments["wait"] == nil,
-      "the history is read with a plain request, so caught up comes at once")
+      requests.first?.arguments["wait"] == nil,
+      "the history is read without a wait, so caught up comes at once")
     #expect(
-      requests.dropFirst().allSatisfy { $0.arguments["run"] == .string("run-under-test") },
-      "every request after it names the one run")
+      requests.allSatisfy { $0.arguments["run"] == .string("run-under-test") },
+      "every request names the one run, the first one too")
     #expect(
       requests.dropFirst().allSatisfy { $0.arguments["wait"] == .integer(10) },
       "and asks to wait")
@@ -201,16 +201,50 @@ struct EventsCommandTests {
       "the failure is visible: \(outcome.harness.standardError)")
   }
 
-  @Test func test_whenTheReaderIsGoneBeforeAnyRunWasNamed_noRunIsEnded() {
+  @Test func test_whenTheReaderIsGoneDuringTheHistory_thePlaceIsGivenBack() {
     let outcome = events(
-      [Self.page([1], through: 1, head: 1), Self.page([2], through: 2, head: 2)],
+      [Self.page([1], through: 1, head: 2), Self.page([2], through: 2, head: 2)],
       extra: ["--json", "--follow"], closedAfter: 1)
 
+    let requests = outcome.harness.connection.requests
     #expect(outcome.status == 0, "a closed pipe ends the command")
+    #expect(requests.count == 2, "one read and the request that ends the run")
+    #expect(requests.last?.arguments["end"] == .bool(true), "the place was taken by the first")
     #expect(
-      outcome.harness.connection.requests.allSatisfy { $0.arguments["run"] == nil },
-      "no request named a run, so there is none to end")
-    #expect(outcome.harness.connection.requests.count == 1, "and nothing more was asked")
+      requests.last?.arguments["run"] == requests.first?.arguments["run"], "of that same run")
+  }
+
+  @Test func test_whenTheReaderIsGoneBeforeTheFirstRequest_nothingIsAsked() {
+    let outcome = events(
+      [Self.page([1], through: 1, head: 1)], extra: ["--json", "--follow"], closedAfter: 0)
+
+    #expect(outcome.status == 0, "a closed pipe ends the command")
+    #expect(outcome.harness.connection.requests.isEmpty, "no place was taken, none is given back")
+  }
+
+  @Test func test_aRunPastTheLimit_isRefusedBeforeItsFirstLine() {
+    let refused = Step.success(.failure(code: .tooManyFollowers, message: "no place"))
+
+    let outcome = events([refused], extra: ["--json", "--follow"])
+
+    #expect(outcome.status == 8, "protocol")
+    #expect(outcome.lines.isEmpty, "nothing says that the run follows")
+    #expect(
+      outcome.harness.connection.requests.map { $0.arguments["run"] } == [
+        .string("run-under-test")
+      ], "the one request asked for the place")
+  }
+
+  /// A service of 0.4.0 ignores the name of a run that does not wait, so it refuses a run past the
+  /// limit only after the history.
+  @Test func test_aServiceThatIgnoresTheFirstName_refusesAfterTheHistory() {
+    let refused = Step.success(.failure(code: .tooManyFollowers, message: "no place"))
+
+    let outcome = events(
+      [Self.page([1], through: 1, head: 1), refused], extra: ["--json", "--follow"])
+
+    #expect(outcome.status == 8, "protocol")
+    #expect(types(outcome.lines) == ["message", "caught_up"], "the history came first")
   }
 
   @Test func test_follow_andAfter_canBeGivenTogether() {

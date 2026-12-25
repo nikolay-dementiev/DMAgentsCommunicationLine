@@ -152,6 +152,16 @@ struct DispatcherEventsTests {
     #expect(try eventRecords(world) == 2, "one record for each run, none for each request")
   }
 
+  @Test func test_aRunNamedOnItsFirstRequest_isRecordedOnce() throws {
+    let world = try makeWorld()
+
+    let first = events(world, ["run": .string("r1")])
+    let next = events(world, ["run": .string("r1"), "wait": .integer(1)])
+
+    #expect(first.isSuccess && next.isSuccess, "both answered")
+    #expect(try eventRecords(world) == 1, "one record, from the request that took the place")
+  }
+
   @Test func test_aThirdRunOfOnePrincipal_isRefused_andEndGivesThePlaceBack() throws {
     let world = try makeWorld()
     for run in ["r1", "r2"] {

@@ -164,15 +164,39 @@ import Testing
     outcome.page.events.map(\.position)
   }
 
-  @Test func test_withoutWaiting_theRequestAnswersAtOnce_andTakesNoPlace() throws {
+  @Test func test_aRequestThatNamesNoRun_answersAtOnce_andTakesNoPlace() throws {
     let rig = try Rig()
     try rig.mail(from: rig.fixture.alphaToken, to: rig.fixture.alphaPeer)
 
-    let outcome = try rig.events(rig.fixture.alphaToken, wait: 0)
+    let outcome = try rig.events(rig.fixture.alphaToken, run: nil, wait: 0)
 
     #expect(positions(outcome) == [1], "the page is there")
-    #expect(!outcome.startedRun, "no place is taken for a request that does not park")
+    #expect(!outcome.startedRun, "no place is taken for a request that names no run")
     #expect(rig.leases.listeningPrincipals().isEmpty, "and nobody is listening")
+  }
+
+  @Test func test_aRunNamedWithoutAWait_takesItsPlace_andAnswersAtOnce() throws {
+    let rig = try Rig()
+    try rig.mail(from: rig.fixture.alphaToken, to: rig.fixture.alphaPeer)
+
+    let first = try rig.events(rig.fixture.alphaToken, wait: 0)
+    let second = try rig.events(rig.fixture.alphaToken, after: 1, wait: 0)
+
+    #expect(positions(first) == [1], "the page is there")
+    #expect(first.startedRun, "the first request of the run took its place")
+    #expect(!second.startedRun, "and the next one renews it")
+    #expect(rig.leases.listeningPrincipals() == [rig.fixture.alpha.id], "the caller follows")
+    #expect(rig.changes.timeouts.isEmpty, "nothing was parked")
+  }
+
+  @Test func test_aRunWhoseFirstRequestFails_holdsNoPlace() throws {
+    let rig = try Rig()
+
+    #expect(throws: (any Error).self, "a position that was never given") {
+      _ = try rig.events(rig.fixture.alphaToken, after: 999, wait: 0)
+    }
+
+    #expect(rig.leases.listeningPrincipals().isEmpty, "the run that never started holds nothing")
   }
 
   @Test func test_aFollowThatFindsEvents_answersAtOnce_andKeepsItsPlace() throws {
@@ -339,7 +363,10 @@ import Testing
       _ = try rig.events(rig.fixture.alphaToken, run: "r3", wait: 0.01)
     }
     _ = try rig.events(rig.fixture.alphaPeerToken, run: "r1", wait: 0.01)
-    _ = try rig.events(rig.fixture.alphaToken, run: "r3", wait: 0)
+    #expect(throws: EventsError.tooManyFollowers, "also for the first request, which waits 0") {
+      _ = try rig.events(rig.fixture.alphaToken, run: "r3", wait: 0)
+    }
+    _ = try rig.events(rig.fixture.alphaToken, run: nil, wait: 0)
   }
 
   @Test(arguments: ["", "has space", "\u{FC}", String(repeating: "a", count: 65)])

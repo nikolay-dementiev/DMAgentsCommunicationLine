@@ -23,6 +23,8 @@ private final class FakeStopSignals: StopSignals, @unchecked Sendable {
 
   var ended: [Int32] { lock.withLock { endedBy } }
 
+  var isWatched: Bool { lock.withLock { stop != nil } }
+
   func watch(_ stop: @escaping @Sendable (Int32) -> Void) { lock.withLock { self.stop = stop } }
 
   func end(by signal: Int32) {
@@ -46,6 +48,8 @@ private final class ParkingService: ServiceConnection, @unchecked Sendable {
   var refusal: String?
   /// Whether the parked request is where the signal comes and waits for the end of the run.
   var parks = true
+  /// Whether the signal comes during the first request of the run instead.
+  var signalsDuringHistory = false
   private let lock = NSLock()
   private var seen: [String] = []
 
@@ -62,8 +66,12 @@ private final class ParkingService: ServiceConnection, @unchecked Sendable {
   /// This double does not look at a deadline: the ending must not depend on it.
   func exchange(_ request: WireRequest) throws -> WireResponse {
     let kind =
-      request.arguments["end"] != nil ? "end" : request.arguments["run"] != nil ? "parked" : "page"
+      request.arguments["end"] != nil ? "end" : request.arguments["wait"] != nil ? "parked" : "page"
     lock.withLock { seen.append(kind) }
+    if kind == "page", signalsDuringHistory, signals.isWatched {
+      signals.send(SIGTERM)
+      hold()
+    }
     if kind == "parked", parks {
       signals.send(SIGTERM)
       hold()
@@ -122,6 +130,25 @@ struct EventsStopTests {
     #expect(
       service.requests.filter { $0 == "end" }.count >= 2,
       "one more end once the parked request has answered: \(service.requests)")
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func test_aSignalDuringTheFirstRequest_givesThePlaceBack() async {
+    let service = ParkingService(signals: FakeStopSignals(), answersEnd: true)
+    service.signalsDuringHistory = true
+    service.parks = false
+
+    let running = Task { await follow(service) }
+    let ended = await offPool { service.signals.ending.wait(timeout: .now() + 10) == .success }
+    service.release.signal()
+    // A run that did not watch for the signal is stopped here, so that the test ends.
+    if !ended { running.cancel() }
+
+    #expect(ended, "the first request is watched: \(service.requests)")
+    guard ended else { return }
+    let outcome = await running.value
+    #expect(outcome.status == 128 + SIGTERM, "\(outcome.errors)")
+    #expect(service.requests.prefix(2) == ["page", "end"], "\(service.requests)")
   }
 
   @Test(.timeLimit(.minutes(1)))
