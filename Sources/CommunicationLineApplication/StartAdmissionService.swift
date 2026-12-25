@@ -38,7 +38,8 @@ public struct StartAdmissionService {
   public init(
     ledger: any StartLedger, presence: any PresenceStore, principals: any PrincipalDirectory,
     processes: any ProcessInspecting, waits: any ListeningRegistry,
-    authenticator: any Authenticating, settings: SettingsService, clock: any WallClock
+    authenticator: any Authenticating, settings: SettingsService, clock: any WallClock,
+    wall: any WallClock
   ) {
     self.ledger = ledger
     self.presence = presence

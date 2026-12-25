@@ -117,7 +117,7 @@ public final class ServiceRuntime {
       ledger: ledger, presence: SQLitePresenceStore(store: store),
       principals: SQLiteIdentityStore(store: store), processes: processes, waits: waitQuota,
       authenticator: identity, settings: settings,
-      clock: startClock)
+      clock: startClock, wall: clock)
     let dispatcher = RequestDispatcher(
       identity: identity, rights: rights, settings: settings, messages: messages,
       activity: activity, cleanup: cleanup, health: health, directory: directory,

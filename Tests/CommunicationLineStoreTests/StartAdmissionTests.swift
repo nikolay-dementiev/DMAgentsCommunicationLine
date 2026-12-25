@@ -11,7 +11,8 @@ struct StartWorld {
   let admission: StartAdmissionService
   let presences: SQLitePresenceStore
 
-  init() throws {
+  /// `lag` is how far the clock of the windows is behind the wall clock.
+  init(lag: TimeInterval = 0) throws {
     fixture = try MessagingFixture()
     starter = try fixture.identity.service.issueStarterCredential(ownerToken: fixture.owner)
     presences = SQLitePresenceStore(store: fixture.identity.store)
@@ -19,7 +20,8 @@ struct StartWorld {
       ledger: SQLiteStartLedger(store: fixture.identity.store), presence: presences,
       principals: SQLiteIdentityStore(store: fixture.identity.store),
       processes: fixture.processes, waits: fixture.waitQuota,
-      authenticator: fixture.identity.service, settings: fixture.settings, clock: fixture.clock)
+      authenticator: fixture.identity.service, settings: fixture.settings,
+      clock: LaggingClock(wall: fixture.clock, lag: lag), wall: fixture.clock)
   }
 
   var now: Date { fixture.clock.now() }
@@ -59,6 +61,13 @@ struct StartWorld {
   }
 
   func text(_ query: String) throws -> String { try fixture.identity.raw().text(query) }
+}
+
+struct LaggingClock: WallClock {
+  let wall: any WallClock
+  let lag: TimeInterval
+
+  func now() -> Date { wall.now() - lag }
 }
 
 func admitted(_ answer: StartAnswer) throws -> StartReservation {
@@ -320,6 +329,42 @@ struct StartAdmissionTests {
     try database.execute("UPDATE messages SET depth = 1")
 
     #expect(reason(try world.reserve(fixture.alpha)) == .nothingWaits, "one deeper than allowed")
+  }
+
+  /// A turn's end is written by the wall clock, so its age is measured by it too.
+  @Test func test_warmth_isMeasuredByTheClockThatSawTheTurnEnd() throws {
+    let lagging = try StartWorld(lag: 7200)
+    try lagging.rule(lagging.fixture.alpha, by: lagging.fixture.alphaPeer)
+    _ = try lagging.fixture.messages.send(
+      token: lagging.fixture.alphaPeerToken, to: [lagging.fixture.alpha.id], subject: "s",
+      body: "b")
+    try lagging.idle(lagging.fixture.alpha, turnEndedAt: lagging.now)
+
+    let reservation = try admitted(try lagging.reserve(lagging.fixture.alpha))
+
+    #expect(reservation.warmth == .warm, "the turn has just ended")
+  }
+
+  @Test func test_retryAt_isAMomentOfTheWallClock() throws {
+    let lagging = try StartWorld(lag: 7200)
+    try lagging.rule(lagging.fixture.alpha, by: lagging.fixture.alphaPeer)
+    let send = {
+      _ = try lagging.fixture.messages.send(
+        token: lagging.fixture.alphaPeerToken, to: [lagging.fixture.alpha.id], subject: "s",
+        body: "b")
+    }
+    try send()
+    try lagging.idle(lagging.fixture.alpha)
+    _ = try admitted(try lagging.reserve(lagging.fixture.alpha))
+    try lagging.endStarts()
+    try send()
+
+    let answer = try lagging.reserve(lagging.fixture.alpha)
+
+    #expect(
+      answer
+        == .refused(StartBlock(reason: .agentLimit, retryAt: lagging.now + StartQuota.shortWindow)),
+      "five hours from the wall clock's now")
   }
 
   @Test func test_onlyTheStarter_forAKnownAgentAndKind() throws {
