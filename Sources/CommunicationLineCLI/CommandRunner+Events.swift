@@ -11,7 +11,7 @@ extension CommandRunner {
 
   /// `events --json`: a loop of ordinary requests that prints one JSON line per event. Without
   /// `--follow` it ends at the head of the history; with it, the loop goes on, each request naming
-  /// the same run so that the service counts the command as one follower.
+  /// the same run so that the service counts the command as one follower from its first request.
   func streamEvents(_ request: WireRequest, socket: String, follow: Bool) throws -> Int32 {
     let run = follow ? environment.runIdentifier() : nil
     guard case .integer(var after)? = request.arguments["after"] else {
@@ -31,12 +31,13 @@ extension CommandRunner {
       }
       var arguments = request.arguments
       arguments["after"] = .integer(after)
-      // The history is read with plain requests, so that caught_up comes at once even in an empty
-      // store; only the requests after it park.
-      if let run, caughtUp {
+      if let run {
+        // The first request takes the place, so a run past the limit prints nothing and
+        // caught_up says that the run is following.
         arguments["run"] = .string(run)
-        arguments["wait"] = .integer(Int64(Self.eventSlice))
-        // Watched from the first request that takes a place; until then a signal ends the run.
+        // The history is read without a wait, so that caught_up comes at once even in an empty
+        // store; only the requests after it park.
+        if caughtUp { arguments["wait"] = .integer(Int64(Self.eventSlice)) }
         if !runNamed { watchForStop(stop, run: run, request: request, socket: socket) }
         runNamed = true
       }

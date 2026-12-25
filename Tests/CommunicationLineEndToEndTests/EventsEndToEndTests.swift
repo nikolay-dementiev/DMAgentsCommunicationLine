@@ -153,6 +153,7 @@ struct EventsEndToEndTests {
 
     #expect(second.status == 8, "the place is taken: \(second.err)")
     #expect(second.err.contains("too_many_followers"), "and the code says so: \(second.err)")
+    #expect(second.out.isEmpty, "nothing was printed for a run that does not follow: \(second.out)")
     first.terminate()
     _ = await first.waitForExit(seconds: 60)
   }
