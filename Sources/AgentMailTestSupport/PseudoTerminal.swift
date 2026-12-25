@@ -31,7 +31,7 @@ public final class PseudoTerminal: @unchecked Sendable {
   }
 
   /// Everything the terminal printed so far, waiting up to `seconds` for the first byte.
-  public func printed(waitingUpTo seconds: Double = 2) -> String {
+  public func printed(waitingUpTo seconds: Double = hangGuard) -> String {
     var collected = Data()
     var descriptor = pollfd(fd: master, events: Int16(POLLIN), revents: 0)
     var timeout = Int32(seconds * 1000)

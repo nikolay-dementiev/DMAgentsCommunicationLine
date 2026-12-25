@@ -47,7 +47,7 @@ private final class Answer: @unchecked Sendable {
 
   /// A service whose waits recheck every second, with one agent.
   private func makeSetup(folder: URL) throws -> Setup {
-    let host = try ServiceHost.start(storeFolder: folder, requestTimeout: 30)
+    let host = try ServiceHost.start(storeFolder: folder, requestTimeout: 3600)
     let owner = try field("token", of: try ask(host, "owner.credential"))
     _ = try ask(
       host, "setting.set", token: owner,

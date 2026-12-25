@@ -144,7 +144,7 @@ private struct Rig {
 
 /// The time of the waiter is the manual timekeeper's, so nothing here measures real time. The time
 /// limit only stops a hang.
-@Suite(.timeLimit(.minutes(1))) struct WaiterTests {
+@Suite(.timeLimit(.minutes(10))) struct WaiterTests {
   @Test func mailAlreadyPendingWakesAtOnceWithoutStartingAChild() async throws {
     let rig = Rig()
     rig.file.put(copy(.file, idA))

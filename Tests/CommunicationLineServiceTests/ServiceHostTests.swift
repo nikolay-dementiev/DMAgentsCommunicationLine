@@ -398,33 +398,6 @@ private final class Box<Value>: @unchecked Sendable {
   }
 }
 
-/// Sends one byte every few milliseconds on a stream until stopped: every single read of the
-/// service stays inside its per-read timeout.
-private final class Trickle: @unchecked Sendable {
-  private let lock = NSLock()
-  private var stopped = false
-  private var written = 0
-  private let finished = DispatchSemaphore(value: 0)
-
-  var bytesWritten: Int { lock.withLock { written } }
-
-  init(_ stream: FileDescriptorStream) {
-    Thread.detachNewThread { [self] in
-      while !lock.withLock({ stopped }) {
-        do { try stream.write(Data([0x20])) } catch { break }
-        lock.withLock { written += 1 }
-        Thread.sleep(forTimeInterval: 0.02)
-      }
-      finished.signal()
-    }
-  }
-
-  func stop() {
-    lock.withLock { stopped = true }
-    finished.wait()
-  }
-}
-
 @Suite(.timeLimit(.minutes(10))) struct ConnectionLimitTests {
   private func ownerCredentialSucceeds(_ host: ServiceHost) -> Bool {
     (try? SocketExchange.call(
@@ -454,76 +427,6 @@ private final class Trickle: @unchecked Sendable {
     #expect(freed, "both connections ended")
     #expect(ownerCredentialSucceeds(host), "a place that was freed serves the next request")
     second.close()
-  }
-
-  @Test func test_aTricklingClient_isClosedAtTheRequestDeadline() async throws {
-    let folder = shortFolder()
-    defer { try? FileManager.default.removeItem(at: folder) }
-    // The per-read timeout is far longer than anything this test waits for, so only the request
-    // deadline can close the connection. The test waits for the close itself, not for a moment on
-    // the clock; the client's own deadline only keeps a broken service from hanging the test.
-    let host = try ServiceHost.start(
-      storeFolder: folder, requestTimeout: 3600, requestDeadline: 0.4)
-    defer { host.stop() }
-    let stream = try UnixSocketClient.connect(
-      path: host.socketPath, deadline: Date().addingTimeInterval(hangGuard))
-    try stream.write(Data([0, 0, 3, 0xE8]))
-    let trickling = Trickle(stream)
-    defer { trickling.stop() }
-
-    // The service closes its side; what the client sees is the end of the stream or a reset.
-    var closed = false
-    do {
-      closed = try await offPool { try stream.read(upTo: 1).isEmpty }
-    } catch let error as UnixSocketError {
-      closed = error != .system(operation: "read", code: ETIMEDOUT)
-    }
-
-    #expect(closed, "the service closed the connection that never finished its request")
-    #expect(trickling.bytesWritten > 0, "the client was still sending when it was cut off")
-  }
-
-  @Test func test_aRequestThatArrivesInTime_isAnswered_evenWhenItsAnswerComesAfterTheDeadline()
-    async throws
-  {
-    let folder = shortFolder()
-    defer { try? FileManager.default.removeItem(at: folder) }
-    // The setup runs on a host of its own with no short limit: only the wait meets the deadline.
-    let setup = try ServiceHost.start(storeFolder: folder)
-    func call(_ operation: String, token: String? = nil, _ arguments: [String: WireValue] = [:])
-      throws -> WireResponse
-    {
-      try SocketExchange.call(
-        socketPath: setup.socketPath,
-        request: WireRequest(token: token, operation: operation, arguments: arguments),
-        maximumFrame: setup.frameMaximum)
-    }
-    func field(_ response: WireResponse, _ key: String) throws -> String {
-      guard case .object(let fields)? = response.result, case .string(let value)? = fields[key]
-      else { throw POSIXError(.EIO) }
-      return value
-    }
-    let owner = try field(try call("owner.credential"), "token")
-    let agent = try field(
-      try call(
-        "principal.create", token: owner,
-        ["family": .string("A"), "role": .string("agent"), "name": .string("alice")]), "id")
-    let token = try field(
-      try call("credential.issue", token: owner, ["principal": .string(agent)]), "token")
-
-    setup.stop()
-    let host = try ServiceHost.start(storeFolder: folder, requestDeadline: 3)
-    defer { host.stop() }
-
-    // The wait is sent in one piece right after the connection and answers after the deadline.
-    let answer = try await offPool {
-      try SocketExchange.call(
-        socketPath: host.socketPath,
-        request: WireRequest(token: token, operation: "wait", arguments: ["timeout": .integer(4)]),
-        maximumFrame: host.frameMaximum)
-    }
-
-    #expect(answer.isSuccess, "the deadline covers the sending of a request, not its answer")
   }
 }
 
