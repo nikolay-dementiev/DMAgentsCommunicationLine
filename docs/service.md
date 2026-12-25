@@ -89,7 +89,8 @@ Instants are whole milliseconds since 1970. "Owner" means the owner token is req
 otherwise). "Any" means a principal token; the owner token is refused by the message operations.
 "Owner or observer" means the owner token or the read-only observer token (see [access](access.md)); an
 observer is refused every operation that is not marked so, with a permission error (`owner_required` or
-`agent_required`). The starter token is refused everything but `whoami` and `start.waiting` in the same way.
+`agent_required`). The starter token is refused everything but `whoami` and the three `start.` operations marked `starter` below, in
+the same way.
 
 | `op` | Who | Arguments | Result |
 |---|---|---|---|
@@ -123,7 +124,9 @@ observer is refused every operation that is not marked so, with a permission err
 | `observer.revoke` | owner | none | empty. Succeeds when no observer token exists |
 | `starter.issue` | owner | none | `token` (shown once). Replaces the starter token that was issued before |
 | `starter.revoke` | owner | none | empty. Succeeds when no starter token exists |
-| `start.waiting` | starter | `after` optional, the `next` of the page before; `limit` optional, at most `messaging.page_size` | `agents`: `principal`, `kinds`, `count` and `oldest_at_ms` of each enabled agent with pending letters that a live start rule counts, in the order of their oldest such letter, and `next` (`null` on the last page). Never more than one frame: a page is cut and `next` leads on |
+| `start.waiting` | starter | `after` optional, the `next` of the page before; `limit` optional, at most `messaging.page_size` | `agents`: `principal`, `kinds`, `count` and `oldest_at_ms` of each enabled agent with pending letters that a live start rule counts and that can still count (see [Starts](#starts)), in the order of their oldest such letter, and `next` (`null` on the last page). Never more than one frame: a page is cut and `next` leads on |
+| `start.reserve` | starter | `agent`, `kind` (`wake`), `session_id` | When admitted: `start`, `letters` (how many counted), `warmth` (`warm` or `cold`) and `reserved_cents`. When not: `reason` and `retry_at_ms` (`null` when time alone does not help). Both are answers, not errors. See [Starts](#starts) |
+| `start.report` | starter | `start`, `result` (`posted` or `not_posted`) | `start` and `result` as given. `not_posted` ends the start at no cost. The same report twice changes nothing; `unknown_start`, `start_ended`, and `bad_request` for `not_posted` after `posted` |
 | `start_rule.add` | owner | `agent`, `kind` (`wake`), and one of `source_principal`, `source_family` | `id` of the live rule of this agent, source and kind; a new one only when there is none. A disabled agent or principal source is refused (`principal_disabled`) |
 | `start_rule.remove` | owner | `id` | empty. Revoking a revoked rule changes nothing |
 | `start_rule.list` | owner | `agent` optional | `rules`: `id`, `agent`, `source_kind` (`principal` or `family`), `source`, `kind`, `created_at_ms`, `revoked_at_ms` (`null` while live) |
@@ -184,12 +187,52 @@ Flood control. A client that sends refused requests in a loop would otherwise fi
 operation name is never recorded. A connection answered `too_many_connections` before its request reaches the dispatcher leaves no record, so that a flood of connections cannot fill the log. The log is append-only; only retention deletes from it. The schema is in
 [schema](schema.md).
 
+## Starts
+
+A start is a reservation: the service admits it, a program outside the service wakes the session. Nothing in
+commline does that yet.
+
+`start.reserve` checks, notes and reserves in one transaction. A pending letter counts while a live start rule of
+the agent covers it, its depth is known and at most `limits.starts.depth`, every one of its roots has been charged
+fewer than `limits.starts.root` times, its sender is under `limits.starts.pair` for this agent, and no earlier
+start of the agent noted it as a reason or as shown. The reasons of a refusal, in the order they are checked (the
+list may grow):
+
+| `reason` | Meaning |
+|---|---|
+| `nothing_waits` | No letter counts |
+| `session_unknown` | `session_id` is not the open session the agent reported, or its client no longer runs |
+| `session_busy` | The session is in a turn |
+| `listening` | A `wait` of the agent is parked, so it is woken already |
+| `start_open` | The agent has a start that has not ended |
+| `pair_limit` | Every sender of a counting letter has used its starts of this agent in 24 hours |
+| `agent_limit`, `global_limit` | The warm or cold starts of 5 hours are used up, of this agent or of all |
+| `budget` | What the start would reserve does not fit the budget of 5 hours or of 7 days |
+
+A refusal changes nothing but the activity log, except that an open start whose client is gone ends. An admitted
+start notes every pending letter of the agent. It is warm when the last turn of the session ended at most
+`starts.warm_window` ago, else cold. A limit of zero admits nothing. The prices and budgets are weights for
+admission, not the bill of the client.
+
+A start ends in one of four ways, and never by time alone: `start.report` with `not_posted`; the first `busy`
+report of its session followed by an `idle` one (`turn_ended`); an `ended` report of its session, also a late one
+(`session_ended`); or its client no longer runs, which the service sees at the next reservation, send or report of
+that agent (`process_gone`). A report of another session ends nothing. Until it ends it blocks the next start.
+
+A letter written while its sender has an open start takes its roots from that start and is one deeper than it. A
+letter that reaches an agent with an open start joins it, with its roots and depth. A chain of agents that answer
+each other therefore ends at the root and depth limits.
+
+The time of every window is the smaller of the wall clock and the wall clock at the start of the service plus
+the time that really passed since, sleep included. A clock that jumps forward gives no room back.
+
 ## Retention and cleanup
 
 Cleanup runs every `cleanup.interval` seconds and when the owner sends `health.cleanup`. In one transaction it
 deletes the deliveries of each message whose deliveries are all acknowledged and whose newest acknowledgement is
 more than `retention.messages.live` days old (a message with a pending delivery keeps all of them), then the
-messages that have no delivery left, then activity older than `retention.activity.live` days and activity beyond the newest `retention.activity.max_rows` records. Pending mail is never deleted: a
+messages that have no delivery left, then the ended starts that are older than 8 days, that no letter names as its
+origin and none of whose noted letters is pending, and the roots nothing can reach any more, then activity older than `retention.activity.live` days and activity beyond the newest `retention.activity.max_rows` records. Pending mail is never deleted: a
 trigger in the database refuses it, independently of this code. A failed scheduled run is reported on standard error
 and tried again at the next interval. The service remembers the last run (time and counts, or that it failed) for the
 health report; the memory lasts as long as the process. The run is committed first and recorded in the activity log afterwards; when the record cannot be written, the cleanup still counts as done and the health report says so (`cleanup_not_recorded`).
@@ -240,6 +283,8 @@ The bound for the owner. At most 16 connections are held unclassified. When a ne
 - Health scans every pending delivery older than the moment of the call to find the overdue ones, because the
   threshold can differ per principal. The scan is bounded by the pending quota of each principal.
 - The memory of the last cleanup is lost when the service restarts.
+- After a restart the service believes the wall clock: a clock set forward while it was stopped moves the windows
+  of starts.
 - `stop()` is bounded by the grace periods only while no request is stuck in the store; a request
   blocked on an external writer can delay the close by up to the busy timeout.
 - Any process of the same user that connects first after a fresh install can claim the owner

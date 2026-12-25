@@ -212,3 +212,18 @@ history of an older store is complete from its first message.
 | index `start_rules_one_live` | Unique on `agent`, `source_kind`, `source` and `kind` where `revoked_at_ms IS NULL` |
 
 The migration moves every row of `observer_credential`, live and revoked, with the kind `observer`, and drops that table. An observer token issued before keeps working.
+
+## Version 14
+
+| Object | Rule |
+|---|---|
+| table `starts` | One row per admitted start: `id` (never reused), `agent`, `kind` (only `wake`), `session_id`, `client_pid` and `client_pid_start_ms` (the client the start waits for), `reserved_at_ms`, `warmth` (`warm` or `cold`), `reserved_cents`, `used_cents` (NULL while not known), `depth`, `posted_at_ms`, `activity_at_ms`, `ended_at_ms` and `outcome` (`turn_ended`, `session_ended`, `process_gone` or `not_posted`; NULL exactly while open) |
+| index `starts_one_open` | Unique on `agent` where `ended_at_ms IS NULL`: an agent has at most one open start |
+| table `start_letters` | `start_id`, `message_seq`, `role`: `reason` (the letter counted), `shown` (it waited too, without counting) or `joined` (it reached the agent while the start was open). Deleted with its start or its message |
+| table `start_senders` | The senders of the `reason` letters of a start; kept apart so that the pair limit holds after a letter is deleted |
+| table `start_roots` | `start_id`, `root` (the `seq` of the first letter of a chain) and `charged` (1 when a `reason` letter carried it). No foreign key to `starts`: a root keeps its count while anything can still reach it |
+| `messages.depth` | NULL for a letter stored before this version; else 0 for a letter written outside a start and one more than the depth of the start it was written in |
+| `messages.origin_start` | The start the letter was written in; NULL when the letter is its own root |
+| `presence.turn_ended_at_ms` | When the first `idle` report followed a `busy` one of the same session; NULL while unknown |
+
+The service writes the origin of a letter while it stores it; no sender says it, and no command shows it.
