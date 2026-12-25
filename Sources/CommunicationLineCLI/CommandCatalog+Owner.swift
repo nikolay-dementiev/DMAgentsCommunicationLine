@@ -97,6 +97,17 @@ extension CommandCatalog {
       arguments: { _, _ in [:] }),
     Command(
       spec: .service(
+        ["starter", "issue"], .owner,
+        "issue the token of the program that starts agents; it replaces the one issued before",
+        options: [tokenOut]),
+      operation: "starter.issue", needsToken: true, presentation: .token,
+      arguments: { _, _ in [:] }),
+    Command(
+      spec: .service(["starter", "revoke"], .owner, "revoke the starter token"),
+      operation: "starter.revoke", needsToken: true, presentation: .acknowledged,
+      arguments: { _, _ in [:] }),
+    Command(
+      spec: .service(
         ["rule", "add"], .owner, "allow mail from one family to another",
         positionals: [
           .named("from-family", "the sending family"), .named("to-family", "the receiving family"),

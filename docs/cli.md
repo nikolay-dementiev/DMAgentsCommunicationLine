@@ -23,7 +23,7 @@ writable by group or others (mode 0600). Otherwise the command stops before it c
 
 ### Commands that issue a token
 
-`owner init`, `owner rotate`, `credential issue` and `observer issue` never print the token. A token on standard output
+`owner init`, `owner rotate`, `credential issue`, `observer issue` and `starter issue` never print the token. A token on standard output
 ends up in a terminal scrollback, a shell history of a pipe, or a log. These commands require
 `--token-out <path>`: without it the command is a usage error (status 2) and nothing is sent. The
 program creates the file itself before it asks the service, with mode 0600, exclusively
@@ -63,6 +63,8 @@ when the service fails or answers without a token. Standard output carries only 
 | `family migrate` | owner | `--store`, `--token-file <path>` (the owner token; without it, standard input), `--plan <file>`, `--dry-run` or `--json`, `--home` (not empty). Creates the agents of a plan and proves their mail, see [Family migrate](#family-migrate) |
 | `observer issue` | owner | `--token-out <path>`. Issues the read-only observer token, which can call `health` and `principal list` only; replaces the one issued before |
 | `observer revoke` | owner | Revokes the observer token. Succeeds when none exists |
+| `starter issue` | owner | `--token-out <path>`. Issues the token of the program that starts agents (no program of commline does yet); it can call `whoami` only and replaces the one issued before |
+| `starter revoke` | owner | Revokes the starter token. Succeeds when none exists |
 | `events` | any | `--json` (required), `--after <position>`, `--follow`. Prints one JSON line per event of the mail the caller may read, then `caught_up`; with `--follow` it keeps printing. See [events](events.md) |
 | `wait` | any | `--timeout <seconds>`. Prints `mail` or `timeout`. |
 | `presence report` | any | `--client`, `--coverage wakes\|turn_end\|none`, `--session-id`, `--state open\|ended`, `--turn busy\|idle`, `--client-pid <pid>` (required when `open`). Stores what the client session of the token's agent is doing, for `reach` in [health](health.md#reach). Prints `ok`, or with `--json` an empty object |

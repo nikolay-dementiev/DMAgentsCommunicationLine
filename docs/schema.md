@@ -99,7 +99,7 @@ The activity log.
 | `activity` | `id` (integer primary key, autoincrement, so the order of the log), `at_ms`, `actor`, `operation`, `outcome`, `targets` | Append-only: a trigger refuses every UPDATE and every INSERT that would replace a stored id (`INSERT OR REPLACE`). A DELETE is refused too unless the gate is open. The guarantee holds against the service and ordinary SQL, not against someone who can edit the file and drop triggers. |
 | `activity_retention_gate` | `id` (always 1), `open` (0 or 1) | One row. Only the retention path opens it, inside the transaction that deletes, and closes it again before the commit. |
 
-- `actor` is `owner`, `observer`, `unauthenticated` or `principal:<id>`. A request whose token is missing, unknown, revoked or
+- `actor` is `owner`, `observer`, `starter`, `unauthenticated` or `principal:<id>`. A request whose token is missing, unknown, revoked or
   belongs to a disabled principal is `unauthenticated`.
 - `operation` is the protocol operation name, or `unknown` for a name the service does not know (the name itself is
   never copied, because a client chose it).
@@ -201,3 +201,12 @@ The history of changes that `commline events` prints (see [events](events.md)).
 
 The migration fills the table from the messages and deliveries that exist, in the order of their times, so the
 history of an older store is complete from its first message.
+
+## Version 13
+
+| Object | Rule |
+|---|---|
+| table `program_credentials` | One row per token ever issued to a program that is not an agent: `id`, `kind` (`observer` or `starter`), `digest` (SHA-256 of the token, 64 hex characters, unique), `issued_at_ms` and `revoked_at_ms` (`NULL` while the token is live) |
+| index `program_credentials_one_live` | Unique on `kind` where `revoked_at_ms IS NULL`: at most one live token of each kind exists |
+
+The migration moves every row of `observer_credential`, live and revoked, with the kind `observer`, and drops that table. An observer token issued before keeps working.

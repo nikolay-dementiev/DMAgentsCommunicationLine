@@ -41,6 +41,13 @@ extension RequestDispatcher {
     case .observerRevoke:
       try identity.revokeObserverCredential(ownerToken: token)
       return .object([:])
+    case .starterIssue:
+      return .object([
+        "token": .string(try identity.issueStarterCredential(ownerToken: token).encoded)
+      ])
+    case .starterRevoke:
+      try identity.revokeStarterCredential(ownerToken: token)
+      return .object([:])
     case .ruleAdd:
       try rights.allowSending(
         from: try arguments.string("from"), to: try arguments.string("to"), ownerToken: token)

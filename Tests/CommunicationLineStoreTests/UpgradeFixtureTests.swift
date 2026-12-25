@@ -180,7 +180,7 @@ import Testing
     #expect(try raw.integer("PRAGMA user_version") == 11, "the store is still schema 11")
     #expect(try raw.tableExists("events") == false, "no table of migration 12 is left")
     #expect(try rows(of: scratch.storePath) == before, "no row changed")
-    #expect(try open(scratch).schemaVersion() == 12, "the real migration still applies after it")
+    #expect(try open(scratch).schemaVersion() == 13, "the real migration still applies after it")
   }
 
   @Test(arguments: released)
@@ -191,7 +191,7 @@ import Testing
 
     let store = try open(scratch)
 
-    #expect(try store.schemaVersion() == 12, "\(name): still the current schema")
+    #expect(try store.schemaVersion() == 13, "\(name): still the current schema")
     #expect(try rows(of: scratch.storePath) == once, "\(name): a second open changes no row")
   }
 
@@ -210,7 +210,7 @@ import Testing
     #expect(try raw.integer("PRAGMA user_version") == 10, "the store is still schema 10")
     #expect(try raw.tableExists("presence") == false, "no table of migration 11 is left")
     #expect(try rows(of: scratch.storePath) == before, "no row changed")
-    #expect(try open(scratch).schemaVersion() == 12, "the real migration still applies after it")
+    #expect(try open(scratch).schemaVersion() == 13, "the real migration still applies after it")
   }
 }
 

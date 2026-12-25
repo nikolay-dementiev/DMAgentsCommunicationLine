@@ -15,6 +15,8 @@ enum Operation: String, CaseIterable {
   case credentialIssue = "credential.issue"
   case observerIssue = "observer.issue"
   case observerRevoke = "observer.revoke"
+  case starterIssue = "starter.issue"
+  case starterRevoke = "starter.revoke"
   case grantAdd = "grant.add"
   case grantRevoke = "grant.revoke"
   case grantList = "grant.list"
@@ -40,9 +42,10 @@ extension Operation {
     case .send, .inbox, .read, .acknowledge, .wait, .events, .presenceReport: return [.principal]
     case .settingGet, .settingList: return [.owner, .principal]
     case .health, .principalList: return [.owner, .observer]
-    case .whoami: return [.owner, .observer, .principal]
+    case .whoami: return [.owner, .observer, .starter, .principal]
     case .ownerCredential, .principalCreate, .principalDisable, .principalEnable,
-      .credentialIssue, .observerIssue, .observerRevoke, .grantAdd, .grantRevoke, .grantList,
+      .credentialIssue, .observerIssue, .observerRevoke, .starterIssue, .starterRevoke, .grantAdd,
+      .grantRevoke, .grantList,
       .ruleAdd, .ruleRemove, .ruleList, .settingSet, .settingAudit, .activityList, .healthCleanup:
       return [.owner]
     }

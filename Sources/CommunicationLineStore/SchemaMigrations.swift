@@ -2,7 +2,7 @@
 public enum SchemaMigrations {
   public static let all: [Migration] = [
     version1, version2, version3, version4, version5, version6, version7, version8,
-    version9, version10, version11, version12,
+    version9, version10, version11, version12, version13,
   ]
 
   /// Version 1: stored settings and their append-only audit trail.
@@ -477,4 +477,33 @@ public enum SchemaMigrations {
       """,
     ],
     expectedColumns: ["events": ["position", "kind", "message_seq", "recipient"]])
+
+  /// Version 13: the credentials of programs, the observer's and the starter's, in one table, so
+  /// that there is one path of authentication for them. Every observer row moves, the revoked ones
+  /// too, so that an old token is still reported as revoked. The old table goes.
+  private static let version13 = Migration(
+    version: 13,
+    statements: [
+      """
+      CREATE TABLE program_credentials (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        kind TEXT NOT NULL CHECK (kind IN ('observer', 'starter')),
+        digest TEXT NOT NULL UNIQUE CHECK (length(digest) = 64),
+        issued_at_ms INTEGER NOT NULL,
+        revoked_at_ms INTEGER
+      )
+      """,
+      """
+      CREATE UNIQUE INDEX program_credentials_one_live ON program_credentials (kind)
+      WHERE revoked_at_ms IS NULL
+      """,
+      """
+      INSERT INTO program_credentials (id, kind, digest, issued_at_ms, revoked_at_ms)
+      SELECT id, kind, digest, issued_at_ms, revoked_at_ms FROM observer_credential
+      """,
+      "DROP TABLE observer_credential",
+    ],
+    expectedColumns: [
+      "program_credentials": ["id", "kind", "digest", "issued_at_ms", "revoked_at_ms"]
+    ])
 }

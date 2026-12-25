@@ -115,6 +115,12 @@ commline observer issue --token-out <new token file> --store <store folder> --to
 commline observer revoke --store <store folder> --token-file <token file>
 commline observer revoke --store <store folder> --token-file <token file> --json
 
+commline starter issue --token-out <new token file> --store <store folder> --token-file <token file>
+commline starter issue --token-out <new token file> --store <store folder> --token-file <token file> --json
+
+commline starter revoke --store <store folder> --token-file <token file>
+commline starter revoke --store <store folder> --token-file <token file> --json
+
 commline rule add <from family> <to family> --store <store folder> --token-file <token file>
 commline rule add <from family> <to family> --store <store folder> --token-file <token file> --json
 

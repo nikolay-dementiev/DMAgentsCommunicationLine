@@ -46,6 +46,7 @@ separation between agents of one account. This is the only mode of this release.
 | An agent with its token | Its own inbox, and what a read grant lets it | Another agent's inbox, unless granted |
 | The owner token | Health, principals, rules, grants, the activity log and every stored setting | The text of a message: the message operations refuse the owner token. It can still issue a new token for any principal, or a read grant, and whoever holds that reads the mail |
 | The observer token | `health` and the list of principals of every family, nothing else; each request is recorded under the actor `observer` | Messages, inboxes, settings |
+| The starter token | Its own kind, from `whoami`, and nothing else yet; each request is recorded under the actor `starter` | Messages, inboxes, settings, names |
 | `mail-wake` | For a `commline` agent: counts, from the observer token. For a file agent: it opens the mailbox and reads it to count what is not handled; only the count leaves the program | Nothing of a message is kept or shown: no text, sender or subject |
 | `mail-hook` | The mail of the agent of the bound folder, through the mail programs, to count it | The prompt of the person and the text of the session; the text of a message goes nowhere, the forced turn has a fixed text |
 | Another account of the Mac | Nothing of the above. A file mailbox is as open as its folder: in a folder that lets others in, it reads the mail | Tokens, the store, the settings file |

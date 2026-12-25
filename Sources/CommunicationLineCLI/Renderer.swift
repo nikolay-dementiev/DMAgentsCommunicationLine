@@ -70,7 +70,7 @@ enum Renderer {
     guard case .object(let fields) = result else { return "the answer is not an object" }
     guard fields["version"] == .integer(1) else { return "the version is not 1" }
     guard case .string(let kind)? = fields["kind"],
-      ["principal", "owner", "observer"].contains(kind)
+      ["principal", "owner", "observer", "starter"].contains(kind)
     else { return "the kind is missing or unknown" }
     guard case .object(let rights)? = fields["rights"] else { return "there are no rights" }
     guard case .array(let operations)? = rights["operations"], operations.allSatisfy(isString)

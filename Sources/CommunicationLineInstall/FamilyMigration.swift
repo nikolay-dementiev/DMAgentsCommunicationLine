@@ -446,7 +446,7 @@ public struct FamilyMigration {
             cause: .invalidReply("the whoami answer has no kind"))
         ]
       }
-      guard ["owner", "observer", "principal"].contains(kind) else {
+      guard ["owner", "observer", "starter", "principal"].contains(kind) else {
         return [
           PreflightFailure(
             "the service answered with something unexpected: the whoami answer has an unknown kind: \(kind)",

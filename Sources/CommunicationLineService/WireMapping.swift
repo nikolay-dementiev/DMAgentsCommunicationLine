@@ -269,6 +269,7 @@ enum WireMapping {
     switch record.actor {
     case .owner: actor = "owner"
     case .observer: actor = "observer"
+    case .starter: actor = "starter"
     case .unauthenticated: actor = "unauthenticated"
     case .principal(let id): actor = "principal:" + id.rawValue
     }

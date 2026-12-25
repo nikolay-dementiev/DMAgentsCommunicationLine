@@ -2,7 +2,7 @@ import CommunicationLineDomain
 import Foundation
 
 public enum CallerKind: String, Equatable, Sendable {
-  case owner, observer, principal
+  case owner, observer, starter, principal
 }
 
 /// What a valid token learns about itself. A principal has an identity, a mailbox, a wait and
@@ -55,6 +55,9 @@ public struct CallerService {
     case .observer:
       return CallerDescription(
         kind: .observer, principal: nil, listeningSince: nil, pending: nil, rights: nil)
+    case .starter:
+      return CallerDescription(
+        kind: .starter, principal: nil, listeningSince: nil, pending: nil, rights: nil)
     case .principal(let principal):
       guard let summary = try directory.summary(of: principal.id) else {
         throw IdentityError.unknownPrincipal(principal.id)

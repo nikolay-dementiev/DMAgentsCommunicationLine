@@ -34,7 +34,13 @@ struct StarterAccessTests {
       ("send", ["to": .array([target]), "subject": .string("s"), "body": .string("b")]),
       ("inbox", [:]), ("read", ["id": .string("m1")]), ("acknowledge", ["id": .string("m1")]),
       ("wait", ["timeout": .integer(1)]), ("events", [:]),
-      ("presence.report", ["state": .string("idle"), "client": .string("c")]),
+      (
+        "presence.report",
+        [
+          "client": .string("c"), "coverage": .string("none"), "session_id": .string("s"),
+          "state": .string("ended"), "turn": .string("idle"),
+        ]
+      ),
       ("owner.credential", [:]),
       (
         "principal.create",

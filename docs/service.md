@@ -89,7 +89,7 @@ Instants are whole milliseconds since 1970. "Owner" means the owner token is req
 otherwise). "Any" means a principal token; the owner token is refused by the message operations.
 "Owner or observer" means the owner token or the read-only observer token (see [access](access.md)); an
 observer is refused every operation that is not marked so, with a permission error (`owner_required` or
-`agent_required`).
+`agent_required`). The starter token is refused everything but `whoami` in the same way.
 
 | `op` | Who | Arguments | Result |
 |---|---|---|---|
@@ -100,7 +100,7 @@ observer is refused every operation that is not marked so, with a permission err
 | `wait` | any | `timeout` optional, seconds, at least 0 | `version`, `outcome` (`mail` or `timeout`): the [wait document](agent-documents.md) |
 | `events` | any principal | `after` optional, at least 0; `wait` optional, seconds, at least 0, at most 60; `run` optional, 1 to 64 of `A-Za-z0-9_-`; `end` optional, bool | `version`, `events` (the lines of [events](events.md) without `version`), `through` (every position up to it was looked at) and `head` (the highest position). A request with `wait` needs `run`. A request that names a `run` takes or renews the place of that run, also without `wait`, and is refused with `too_many_followers` when there is none; if the first request of a run fails, the run holds no place. It may park like `wait`, so it holds no transaction |
 | `presence.report` | any | `client` (1 to 40 of `a-z`, `0-9`, hyphen), `coverage` (`wakes`, `turn_end`, `none`), `session_id` (1 to 200 bytes, no control, format or line separator characters), `state` (`open`, `ended`), `turn` (`busy`, `idle`), `client_pid` (required when `open`) | empty. Writes the row of the token's principal; an argument `principal` is `bad_request`. `client_pid` must be a running process of the service's user, and the service reads its start time itself. Recorded in the activity log with no targets. An `ended` report of another `session_id` than the stored `open` one is accepted and not stored |
-| `whoami` | any token | none | The [whoami document](agent-documents.md#whoami): the kind of the caller, its identity, pending count, listening state and rights. A principal's token, the owner's and the observer's are all accepted. Recorded in the activity log with no targets. It is the one operation `commline agent check` calls |
+| `whoami` | any token | none | The [whoami document](agent-documents.md#whoami): the kind of the caller, its identity, pending count, listening state and rights. A principal's token, the owner's, the observer's and the starter's are all accepted. Recorded in the activity log with no targets. It is the one operation `commline agent check` calls |
 | `owner.credential` | none or owner | none | `token`. Without a token it issues the first owner credential; with the current owner token it replaces it |
 | `principal.create` | owner | `family`, `name`, `role` optional (a free label) | `id`, `family`, `role`, `name`, `enabled` |
 | `principal.list` | owner or observer | `family` optional | `principals` (list of `id`, `family`, `role` (string or `null`), `name`, `enabled`, `pending`, `listening_since_ms`, which is `null` when no `wait` of the principal is parked, `reach` and `session`: see [health](health.md)). Sorted by family, role, name. `unknown_family` when `family` has no principal |
@@ -121,6 +121,8 @@ observer is refused every operation that is not marked so, with a permission err
 | `health.cleanup` | owner | none | `deliveries`, `messages`, `activity`: how many rows the run deleted |
 | `observer.issue` | owner | none | `token` (shown once). Replaces the observer token that was issued before |
 | `observer.revoke` | owner | none | empty. Succeeds when no observer token exists |
+| `starter.issue` | owner | none | `token` (shown once). Replaces the starter token that was issued before |
+| `starter.revoke` | owner | none | empty. Succeeds when no starter token exists |
 
 `wait` blocks the connection. It returns `mail` as soon as the caller has pending mail (also mail that
 was pending when it was called) and `timeout` when the time runs out. The time is capped by
@@ -168,7 +170,7 @@ Each code belongs to one class; the CLI maps the class to its exit status.
 ## Activity log
 
 Every request the service handles leaves one record, with one exception: a request of `events` that reads a page of the history for no run leaves none, and a run that follows leaves one record when it starts (a later request of the same run adds none). A refused `events` request is recorded like any other. Every other request leaves one record: the time from the service clock, the actor (`owner`,
-`observer`, `unauthenticated` or `principal:<id>`), the operation, the outcome (`ok` or the error code) and the ids it touched.
+`observer`, `starter`, `unauthenticated` or `principal:<id>`), the operation, the outcome (`ok` or the error code) and the ids it touched.
 Refused and failed requests are recorded, and so are the owner credential bootstrap and its replacement. The record
 of a request that succeeds is written in the transaction of its effect; a request that fails leaves no effect and is
 recorded afterwards. A `wait` is recorded when it ends, and so is `health.cleanup`: both are recorded after their work is done, outside any transaction, so a record that cannot be written (disk full, for example) is reported on standard error and never undoes the work or the answer.

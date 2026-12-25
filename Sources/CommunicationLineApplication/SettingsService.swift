@@ -117,7 +117,7 @@ public struct SettingsService {
   /// Settings are the owner's and the agents' to read; an observer reads health and nothing else.
   private func reader(for token: CredentialToken) throws -> Reader {
     switch try authenticator.authenticate(token) {
-    case .observer: throw IdentityError.ownerCredentialRequired
+    case .observer, .starter: throw IdentityError.ownerCredentialRequired
     case .owner: return Reader(family: nil, principal: nil, isOwner: true)
     case .principal(let caller):
       return Reader(family: caller.family, principal: caller.id.rawValue, isOwner: false)
