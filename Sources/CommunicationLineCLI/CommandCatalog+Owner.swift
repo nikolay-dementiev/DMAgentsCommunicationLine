@@ -110,7 +110,7 @@ extension CommandCatalog {
       spec: .service(
         ["autostart", "allow"], .owner, "allow an agent to be started by the letters of a source",
         options: [
-          .value("agent", "principal id", "the agent that may be started"),
+          .value("agent", "principal id", "the agent that may be started", required: true),
           .value("from-principal", "principal id", "the letters of this principal count"),
           .value("from-family", "name", "the letters of this family count"),
         ],
