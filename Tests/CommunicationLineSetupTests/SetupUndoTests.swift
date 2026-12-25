@@ -616,13 +616,34 @@ extension SetupUndoTests {
       ownerToken: { "owner-credential" }, clean: { $0 }
     ).run(world.planData, dryRun: false)
 
-    let store = "--store '\(world.fixture.layout.storeFolder.path)' --token-file "
+    let layout = world.fixture.layout
+    let store =
+      "--store '\(layout.storeFolder.path)' --token-file '\(layout.ownerTokenURL.path)'"
     guard case .undone(let kept) = outcome else {
       Issue.record("undo did not finish: \(outcome)")
       return
     }
     #expect(
-      kept.contains { $0.contains("commline rule remove") && $0.contains("--store ") },
+      kept.contains { $0.contains("commline rule remove") && $0.contains(store) },
       "\(kept) \(store)")
+  }
+}
+
+extension SetupUndoTests {
+  @Test func test_ofAnotherHome_theUndoAHalfUndonePlanAsksForNamesIt() throws {
+    let done = try Done()
+    done.remover.keeps = ["writer"]
+    _ = try done.undo()
+    let home = done.world.fixture.home
+
+    let refused = #expect(throws: ApplyRefused.self) {
+      try SetupLink(
+        home: home, otherHome: true, prompt: ApplyFakePrompt(),
+        target: LinkTarget(home: home, tracking: Untracked()), clean: { $0 }
+      ).run(done.world.planData, path: "/tmp/plan.json", print: false)
+    }
+
+    let command = "`commline setup undo --home \(home.path)`"
+    #expect(refused?.reason.contains(command) == true, "\(String(describing: refused))")
   }
 }

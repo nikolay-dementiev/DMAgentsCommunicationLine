@@ -657,3 +657,21 @@ extension DoctorTests {
     #expect(look.contains("`commline install --home \(well.home.path)`"), "\(look)")
   }
 }
+
+extension DoctorTests {
+  @Test func test_aServiceOfAnotherHomeThatDoesNotAnswer_isStartedForThatHome() throws {
+    let well = try Well()
+    struct Silent: ServiceConnection {
+      func exchange(_ request: WireRequest) throws -> WireResponse {
+        throw ServiceConnectionError.unreachable("not ready")
+      }
+    }
+
+    let report = try Doctor(
+      home: well.home, connect: { _ in Silent() }, ownerToken: { "t" }, programs: well.programs
+    ).run()
+
+    let look = try #require(report.checks.first { $0.id == "service" }).look
+    #expect(look.contains("`commline install --home \(well.home.path)`"), "\(look)")
+  }
+}

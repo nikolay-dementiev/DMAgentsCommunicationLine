@@ -172,3 +172,17 @@ extension LinkTargetTests {
     }
   }
 }
+
+extension LinkTargetTests {
+  @Test func test_aPathThatIsNotAbsolute_isRefused() throws {
+    let fixture = try SetupFixture()
+
+    // A folder that is there under the working directory of the tests.
+    let refused = #expect(throws: LinkTarget.Refusal.self) {
+      _ = try LinkTarget(home: fixture.home, tracking: Tracked(tracked: false))
+        .read("Sources/CLAUDE.local.md")
+    }
+
+    #expect(refused?.code == .notAFile, "\(String(describing: refused))")
+  }
+}

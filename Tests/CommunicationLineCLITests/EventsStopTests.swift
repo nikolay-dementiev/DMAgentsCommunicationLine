@@ -42,6 +42,10 @@ private final class ParkingService: ServiceConnection, @unchecked Sendable {
   let signals: FakeStopSignals
   /// Whether a request that ends the run is answered at all.
   let answersEnd: Bool
+  /// The refusal that answers a request that ends the run, if it is refused.
+  var refusal: String?
+  /// Whether the parked request is where the signal comes and waits for the end of the run.
+  var parks = true
   private let lock = NSLock()
   private var seen: [String] = []
 
@@ -60,7 +64,7 @@ private final class ParkingService: ServiceConnection, @unchecked Sendable {
     let kind =
       request.arguments["end"] != nil ? "end" : request.arguments["run"] != nil ? "parked" : "page"
     lock.withLock { seen.append(kind) }
-    if kind == "parked" {
+    if kind == "parked", parks {
       signals.send(SIGTERM)
       hold()
     }
@@ -70,6 +74,7 @@ private final class ParkingService: ServiceConnection, @unchecked Sendable {
         throw ServiceConnectionError.unreachable("gone")
       }
       release.signal()
+      if let refusal { return .failure(code: .tokenRevoked, message: refusal) }
     }
     return .success(
       .object([
@@ -80,7 +85,9 @@ private final class ParkingService: ServiceConnection, @unchecked Sendable {
 
 /// A follower that a signal stops.
 struct EventsStopTests {
-  private func follow(_ service: ParkingService) async -> (status: Int32, errors: String) {
+  private func follow(
+    _ service: ParkingService, outputClosed: @escaping @Sendable () -> Bool = { false }
+  ) async -> (status: Int32, errors: String) {
     await offPool {
       let file = TokenFileFixture()
       defer { file.remove() }
@@ -90,7 +97,7 @@ struct EventsStopTests {
         standardOutput: { _ in }, standardError: { errors.append($0) },
         host: FakeHost(result: .success([])),
         environment: RunnerEnvironment(
-          pause: { _ in }, directoryExists: { _ in true }, outputClosed: { false },
+          pause: { _ in }, directoryExists: { _ in true }, outputClosed: outputClosed,
           stopSignals: service.signals, stopLimit: 0.5))
       let status = runner.run(
         ["--store", "/tmp/cl-store", "--token-file", file.path, "events", "--json", "--follow"])
@@ -131,5 +138,35 @@ struct EventsStopTests {
     #expect(ended, "ended without an answer: \(outcome.errors)")
     #expect(service.signals.ended == [SIGTERM], "by that signal")
     #expect(outcome.errors.contains("was not given back"), "and says so: \(outcome.errors)")
+  }
+}
+
+extension EventsStopTests {
+  @Test(.timeLimit(.minutes(1)))
+  func test_aRefusedEnd_isSaid() async {
+    let service = ParkingService(signals: FakeStopSignals(), answersEnd: true)
+    service.refusal = "no such credential"
+
+    let outcome = await follow(service)
+
+    #expect(outcome.errors.contains("no such credential"), "\(outcome.errors)")
+  }
+
+  /// Ctrl-C reaches the reader of the pipe too: the run sees its output closed while it stops.
+  @Test(.timeLimit(.minutes(1)))
+  func test_aSignalThatClosesTheReaderToo_stillEndsByTheSignal() async {
+    let signals = FakeStopSignals()
+    let service = ParkingService(signals: signals, answersEnd: true)
+    service.parks = false
+
+    let outcome = await follow(service) {
+      guard service.requests.contains("parked") else { return false }
+      signals.send(SIGINT)
+      _ = signals.ending.wait(timeout: .now() + 10)
+      return true
+    }
+
+    #expect(outcome.status == 128 + SIGINT, "\(outcome.errors)")
+    #expect(signals.ended == [SIGINT], "by that signal")
   }
 }
