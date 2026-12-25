@@ -37,56 +37,69 @@ struct StartCleanupTests {
     [try fixture.count("starts"), try fixture.count("start_roots")]
   }
 
-  @Test func test_anEndedOldStartWithNothingPending_isDeletedAndItsRootStaysWithItsLetter() throws {
+  /// A second start of the same agent, so that the first one no longer holds its greatest mark.
+  @discardableResult
+  private func secondStart() throws -> MessageID {
+    try world.set("limits.starts.cold.principal", 5)
+    try world.endStarts()
+    let next = try fixture.mail(from: fixture.alphaPeerToken, to: fixture.alpha)
+    _ = try admitted(try world.reserve(fixture.alpha))
+    return next
+  }
+
+  @Test func test_theStartWithTheGreatestMark_isKeptWhateverItsAge() throws {
     try acknowledge()
+    try world.endStarts()
+
+    try run(after: 100)
+
+    #expect(try counts().first == 1, "deleting it would let older mail count again")
+  }
+
+  @Test func test_anOlderStart_isDeletedAndItsRootStaysWithItsLetter() throws {
+    try secondStart()
     try world.endStarts()
 
     try run(after: 9)
 
-    #expect(try counts() == [0, 1], "the letter is kept, and so is its count")
+    #expect(try counts() == [1, 2], "the first letter is pending, so its root keeps its count")
 
+    try acknowledge()
     try run(after: 100)
 
-    #expect(try counts() == [0, 0], "nothing can reach that root any more")
+    #expect(try counts() == [1, 1], "nothing can reach that root any more")
   }
 
   @Test func test_anOpenStart_isKeptWhateverItsAge() throws {
-    try acknowledge()
+    try secondStart()
 
     try run(after: 30)
 
-    #expect(try counts().first == 1, "it has not ended")
+    #expect(try counts().first == 1, "the ended one goes, the open one stays")
+    #expect(try world.text("SELECT CAST(id AS TEXT) FROM starts") == "2", "it has not ended")
   }
 
   @Test func test_aYoungStart_isKept() throws {
-    try acknowledge()
+    try secondStart()
     try world.endStarts()
 
     try run(after: 7.9)
 
-    #expect(try counts().first == 1, "the week window still counts it")
-  }
-
-  @Test func test_aStartWhoseLetterIsStillPending_isKept() throws {
-    try world.endStarts()
-
-    try run(after: 30)
-
-    #expect(try counts().first == 1, "deleting it would let the letter count again")
+    #expect(try counts().first == 2, "the week window still counts it")
   }
 
   @Test func test_aStartThatALetterNames_isKeptWithItsRoots() throws {
     try fixture.mail(from: fixture.alphaToken, to: fixture.alphaPeer)
-    try acknowledge()
+    try secondStart()
     try world.endStarts()
 
     try run(after: 30)
 
-    #expect(try counts() == [1, 1], "the reply takes its roots from it")
+    #expect(try counts() == [2, 2], "the reply takes its roots from the first")
   }
 
   @Test func test_theAgeIsReadFromTheClockOfTheStarts() throws {
-    try acknowledge()
+    try secondStart()
     try world.endStarts()
     let jumped = CleanupService(
       store: SQLiteRetentionStore(store: fixture.identity.store), settings: fixture.settings,
@@ -95,6 +108,6 @@ struct StartCleanupTests {
 
     _ = try jumped.run()
 
-    #expect(try counts().first == 1, "a wall clock that jumped forward deletes no start")
+    #expect(try counts().first == 2, "a wall clock that jumped forward deletes no start")
   }
 }

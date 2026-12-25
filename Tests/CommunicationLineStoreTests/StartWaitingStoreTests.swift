@@ -152,6 +152,8 @@ struct StartWaitingStoreTests {
 
     #expect(plan.contains("deliveries_by_recipient"), "deliveries are found by recipient: \(plan)")
     #expect(!plan.contains("SCAN d"), "no walk over all deliveries: \(plan)")
+    #expect(plan.contains("message_seq>?"), "the range begins at the mark: \(plan)")
+    #expect(plan.contains("starts_by_mark"), "the mark is found by index: \(plan)")
   }
 
   /// A world with one waiting letter of the peer, and the store to change what was noted.
@@ -162,31 +164,28 @@ struct StartWaitingStoreTests {
     return (world, try world.identity.raw())
   }
 
-  /// A start `id` of `agent` that noted the first letter as `role`.
-  private func noted(_ database: RawDatabase, _ id: Int, _ agent: Principal, _ role: String) throws
-  {
+  /// A start `id` of `agent` with the mark `mark`.
+  private func ended(_ database: RawDatabase, _ id: Int, _ agent: Principal, mark: Int?) throws {
     try database.execute(
       """
       INSERT INTO starts (id, agent, kind, session_id, client_pid, client_pid_start_ms,
-        reserved_at_ms, warmth, reserved_cents, depth, ended_at_ms, outcome)
-      VALUES (\(id), '\(agent.id.rawValue)', 'wake', 's', 1, 1, 1, 'warm', 0, 0, 2, 'turn_ended')
+        reserved_at_ms, warmth, reserved_cents, depth, ended_at_ms, outcome, shown_through)
+      VALUES (\(id), '\(agent.id.rawValue)', 'wake', 's', 1, 1, 1, 'warm', 0, 0, 2, 'turn_ended',
+        \(mark.map(String.init) ?? "NULL"))
       """)
-    try database.execute("INSERT INTO start_letters VALUES (\(id), 1, '\(role)')")
   }
 
   @Test func test_aLetterAStartHasSeen_doesNotMakeItsAgentWait() throws {
-    for role in ["reason", "shown"] {
-      let (world, database) = try oneLetter()
-      try noted(database, 1, world.alpha, role)
+    let (world, database) = try oneLetter()
+    try ended(database, 1, world.alpha, mark: 1)
 
-      #expect(try waiting(world).isEmpty, "a letter noted as \(role) never counts again")
-    }
+    #expect(try waiting(world).isEmpty, "a letter at or under the mark never counts again")
   }
 
-  @Test func test_aLetterThatJoinedAStart_orWasSeenByAStartOfAnother_stillCounts() throws {
+  @Test func test_aLetterAboveTheMarks_orSeenByAStartOfAnother_stillCounts() throws {
     let (world, database) = try oneLetter()
-    try noted(database, 1, world.alpha, "joined")
-    try noted(database, 2, world.alphaHead, "reason")
+    try ended(database, 1, world.alpha, mark: nil)
+    try ended(database, 2, world.alphaHead, mark: 1)
 
     #expect(try waiting(world).map(\.count) == [1], "neither one used it up for alpha")
   }
@@ -215,7 +214,7 @@ struct StartWaitingStoreTests {
 
   @Test func test_aLimitThatPassesWithTime_doesNotHideAnAgent() throws {
     let (world, database) = try oneLetter()
-    try noted(database, 1, world.alpha, "joined")
+    try ended(database, 1, world.alpha, mark: nil)
     try database.execute(
       "INSERT INTO start_senders VALUES (1, '\(world.alphaPeer.id.rawValue)')")
     try database.execute("UPDATE starts SET reserved_at_ms = 1800000000000, warmth = 'cold'")

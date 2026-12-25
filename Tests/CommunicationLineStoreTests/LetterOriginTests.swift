@@ -1,3 +1,4 @@
+import CommunicationLineApplication
 import CommunicationLineDomain
 import CommunicationLineStore
 import Foundation
@@ -41,9 +42,7 @@ struct LetterOriginTests {
   private func start(_ id: Int) throws -> String {
     try database.text(
       """
-      SELECT depth || ' ' || coalesce(outcome, 'open') || ' joined:' ||
-        (SELECT count(*) FROM start_letters WHERE start_id = \(id) AND role = 'joined') ||
-        ' roots:' || coalesce((SELECT group_concat(root || '/' || charged, ',' ORDER BY root)
+      SELECT depth || ' ' || coalesce(outcome, 'open') || ' roots:' || coalesce((SELECT group_concat(root || '/' || charged, ',' ORDER BY root)
           FROM start_roots WHERE start_id = \(id)), '')
       FROM starts WHERE id = \(id)
       """)
@@ -63,25 +62,50 @@ struct LetterOriginTests {
     #expect(try origin(of: letter) == "3 7", "one deeper than the start it was written in")
   }
 
-  @Test func test_aLetterToAnAgentWithAStart_joinsItAsItsOwnRoot() throws {
+  private func allow(_ agent: Principal, by source: StartSource) throws {
+    _ = try SQLiteStartRuleStore(store: fixture.identity.store).add(
+      agent: agent.id, source: source, kind: .wake, at: fixture.clock.now())
+  }
+
+  @Test func test_aCoveredLetterToAnAgentWithAStart_bringsItsOwnRoot() throws {
+    try allow(fixture.alphaPeer, by: .principal(fixture.alpha.id))
     try open(8, for: fixture.alphaPeer, roots: [1000])
 
     try fixture.mail(from: fixture.alphaToken, to: fixture.alphaPeer)
 
-    #expect(try start(8) == "0 open joined:1 roots:1/0,1000/1", "noted, and its root not charged")
+    #expect(try start(8) == "0 open roots:1/0,1000/1", "its root is carried and not charged")
   }
 
-  @Test func test_aJoiningLetter_bringsEveryRootOfItsStartAndTheGreatestDepth() throws {
+  @Test func test_aCoveredJoiningLetter_bringsEveryRootOfItsStartAndTheGreatestDepth() throws {
+    try allow(fixture.alphaPeer, by: .family(fixture.alpha.family))
     try open(7, for: fixture.alpha, depth: 2, roots: [500, 600])
     try open(8, for: fixture.alphaPeer, depth: 1, roots: [600])
 
     try fixture.mail(from: fixture.alphaToken, to: fixture.alphaPeer)
 
-    #expect(try start(8) == "3 open joined:1 roots:500/0,600/1", "the charged root stays charged")
+    #expect(try start(8) == "3 open roots:500/0,600/1", "the charged root stays charged")
 
     try fixture.mail(from: fixture.alphaHeadToken, to: fixture.alphaPeer)
 
-    #expect(try start(8).hasPrefix("3 open joined:2"), "a shallower letter lowers nothing")
+    #expect(try start(8).hasPrefix("3 open"), "a shallower letter lowers nothing")
+  }
+
+  @Test func test_anUncoveredJoiningLetter_bringsNeitherDepthNorRoots() throws {
+    try open(7, for: fixture.alpha, depth: 2, roots: [500])
+    try open(8, for: fixture.alphaPeer, depth: 1, roots: [600])
+
+    try fixture.mail(from: fixture.alphaToken, to: fixture.alphaPeer)
+
+    #expect(try start(8) == "1 open roots:600/1", "no rule names its sender")
+  }
+
+  @Test func test_aLetterToItself_bringsNothing_evenUnderARuleOfItsFamily() throws {
+    try allow(fixture.alpha, by: .family(fixture.alpha.family))
+    try open(7, for: fixture.alpha, depth: 2, roots: [500])
+
+    try fixture.mail(from: fixture.alphaToken, to: fixture.alpha)
+
+    #expect(try start(7) == "2 open roots:500/1", "an agent does not deepen its own start")
   }
 
   @Test func test_aStartWhoseProcessIsGone_endsWhenItsAgentSends() throws {
@@ -90,7 +114,7 @@ struct LetterOriginTests {
     let letter = try fixture.mail(from: fixture.alphaToken, to: fixture.alphaPeer)
 
     #expect(try origin(of: letter) == "0 own", "a dead start is no origin")
-    #expect(try start(7).hasPrefix("2 process_gone joined:0"), "and it is ended")
+    #expect(try start(7).hasPrefix("2 process_gone"), "and it is ended")
   }
 
   @Test func test_aStartWhoseProcessIsGone_takesNoLetter() throws {
@@ -98,7 +122,7 @@ struct LetterOriginTests {
 
     try fixture.mail(from: fixture.alphaToken, to: fixture.alphaPeer)
 
-    #expect(try start(8) == "0 process_gone joined:0 roots:", "ended when a letter reaches it")
+    #expect(try start(8) == "0 process_gone roots:", "ended when a letter reaches it")
   }
 
   @Test func test_theReadOfASend_findsOpenStartsByIndex() throws {
@@ -115,6 +139,6 @@ struct LetterOriginTests {
     let letter = try fixture.mail(from: fixture.alphaToken, to: fixture.alphaPeer)
 
     #expect(try origin(of: letter) == "0 own", "an ended start is past")
-    #expect(try start(7) == "0 turn_ended joined:0 roots:", "and takes nothing")
+    #expect(try start(7) == "0 turn_ended roots:", "and takes nothing")
   }
 }

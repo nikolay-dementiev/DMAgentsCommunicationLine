@@ -98,11 +98,12 @@ struct StartAdmissionTests {
     try fixture.mail(from: token ?? fixture.alphaPeerToken, to: fixture.alpha)
   }
 
-  private func noted() throws -> String {
+  /// The mark of each start: how far down the mail of its agent it has seen.
+  private func marks() throws -> String {
     try world.text(
       """
-      SELECT coalesce(group_concat(start_id || ':' || message_seq || ':' || role, ' '), '')
-      FROM (SELECT * FROM start_letters ORDER BY start_id, message_seq)
+      SELECT coalesce(group_concat(id || ':' || coalesce(shown_through, '-'), ' '), '')
+      FROM (SELECT id, shown_through FROM starts ORDER BY id)
       """)
   }
 
@@ -123,7 +124,7 @@ struct StartAdmissionTests {
     #expect(
       start == StartReservation(start: start.start, letters: 2, warmth: .cold, reservedCents: 300),
       "no turn is known, so cold")
-    #expect(try noted() == "1:1:reason 1:2:reason", "both letters counted")
+    #expect(try marks() == "1:2", "both letters are seen")
     #expect(try roots() == "1:1/1 1:2/1", "each is a root of its own, charged")
     #expect(try world.text("SELECT sender FROM start_senders") == fixture.alphaPeer.id.rawValue)
     #expect(
@@ -197,9 +198,7 @@ struct StartAdmissionTests {
     #expect(
       try world.text("SELECT outcome FROM starts ORDER BY id LIMIT 1") == "process_gone",
       "the first one ended")
-    #expect(
-      try noted() == "1:1:reason 1:2:joined 2:1:shown 2:2:reason",
-      "the old letter is only shown; the one that joined the first start still counts")
+    #expect(try marks() == "1:1 2:2", "the letter that arrived during the first start counted")
   }
 
   @Test func test_aNotedLetter_neverCountsAgain() throws {
@@ -229,7 +228,7 @@ struct StartAdmissionTests {
     let second = try admitted(try world.reserve(fixture.alpha))
 
     #expect(second.letters == 1, "the letter of the other sender counts")
-    #expect(try noted().hasSuffix("2:1:shown 2:2:shown 2:3:reason"), "the blocked one is shown")
+    #expect(try marks().hasSuffix("2:3"), "the blocked one is seen too")
   }
 
   @Test func test_aRootWithoutStartsLeft_givesNoReason() throws {
@@ -270,7 +269,7 @@ struct StartAdmissionTests {
     #expect(try world.text("SELECT CAST(depth AS TEXT) FROM starts") == "3", "the start is as deep")
   }
 
-  @Test func test_theStartTakesTheGreatestDepth_ofShownLettersToo() throws {
+  @Test func test_aLetterThatOnlyWaited_bringsNeitherDepthNorRoots() throws {
     try letter()
     try letter(from: fixture.alphaHeadToken)
     let database = try fixture.identity.raw()
@@ -279,9 +278,21 @@ struct StartAdmissionTests {
 
     _ = try world.reserve(fixture.alpha)
 
-    #expect(try noted() == "1:1:reason 1:2:shown", "a letter without a rule is shown")
-    #expect(try roots() == "1:1/1 1:2/0", "its root is carried and not charged")
-    #expect(try world.text("SELECT CAST(depth AS TEXT) FROM starts") == "9", "the greatest")
+    #expect(try marks() == "1:2", "a letter without a rule is seen")
+    #expect(try roots() == "1:1/1", "and brings no root")
+    #expect(try world.text("SELECT CAST(depth AS TEXT) FROM starts") == "0", "and no depth")
+  }
+
+  @Test func test_theStartTakesTheGreatestDepthOfItsReasons() throws {
+    try letter()
+    try letter()
+    let database = try fixture.identity.raw()
+    try database.execute("DROP TRIGGER messages_are_immutable")
+    try database.execute("UPDATE messages SET depth = 2 WHERE seq = 2")
+
+    _ = try world.reserve(fixture.alpha)
+
+    #expect(try world.text("SELECT CAST(depth AS TEXT) FROM starts") == "2", "the greatest")
   }
 
   @Test func test_theCountAndMoneyLimits_holdAcrossAgents() throws {
