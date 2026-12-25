@@ -58,7 +58,7 @@ public struct StartLimits: Equatable, Sendable {
   public func warmth(turnEndedAt: Date?, now: Date) -> StartWarmth {
     guard let turnEndedAt else { return .cold }
     let age = now.timeIntervalSince(turnEndedAt)
-    return age < 0 ? .warm : .cold
+    return age >= 0 && age <= warmWindow ? .warm : .cold
   }
 }
 
@@ -102,12 +102,56 @@ public enum StartQuota {
     for agent: PrincipalID, warmth: StartWarmth, history: [PastStart], limits: StartLimits,
     now: Date
   ) -> StartBlock? {
-    nil
+    let recent = history.filter {
+      $0.warmth == warmth && now.timeIntervalSince($0.reservedAt) < shortWindow
+    }
+    let (perAgent, global) =
+      warmth == .warm
+      ? (limits.warmPerAgent, limits.warmGlobal) : (limits.coldPerAgent, limits.coldGlobal)
+    let own = recent.filter { $0.agent == agent }.map(\.reservedAt)
+    if own.count >= perAgent {
+      return StartBlock(reason: .agentLimit, retryAt: freed(own, limit: perAgent, shortWindow))
+    }
+    if recent.count >= global {
+      return StartBlock(
+        reason: .globalLimit, retryAt: freed(recent.map(\.reservedAt), limit: global, shortWindow))
+    }
+    return money(price: limits.price(of: warmth), history: history, limits: limits, now: now)
   }
 
   /// When the count of `times` falls below `limit`, `window` after the start that frees the place.
   public static func freed(_ times: [Date], limit: Int, _ window: TimeInterval) -> Date? {
     guard limit > 0, times.count >= limit else { return nil }
     return times.sorted()[times.count - limit].addingTimeInterval(window)
+  }
+
+  private static func money(price: Int, history: [PastStart], limits: StartLimits, now: Date)
+    -> StartBlock?
+  {
+    var blocked = false
+    var retry: [Date?] = []
+    for (budget, window) in [(limits.budgetShort, shortWindow), (limits.budgetWeek, weekWindow)] {
+      let counted = history.filter { now.timeIntervalSince($0.reservedAt) < window }
+        .sorted { $0.reservedAt < $1.reservedAt }
+      var sum = counted.reduce(0) { $0 + $1.cents }
+      // A budget of zero admits nothing, a price of zero included.
+      guard budget == 0 || sum + price > budget else { continue }
+      blocked = true
+      var free: Date?
+      if budget > 0, price <= budget {
+        for start in counted {
+          sum -= start.cents
+          if sum + price <= budget {
+            free = start.reservedAt.addingTimeInterval(window)
+            break
+          }
+        }
+      }
+      retry.append(free)
+    }
+    guard blocked else { return nil }
+    // Time lifts the refusal only when it lifts every budget that is full.
+    let moments = retry.compactMap { $0 }
+    return StartBlock(reason: .budget, retryAt: moments.count == retry.count ? moments.max() : nil)
   }
 }
