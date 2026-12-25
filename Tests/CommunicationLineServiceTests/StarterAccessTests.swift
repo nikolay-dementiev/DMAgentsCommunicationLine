@@ -58,6 +58,11 @@ struct StarterAccessTests {
       ("setting.list", [:]), ("setting.audit", [:]), ("activity.list", [:]), ("health", [:]),
       ("health.cleanup", [:]), ("observer.issue", [:]), ("observer.revoke", [:]),
       ("starter.issue", [:]), ("starter.revoke", [:]),
+      (
+        "start_rule.add",
+        ["agent": target, "source_family": .string("A"), "kind": .string("wake")]
+      ),
+      ("start_rule.remove", ["id": .integer(1)]), ("start_rule.list", [:]),
     ]
   }
 

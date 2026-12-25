@@ -11,8 +11,8 @@ struct CommandSpecTests {
 
   private func words(_ spec: CommandSpec) -> String { spec.words.joined(separator: " ") }
 
-  @Test func test_theCatalog_listsFortySixCommands_elevenOfThemOnTheHost() {
-    #expect(Self.specs.count == 46, "32 service commands and 14 that are not sent as a request")
+  @Test func test_theCatalog_listsFortyNineCommands_elevenOfThemOnTheHost() {
+    #expect(Self.specs.count == 49, "35 service commands and 14 that are not sent as a request")
     #expect(
       Self.specs.filter { $0.audience == .host }.map(words).sorted()
         == [
