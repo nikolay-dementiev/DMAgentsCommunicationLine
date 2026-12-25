@@ -38,6 +38,9 @@ separation between agents of one account. This is the only mode of this release.
 - **The fact that mail changed, from any agent.** The event stream shows a caller that the store changed and when,
   never what or for whom, unless it may read the message.
 - **Your account from itself.** Nothing here defends against a program that already runs as you.
+- **The stop of all starts from your account.** The stop is a file in the store folder. `commline autostart
+  resume` asks for the owner token, but any program that runs as you can delete the file, and then starts are
+  admitted again.
 - **What the limits of starts do not stop.** They stop mistakes and misled agents, not a hostile program of your
   account. Depth and roots bound an agent that reports its turns honestly: one that reports its turn over while it
   still works, or that ends its turn and is started again by its own background work, writes letters with a new

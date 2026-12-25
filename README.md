@@ -133,6 +133,18 @@ commline autostart disallow <rule id> --store <store folder> --token-file <token
 commline autostart rights --agent <principal id> --store <store folder> --token-file <token file>
 commline autostart rights --agent <principal id> --store <store folder> --token-file <token file> --json
 
+commline autostart stop
+# no JSON form yet
+
+commline autostart resume
+# no JSON form yet
+
+commline autostart status
+commline autostart status --json
+
+commline autostart log
+commline autostart log --json
+
 commline rule add <from family> <to family> --store <store folder> --token-file <token file>
 commline rule add <from family> <to family> --store <store folder> --token-file <token file> --json
 

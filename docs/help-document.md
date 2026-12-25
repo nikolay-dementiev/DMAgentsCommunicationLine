@@ -73,6 +73,8 @@ Without `--json` the help is the text of [cli.md](cli.md), unchanged.
 | `install` | [host commands](json.md#host-commands) |
 | `uninstall` | [host commands](json.md#host-commands) |
 | `owner recover` | [host commands](json.md#host-commands) |
+| `autostart status` | [the autostart status document](json.md#autostart-status) |
+| `autostart log` | [the autostart log document](json.md#autostart-log) |
 | `setup discover` | [the discover document](setup.md#the-discover-document-version-1) |
 | `setup apply` | [the apply document](setup.md#the-apply-document-version-1) |
 | `setup link` | [the link document](setup.md#the-link-document-version-1) |

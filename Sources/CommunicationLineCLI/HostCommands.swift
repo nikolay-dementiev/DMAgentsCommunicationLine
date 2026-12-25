@@ -40,6 +40,9 @@ public struct AgentCheckOutput: Equatable, Sendable {
 /// setup of an agent.
 /// Each returns the lines to print.
 public protocol HostCommands {
+  /// The store folder of the commline installed under `home`, or under the home folder of the
+  /// caller when nil.
+  func installedStore(home: String?) -> String
   /// Installs under `home`, or under the home folder of the caller when nil. Returns the one JSON
   /// line of the document when `asJSON`. With `mailOnly` it places only the mail programs: no
   /// service, store or owner token.
@@ -278,6 +281,10 @@ public struct SystemHostCommands: HostCommands {
       + report.unknown.map { Renderer.escaped("unknown: \($0.path): \($0.why)") }
       + (report.truncated ? ["some folders were not looked through"] : [])
       + ["for the whole report add --json"]
+  }
+
+  public func installedStore(home: String?) -> String {
+    layout(for: home).storeFolder.path
   }
 
   public func mailWake(enable: Bool, home: String?) throws -> [String] {

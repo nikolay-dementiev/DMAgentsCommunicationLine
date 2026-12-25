@@ -81,6 +81,7 @@ final class CountingLaunchd: LaunchdControl, @unchecked Sendable {
 
 /// Records which host command was asked for, then runs it.
 final class RecordingHost: HostCommands {
+  func installedStore(home: String?) -> String { "/tmp/cl-installed-store" }
   private let host: any HostCommands
   private(set) var calls: [String] = []
 
