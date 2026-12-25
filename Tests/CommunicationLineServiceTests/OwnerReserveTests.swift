@@ -206,6 +206,28 @@ private func shortFolder() -> URL {
       "an agent never takes a place kept for the owner")
   }
 
+  @Test func test_theStarterOnAReserveConnection_isRefused() throws {
+    let folder = shortFolder()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let host = try ServiceHost.start(
+      storeFolder: folder, requestTimeout: 3600, connectionLimit: 4, ownerReserve: 2,
+      requestDeadline: 3600, classificationDeadline: 3600)
+    defer { host.stop() }
+    let owner = try field("token", of: try ask(host, "owner.credential"))
+    let starter = try field("token", of: try ask(host, "starter.issue", token: owner))
+    let idle = try (0..<4).map { _ in try UnixSocketClient.connect(path: host.socketPath) }
+    defer { idle.forEach { $0.close() } }
+
+    let refused = try SocketExchange.call(
+      socketPath: host.socketPath,
+      request: WireRequest(token: starter, operation: "start.waiting"),
+      maximumFrame: host.frameMaximum, deadline: Date().addingTimeInterval(hangGuard))
+
+    #expect(
+      refused.failure?.code == .tooManyConnections,
+      "a place kept for the owner is not for the program that starts agents")
+  }
+
   @Test func test_aClientThatNeverReadsItsResponse_isCutOffAtTheDeadline() async throws {
     let folder = shortFolder()
     defer { try? FileManager.default.removeItem(at: folder) }

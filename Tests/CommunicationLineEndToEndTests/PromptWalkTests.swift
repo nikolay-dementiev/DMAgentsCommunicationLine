@@ -24,6 +24,8 @@ struct PromptWalkTests {
     {
       let result = try walk.run(line)
       try #require(result.status == 0, "\(line): \(result.output)\(result.errors)")
+      // A cursor that was never written is the normal state of an agent that setup just made.
+      #expect(!result.errors.contains("every entry is shown"), "\(line): \(result.errors)")
     }
     for line in try walk.lines(["Doctor"]) where roundTrip || !line.contains("--round-trip") {
       let result = try walk.run(line)

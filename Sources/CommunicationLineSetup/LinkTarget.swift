@@ -144,14 +144,16 @@ public struct LinkTarget {
 
   /// The bytes of the file, nil when there is none yet.
   public func read(_ path: String) throws -> Data? {
+    // The links on the way can only be told from the root.
+    guard path.hasPrefix("/") else {
+      throw Refusal(.notAFile, path, advice: "name an absolute path")
+    }
     let folder = (path as NSString).deletingLastPathComponent
     guard !between(folder).contains(where: { files.kind(of: $0) == .link }) else {
       throw Refusal(.linked, path)
     }
-    // Outside the home no folder is walked by name, so the real place of the folder must be it.
-    if !folder.hasPrefix(home + "/"), files.kind(of: folder) == .folder,
-      URL(fileURLWithPath: folder).resolvingSymlinksInPath().path != folder
-    {
+    // Outside the home every folder on the way is asked, so that the spelling does not matter.
+    if !folder.hasPrefix(home + "/"), ancestry(of: folder).contains(where: isAPersonsLink) {
       throw Refusal(.linked, path)
     }
     switch files.kind(of: folder) {
@@ -211,6 +213,22 @@ public struct LinkTarget {
     guard String(data: data, encoding: .utf8) != nil else { throw Refusal(.notText, path) }
     guard MailBlock.addition(of: "", to: data) != nil else { throw Refusal(.lineEndings, path) }
     return data
+  }
+
+  /// Links of the system itself, at the root; only root can make or change them.
+  private static let systemLinks: Set<String> = ["/etc", "/tmp", "/var"]
+
+  private func isAPersonsLink(_ path: String) -> Bool {
+    !Self.systemLinks.contains(path) && files.kind(of: path) == .link
+  }
+
+  /// `folder` and every folder above it, from the root down.
+  private func ancestry(of folder: String) -> [String] {
+    var path = ""
+    return folder.split(separator: "/").map {
+      path += "/" + $0
+      return path
+    }
   }
 
   /// The folders from the home down to `folder`, the home not included. None outside it.

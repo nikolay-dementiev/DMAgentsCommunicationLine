@@ -81,13 +81,14 @@ struct PromptWalk: @unchecked Sendable {
         screen.text += $0
         return "y"
       },
-      runTool: { program, words in
+      runTool: { program, words, descriptor in
         guard program.hasSuffix("/mail-settings") else {
           let child = try Child(
             URL(fileURLWithPath: program), words, environment: ["HOME": home.path])
           let status = child.waitForExit() ?? -1
-          // A program that refuses says why on its own error output, which a shell would show.
-          if status != 0 { screen.text += child.standardError }
+          // Its error output goes to the terminal of the person, as a shell would show it.
+          try FileHandle(fileDescriptor: descriptor, closeOnDealloc: false)
+            .write(contentsOf: Data(child.standardError.utf8))
           return status
         }
         // The one program that asks on a terminal, answered here with the built code.
@@ -100,7 +101,8 @@ struct PromptWalk: @unchecked Sendable {
         }
         screen.text += result.stdout + result.stderr
         return result.status
-      })
+      },
+      sayError: { screen.text += String(decoding: $0, as: UTF8.self) })
     let status = CommandRunner(
       connect: connect, tokenReader: TokenReader(standardInput: { nil }),
       standardOutput: { output.text += $0 + "\n" },

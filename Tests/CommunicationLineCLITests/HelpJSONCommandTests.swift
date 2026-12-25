@@ -131,7 +131,8 @@ struct HelpJSONCommandTests {
       "observer revoke", "owner init", "owner rotate",
       "presence report", "principal create",
       "principal disable", "principal enable", "principal list", "rule add", "rule list",
-      "rule remove", "setting get", "setting set",
+      "rule remove", "setting get", "setting set", "starter issue", "starter revoke",
+      "autostart allow", "autostart disallow", "autostart rights",
     ]
 
     let found = CommandSpecs.all.filter { $0.document == nil }.map {

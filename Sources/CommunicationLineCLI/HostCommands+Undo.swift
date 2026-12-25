@@ -1,6 +1,7 @@
 import CommunicationLineInstall
 import CommunicationLineSetup
 import CommunicationLineWire
+import Darwin
 import Foundation
 
 /// The same mail tool as apply uses.
@@ -29,7 +30,7 @@ extension SystemHostCommands {
     let programs = Programs(
       installer: {}, serviceInstaller: {},
       tool: MailLayout(home: layout.home).binFolder.appendingPathComponent("mail-settings").path,
-      run: runTool)
+      run: { [runTool] in try runTool($0, $1, STDERR_FILENO) })
     let runner = programs
     let tokenPath = layout.ownerTokenURL.path
     // The token is read when it is needed and is kept nowhere.

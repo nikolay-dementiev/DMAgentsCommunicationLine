@@ -158,7 +158,7 @@ struct WhoAmICommandTests {
     #expect(rejected.status == CommandExitStatus.usage.rawValue, "an option it does not have")
     #expect(
       help.harness.standardOutput.contains("any token"),
-      "the help says any token works: a principal's, the owner's or the observer's")
+      "the help says any token works: a principal's, the owner's, the observer's or the starter's")
   }
 
   private static func broken(_ change: (inout [String: WireValue]) -> Void) -> WireValue {

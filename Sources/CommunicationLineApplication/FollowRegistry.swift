@@ -33,6 +33,10 @@ public protocol FollowLeasing: Sendable {
   /// seconds, so that the next request of the run finds it.
   func finish(_ request: FollowRequest)
 
+  /// The request that started a run was refused: the run gives its place back, unless a newer
+  /// request of the run has replaced this one.
+  func abandon(_ request: FollowRequest)
+
   /// The run is over for good. A run that is not known is not an error.
   func end(principal: PrincipalID, run: String)
 }
@@ -103,6 +107,14 @@ public final class FollowRegistry: FollowLeasing, ListeningRegistry, @unchecked 
       lease.inFlight = nil
       lease.idleSince = clock.now()
       leases[key] = lease
+    }
+  }
+
+  public func abandon(_ request: FollowRequest) {
+    lock.withLock {
+      let key = Run(principal: request.principal, name: request.run)
+      guard leases[key]?.inFlight?.serial == request.serial else { return }
+      leases[key] = nil
     }
   }
 

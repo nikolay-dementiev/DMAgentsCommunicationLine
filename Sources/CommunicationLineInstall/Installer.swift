@@ -33,7 +33,11 @@ public enum InstallError: Error, Equatable {
 }
 
 extension InstallError: CustomStringConvertible {
-  public var description: String {
+  public var description: String { message(naming: "") }
+
+  /// The same, with `home` in every command it names: the words that point a command at the home
+  /// the failure is about, empty for the person's own.
+  public func message(naming home: String) -> String {
     switch self {
     case .refusedAsRoot:
       return "install runs under your own account; it does not run as root"
@@ -46,9 +50,10 @@ extension InstallError: CustomStringConvertible {
     case .ownerCredentialUnavailable:
       return
         "the service already has an owner credential but the owner token file is missing; "
-        + "the credential was not replaced; run `commline owner recover` to get a new one"
+        + "the credential was not replaced; run `commline owner recover\(home)` to get a new one"
     case .ownerTokenNotWritten(let reason):
-      return "the owner token could not be written: \(reason); run `commline owner recover` again"
+      return
+        "the owner token could not be written: \(reason); run `commline owner recover\(home)` again"
     case .launchd(let reason): return "launchd refused the request: \(reason)"
     case .launchdAnswerUnreadable(let target, let reason):
       return "launchd could not say whether the service \(target) is loaded: \(reason); "
@@ -57,7 +62,7 @@ extension InstallError: CustomStringConvertible {
     case .serviceNotStarted(let target, let plist, let reason):
       return "launchd could not start the service \(target) from \(plist): \(reason); "
         + "the programs and the plist are written and the service is not running; "
-        + "run commline install again"
+        + "run commline install\(home) again"
     case .filesystem(let reason): return "a file could not be written: \(reason)"
     case .mailRefused(let reason):
       return "the mail programs were not installed: \(reason); nothing was changed"
@@ -69,14 +74,14 @@ extension InstallError: CustomStringConvertible {
         + "the mail programs were not all placed: \(reason); fix the cause and run the same command "
         + "again, it finishes them" + (kept ?? "")
     case .serviceStopped(let cause):
-      return "\(cause); the service of this home was stopped and is not running: "
-        + "run commline install again to start it"
+      return "\(cause.message(naming: home)); the service of this home was stopped and is not "
+        + "running: run commline install\(home) again to start it"
     case .afterTokenReplaced(let file, let cause):
       if case .serviceNotReady = cause {
-        return "the owner token was replaced and is in \(file); \(cause)"
+        return "the owner token was replaced and is in \(file); \(cause.message(naming: home))"
       }
       return "the owner token was replaced and is in \(file), but the service could not be "
-        + "started: \(cause); run commline install to start it"
+        + "started: \(cause.message(naming: home)); run commline install\(home) to start it"
     }
   }
 }

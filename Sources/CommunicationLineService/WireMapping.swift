@@ -175,6 +175,38 @@ enum WireMapping {
     return .object(fields)
   }
 
+  static func startRule(_ rule: StartRule) -> WireValue {
+    let (sourceKind, source): (String, String)
+    switch rule.source {
+    case .principal(let id): (sourceKind, source) = ("principal", id.rawValue)
+    case .family(let name): (sourceKind, source) = ("family", name)
+    }
+    func milliseconds(_ date: Date) -> WireValue {
+      .integer(Int64((date.timeIntervalSince1970 * 1000).rounded()))
+    }
+    return .object([
+      "id": .integer(rule.id), "agent": .string(rule.agent.rawValue),
+      "source_kind": .string(sourceKind), "source": .string(source),
+      "kind": .string(rule.kind.rawValue), "created_at_ms": milliseconds(rule.createdAt),
+      "revoked_at_ms": rule.revokedAt.map(milliseconds) ?? .null,
+    ])
+  }
+
+  static func waitingPage(_ page: WaitingPage) -> WireValue {
+    let next: WireValue =
+      page.next.map { .string("\($0.oldestAtMilliseconds):\($0.agent.rawValue)") } ?? .null
+    return .object(["agents": .array(page.agents.map(waitingAgent)), "next": next])
+  }
+
+  private static func waitingAgent(_ agent: WaitingAgent) -> WireValue {
+    let kinds: [WireValue] = agent.kinds.map { .string($0.rawValue) }
+    let oldest = Int64((agent.oldestAt.timeIntervalSince1970 * 1000).rounded())
+    return .object([
+      "principal": .string(agent.principal.rawValue), "kinds": .array(kinds),
+      "count": .integer(Int64(agent.count)), "oldest_at_ms": .integer(oldest),
+    ])
+  }
+
   static func grant(_ stored: StoredReadGrant) -> WireValue {
     let reader: (String, String)
     switch stored.grant.reader {
@@ -269,6 +301,7 @@ enum WireMapping {
     switch record.actor {
     case .owner: actor = "owner"
     case .observer: actor = "observer"
+    case .starter: actor = "starter"
     case .unauthenticated: actor = "unauthenticated"
     case .principal(let id): actor = "principal:" + id.rawValue
     }

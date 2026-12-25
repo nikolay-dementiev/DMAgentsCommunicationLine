@@ -109,10 +109,12 @@ private struct World {
     ).run(DiscoveryRequest(projects: [], mailboxes: mailboxes.map { URL(fileURLWithPath: $0) }))
   }
 
-  func apply(_ prompt: Prompt, data: Data? = nil) throws -> SetupApply.Outcome {
+  func apply(_ prompt: Prompt, data: Data? = nil, otherHome: Bool = false) throws
+    -> SetupApply.Outcome
+  {
     let fixture = fixture
     return try SetupApply(
-      home: fixture.home, prompt: prompt, runner: runner,
+      home: fixture.home, otherHome: otherHome, prompt: prompt, runner: runner,
       connect: { _ in fatalError("a plan for files asks the service nothing") },
       ownerToken: { "" }, clean: { $0 },
       discover: { Self.discover(fixture, $0) }, existing: { _ in ExistingAccess() }
@@ -336,5 +338,23 @@ struct SetupApplyTests {
     #expect(try world.apply(prompt) == .applied, "finished")
     #expect(prompt.asked.first?.contains("This continues") == true, "said so")
     #expect(world.runner.calls == ["install", "mail", "mail"], "no second install")
+  }
+}
+
+extension SetupApplyTests {
+  @Test func test_ofAnotherHome_theInstallToRunNamesIt() throws {
+    let world = try World()
+    world.runner.mailStatus = 3
+    _ = world.code(Prompt("y"))
+    world.runner.mailStatus = 2
+
+    let stopped = #expect(throws: ApplyIncomplete.self) {
+      try world.apply(Prompt("y"), otherHome: true)
+    }
+
+    #expect(
+      stopped?.reason.contains(
+        "commline install --mail-only --home \(world.fixture.home.path), then") == true,
+      "\(String(describing: stopped))")
   }
 }

@@ -35,6 +35,7 @@ enum Renderer {
         [$0["from"], $0["to"]].map(string).joined(separator: "\t")
       }
     case .grants: return array(fields["grants"]).map(grant)
+    case .startRules: return array(fields["rules"]).map(startRule)
     case .activity: return activity(fields)
     case .health: return health(fields)
     case .eventStream: return []
@@ -70,7 +71,7 @@ enum Renderer {
     guard case .object(let fields) = result else { return "the answer is not an object" }
     guard fields["version"] == .integer(1) else { return "the version is not 1" }
     guard case .string(let kind)? = fields["kind"],
-      ["principal", "owner", "observer"].contains(kind)
+      ["principal", "owner", "observer", "starter"].contains(kind)
     else { return "the kind is missing or unknown" }
     guard case .object(let rights)? = fields["rights"] else { return "there are no rights" }
     guard case .array(let operations)? = rights["operations"], operations.allSatisfy(isString)
@@ -309,6 +310,14 @@ enum Renderer {
       "Subject: \(string(fields["subject"]))", "Mail-Id: \(string(fields["mail_id"]))", "",
       body(fields["body"]),
     ]
+  }
+
+  private static func startRule(_ entry: [String: WireValue]) -> String {
+    [
+      scalar(entry["id"]), string(entry["agent"]),
+      "\(string(entry["source_kind"])):\(string(entry["source"]))", string(entry["kind"]),
+      entry["revoked_at_ms"].map(scalarOrEmpty) ?? "",
+    ].joined(separator: "\t")
   }
 
   private static func grant(_ entry: [String: WireValue]) -> String {

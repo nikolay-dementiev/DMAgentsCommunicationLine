@@ -28,7 +28,7 @@ A field marked `(optional)` is absent in some documents, as the meaning says.
 | `pending[].count` | integer | How many deliveries wait for it |
 | `not_listening_with_pending` | integer | How many principals have pending mail and no `wait` parked for them |
 | `not_reachable_with_pending` | integer | How many principals have pending mail and a `reach` of `none` |
-| `overdue_count` | integer | All deliveries pending longer than `health.threshold` |
+| `overdue_count` | integer | All deliveries pending longer than `health.threshold` ([60 to 86400 seconds](settings.md)) |
 | `overdue` | array | The oldest `messaging.page_size` of them |
 | `overdue[].message` | string | The id of the message |
 | `overdue[].recipient` | string | The id of the recipient |

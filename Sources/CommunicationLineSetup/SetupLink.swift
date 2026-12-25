@@ -24,6 +24,7 @@ public struct SetupLink {
 
   private let home: URL
   private let otherHome: Bool
+  private var atHome: String { clean(ShellLine.home(otherHome ? home : nil)) }
   private let prompt: any ConsentPrompt
   private let writer: any PersonFiles
   private let target: LinkTarget
@@ -167,11 +168,13 @@ public struct SetupLink {
     guard applied.undone.isEmpty else {
       throw ApplyRefused(
         code: "partly_undone",
-        reason: "this plan is partly undone; run `commline setup undo` again until nothing is kept")
+        reason: "this plan is partly undone; run `commline setup undo\(atHome)` again until "
+          + "nothing is kept")
     }
     guard applied.finished else {
       throw ApplyRefused(
-        code: "not_applied", reason: "this plan was not applied; run `commline setup apply` first")
+        code: "not_applied",
+        reason: "this plan was not applied; run `commline setup apply\(atHome)` first")
     }
     let layout = HostLayout(home: home)
     let onFile = Set(MailboxSeats(answers).boxes.flatMap(\.seats).map(\.agent.name))

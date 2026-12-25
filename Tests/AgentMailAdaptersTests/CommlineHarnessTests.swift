@@ -77,7 +77,8 @@ import Testing
     try FileManager.default.createDirectory(
       atPath: "\(stale)/bin", withIntermediateDirectories: true)
     let script = "\(stale)/bin/commline-service"
-    try "#!/bin/sh\nsleep 60\n".write(toFile: script, atomically: true, encoding: .utf8)
+    try "#!/bin/sh\nwhile :; do sleep 1; done >/dev/null 2>&1\n".write(
+      toFile: script, atomically: true, encoding: .utf8)
     try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script)
     let service = Process()
     service.executableURL = URL(fileURLWithPath: script)
@@ -95,7 +96,7 @@ import Testing
 
     CommlineTestService.sweepStaleServices()
 
-    #expect(await exited(service, within: .seconds(5)), "the orphaned service ended")
+    #expect(await exited(service), "the orphaned service ended")
     #expect(!service.isRunning, "the orphaned service was stopped")
     #expect(!FileManager.default.fileExists(atPath: stale), "and its folder removed")
     if service.isRunning { service.terminate() }
@@ -136,6 +137,7 @@ import Testing
 }
 
 /// True once `process` has ended, without blocking a thread of the pool.
-private func exited(_ process: Process, within limit: Duration = .seconds(30)) async -> Bool {
+private func exited(_ process: Process, within limit: Duration = .seconds(hangGuard)) async -> Bool
+{
   await eventually(within: limit) { !process.isRunning }
 }

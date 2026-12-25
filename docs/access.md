@@ -9,8 +9,8 @@ protect against a process that can read another agent's token or edit the databa
 - A token is 256 random bits from the system's secure generator, written as 43 characters of base64url
   without padding. It is returned once, when it is issued. The store keeps only its SHA-256 digest (64 hex
   characters) and the principal it belongs to.
-- Three kinds exist: the owner's credential, a principal's credential and the observer credential. The owner
-  has its own kind; an agent token is never accepted for an owner operation, and the owner's token is never a
+- Four kinds exist: the owner's credential, a principal's credential, the observer credential and the
+  starter credential. The owner has its own kind; an agent token is never accepted for an owner operation, and the owner's token is never a
   principal.
 - The observer credential is for a program that is not an agent, such as a dashboard. It reads the `health`
   document and the `principal.list` result and nothing else: every other operation is refused with a
@@ -19,7 +19,16 @@ protect against a process that can read another agent's token or edit the databa
   (a new one replaces the old) and takes it back with `commline observer revoke`. Its requests are recorded in
   the activity log under the actor `observer`, a successful read included, so a dashboard that polls adds one
   record per poll.
-- `authenticate(token)` returns the owner, the observer or the principal. Three distinct errors say why it did not:
+- The starter credential belongs to the program that may start agents. No program of commline starts one yet. It
+  may call `whoami` and `start.waiting` and nothing else; every other operation is refused with a permission error. The owner issues it
+  with `commline starter issue --token-out <path>` and takes it back with `commline starter revoke`, with the same
+  rules as the observer's. Its requests are recorded under the actor `starter`.
+- A right to start says that letters of a principal or of a family may be a reason to start an agent. Only the
+  owner gives it (`commline autostart allow`); a send rule or a read grant never does. An agent is never its own
+  source, and a rule for its family does not count its own letters. A rule counts only letters stored after it was
+  made. Disabling a principal revokes the rules that name it, and enabling does not bring them back. Nothing uses
+  these rights yet: no program of commline starts an agent.
+- `authenticate(token)` returns the owner, the observer, the starter or the principal. Three distinct errors say why it did not:
   `unknownToken`, `principalDisabled` and `tokenRevoked`. Digests are compared in constant time.
 - The first owner credential is issued when none exists. Replacing it needs the current owner token; the old
   one is revoked. Two callers that race for the first credential, or rotate with the same token, cannot both

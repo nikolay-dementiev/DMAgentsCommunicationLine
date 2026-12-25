@@ -64,6 +64,7 @@ public final class SQLiteIdentityStore: IdentityStore {
     }
   }
 
+  /// The rules that name the principal end with it, and enabling does not bring them back.
   public func disable(_ id: PrincipalID, at instant: Date) throws {
     let milliseconds = try StoreTime.milliseconds(of: instant)
     try store.database.transaction {
@@ -72,6 +73,11 @@ public final class SQLiteIdentityStore: IdentityStore {
       try store.database.execute(
         "UPDATE credentials SET revoked_at_ms = ?2 WHERE principal_id = ?1 AND revoked_at_ms IS NULL",
         [.text(id.rawValue), .integer(milliseconds)])
+      try store.database.execute(
+        """
+        UPDATE start_rules SET revoked_at_ms = ?2 WHERE revoked_at_ms IS NULL
+          AND (agent = ?1 OR (source_kind = 'principal' AND source = ?1))
+        """, [.text(id.rawValue), .integer(milliseconds)])
     }
   }
 
@@ -96,7 +102,7 @@ public final class SQLiteIdentityStore: IdentityStore {
     let rows = try store.database.rows(
       "SELECT kind, principal_id, revoked_at_ms FROM credentials WHERE digest = ?1",
       [.text(digest.hex)])
-    guard let row = rows.first else { return try observerCredential(digest: digest) }
+    guard let row = rows.first else { return try programCredential(digest: digest) }
     guard case .text(let kindName) = row[0] else {
       throw StoreError.invalidStoredIdentity("credential kind")
     }
@@ -109,30 +115,36 @@ public final class SQLiteIdentityStore: IdentityStore {
     return StoredCredential(digest: digest, kind: kind, isRevoked: row[2] != .null)
   }
 
-  private func observerCredential(digest: TokenDigest) throws -> StoredCredential? {
+  private func programCredential(digest: TokenDigest) throws -> StoredCredential? {
     let rows = try store.database.rows(
-      "SELECT revoked_at_ms FROM observer_credential WHERE digest = ?1", [.text(digest.hex)])
+      "SELECT kind, revoked_at_ms FROM program_credentials WHERE digest = ?1", [.text(digest.hex)])
     guard let row = rows.first else { return nil }
-    return StoredCredential(digest: digest, kind: .observer, isRevoked: row[0] != .null)
+    guard case .text(let name) = row[0], let kind = ProgramCredentialKind(rawValue: name) else {
+      throw StoreError.invalidStoredIdentity("credential kind of a program")
+    }
+    return StoredCredential(digest: digest, kind: .program(kind), isRevoked: row[1] != .null)
   }
 
-  public func replaceObserverCredential(with digest: TokenDigest, at instant: Date) throws {
+  public func replaceProgramCredential(
+    _ kind: ProgramCredentialKind, with digest: TokenDigest, at instant: Date
+  ) throws {
     let milliseconds = try StoreTime.milliseconds(of: instant)
     try store.database.transaction {
+      try revokeProgramCredential(kind, at: instant)
       try store.database.execute(
-        "UPDATE observer_credential SET revoked_at_ms = ?1 WHERE revoked_at_ms IS NULL",
-        [.integer(milliseconds)])
-      try store.database.execute(
-        "INSERT INTO observer_credential (digest, issued_at_ms) VALUES (?1, ?2)",
-        [.text(digest.hex), .integer(milliseconds)])
+        "INSERT INTO program_credentials (kind, digest, issued_at_ms) VALUES (?1, ?2, ?3)",
+        [.text(kind.rawValue), .text(digest.hex), .integer(milliseconds)])
     }
   }
 
-  public func revokeObserverCredential(at instant: Date) throws {
+  public func revokeProgramCredential(_ kind: ProgramCredentialKind, at instant: Date) throws {
     let milliseconds = try StoreTime.milliseconds(of: instant)
     try store.database.execute(
-      "UPDATE observer_credential SET revoked_at_ms = ?1 WHERE revoked_at_ms IS NULL",
-      [.integer(milliseconds)])
+      """
+      UPDATE program_credentials SET revoked_at_ms = ?1
+      WHERE kind = ?2 AND revoked_at_ms IS NULL
+      """,
+      [.integer(milliseconds), .text(kind.rawValue)])
   }
 
   public func hasActiveOwnerCredential() throws -> Bool {

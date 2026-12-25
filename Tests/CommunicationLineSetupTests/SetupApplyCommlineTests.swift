@@ -128,6 +128,8 @@ final class ApplyFakeRunner: ApplyRunner {
   private(set) var bindings: [String] = []
   /// Run once, after the install has loaded the service.
   var breaksInstall: (() -> Void)?
+  /// What the install of the service fails with, if it fails.
+  var installError: (any Error)?
 
   init(_ fixture: SetupFixture) { self.fixture = fixture }
 
@@ -144,6 +146,7 @@ final class ApplyFakeRunner: ApplyRunner {
     try fixture.write("installed", to: layout.manifestURL)
     try fixture.write("", to: layout.binFolder.appendingPathComponent("mail-settings"), mode: 0o700)
     fixture.loadOwnService()
+    if let installError { throw installError }
     if let breaks = breaksInstall {
       breaksInstall = nil
       breaks()
@@ -239,14 +242,16 @@ struct CommlineWorld {
     ).run(DiscoveryRequest(projects: [], mailboxes: []))
   }
 
-  func apply(_ prompt: ApplyFakePrompt = ApplyFakePrompt(), withoutToken: Bool = false) throws
-    -> SetupApply.Outcome
-  {
+  func apply(
+    _ prompt: ApplyFakePrompt = ApplyFakePrompt(), withoutToken: Bool = false,
+    otherHome: Bool = false
+  ) throws -> SetupApply.Outcome {
     let fixture = fixture
     let store = store
     let token = withoutToken ? nil : token
     return try SetupApply(
-      home: fixture.home, prompt: prompt, runner: runner, connect: { _ in store },
+      home: fixture.home, otherHome: otherHome, prompt: prompt, runner: runner,
+      connect: { _ in store },
       ownerToken: {
         guard let token else { throw CocoaError(.fileNoSuchFile) }
         return token
@@ -472,5 +477,17 @@ struct SetupApplyCommlineTests {
 
     #expect(refusal?.code == "record_unusable", "\(String(describing: refusal))")
     #expect(world.runner.calls == ["install"], "nothing more was run")
+  }
+}
+
+extension SetupApplyCommlineTests {
+  @Test func test_ofAnotherHome_theCommandAFailedInstallNamesNamesIt() throws {
+    let world = try CommlineWorld()
+    world.runner.installError = InstallError.ownerCredentialUnavailable
+
+    let stopped = #expect(throws: ApplyIncomplete.self) { try world.apply(otherHome: true) }
+
+    let command = "`commline owner recover --home \(world.fixture.home.path)`"
+    #expect(stopped?.reason.contains(command) == true, "\(String(describing: stopped))")
   }
 }

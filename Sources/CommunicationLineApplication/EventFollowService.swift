@@ -14,7 +14,8 @@ public struct FollowOutcome: Equatable, Sendable {
 }
 
 /// The `events` request: a page at once, or, for a run that follows, a park until something the
-/// caller may read has happened.
+/// caller may read has happened. A request that names a run takes or renews the place of that run,
+/// whether it waits or not.
 public struct EventFollowService {
   /// The longest one request parks. A follower asks again after it, so a longer park gains nothing.
   public static let maximumPark: TimeInterval = 60
@@ -40,14 +41,17 @@ public struct EventFollowService {
   }
 
   /// - Parameters:
-  ///   - run: names the run of the caller; a request that parks needs one.
+  ///   - run: names the run of the caller; a request that parks needs one. With it the run takes
+  ///     its place, so a run past a limit is refused before it is shown anything.
   ///   - wait: how long to park when nothing is there yet; zero answers at once.
   ///   - end: the run is over: its place is given back and nothing else happens.
+  ///   - fit: cuts the page to what can be sent. It runs while the request holds its place, so a
+  ///     first request whose page cannot be sent holds none afterwards.
   /// - Throws: ``EventsError/invalidRun`` for a run name that is not usable, and
   ///   ``EventsError/tooManyFollowers`` when the run would take a place past a limit.
   public func events(
     token: CredentialToken, run: String?, after position: Int64, wait: TimeInterval, end: Bool,
-    cancellation: WaitCancellation
+    cancellation: WaitCancellation, fit: (EventPage) throws -> EventPage = { $0 }
   ) throws -> FollowOutcome {
     guard case .principal(let caller) = try authenticator.authenticate(token) else {
       throw IdentityError.principalCredentialRequired
@@ -60,17 +64,26 @@ public struct EventFollowService {
         page: EventPage(events: [], names: [:], through: position, head: position),
         startedRun: false)
     }
-    guard allowed > 0, let name else {
-      return FollowOutcome(page: try events.page(token: token, after: position), startedRun: false)
+    guard let name else {
+      return FollowOutcome(
+        page: try fit(try events.page(token: token, after: position)), startedRun: false)
     }
     let request = try leases.begin(
       principal: caller.id, run: name, cancellation: cancellation,
       perPrincipalLimit: try setting("limits.followers.principal", token: token),
       globalLimit: try setting("limits.followers.global", token: token))
     defer { leases.finish(request) }
-    let page = try follow(
-      token: token, after: position, allowed: allowed, cancellation: cancellation)
-    return FollowOutcome(page: page, startedRun: request.isNewRun)
+    do {
+      let page =
+        try allowed > 0
+        ? follow(token: token, after: position, allowed: allowed, cancellation: cancellation)
+        : events.page(token: token, after: position)
+      return FollowOutcome(page: try fit(page), startedRun: request.isNewRun)
+    } catch {
+      // A run that was never answered does not follow, and holds nothing.
+      if request.isNewRun { leases.abandon(request) }
+      throw error
+    }
   }
 
   // MARK: - The park

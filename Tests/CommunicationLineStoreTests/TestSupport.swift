@@ -67,6 +67,19 @@ final class RawDatabase {
     return sqlite3_column_text(statement, 0).map { String(cString: $0) } ?? ""
   }
 
+  /// The steps SQLite takes for `sql`, its parameters unbound.
+  func plan(of sql: String) throws -> String {
+    var statement: OpaquePointer?
+    guard sqlite3_prepare_v2(handle, "EXPLAIN QUERY PLAN " + sql, -1, &statement, nil) == SQLITE_OK
+    else { throw RawDatabaseError.statement(String(cString: sqlite3_errmsg(handle))) }
+    defer { sqlite3_finalize(statement) }
+    var steps: [String] = []
+    while sqlite3_step(statement) == SQLITE_ROW {
+      steps.append(sqlite3_column_text(statement, 3).map { String(cString: $0) } ?? "")
+    }
+    return steps.joined(separator: "; ")
+  }
+
   func tableExists(_ name: String) throws -> Bool {
     try integer("SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = '\(name)'") == 1
   }

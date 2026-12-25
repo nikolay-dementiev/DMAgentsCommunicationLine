@@ -97,10 +97,11 @@ private struct World {
   }
 
   func link(
-    files: any PersonFiles = PersonFileWriter(), tracked: Bool = false, print: Bool = false
+    files: any PersonFiles = PersonFileWriter(), tracked: Bool = false, print: Bool = false,
+    otherHome: Bool = false
   ) throws -> SetupLink.Outcome {
     try SetupLink(
-      home: fixture.home, prompt: prompt, writer: files,
+      home: fixture.home, otherHome: otherHome, prompt: prompt, writer: files,
       target: LinkTarget(home: fixture.home, tracking: NeverTracked()), clean: { $0 }
     ).run(planData, path: planPath, print: print)
   }
@@ -384,5 +385,17 @@ struct SetupLinkTests {
 private enum SavedPlanName {
   static func of(_ data: Data) throws -> String {
     try SavedPlan(data).sha256
+  }
+}
+
+extension SetupLinkTests {
+  @Test func test_ofAnotherHome_theCommandToRunFirstNamesIt() throws {
+    let world = try World(applied: false)
+
+    let refusal = #expect(throws: ApplyRefused.self) { try world.link(otherHome: true) }
+
+    #expect(
+      refusal?.reason.contains("`commline setup apply --home \(world.fixture.home.path)`") == true,
+      "\(String(describing: refusal))")
   }
 }

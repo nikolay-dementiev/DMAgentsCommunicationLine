@@ -60,7 +60,7 @@ public final class ServiceHost: @unchecked Sendable {
   private let requestDeadline: TimeInterval
   private let state = NSCondition()
   /// Cuts connections at their deadlines; see `DeadlineTimer` for why it is not the shared pool.
-  private let deadlines = DeadlineTimer()
+  private let deadlines: any DeadlineScheduling
   private var isStopped = false
   private var isFinished = false
   private var activeConnections: Set<Int32> = []
@@ -98,8 +98,10 @@ public final class ServiceHost: @unchecked Sendable {
     runtime: ServiceRuntime, lock: InstanceLock, listener: Int32, socketPath: String,
     peerReader: any PeerCredentialReader, requestTimeout: TimeInterval,
     reporter: any FailureReporter, cleanupInterval: TimeInterval, connectionLimit: Int,
-    ownerReserve: Int, requestDeadline: TimeInterval, classificationDeadline: TimeInterval
+    ownerReserve: Int, requestDeadline: TimeInterval, classificationDeadline: TimeInterval,
+    deadlines: any DeadlineScheduling
   ) {
+    self.deadlines = deadlines
     self.cleanupInterval = cleanupInterval
     self.connectionLimit = connectionLimit
     self.ownerReserve = min(max(ownerReserve, 0), max(connectionLimit - 1, 0))
@@ -125,6 +127,35 @@ public final class ServiceHost: @unchecked Sendable {
     classificationDeadline: TimeInterval = ServiceHost.defaultClassificationDeadline,
     descriptors: any DescriptorLimits = SystemDescriptorLimits()
   ) throws -> ServiceHost {
+    try launch(
+      storeFolder: storeFolder, peerReader: peerReader, requestTimeout: requestTimeout,
+      reporter: reporter, userID: userID, clock: clock, cleanupInterval: cleanupInterval,
+      connectionLimit: connectionLimit, ownerReserve: ownerReserve,
+      requestDeadline: requestDeadline, classificationDeadline: classificationDeadline,
+      descriptors: descriptors, makeDeadlines: { DeadlineTimer() })
+  }
+
+  /// A host whose deadlines the caller fires: a test does, so that no result depends on how fast
+  /// the machine is.
+  package static func start(
+    storeFolder: URL, requestTimeout: TimeInterval,
+    makeDeadlines: () -> any DeadlineScheduling
+  ) throws -> ServiceHost {
+    try launch(
+      storeFolder: storeFolder, peerReader: SystemPeerCredentialReader(),
+      requestTimeout: requestTimeout, reporter: StandardErrorReporter(), userID: geteuid(),
+      clock: nil, cleanupInterval: nil, connectionLimit: nil, ownerReserve: nil,
+      requestDeadline: nil, classificationDeadline: defaultClassificationDeadline,
+      descriptors: SystemDescriptorLimits(), makeDeadlines: makeDeadlines)
+  }
+
+  private static func launch(
+    storeFolder: URL, peerReader: any PeerCredentialReader, requestTimeout: TimeInterval,
+    reporter: any FailureReporter, userID: UInt32, clock: (any WallClock)?,
+    cleanupInterval: TimeInterval?, connectionLimit: Int?, ownerReserve: Int?,
+    requestDeadline: TimeInterval?, classificationDeadline: TimeInterval,
+    descriptors: any DescriptorLimits, makeDeadlines: () -> any DeadlineScheduling
+  ) throws -> ServiceHost {
     try StoreFolder.prepare(storeFolder, waitingUpTo: 5000)
     let lock = try InstanceLock(path: storeFolder.appendingPathComponent(lockName).path)
     let runtime = try ServiceRuntime.open(
@@ -142,7 +173,7 @@ public final class ServiceHost: @unchecked Sendable {
       connectionLimit: usableConnections,
       ownerReserve: ownerReserve ?? runtime.ownerReserve,
       requestDeadline: requestDeadline ?? runtime.requestDeadline,
-      classificationDeadline: classificationDeadline)
+      classificationDeadline: classificationDeadline, deadlines: makeDeadlines())
     Thread.detachNewThread { host.acceptLoop() }
     Thread.detachNewThread { host.cleanupLoop() }
     return host
@@ -508,18 +539,18 @@ public final class ServiceHost: @unchecked Sendable {
     return cancellation.isCancelled ? nil : response
   }
 
-  /// The operations only an agent can make, by the table of who may call what.
-  private static let agentOperations = Set(
-    Operation.allCases.filter { $0.callers == [.principal] }.map(\.rawValue))
+  /// The operations the owner can never make, by the table of who may call what.
+  private static let operationsWithoutTheOwner = Set(
+    Operation.allCases.filter { !$0.callers.contains(.owner) }.map(\.rawValue))
 
   /// The answer on a connection accepted past the agent share. Only an owner request may use a
-  /// reserve place, and only while one is free; an agent never does, so a flood of agents or of
-  /// idle sockets cannot keep the owner out for longer than the request deadline.
+  /// reserve place, and only while one is free; an agent or the starter never does, so a flood of
+  /// them or of idle sockets cannot keep the owner out for longer than the request deadline.
   private func answerOnReserve(_ payload: Data) -> WireResponse {
     let refusal = WireResponse.failure(
       code: .tooManyConnections, message: "the service has no free connection; try again shortly")
     guard let request = try? WireCoding.decodeRequest(payload),
-      !Self.agentOperations.contains(request.operation), takeReservePlace()
+      !Self.operationsWithoutTheOwner.contains(request.operation), takeReservePlace()
     else { return refusal }
     defer { releaseReservePlace() }
     return runtime.dispatcher.handle(request)

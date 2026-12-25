@@ -117,9 +117,16 @@ import Testing
       try store.schemaVersion() == SchemaMigrations.all.count, "from \(version): the latest version"
     )
     var expected = before
+    // Schema 13 moves the observer's rows to the table of the programs.
+    let observers = expected.removeValue(forKey: "observer_credential")
     let leads = Self.principals.filter(\.isLead)
     expected["read_grants", default: 0] += leads.count
-    #expect(try counts(raw, of: Array(before.keys)) == expected, "from \(version): rows")
+    #expect(try counts(raw, of: Array(expected.keys)) == expected, "from \(version): rows")
+    if let observers {
+      #expect(
+        try raw.integer("SELECT count(*) FROM program_credentials") == observers,
+        "from \(version): the observer's rows moved")
+    }
     #expect(try labels(raw) == oldLabels, "from \(version): every label kept")
     for lead in leads {
       let own = try raw.integer(

@@ -29,9 +29,12 @@ public struct IdentityService: Authenticating {
     case .owner:
       guard !credential.isRevoked else { throw IdentityError.tokenRevoked }
       return .owner
-    case .observer:
+    case .program(let kind):
       guard !credential.isRevoked else { throw IdentityError.tokenRevoked }
-      return .observer
+      switch kind {
+      case .observer: return .observer
+      case .starter: return .starter
+      }
     case .principal(let id):
       guard let principal = try store.principal(id: id) else { throw IdentityError.unknownToken }
       guard principal.isEnabled else { throw IdentityError.principalDisabled }
@@ -51,25 +54,45 @@ public struct IdentityService: Authenticating {
   public func authenticateOwnerOrObserver(_ token: CredentialToken) throws {
     switch try authenticate(token) {
     case .owner, .observer: return
-    case .principal: throw IdentityError.ownerCredentialRequired
+    case .starter, .principal: throw IdentityError.ownerCredentialRequired
     }
   }
 
-  // MARK: - Observer credential
+  // MARK: - Credentials of programs
 
   /// Issues the read-only credential and returns its token, the only time the token exists in the
   /// product. A credential issued before stops working.
   public func issueObserverCredential(ownerToken: CredentialToken) throws -> CredentialToken {
-    try authenticateOwner(ownerToken)
-    let token = try newToken()
-    try store.replaceObserverCredential(with: token.digest, at: clock.now())
-    return token
+    try issue(.observer, ownerToken: ownerToken)
   }
 
   /// Revokes the read-only credential. With none issued nothing changes.
   public func revokeObserverCredential(ownerToken: CredentialToken) throws {
+    try revoke(.observer, ownerToken: ownerToken)
+  }
+
+  /// Issues the credential of the program that may start agents, as ``issueObserverCredential``.
+  public func issueStarterCredential(ownerToken: CredentialToken) throws -> CredentialToken {
+    try issue(.starter, ownerToken: ownerToken)
+  }
+
+  /// Revokes the starter's credential. With none issued nothing changes.
+  public func revokeStarterCredential(ownerToken: CredentialToken) throws {
+    try revoke(.starter, ownerToken: ownerToken)
+  }
+
+  private func issue(_ kind: ProgramCredentialKind, ownerToken: CredentialToken) throws
+    -> CredentialToken
+  {
     try authenticateOwner(ownerToken)
-    try store.revokeObserverCredential(at: clock.now())
+    let token = try newToken()
+    try store.replaceProgramCredential(kind, with: token.digest, at: clock.now())
+    return token
+  }
+
+  private func revoke(_ kind: ProgramCredentialKind, ownerToken: CredentialToken) throws {
+    try authenticateOwner(ownerToken)
+    try store.revokeProgramCredential(kind, at: clock.now())
   }
 
   // MARK: - Owner credential

@@ -6,6 +6,7 @@ public enum ActivityActor: Equatable, Sendable {
   case owner
   /// The read-only credential of a program that watches the service.
   case observer
+  case starter
   case principal(PrincipalID)
   case unauthenticated
 }

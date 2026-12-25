@@ -63,6 +63,7 @@ public struct ActivityService {
       switch try identity.authenticate(token) {
       case .owner: return .owner
       case .observer: return .observer
+      case .starter: return .starter
       case .principal(let principal): return .principal(principal.id)
       }
     } catch IdentityError.unknownToken, IdentityError.tokenRevoked, IdentityError.principalDisabled

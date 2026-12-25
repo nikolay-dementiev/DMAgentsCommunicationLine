@@ -97,6 +97,52 @@ extension CommandCatalog {
       arguments: { _, _ in [:] }),
     Command(
       spec: .service(
+        ["starter", "issue"], .owner,
+        "issue the token of the program that starts agents; it replaces the one issued before",
+        options: [tokenOut]),
+      operation: "starter.issue", needsToken: true, presentation: .token,
+      arguments: { _, _ in [:] }),
+    Command(
+      spec: .service(["starter", "revoke"], .owner, "revoke the starter token"),
+      operation: "starter.revoke", needsToken: true, presentation: .acknowledged,
+      arguments: { _, _ in [:] }),
+    Command(
+      spec: .service(
+        ["autostart", "allow"], .owner, "allow an agent to be started by the letters of a source",
+        options: [
+          .value("agent", "principal id", "the agent that may be started"),
+          .value("from-principal", "principal id", "the letters of this principal count"),
+          .value("from-family", "name", "the letters of this family count"),
+        ],
+        exactlyOneOf: [["from-principal", "from-family"]]),
+      operation: "start_rule.add", needsToken: true, presentation: .grantID,
+      arguments: { invocation, _ in
+        let agent = try required(invocation, "agent")
+        var arguments: [String: WireValue] = ["agent": .string(agent), "kind": .string("wake")]
+        if let principal = invocation.single("from-principal") {
+          arguments["source_principal"] = .string(principal)
+        }
+        if let family = invocation.single("from-family") {
+          arguments["source_family"] = .string(family)
+        }
+        return arguments
+      }),
+    Command(
+      spec: .service(
+        ["autostart", "disallow"], .owner, "revoke a right to start",
+        positionals: [.named("rule-id", "the rule to revoke")]),
+      operation: "start_rule.remove", needsToken: true, presentation: .acknowledged,
+      arguments: { _, positionals in ["id": .integer(try integer(positionals[0], "rule-id"))] }),
+    Command(
+      spec: .service(
+        ["autostart", "rights"], .owner, "list the rights to start",
+        options: [.value("agent", "principal id", "only the rights of this agent")]),
+      operation: "start_rule.list", needsToken: true, presentation: .startRules,
+      arguments: { invocation, _ in
+        invocation.single("agent").map { ["agent": .string($0)] } ?? [:]
+      }),
+    Command(
+      spec: .service(
         ["rule", "add"], .owner, "allow mail from one family to another",
         positionals: [
           .named("from-family", "the sending family"), .named("to-family", "the receiving family"),

@@ -55,7 +55,7 @@ extension Doctor {
       checks.append(
         .problem(
           "service", "Service", "it does not answer: \(error)",
-          look: "the log \(layout.logURL.path); `commline install` starts the service again"))
+          look: "the log \(layout.logURL.path); `commline install\(atHome)` starts it again"))
       return nil
     }
   }

@@ -21,12 +21,20 @@ struct BlockingPrimitiveGuardTests {
     "Tests/CommunicationLineCLITests/OffPool.swift": "the off-pool helpers of the CLI tests",
     "Tests/PackageBoundaryTests/OffPool.swift": "the off-pool helper of the boundary tests",
     "Tests/PackageBoundaryTests/BlockingPrimitiveGuardTests.swift": "this guard names them",
+    "Tests/PackageBoundaryTests/BoundedWaitGuardTests.swift":
+      "the guard of bounded waits quotes them",
   ]
 
   /// Single lines that may name a blocking primitive, by file: the text of the line, trimmed, and
   /// the reason the call is not on the pool. A new blocking call in one of these files is still
   /// reported, because only these exact lines are allowed.
   static let lineAllowList: [String: [String: String]] = [
+    "Tests/CommunicationLineCLITests/EventsStopTests.swift": [
+      "private func hold() { release.wait() }":
+        "runs on the request threads of the runner under test, which starts inside offPool",
+      "signals.endedOnItsThread.wait()":
+        "asked by the runner under test, which runs inside offPool",
+    ],
     "Tests/AgentMailAdaptersTests/HardDeadlineExpiryTests.swift": [
       "fallback: .milliseconds(100), kill: { _ = release.wait(timeout: .now() + 3600) },":
         "runs on the detached thread that plays the expiring program"
@@ -40,9 +48,7 @@ struct BlockingPrimitiveGuardTests {
       "releaseFirst.wait()": "runs on the detached thread that holds the lock under test"
     ],
     "Tests/CommunicationLineServiceTests/ServiceHostTests.swift": [
-      "Thread.sleep(forTimeInterval: 0.2)": "the body of a detached thread",
-      "Thread.sleep(forTimeInterval: 0.02)": "the trickle thread paces its own writes",
-      "finished.wait()": "the stop of the trickle thread, called from a detached thread",
+      "Thread.sleep(forTimeInterval: 0.2)": "the body of a detached thread"
     ],
     "Tests/CommunicationLineStoreTests/InboxQuotaTests.swift": [
       "release.wait()": "runs on a detached thread that holds a write transaction open",
@@ -121,14 +127,15 @@ struct BlockingPrimitiveGuardTests {
   struct GuardError: Error, CustomStringConvertible { let description: String }
 
   static func violations(
-    root: URL, allowList: [String: String], lines allowedLines: [String: [String: String]] = [:]
+    root: URL, allowList: [String: String], lines allowedLines: [String: [String: String]] = [:],
+    hits: (String) -> [String] = Self.hits
   ) throws -> [String] {
     var found: [String] = []
     for path in try scannedFiles(root: root) where allowList[path] == nil {
       let text = try Self.sourceText(root.appendingPathComponent(path))
       let allowed = allowedLines[path] ?? [:]
       let source = text.split(separator: "\n", omittingEmptySubsequences: false)
-      for hit in hits(in: text) {
+      for hit in hits(text) {
         let number = Int(hit.split(separator: ":")[0].dropFirst("line ".count)) ?? 0
         let lineText = source[number - 1].trimmingCharacters(in: .whitespaces)
         if allowed[lineText] == nil { found.append("\(path) \(hit)") }

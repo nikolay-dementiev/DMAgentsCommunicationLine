@@ -155,8 +155,8 @@ but `owner.token` is missing, the install stops with an error and does not repla
 
 ### Copy the store first
 
-A release that changes the schema cannot be undone on the same store: 0.4.0 moves it from schema 11 to 12, and
-the service of 0.3.0 refuses schema 12. The copy made before the install is the only way back. The store runs
+A release that changes the schema cannot be undone on the same store: an older service refuses a newer schema.
+0.4.0 moved the store from schema 11 to 12; this version moves it to 13, which 0.4.0 refuses. The copy made before the install is the only way back. The store runs
 with a write-ahead log, so `cp` of `commline.sqlite` alone loses the mail that is still only in the log. Use the
 SQLite backup command, which is part of macOS, while the service runs. The folder is private because the copy
 holds the mail:

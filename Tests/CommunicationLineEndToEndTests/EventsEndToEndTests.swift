@@ -17,7 +17,9 @@ struct EventsEndToEndTests {
   }
 
   /// Waits until the child has printed `count` lines or `seconds` passed.
-  private func waitForLines(_ child: Child, count: Int, seconds: Double = 60) async -> [String] {
+  private func waitForLines(_ child: Child, count: Int, seconds: Double = hangGuard) async
+    -> [String]
+  {
     await offPool {
       let deadline = Date().addingTimeInterval(seconds)
       while Date() < deadline {
@@ -115,7 +117,7 @@ struct EventsEndToEndTests {
     #expect(printed.count == 2, "the new message comes while the command runs: \(printed)")
     #expect(printed.last?.contains("\"message\"") == true, "as a message line: \(printed)")
     _ = await world.stopService()
-    let status = await follower.waitForExit(seconds: 60)
+    let status = await follower.waitForExit()
 
     #expect(status == 3, "a follower ends with the unreachable status: \(follower.standardError)")
     #expect(
@@ -153,8 +155,9 @@ struct EventsEndToEndTests {
 
     #expect(second.status == 8, "the place is taken: \(second.err)")
     #expect(second.err.contains("too_many_followers"), "and the code says so: \(second.err)")
+    #expect(second.out.isEmpty, "nothing was printed for a run that does not follow: \(second.out)")
     first.terminate()
-    _ = await first.waitForExit(seconds: 60)
+    _ = await first.waitForExit()
   }
 
   @Test func test_whenTheReaderOfThePipeIsGone_theFollowerEndsByItself() async throws {

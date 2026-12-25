@@ -33,5 +33,13 @@ public enum AuthenticatedActor: Equatable, Sendable {
   case owner
   /// The read-only credential of a program that watches the service. It is not a principal.
   case observer
+  /// The credential of the program that may start agents. It is not a principal.
+  case starter
   case principal(Principal)
+}
+
+/// A credential of a program, which is no principal. At most one of each kind is live.
+public enum ProgramCredentialKind: String, Equatable, Sendable, CaseIterable {
+  case observer
+  case starter
 }

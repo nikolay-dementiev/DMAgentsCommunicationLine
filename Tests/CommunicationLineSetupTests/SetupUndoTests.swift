@@ -25,6 +25,7 @@ final class Remover: UndoRunner {
   var keeps: Set<String> = []
   /// What happens while the second question stands.
   var meanwhile: () throws -> Void = {}
+  var status: Int32 = 0
 
   init(_ fixture: SetupFixture) { self.fixture = fixture }
 
@@ -44,7 +45,7 @@ final class Remover: UndoRunner {
     try fixture.write(
       "{\"version\":1,\"families\":{},\"agents\":{\(agents)}}",
       to: URL(fileURLWithPath: settingsFolder + "/agents_settings.json"))
-    return 0
+    return status
   }
 
 }
@@ -87,10 +88,11 @@ private struct Done {
     ).run(world.planData, path: "/tmp/plan.json", print: false)
   }
 
-  func undo(dryRun: Bool = false) throws -> SetupUndo.Outcome {
+  func undo(dryRun: Bool = false, otherHome: Bool = false) throws -> SetupUndo.Outcome {
     let store = world.store
     return try SetupUndo(
-      home: world.fixture.home, prompt: prompt, runner: remover, connect: { _ in store },
+      home: world.fixture.home, otherHome: otherHome, prompt: prompt, runner: remover,
+      connect: { _ in store },
       ownerToken: { "owner-credential" }, clean: { $0 }
     ).run(world.planData, dryRun: dryRun)
   }
@@ -573,5 +575,75 @@ struct SetupUndoTests {
 
     #expect(try done.undo() == .nothing, "the record is put away")
     #expect(done.prompt.asked.count == 1, "nobody is asked again")
+  }
+}
+
+extension SetupUndoTests {
+  @Test func test_ofAnotherHome_theInstallThatBringsTheServiceBackNamesIt() throws {
+    let done = try Done()
+    try FileManager.default.removeItem(at: done.world.fixture.layout.manifestURL)
+
+    let outcome = try done.undo(otherHome: true)
+
+    let command = "run commline install --home \(done.world.fixture.home.path), then"
+    guard case .undone(let kept) = outcome else {
+      Issue.record("undo did not finish: \(outcome)")
+      return
+    }
+    #expect(kept.contains { $0.contains(command) }, "\(kept)")
+  }
+
+  @Test func test_ofAnotherHome_theInstallAfterAnOlderMailToolNamesIt() throws {
+    let done = try Done()
+    done.remover.status = 2
+
+    let stopped = #expect(throws: ApplyIncomplete.self) { try done.undo(otherHome: true) }
+
+    let command = "commline install --mail-only --home \(done.world.fixture.home.path); then"
+    #expect(stopped?.reason.contains(command) == true, "\(String(describing: stopped))")
+  }
+
+  @Test func test_ofAnotherHome_theRemovalOfAKeptRuleNamesItsStore() throws {
+    let world = try CommlineWorld(sends: true)
+    world.store.loses = "rule.add"
+    #expect(throws: ApplyIncomplete.self) { try world.apply() }
+    world.store.loses = nil
+    _ = try world.apply()
+
+    let outcome = try SetupUndo(
+      home: world.fixture.home, otherHome: true, prompt: ApplyFakePrompt(),
+      runner: Remover(world.fixture), connect: { _ in world.store },
+      ownerToken: { "owner-credential" }, clean: { $0 }
+    ).run(world.planData, dryRun: false)
+
+    let layout = world.fixture.layout
+    let store =
+      "--store '\(layout.storeFolder.path)' --token-file '\(layout.ownerTokenURL.path)'"
+    guard case .undone(let kept) = outcome else {
+      Issue.record("undo did not finish: \(outcome)")
+      return
+    }
+    #expect(
+      kept.contains { $0.contains("commline rule remove") && $0.contains(store) },
+      "\(kept) \(store)")
+  }
+}
+
+extension SetupUndoTests {
+  @Test func test_ofAnotherHome_theUndoAHalfUndonePlanAsksForNamesIt() throws {
+    let done = try Done()
+    done.remover.keeps = ["writer"]
+    _ = try done.undo()
+    let home = done.world.fixture.home
+
+    let refused = #expect(throws: ApplyRefused.self) {
+      try SetupLink(
+        home: home, otherHome: true, prompt: ApplyFakePrompt(),
+        target: LinkTarget(home: home, tracking: Untracked()), clean: { $0 }
+      ).run(done.world.planData, path: "/tmp/plan.json", print: false)
+    }
+
+    let command = "`commline setup undo --home \(home.path)`"
+    #expect(refused?.reason.contains(command) == true, "\(String(describing: refused))")
   }
 }

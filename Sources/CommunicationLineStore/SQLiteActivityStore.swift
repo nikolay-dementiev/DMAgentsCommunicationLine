@@ -42,6 +42,7 @@ public final class SQLiteActivityStore: ActivityStore {
     switch actor {
     case .owner: return "owner"
     case .observer: return "observer"
+    case .starter: return "starter"
     case .unauthenticated: return "unauthenticated"
     case .principal(let id): return "principal:" + id.rawValue
     }
@@ -51,6 +52,7 @@ public final class SQLiteActivityStore: ActivityStore {
     switch text {
     case "owner": return .owner
     case "observer": return .observer
+    case "starter": return .starter
     case "unauthenticated": return .unauthenticated
     default:
       guard text.hasPrefix("principal:") else { throw StoreError.invalidStoredActivity }

@@ -28,7 +28,7 @@ Without `--json` the help is the text of [cli.md](cli.md), unchanged.
 | `commands[].name` | string | the words joined by a space |
 | `commands[].summary` | string | what the command does, in one line |
 | `commands[].audience` | string | `agent` (any principal), `owner` or `host` (runs on the machine, no service) |
-| `commands[].token` | string | the token it needs: `own` (the caller's own principal token), `owner`, `owner_or_observer`, `any` (a principal's, the owner's or the observer's) or `none` |
+| `commands[].token` | string | the token it needs: `own` (the caller's own principal token), `owner`, `owner_or_observer`, `any` (a principal's, the owner's, the observer's or the starter's) or `none` |
 | `commands[].operation` | string or null | the operation of the service it sends, or null for a command that is not one request |
 | `commands[].takes_json` | boolean | whether it takes `--json` |
 | `commands[].positionals` | array | the positional arguments, in order |

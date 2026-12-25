@@ -8,6 +8,7 @@ public enum IdentityError: Error, Equatable {
   case principalDisabled
   case ownerCredentialRequired
   case principalCredentialRequired
+  case starterCredentialRequired
   case unknownPrincipal(PrincipalID)
   /// An owner asked about a family that has no principal.
   case unknownFamily(String)
@@ -35,7 +36,7 @@ public protocol Authenticating {
 
 public enum StoredCredentialKind: Equatable, Sendable {
   case owner
-  case observer
+  case program(ProgramCredentialKind)
   case principal(PrincipalID)
 }
 
@@ -71,11 +72,12 @@ public protocol IdentityStore {
   func credential(digest: TokenDigest) throws -> StoredCredential?
   func hasActiveOwnerCredential() throws -> Bool
 
-  /// Makes `digest` the one live observer credential; the one before it, if any, stops working.
-  func replaceObserverCredential(with digest: TokenDigest, at instant: Date) throws
+  /// Makes `digest` the one live credential of its kind; the one before it, if any, stops working.
+  func replaceProgramCredential(
+    _ kind: ProgramCredentialKind, with digest: TokenDigest, at instant: Date) throws
 
-  /// Revokes the live observer credential. Nothing to revoke is not an error.
-  func revokeObserverCredential(at instant: Date) throws
+  /// Revokes the live credential of the kind. Nothing to revoke is not an error.
+  func revokeProgramCredential(_ kind: ProgramCredentialKind, at instant: Date) throws
 
   /// Replaces the owner credential in one transaction. `expectedCurrent` is the digest of the owner
   /// credential the caller authenticated with, or nil when the caller expects that none exists.

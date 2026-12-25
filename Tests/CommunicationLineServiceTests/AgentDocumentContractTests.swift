@@ -82,7 +82,8 @@ struct AgentDocumentContractTests {
     let inbox: WireValue
     let read: WireValue
     let wait: WireValue
-    /// The `whoami` answers: a principal with live grants of every kind, the owner and an observer.
+    /// The `whoami` answers: a principal with live grants of every kind, the owner and the two
+    /// credentials of programs.
     let whoami: [WireValue]
     let mailID: String
   }
@@ -118,12 +119,13 @@ struct AgentDocumentContractTests {
       ])
     let plain = try fixture.enrol(owner: owner, family: "A", name: "carol", role: nil)
     let observer = try fixture.string(fixture.call("observer.issue", token: owner), "token")
+    let starter = try fixture.string(fixture.call("starter.issue", token: owner), "token")
     return Documents(
       sent: try result(sent),
       inbox: try result(fixture.call("inbox", token: bob.token)),
       read: try result(fixture.call("read", token: bob.token, ["id": .string(id)])),
       wait: try result(fixture.call("wait", token: bob.token, ["timeout": .integer(0)])),
-      whoami: try [bob.token, owner, observer, plain.token].map {
+      whoami: try [bob.token, owner, observer, starter, plain.token].map {
         try result(fixture.call("whoami", token: $0))
       },
       mailID: mailID)
@@ -237,7 +239,8 @@ struct AgentDocumentContractTests {
       }
       #expect(listed[kind] == names, "the page lists the operations of \(kind) as the service does")
     }
-    #expect(Set(listed.keys) == ["principal", "owner", "observer"], "a row for every kind")
+    #expect(
+      Set(listed.keys) == ["principal", "owner", "observer", "starter"], "a row for every kind")
   }
 
   @Test func test_theMailID_isTheSameInEveryDocument() throws {

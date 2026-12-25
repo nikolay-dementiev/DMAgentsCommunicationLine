@@ -160,7 +160,7 @@ struct UndoExecution {
     guard status == 0 else {
       throw ApplyIncomplete(
         reason: "mail-settings ended with status \(status); if it does not know the remove steps, "
-          + "run commline install --mail-only; then run this again")
+          + "run commline install --mail-only\(undo.atHome); then run this again")
     }
     let present = try MasterAgents.names(in: folder, files: undo.files)
     for (name, arguments) in removals where !present.contains(name) {

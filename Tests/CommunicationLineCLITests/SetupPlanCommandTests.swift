@@ -168,3 +168,15 @@ struct SetupPlanCommandTests {
     #expect(!FileManager.default.fileExists(atPath: world.root + "/plan.json"), "nothing written")
   }
 }
+
+extension SetupPlanCommandTests {
+  @Test func test_theNextCommand_namesTheHomeOfThePlan() throws {
+    let world = try HostWorld()
+
+    let status = try plan(world)
+
+    #expect(status == 0, "errors: \(world.errors)")
+    let command = "commline setup apply --plan \(world.root)/plan.json --home \(world.home)"
+    #expect(world.output.contains(command), "\(world.output)")
+  }
+}

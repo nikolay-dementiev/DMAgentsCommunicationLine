@@ -20,7 +20,8 @@ public struct SetupPlanner {
   }
 
   public func plan(
-    _ answers: SetupAnswers, data: Data, existing: ExistingAccess, planPath: String
+    _ answers: SetupAnswers, data: Data, existing: ExistingAccess, planPath: String,
+    namedHome: String? = nil
   ) throws -> SetupPlan {
     let seats = MailboxSeats(answers)
     let failures = PlanChecks(home: home, discovery: discovery, files: files)
@@ -40,7 +41,11 @@ public struct SetupPlanner {
       links: linked.links,
       access: PlanAccess(discovery: discovery).access(answers, seats: seats, existing: existing),
       notes: notes(answers, seats: seats) + linked.notes,
-      commandsForYou: ["commline setup apply --plan \(Self.quoted(planPath))"])
+      commandsForYou: [
+        ShellLine.of(
+          ["commline", "setup", "apply", "--plan", planPath]
+            + (namedHome.map { ["--home", $0] } ?? []))
+      ])
   }
 
   /// How each note on an instruction file begins. `apply` does not compare these notes: it changes
@@ -122,11 +127,4 @@ public struct SetupPlanner {
     return notes
   }
 
-  /// The person pastes the command into a shell.
-  private static func quoted(_ path: String) -> String {
-    let plain = path.allSatisfy {
-      $0.isASCII && ($0.isLetter || $0.isNumber || "/._-".contains($0))
-    }
-    return plain ? path : "'" + path.replacingOccurrences(of: "'", with: "'\\''") + "'"
-  }
 }

@@ -51,7 +51,7 @@ struct HookedWorld {
         return "y"
       },
       // The mail tool is not this test's subject; `mail-hook` is run for real.
-      runTool: { [mailTool] program, words in
+      runTool: { [mailTool] program, words, _ in
         if program.hasSuffix("/mail-settings") { mailTool.words = words }
         guard program.hasSuffix("/mail-hook") else { return 0 }
         let child = try Child(URL(fileURLWithPath: program), words)

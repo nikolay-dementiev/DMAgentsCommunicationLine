@@ -63,12 +63,18 @@ A line can be long: a body is up to 256 KiB before JSON escapes, so a reader wit
 
 ## Followers
 
-A run that follows holds a place in the service until 60 seconds after its last request.
+A run that follows holds a place in the service from its first request until 60 seconds after its last one.
+A run past a limit is refused before its first line, so `caught_up` of a `--follow` run means that the place is
+held. A service of 0.4.0 takes the place only after the history, and refuses such a run after its `caught_up`.
 `limits.followers.principal` (default 2) and `limits.followers.global` (default 16) cap the places; a request past
 a cap is refused with `too_many_followers` (exit 8). A run whose reader is gone notices it within 10 seconds, asks the service to end the run so
 that its place is free at once, and exits with status 0. When that last request fails the command says so on standard
 error and the place frees itself 60 seconds after its last request. While it runs, the agent
 counts as listening in `whoami`, `health` and the principal list.
+
+A run stopped with SIGTERM, SIGINT or SIGHUP asks the service to end it, waits at most 2 seconds for that, and then
+ends by the same signal, so the status a caller sees is that of the signal. A run killed with SIGKILL cannot do
+this and keeps its place until 60 seconds after its last request.
 
 A `--follow` run ends with exit 3 as soon as the service cannot be reached; a program that wants the stream back
 restarts it from the last position it stored.

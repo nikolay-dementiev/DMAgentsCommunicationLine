@@ -48,6 +48,12 @@ public struct Doctor {
     [commlineProgram, "setup"] + words + homeWords
   }
 
+  var atHome: String { homeWords.isEmpty ? "" : " " + ShellLine.of(homeWords) }
+
+  private var reinstall: String {
+    "install commline again (`commline install\(atHome)` from its release)"
+  }
+
   /// Names the home that was looked at, when it is not the person's own: a command without it
   /// would change that one.
   var homeWords: [String] {
@@ -118,8 +124,9 @@ public struct Doctor {
         .problem(
           "programs", "Programs", "not there or not runnable: \(missing.joined(separator: ", "))",
           look: commline
-            ? "install commline again (`commline install` from its release)"
-            : "install the mail programs again (`commline install --mail-only` from the release)")
+            ? reinstall
+            : "install the mail programs again (`commline install --mail-only\(atHome)` from "
+              + "the release)")
       ]
     }
     var versions: [String] = []
@@ -132,7 +139,7 @@ public struct Doctor {
           return [
             .problem(
               "programs", "Programs", "\(program) does not say its version",
-              look: "install commline again (`commline install` from its release)")
+              look: reinstall)
           ]
         }
         versions.append(String(version))
@@ -140,7 +147,7 @@ public struct Doctor {
         return [
           .problem(
             "programs", "Programs", "\(program) cannot be run: \(error)",
-            look: "install commline again (`commline install` from its release)")
+            look: reinstall)
         ]
       }
     }

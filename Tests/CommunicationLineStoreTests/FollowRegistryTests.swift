@@ -151,6 +151,27 @@ import Testing
     }
   }
 
+  @Test func test_abandon_givesBackThePlaceOfARunThatNeverStarted() throws {
+    let registry = registry()
+    let request = try begin(registry, alice, "r1", perPrincipal: 1)
+
+    registry.abandon(request)
+
+    #expect(registry.listeningPrincipals().isEmpty, "nothing is held")
+  }
+
+  @Test func test_abandon_leavesTheRunToANewerRequestThatReplacedThisOne() throws {
+    let registry = registry()
+    let older = try begin(registry, alice, "r1")
+    let token = WaitCancellation()
+    try begin(registry, alice, "r1", cancellation: token)
+
+    registry.abandon(older)
+
+    #expect(registry.listeningPrincipals() == [alice], "the newer request still follows")
+    #expect(!token.isCancelled, "and is not told to stop")
+  }
+
   @Test func test_end_givesThePlaceBackAndCancelsTheRequestInFlight() throws {
     let registry = registry()
     let token = WaitCancellation()

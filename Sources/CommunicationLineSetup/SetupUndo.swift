@@ -23,6 +23,8 @@ public struct SetupUndo {
 
   let home: URL
   let otherHome: Bool
+  /// Names the home in a command for the person, when it is not their own.
+  var atHome: String { clean(ShellLine.home(otherHome ? home : nil)) }
   let prompt: any ConsentPrompt
   let runner: any UndoRunner
   let writer: any PersonFiles

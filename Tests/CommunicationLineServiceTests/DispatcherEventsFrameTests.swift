@@ -158,6 +158,11 @@ struct DispatcherEventsFrameTests {
       return outcome
     }
     #expect(outcomes == ["frame_too_large"], "one record, the refusal, and no ok before it")
+    let who = world.narrow.dispatcher.handle(
+      WireRequest(token: world.sender.token, operation: "whoami", arguments: [:]))
+    #expect(
+      try world.fixture.field(who, "listening_since_ms") == .null,
+      "a run whose first page cannot be sent holds no place")
   }
 
   @Test func test_events_aBodyOfManyZeroBytes_isAnsweredWithTheDefaultFrame() throws {

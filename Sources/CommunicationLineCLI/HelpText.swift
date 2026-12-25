@@ -101,7 +101,7 @@ enum HelpText {
     }
     if spec.token == .observerAccepted { text += "; the observer token is accepted too" }
     if spec.token == .anyToken {
-      text = "any token: a principal's, the owner's or the observer's"
+      text = "any token: a principal's, the owner's, the observer's or the starter's"
     }
     return text
   }

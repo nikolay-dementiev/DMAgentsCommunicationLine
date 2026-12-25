@@ -10,19 +10,22 @@ public enum OffPool {
   public static func blocking<Value: Sendable>(
     _ work: @escaping @Sendable () -> Value
   ) async -> Value {
-    await withCheckedContinuation { continuation in
-      Thread.detachNewThread { continuation.resume(returning: work()) }
-    }
+    await withTaskExecutorPreference(OwnThread()) { work() }
   }
 
   public static func run<Value: Sendable>(
     _ work: @escaping @Sendable () throws -> Value
   ) async throws -> Value {
-    try await withCheckedThrowingContinuation { continuation in
-      Thread.detachNewThread {
-        continuation.resume(with: Result { try work() })
-      }
-    }
+    try await blocking { Result { try work() } }.get()
+  }
+}
+
+/// Runs each job on a thread made for it. As the preference of a task it keeps that task, so that
+/// what the work records belongs to the test that started it.
+private final class OwnThread: TaskExecutor {
+  func enqueue(_ job: consuming ExecutorJob) {
+    let job = UnownedJob(job)
+    Thread.detachNewThread { job.runSynchronously(on: self.asUnownedTaskExecutor()) }
   }
 }
 

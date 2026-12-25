@@ -178,6 +178,16 @@ struct UndoWork {
     }
   }
 
+  /// What a command of the client needs to reach the store of another home.
+  private var atStore: String {
+    guard undo.otherHome else { return "" }
+    return undo.clean(
+      " "
+        + ShellLine.of([
+          "--store", layout.storeFolder.path, "--token-file", layout.ownerTokenURL.path,
+        ]))
+  }
+
   private func store() throws -> ApplyStoreSteps {
     ApplyStoreSteps(layout: layout, connect: undo.connect, token: try undo.ownerToken())
   }
@@ -191,7 +201,7 @@ struct UndoWork {
         let names = adds.map { undo.clean(ApplyStoreSteps.value("--name", $0.arguments)) }
         kept.append(
           "the agents \(names.joined(separator: ", ")) and their rights (commline is not "
-            + "installed; run commline install, then this again)")
+            + "installed; run commline install\(undo.atHome), then this again)")
       }
       return
     }
@@ -322,7 +332,7 @@ struct UndoWork {
       } else if journal.added[step.id] == nil {
         kept.append(
           "the send rule \(undo.clean(words[2])) to \(undo.clean(words[3])); if it is yours no more: "
-            + "commline rule remove \(undo.clean(words[2])) \(undo.clean(words[3]))")
+            + "commline rule remove \(undo.clean(words[2])) \(undo.clean(words[3]))\(atStore)")
       }
     }
   }
@@ -386,8 +396,7 @@ struct UndoWork {
   private mutating func programs() {
     let mail = MailLayout(home: undo.home)
     guard serviceRuns || undo.files.kind(of: mail.manifestURL.path) != .absent else { return }
-    let home = undo.otherHome ? " --home \(undo.clean(undo.home.path))" : ""
-    var line = "the commline programs; to remove them too: commline uninstall\(home)"
+    var line = "the commline programs; to remove them too: commline uninstall\(undo.atHome)"
     let users = stillUsing()
     if !users.isEmpty {
       line += " (still used by \(users.joined(separator: ", ")); removing them would break it)"

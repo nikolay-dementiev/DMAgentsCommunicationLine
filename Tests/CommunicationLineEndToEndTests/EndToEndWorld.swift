@@ -76,6 +76,11 @@ final class EndToEndWorld: @unchecked Sendable {
 
   func stopService() async -> Int32? { await offPool { self.stopServiceBlocking() } }
 
+  /// Sends `number` to the service process of this world, such as SIGSTOP to make it silent.
+  func signalService(_ number: Int32) {
+    if let service { kill(service.identifier, number) }
+  }
+
   func startService() async throws { try await offPool { try self.startServiceBlocking() } }
 
   /// A second `commline-service` on the same store, not waited for.

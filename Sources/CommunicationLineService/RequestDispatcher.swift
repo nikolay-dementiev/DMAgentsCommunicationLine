@@ -15,6 +15,12 @@ enum Operation: String, CaseIterable {
   case credentialIssue = "credential.issue"
   case observerIssue = "observer.issue"
   case observerRevoke = "observer.revoke"
+  case starterIssue = "starter.issue"
+  case starterRevoke = "starter.revoke"
+  case startRuleAdd = "start_rule.add"
+  case startRuleRemove = "start_rule.remove"
+  case startRuleList = "start_rule.list"
+  case startWaiting = "start.waiting"
   case grantAdd = "grant.add"
   case grantRevoke = "grant.revoke"
   case grantList = "grant.list"
@@ -40,9 +46,11 @@ extension Operation {
     case .send, .inbox, .read, .acknowledge, .wait, .events, .presenceReport: return [.principal]
     case .settingGet, .settingList: return [.owner, .principal]
     case .health, .principalList: return [.owner, .observer]
-    case .whoami: return [.owner, .observer, .principal]
+    case .startWaiting: return [.starter]
+    case .whoami: return [.owner, .observer, .starter, .principal]
     case .ownerCredential, .principalCreate, .principalDisable, .principalEnable,
-      .credentialIssue, .observerIssue, .observerRevoke, .grantAdd, .grantRevoke, .grantList,
+      .credentialIssue, .observerIssue, .observerRevoke, .starterIssue, .starterRevoke, .grantAdd,
+      .grantRevoke, .grantList, .startRuleAdd, .startRuleRemove, .startRuleList,
       .ruleAdd, .ruleRemove, .ruleList, .settingSet, .settingAudit, .activityList, .healthCleanup:
       return [.owner]
     }
@@ -70,6 +78,7 @@ public struct RequestDispatcher: @unchecked Sendable {
   let caller: CallerService
   let presence: PresenceService
   let follow: EventFollowService
+  let startRules: StartRuleService
   /// The largest frame the service writes; an `events` answer is cut to fit it.
   let frameMaximum: Int
   private let transactions: any TransactionRunner
@@ -79,11 +88,13 @@ public struct RequestDispatcher: @unchecked Sendable {
     identity: IdentityService, rights: RightsService, settings: SettingsService,
     messages: MessageService, activity: ActivityService, cleanup: CleanupRunner,
     health: HealthService, directory: DirectoryService, caller: CallerService,
-    presence: PresenceService, follow: EventFollowService, frameMaximum: Int,
+    presence: PresenceService, follow: EventFollowService, startRules: StartRuleService,
+    frameMaximum: Int,
     transactions: any TransactionRunner, reporter: any FailureReporter
   ) {
     self.frameMaximum = frameMaximum
     self.follow = follow
+    self.startRules = startRules
     self.directory = directory
     self.caller = caller
     self.presence = presence
@@ -128,10 +139,9 @@ public struct RequestDispatcher: @unchecked Sendable {
         let outcome = try performEvents(
           token: try token(of: request), arguments: arguments,
           cancellation: cancellation ?? WaitCancellation())
-        // Fitted first: a page that cannot be sent is a refusal, and a refusal is not also an ok.
-        let fitted = try fitted(outcome.page)
+        // The page is already fitted: a page that cannot be sent is a refusal, not also an ok.
         if outcome.startedRun { recordOutcomeOfFinishedWork(actor: actor, operation: operation) }
-        result = WireMapping.eventPage(fitted)
+        result = WireMapping.eventPage(outcome.page)
       } else if operation == .healthCleanup {
         // Not inside a transaction of the request: cleanup commits on its own and records itself.
         result = try perform(operation, request: request, arguments: arguments)
@@ -205,6 +215,8 @@ public struct RequestDispatcher: @unchecked Sendable {
       throw RequestError.badRequest("events is not performed here")
     case .whoami:
       return WireMapping.caller(try caller.describe(token: try token(of: request)))
+    case .startWaiting:
+      return try performWaiting(token: try token(of: request), arguments: arguments)
     case .activityList:
       return try performActivity(token: try token(of: request), arguments: arguments)
     case .health:

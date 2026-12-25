@@ -93,13 +93,13 @@ A path with `[]` names a field of every element of an array. A type with `or nul
 ### whoami
 
 `commline whoami --json`, wire operation `whoami`, for any token the service knows: a principal's, the owner's
-or the observer's. One shape for every kind of caller; a part that does not apply to the kind is `null`.
+the observer's or the starter's. One shape for every kind of caller; a part that does not apply to the kind is `null`.
 
 | Field | Type | Meaning |
 |---|---|---|
 | `version` | integer | The version of this document: `1` |
-| `kind` | string | `principal`, `owner` or `observer` |
-| `principal_id` | string or null | The id of the principal; `null` for the owner and the observer |
+| `kind` | string | `principal`, `owner`, `observer` or `starter` |
+| `principal_id` | string or null | The id of the principal; `null` for the owner, the observer and the starter |
 | `family` | string or null | Its family |
 | `role` | string or null | Its role, a free label; `null` without one |
 | `name` | string or null | Its display name |
@@ -108,9 +108,9 @@ or the observer's. One shape for every kind of caller; a part that does not appl
 | `rights` | object | What the caller may do |
 | `rights.operations` | array | The wire operations the kind may call, sorted |
 | `rights.operations[]` | string | The name of an operation |
-| `rights.send_to_families` | array or null | The families the principal may send to, its own included, sorted; `null` for the owner and the observer |
+| `rights.send_to_families` | array or null | The families the principal may send to, its own included, sorted; `null` for the owner, the observer and the starter |
 | `rights.send_to_families[]` | string | A family name |
-| `rights.read_grants` | array or null | The read grants that apply to the principal now: not revoked, not expired, held by the principal or by its family; `null` for the owner and the observer |
+| `rights.read_grants` | array or null | The read grants that apply to the principal now: not revoked, not expired, held by the principal or by its family; `null` for the owner, the observer and the starter |
 | `rights.read_grants[].target_kind` | string | `principal`, `family` or `global`: what the grant opens |
 | `rights.read_grants[].target` | string or null | The id of the principal or the name of the family; `null` for `global` |
 | `rights.read_grants[].expires_at_ms` | integer or null | When the grant ends; `null` when it does not |
@@ -121,8 +121,9 @@ operations of each kind:
 | Kind | Operations |
 |---|---|
 | kind `principal` | `acknowledge`, `events`, `inbox`, `presence.report`, `read`, `send`, `setting.get`, `setting.list`, `wait`, `whoami` |
-| kind `owner` | `activity.list`, `credential.issue`, `grant.add`, `grant.list`, `grant.revoke`, `health`, `health.cleanup`, `observer.issue`, `observer.revoke`, `owner.credential`, `principal.create`, `principal.disable`, `principal.enable`, `principal.list`, `rule.add`, `rule.list`, `rule.remove`, `setting.audit`, `setting.get`, `setting.list`, `setting.set`, `whoami` |
+| kind `owner` | `activity.list`, `credential.issue`, `grant.add`, `grant.list`, `grant.revoke`, `health`, `health.cleanup`, `observer.issue`, `observer.revoke`, `owner.credential`, `principal.create`, `principal.disable`, `principal.enable`, `principal.list`, `rule.add`, `rule.list`, `rule.remove`, `setting.audit`, `setting.get`, `setting.list`, `setting.set`, `start_rule.add`, `start_rule.list`, `start_rule.remove`, `starter.issue`, `starter.revoke`, `whoami` |
 | kind `observer` | `health`, `principal.list`, `whoami` |
+| kind `starter` | `start.waiting`, `whoami` |
 
 A token the service does not know, or one that was revoked, or one of a disabled principal, is refused as for every operation (`token_required`, `unknown_token`, `token_revoked`, `principal_disabled`), and no document is printed.
 
