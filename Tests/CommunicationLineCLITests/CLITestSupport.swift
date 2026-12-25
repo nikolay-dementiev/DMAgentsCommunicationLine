@@ -106,6 +106,18 @@ final class FakeHost: HostCommands, @unchecked Sendable {
     return try result.get()
   }
 
+  /// The store folder of an installed commline, as this host answers it.
+  var installedStoreFolder = "/tmp/cl-installed-store"
+  private var storeRecords: [String?] = []
+  var installedStoreAsked: [String?] { lock.withLock { storeRecords } }
+
+  func installedStore(home: String?) -> String {
+    lock.withLock {
+      storeRecords.append(home)
+      return installedStoreFolder
+    }
+  }
+
   struct MailWakeCall: Equatable {
     let enable: Bool
     let home: String?

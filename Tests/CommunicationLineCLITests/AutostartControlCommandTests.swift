@@ -1,0 +1,270 @@
+import CommunicationLineCLI
+import CommunicationLineWire
+import Darwin
+import Foundation
+import Testing
+
+/// `autostart stop`, `resume`, `status` and `log`: the stop of the person and the view of what was
+/// started.
+struct AutostartControlCommandTests {
+  private let folder: URL
+  private let store: [String]
+
+  init() throws {
+    folder = URL(
+      fileURLWithPath: "/tmp/cla-" + UUID().uuidString.prefix(8).lowercased(), isDirectory: true)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+    store = ["--store", folder.path]
+  }
+
+  private var stopFile: String { folder.path + "/autostart.stop" }
+  private var isStopped: Bool { FileManager.default.fileExists(atPath: stopFile) }
+
+  private func ownerToken() {
+    let path = folder.path + "/owner.token"
+    FileManager.default.createFile(atPath: path, contents: Data("tok-owner-0123456789\n".utf8))
+    chmod(path, 0o600)
+  }
+
+  private static func row(
+    _ start: Int64, agent: String, warmth: String = "cold", cents: Int64 = 300,
+    letters: Int64 = 1, outcome: WireValue = .null, left: WireValue = .null
+  ) -> WireValue {
+    .object([
+      "start": .integer(start), "agent": .string(agent), "kind": .string("wake"),
+      "warmth": .string(warmth), "reserved_cents": .integer(cents), "used_cents": .null,
+      "letters": .integer(letters), "reserved_at_ms": .integer(1_800_000_000_000 + start),
+      "posted_at_ms": .null, "activity_at_ms": .null, "ended_at_ms": .null,
+      "outcome": outcome, "left": left,
+    ])
+  }
+
+  private static func page(_ rows: [WireValue], next: Int64? = nil) -> WireResponse {
+    .success(
+      .object(["starts": .array(rows), "next": next.map { .integer($0) } ?? .null]))
+  }
+
+  private static let ownerAnswer = WireResponse.success(
+    .object(["version": .integer(1), "kind": .string("owner")]))
+
+  private static let unreachable: @Sendable (WireRequest) throws -> WireResponse = { _ in
+    throw ServiceConnectionError.unreachable("connect: refused")
+  }
+
+  private func harness(
+    answer: @escaping @Sendable (WireRequest) throws -> WireResponse = { _ in
+      AutostartControlCommandTests.page([])
+    }
+  ) -> CLIHarness {
+    CLIHarness(stdin: "tok-from-stdin-0123456789\n", answer: answer)
+  }
+
+  private func cleanUp() { try? FileManager.default.removeItem(at: folder) }
+
+  // MARK: - stop
+
+  @Test func test_stop_needsNeitherServiceNorToken_andWorksTwice() {
+    defer { cleanUp() }
+    let cli = harness(answer: Self.unreachable)
+
+    let first = cli.run(store + ["autostart", "stop"])
+    let second = cli.run(store + ["autostart", "stop"])
+
+    #expect(first == 0 && second == 0, "both succeed: \(cli.standardError)")
+    #expect(isStopped, "the file is there")
+    #expect(cli.connection.requests.isEmpty, "no token, so nothing is asked")
+    #expect(cli.standardOutput.contains("autostart resume"), "how to go on")
+    #expect(
+      cli.standardOutput.contains("a turn that has already begun goes on"),
+      "what it does not do")
+    #expect(cli.standardOutput.contains("open starts: not known"), "says it could not look")
+  }
+
+  @Test func test_stop_listsTheOpenStarts_withTheOwnerTokenOfTheStore() {
+    defer { cleanUp() }
+    ownerToken()
+    let cli = harness { _ in Self.page([Self.row(5, agent: "p-1")]) }
+
+    let status = cli.run(store + ["autostart", "stop"])
+
+    #expect(status == 0, "it succeeds: \(cli.standardError)")
+    #expect(cli.connection.requests.map(\.operation) == ["start.list"], "one request")
+    #expect(cli.connection.requests.first?.arguments["open"] == .bool(true), "open starts only")
+    #expect(cli.connection.requests.first?.token == "tok-owner-0123456789", "the owner's")
+    #expect(cli.standardOutput.contains("open starts: 1"), "how many")
+    #expect(cli.standardOutput.contains("start 5 of p-1"), "which")
+  }
+
+  @Test func test_stop_succeeds_whenTheServiceDoesNotAnswer() {
+    defer { cleanUp() }
+    ownerToken()
+    let cli = harness(answer: Self.unreachable)
+
+    let status = cli.run(store + ["autostart", "stop"])
+
+    #expect(status == 0, "the stop is what was asked: \(cli.standardError)")
+    #expect(isStopped, "the file is there")
+    #expect(cli.standardOutput.contains("open starts: not known"), "says it could not look")
+  }
+
+  @Test func test_stop_withoutAStoreFolder_fails() {
+    defer { cleanUp() }
+    let cli = harness()
+
+    let status = cli.run(["--store", folder.path + "/none", "autostart", "stop"])
+
+    #expect(status != 0, "nothing was stopped, so it is not success")
+    #expect(cli.standardError.contains("none"), "names the folder: \(cli.standardError)")
+  }
+
+  // MARK: - resume
+
+  @Test func test_resume_removesTheStop_onceTheServiceKnowsTheOwner() {
+    defer { cleanUp() }
+    ownerToken()
+    _ = harness().run(store + ["autostart", "stop"])
+    let cli = harness { _ in Self.ownerAnswer }
+
+    let status = cli.run(store + ["autostart", "resume"])
+
+    #expect(status == 0, "it succeeds: \(cli.standardError)")
+    #expect(cli.connection.requests.map(\.operation) == ["whoami"], "the token is checked")
+    #expect(!isStopped, "the file is gone")
+    #expect(cli.run(store + ["autostart", "resume"]) == 0, "also when nothing is stopped")
+  }
+
+  @Test func test_resume_keepsTheStop_forAnyoneButTheOwner_andWithoutAService() {
+    defer { cleanUp() }
+    ownerToken()
+    _ = harness().run(store + ["autostart", "stop"])
+    let observer = harness { _ in
+      .success(.object(["version": .integer(1), "kind": .string("observer")]))
+    }
+
+    let refused = observer.run(store + ["autostart", "resume"])
+    let silent = harness(answer: Self.unreachable).run(store + ["autostart", "resume"])
+
+    #expect(refused != 0, "the observer may not")
+    #expect(silent != 0, "a token nobody checked resumes nothing")
+    #expect(isStopped, "still stopped")
+  }
+
+  @Test func test_resume_withoutAToken_fails_andReadsNoStandardInput() {
+    defer { cleanUp() }
+    _ = harness().run(store + ["autostart", "stop"])
+    let cli = harness { _ in Self.ownerAnswer }
+
+    let status = cli.run(store + ["autostart", "resume"])
+
+    #expect(status != 0, "no token")
+    #expect(cli.connection.requests.isEmpty, "the line on standard input is not used")
+    #expect(isStopped, "still stopped")
+  }
+
+  // MARK: - status
+
+  @Test func test_status_saysWhetherStopped_sinceWhen_andHowManyAreOpen() {
+    defer { cleanUp() }
+    ownerToken()
+    let cli = harness { _ in Self.page([Self.row(5, agent: "p-1")]) }
+
+    #expect(cli.run(store + ["autostart", "status"]) == 0, "it succeeds")
+    #expect(cli.standardOutput.contains("stopped: no\nopen starts: 1"), "\(cli.standardOutput)")
+
+    _ = harness().run(store + ["autostart", "stop"])
+    let stoppedAt = timeval(tv_sec: 1_700_000_000, tv_usec: 0)
+    var times = [stoppedAt, stoppedAt]
+    #expect(utimes(stopFile, &times) == 0, "the time of the stop is set")
+    let stopped = harness(answer: Self.unreachable)
+
+    #expect(stopped.run(store + ["autostart", "status"]) == 0, "it succeeds without a service")
+    #expect(stopped.standardOutput.contains("stopped: since 1700000000000"), "since when")
+    #expect(stopped.standardOutput.contains("open starts: not known"), "says it could not look")
+  }
+
+  @Test func test_status_asJSON_isOneDocument() {
+    defer { cleanUp() }
+    let cli = harness()
+
+    #expect(cli.run(store + ["autostart", "status", "--json"]) == 0, "\(cli.standardError)")
+
+    #expect(
+      cli.standardOutput
+        == #"{"open_starts":null,"stopped":false,"stopped_since_ms":null,"version":1}"# + "\n")
+  }
+
+  // MARK: - log
+
+  private func logHarness() -> CLIHarness {
+    ownerToken()
+    return harness { request in
+      guard request.arguments["after"] == nil else {
+        return Self.page([
+          Self.row(1, agent: "p-1", warmth: "warm", cents: 100, letters: 2, left: .integer(0))
+        ])
+      }
+      return Self.page(
+        [
+          Self.row(3, agent: "p-2", cents: 300, outcome: .string("not_posted")),
+          Self.row(2, agent: "p-1", cents: 300, letters: 4, left: .integer(3)),
+        ], next: 2)
+    }
+  }
+
+  @Test func test_log_addsUpEveryPagePerAgent() {
+    defer { cleanUp() }
+    let cli = logHarness()
+
+    let status = cli.run(store + ["autostart", "log"])
+
+    #expect(status == 0, "it succeeds: \(cli.standardError)")
+    #expect(cli.connection.requests.count == 2, "both pages")
+    #expect(
+      cli.standardOutput.contains(
+        "p-1\tstarts 2 (warm 1, cold 1)\tletters 6\tleft 3\testimated 400 cents reserved"),
+      "\(cli.standardOutput)")
+    #expect(
+      cli.standardOutput.contains(
+        "p-2\tstarts 1 (warm 0, cold 1)\tletters 1\tleft 0\testimated 0 cents reserved"),
+      "a start that was not posted costs nothing: \(cli.standardOutput)")
+    #expect(!cli.standardOutput.contains("cost"), "an estimate, not a bill")
+  }
+
+  @Test func test_log_asJSON_isOneDocument() {
+    defer { cleanUp() }
+    let cli = logHarness()
+
+    #expect(cli.run(store + ["autostart", "log", "--json"]) == 0, "\(cli.standardError)")
+
+    #expect(
+      cli.standardOutput
+        == #"{"agents":[{"agent":"p-1","cold":1,"estimated_cents":400,"letters":6,"#
+        + #""letters_left":3,"starts":2,"warm":1},{"agent":"p-2","cold":1,"#
+        + #""estimated_cents":0,"letters":1,"letters_left":0,"starts":1,"warm":0}],"#
+        + #""version":1}"# + "\n")
+  }
+
+  @Test func test_log_endsWhenTheCursorDoesNotMove() {
+    defer { cleanUp() }
+    ownerToken()
+    let cli = harness { _ in Self.page([Self.row(2, agent: "p-1")], next: 2) }
+
+    let status = cli.run(store + ["autostart", "log"])
+
+    #expect(status != 0, "a broken service is not waited on for ever")
+    #expect(cli.connection.requests.count == 2, "it stops at the repeat")
+  }
+
+  @Test func test_withoutStore_theInstalledStoreIsUsed() {
+    defer { cleanUp() }
+    let host = FakeHost()
+    host.installedStoreFolder = folder.path
+    let cli = CLIHarness(host: host, answer: { _ in Self.page([]) })
+
+    let status = cli.run(["autostart", "stop", "--home", "/tmp/cl-home"])
+
+    #expect(status == 0, "it succeeds: \(cli.standardError)")
+    #expect(host.installedStoreAsked == ["/tmp/cl-home"], "asked for that home")
+    #expect(isStopped, "the file is in the installed store")
+  }
+}
