@@ -132,7 +132,7 @@ Deciding who may change a setting is not part of this layer.
 
 The `limits.starts.*` and `starts.*` keys bound how often the service admits the start of an agent. A window is
 5 hours for the warm and cold counts and the short budget, 24 hours for a pair and 7 days for the week budget. Zero as
-a limit admits nothing. The prices are weights for admission, not the bill of the client. A start that was not posted
+a count or budget limit admits nothing; a depth of zero admits only letters written outside a start. The prices are weights for admission, not the bill of the client. A start that was not posted
 costs 0 cents and still counts as a start.
 
 `messaging.wait` is the default and the maximum time a wait may stay parked; zero turns parked waits off, so a wait only reports pending mail.

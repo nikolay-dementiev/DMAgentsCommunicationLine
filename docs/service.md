@@ -211,7 +211,8 @@ list may grow):
 
 A refusal changes nothing but the activity log, except that an open start whose client is gone ends. An admitted
 start notes every pending letter of the agent. It is warm when the last turn of the session ended at most
-`starts.warm_window` ago, else cold. A limit of zero admits nothing. The prices and budgets are weights for
+`starts.warm_window` ago, else cold. A count or budget limit of zero admits nothing; a depth limit of zero admits only letters
+written outside a start. The prices and budgets are weights for
 admission, not the bill of the client.
 
 A start ends in one of four ways, and never by time alone: `start.report` with `not_posted`; the first `busy`
