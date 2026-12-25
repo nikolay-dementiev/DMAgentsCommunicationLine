@@ -99,6 +99,7 @@ let package = Package(
       name: "CommunicationLineEndToEndTests",
       dependencies: [
         "commline", "commline-service", "CommunicationLineService", "CommunicationLineDomain",
+        "CommunicationLineStart",
         "CommunicationLineInstall", "CommunicationLineWire", "CommunicationLineCLI", "agent-mail",
         "mail-settings",
         "mail-flip", "mail-status", "mail-retire", "mail-hook", "mail-wake", "commline-notifier",
