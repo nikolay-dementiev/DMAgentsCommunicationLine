@@ -129,3 +129,28 @@ struct ExchangeFolderTests {
       "only what is named a request or a result goes")
   }
 }
+
+extension ExchangeFolderTests {
+  /// The folder is private to the account, not to the program: any other program of the same
+  /// person can put a file there.
+  @Test func test_theSweep_removesOnlyWhatTheExchangeCanHaveWritten() throws {
+    let home = Home()
+    try home.folder.create()
+    let id = UUID().uuidString
+    let written = [
+      "\(id).request.json", "\(id).result.json", "\(id).request.json.claimed", ".\(id).new",
+    ]
+    let foreign = [
+      "draft.new", ".draft.new", "\(id).new", "notes.request.json", "notes.result.json",
+      "notes.claimed",
+    ]
+    for name in written + foreign {
+      try Data().write(to: URL(fileURLWithPath: home.paths.exchange + "/" + name))
+    }
+
+    try home.folder.sweep(now: Date().addingTimeInterval(601))
+
+    let left = try FileManager.default.contentsOfDirectory(atPath: home.paths.exchange).sorted()
+    #expect(left == foreign.sorted(), "another program's files stay: \(left)")
+  }
+}
