@@ -105,10 +105,12 @@ extension RequestDispatcher {
     case .startRuleRemove:
       try startRules.disallow(id: try arguments.integer("id"), ownerToken: token)
       return .object([:])
-    default:
+    case .startRuleList:
       let rules = try startRules.list(
         agent: try arguments.optionalString("agent").map { PrincipalID($0) }, ownerToken: token)
       return .object(["rules": .array(rules.map(WireMapping.startRule))])
+    default:
+      throw RequestError.badRequest("not a start rule operation")
     }
   }
 

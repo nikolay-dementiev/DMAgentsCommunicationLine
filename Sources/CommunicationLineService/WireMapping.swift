@@ -193,18 +193,17 @@ enum WireMapping {
   }
 
   static func waitingPage(_ page: WaitingPage) -> WireValue {
-    .object([
-      "agents": .array(
-        page.agents.map { agent in
-          .object([
-            "principal": .string(agent.principal.rawValue),
-            "kinds": .array(agent.kinds.map { .string($0.rawValue) }),
-            "count": .integer(Int64(agent.count)),
-            "oldest_at_ms": .integer(
-              Int64((agent.oldestAt.timeIntervalSince1970 * 1000).rounded())),
-          ])
-        }),
-      "next": page.next.map { .string("\($0.sequence):\($0.agent.rawValue)") } ?? .null,
+    let next: WireValue =
+      page.next.map { .string("\($0.oldestAtMilliseconds):\($0.agent.rawValue)") } ?? .null
+    return .object(["agents": .array(page.agents.map(waitingAgent)), "next": next])
+  }
+
+  private static func waitingAgent(_ agent: WaitingAgent) -> WireValue {
+    let kinds: [WireValue] = agent.kinds.map { .string($0.rawValue) }
+    let oldest = Int64((agent.oldestAt.timeIntervalSince1970 * 1000).rounded())
+    return .object([
+      "principal": .string(agent.principal.rawValue), "kinds": .array(kinds),
+      "count": .integer(Int64(agent.count)), "oldest_at_ms": .integer(oldest),
     ])
   }
 

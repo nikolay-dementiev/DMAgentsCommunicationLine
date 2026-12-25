@@ -124,7 +124,7 @@ observer is refused every operation that is not marked so, with a permission err
 | `starter.issue` | owner | none | `token` (shown once). Replaces the starter token that was issued before |
 | `starter.revoke` | owner | none | empty. Succeeds when no starter token exists |
 | `start.waiting` | starter | `after` optional, the `next` of the page before; `limit` optional, at most `messaging.page_size` | `agents`: `principal`, `kinds`, `count` and `oldest_at_ms` of each enabled agent with pending letters that a live start rule counts, in the order of their oldest such letter, and `next` (`null` on the last page). Never more than one frame: a page is cut and `next` leads on |
-| `start_rule.add` | owner | `agent`, `kind` (`wake`), and one of `source_principal`, `source_family` | `id` of the live rule of this agent, source and kind; a new one only when there is none |
+| `start_rule.add` | owner | `agent`, `kind` (`wake`), and one of `source_principal`, `source_family` | `id` of the live rule of this agent, source and kind; a new one only when there is none. A disabled agent or principal source is refused (`principal_disabled`) |
 | `start_rule.remove` | owner | `id` | empty. Revoking a revoked rule changes nothing |
 | `start_rule.list` | owner | `agent` optional | `rules`: `id`, `agent`, `source_kind` (`principal` or `family`), `source`, `kind`, `created_at_ms`, `revoked_at_ms` (`null` while live) |
 

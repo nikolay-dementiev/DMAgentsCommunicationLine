@@ -51,7 +51,7 @@ extension RequestDispatcher {
     return try follow.events(
       token: token, run: try arguments.optionalString("run"), after: after,
       wait: TimeInterval(seconds), end: try arguments.optionalBool("end") ?? false,
-      cancellation: cancellation)
+      cancellation: cancellation, fit: fitted)
   }
 
   /// The page cut so that its answer, as it is encoded, fits one frame. The service cut already
@@ -83,10 +83,10 @@ extension RequestDispatcher {
   func performWaiting(token: CredentialToken, arguments: Arguments) throws -> WireValue {
     let cursor = try arguments.optionalString("after").map { text in
       let parts = text.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
-      guard parts.count == 2, let sequence = Int64(parts[0]), !parts[1].isEmpty else {
+      guard parts.count == 2, let oldest = Int64(parts[0]), !parts[1].isEmpty else {
         throw RequestError.badRequest("argument after is not a next of this list")
       }
-      return StartCursor(sequence: sequence, agent: PrincipalID(String(parts[1])))
+      return StartCursor(oldestAtMilliseconds: oldest, agent: PrincipalID(String(parts[1])))
     }
     var page = try startRules.waiting(
       starterToken: token, after: cursor,

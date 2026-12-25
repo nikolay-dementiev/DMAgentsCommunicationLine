@@ -45,11 +45,13 @@ public struct EventFollowService {
   ///     its place, so a run past a limit is refused before it is shown anything.
   ///   - wait: how long to park when nothing is there yet; zero answers at once.
   ///   - end: the run is over: its place is given back and nothing else happens.
+  ///   - fit: cuts the page to what can be sent. It runs while the request holds its place, so a
+  ///     first request whose page cannot be sent holds none afterwards.
   /// - Throws: ``EventsError/invalidRun`` for a run name that is not usable, and
   ///   ``EventsError/tooManyFollowers`` when the run would take a place past a limit.
   public func events(
     token: CredentialToken, run: String?, after position: Int64, wait: TimeInterval, end: Bool,
-    cancellation: WaitCancellation
+    cancellation: WaitCancellation, fit: (EventPage) throws -> EventPage = { $0 }
   ) throws -> FollowOutcome {
     guard case .principal(let caller) = try authenticator.authenticate(token) else {
       throw IdentityError.principalCredentialRequired
@@ -63,7 +65,8 @@ public struct EventFollowService {
         startedRun: false)
     }
     guard let name else {
-      return FollowOutcome(page: try events.page(token: token, after: position), startedRun: false)
+      return FollowOutcome(
+        page: try fit(try events.page(token: token, after: position)), startedRun: false)
     }
     let request = try leases.begin(
       principal: caller.id, run: name, cancellation: cancellation,
@@ -75,10 +78,10 @@ public struct EventFollowService {
         try allowed > 0
         ? follow(token: token, after: position, allowed: allowed, cancellation: cancellation)
         : events.page(token: token, after: position)
-      return FollowOutcome(page: page, startedRun: request.isNewRun)
+      return FollowOutcome(page: try fit(page), startedRun: request.isNewRun)
     } catch {
       // A run that was never answered does not follow, and holds nothing.
-      if request.isNewRun { leases.end(principal: caller.id, run: name) }
+      if request.isNewRun { leases.abandon(request) }
       throw error
     }
   }

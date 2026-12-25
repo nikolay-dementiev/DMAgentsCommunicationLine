@@ -139,10 +139,9 @@ public struct RequestDispatcher: @unchecked Sendable {
         let outcome = try performEvents(
           token: try token(of: request), arguments: arguments,
           cancellation: cancellation ?? WaitCancellation())
-        // Fitted first: a page that cannot be sent is a refusal, and a refusal is not also an ok.
-        let fitted = try fitted(outcome.page)
+        // The page is already fitted: a page that cannot be sent is a refusal, not also an ok.
         if outcome.startedRun { recordOutcomeOfFinishedWork(actor: actor, operation: operation) }
-        result = WireMapping.eventPage(fitted)
+        result = WireMapping.eventPage(outcome.page)
       } else if operation == .healthCleanup {
         // Not inside a transaction of the request: cleanup commits on its own and records itself.
         result = try perform(operation, request: request, arguments: arguments)

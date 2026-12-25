@@ -14,29 +14,28 @@ public struct WaitingAgent: Sendable, Equatable {
   public let kinds: [StartKind]
   public let count: Int
   public let oldestAt: Date
-  /// The store's number of the oldest of those letters, which orders the list.
-  public let oldestSequence: Int64
 
-  public init(
-    principal: PrincipalID, kinds: [StartKind], count: Int, oldestAt: Date, oldestSequence: Int64
-  ) {
+  public init(principal: PrincipalID, kinds: [StartKind], count: Int, oldestAt: Date) {
     self.principal = principal
     self.kinds = kinds
     self.count = count
     self.oldestAt = oldestAt
-    self.oldestSequence = oldestSequence
   }
 
-  /// Where a page that ends with this agent goes on.
-  public var cursor: StartCursor { StartCursor(sequence: oldestSequence, agent: principal) }
+  /// Where a page that ends with this agent goes on. It says nothing that the entry does not.
+  public var cursor: StartCursor {
+    StartCursor(
+      oldestAtMilliseconds: Int64((oldestAt.timeIntervalSince1970 * 1000).rounded()),
+      agent: principal)
+  }
 }
 
 public struct StartCursor: Sendable, Equatable {
-  public let sequence: Int64
+  public let oldestAtMilliseconds: Int64
   public let agent: PrincipalID
 
-  public init(sequence: Int64, agent: PrincipalID) {
-    self.sequence = sequence
+  public init(oldestAtMilliseconds: Int64, agent: PrincipalID) {
+    self.oldestAtMilliseconds = oldestAtMilliseconds
     self.agent = agent
   }
 }
@@ -62,6 +61,9 @@ public struct WaitingPage: Sendable, Equatable {
 public protocol StartRuleStore {
   /// Answers the id of the live rule of this agent, source and kind, and makes it only when there is
   /// none. A new rule counts the letters stored after this moment.
+  ///
+  /// - Throws: ``IdentityError/principalDisabled`` when the agent or a principal source is not
+  ///   enabled: a rule must not wait for a principal to be enabled again.
   func add(agent: PrincipalID, source: StartSource, kind: StartKind, at instant: Date) throws
     -> Int64
   /// Revoking a revoked rule changes nothing.

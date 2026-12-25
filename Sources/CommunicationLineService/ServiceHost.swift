@@ -508,18 +508,18 @@ public final class ServiceHost: @unchecked Sendable {
     return cancellation.isCancelled ? nil : response
   }
 
-  /// The operations only an agent can make, by the table of who may call what.
-  private static let agentOperations = Set(
-    Operation.allCases.filter { $0.callers == [.principal] }.map(\.rawValue))
+  /// The operations the owner can never make, by the table of who may call what.
+  private static let operationsWithoutTheOwner = Set(
+    Operation.allCases.filter { !$0.callers.contains(.owner) }.map(\.rawValue))
 
   /// The answer on a connection accepted past the agent share. Only an owner request may use a
-  /// reserve place, and only while one is free; an agent never does, so a flood of agents or of
-  /// idle sockets cannot keep the owner out for longer than the request deadline.
+  /// reserve place, and only while one is free; an agent or the starter never does, so a flood of
+  /// them or of idle sockets cannot keep the owner out for longer than the request deadline.
   private func answerOnReserve(_ payload: Data) -> WireResponse {
     let refusal = WireResponse.failure(
       code: .tooManyConnections, message: "the service has no free connection; try again shortly")
     guard let request = try? WireCoding.decodeRequest(payload),
-      !Self.agentOperations.contains(request.operation), takeReservePlace()
+      !Self.operationsWithoutTheOwner.contains(request.operation), takeReservePlace()
     else { return refusal }
     defer { releaseReservePlace() }
     return runtime.dispatcher.handle(request)

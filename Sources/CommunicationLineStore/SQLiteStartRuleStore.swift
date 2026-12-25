@@ -20,6 +20,13 @@ public final class SQLiteStartRuleStore: StartRuleStore {
     ]
     // One transaction: no letter is stored between the reading of the boundary and the row.
     return try store.database.transaction {
+      var named = [agent]
+      if case .principal(let id) = source { named.append(id) }
+      for id in named {
+        let enabled = try store.database.rows(
+          "SELECT 1 FROM principals WHERE id = ?1 AND enabled = 1", [.text(id.rawValue)])
+        guard !enabled.isEmpty else { throw IdentityError.principalDisabled }
+      }
       let live = try store.database.rows(
         """
         SELECT id FROM start_rules WHERE agent = ?1 AND source_kind = ?2 AND source = ?3
@@ -56,7 +63,7 @@ public final class SQLiteStartRuleStore: StartRuleStore {
   /// two rules cover is counted once.
   public static let waitingSQL = """
     SELECT r.agent, group_concat(DISTINCT r.kind), count(DISTINCT d.message_seq),
-      min(m.created_at_ms), min(d.message_seq) AS oldest
+      min(m.created_at_ms) AS oldest
     FROM start_rules r
     CROSS JOIN principals a ON a.id = r.agent AND a.enabled = 1
     CROSS JOIN deliveries d
@@ -76,13 +83,12 @@ public final class SQLiteStartRuleStore: StartRuleStore {
     try store.database.rows(
       Self.waitingSQL,
       [
-        cursor.map { .integer($0.sequence) } ?? .null,
+        cursor.map { .integer($0.oldestAtMilliseconds) } ?? .null,
         cursor.map { .text($0.agent.rawValue) } ?? .null, .integer(Int64(limit)),
       ]
     ).map { row in
       guard case .text(let agent) = row[0], case .text(let kinds) = row[1],
-        case .integer(let count) = row[2], case .integer(let oldestAt) = row[3],
-        case .integer(let sequence) = row[4]
+        case .integer(let count) = row[2], case .integer(let oldestAt) = row[3]
       else { throw StoreError.invalidStoredIdentity("waiting agent") }
       return WaitingAgent(
         principal: PrincipalID(agent),
@@ -91,8 +97,7 @@ public final class SQLiteStartRuleStore: StartRuleStore {
             throw StoreError.invalidStoredIdentity("start rule")
           }
           return kind
-        }, count: Int(count), oldestAt: Date(timeIntervalSince1970: Double(oldestAt) / 1000),
-        oldestSequence: sequence)
+        }, count: Int(count), oldestAt: Date(timeIntervalSince1970: Double(oldestAt) / 1000))
     }
   }
 
