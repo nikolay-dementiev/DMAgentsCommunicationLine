@@ -70,7 +70,7 @@ public struct StartAdmissionService {
   {
     var open = try ledger.openStart(of: agent)
     if let start = open, try !processes.isRunning(start.process) {
-      try ledger.endAsProcessGone(start: start.id, at: now)
+      try ledger.end(start: start.id, as: .processGone, at: now)
       open = nil
     }
     let limits = try startLimits()

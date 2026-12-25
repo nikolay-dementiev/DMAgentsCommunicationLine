@@ -25,7 +25,11 @@ struct PresenceServiceTests {
     presences = SQLitePresenceStore(store: fixture.identity.store)
     service = PresenceService(
       store: presences, authenticator: fixture.identity.service, processes: processes,
-      userID: ownUser, clock: fixture.clock)
+      userID: ownUser, clock: fixture.clock,
+      observer: StartEndingService(
+        ledger: SQLiteStartLedger(store: fixture.identity.store), processes: processes,
+        authenticator: fixture.identity.service, clock: fixture.clock),
+      transactions: SQLiteTransactionRunner(store: fixture.identity.store))
     processes.running[100] = RunningProcess(startMilliseconds: 5000, userID: ownUser)
     processes.running[200] = RunningProcess(startMilliseconds: 6000, userID: 0)
   }

@@ -98,9 +98,12 @@ public final class ServiceRuntime {
         store: SQLiteRetentionStore(store: store), settings: settings, transactions: transactions,
         clock: clock),
       clock: clock)
+    let ledger = SQLiteStartLedger(store: store)
+    let endings = StartEndingService(
+      ledger: ledger, processes: processes, authenticator: identity, clock: clock)
     let presence = PresenceService(
       store: SQLitePresenceStore(store: store), authenticator: identity, processes: processes,
-      userID: UInt32(geteuid()), clock: clock)
+      userID: UInt32(geteuid()), clock: clock, observer: endings, transactions: transactions)
     let directory = DirectoryService(
       store: SQLiteDirectoryStore(store: store), identity: identity, listening: listening,
       sessions: presence)
@@ -110,7 +113,7 @@ public final class ServiceRuntime {
       cleanup: cleanup, identity: identity, directory: directory, listening: listening,
       clock: clock, startedAt: clock.now())
     let starts = StartAdmissionService(
-      ledger: SQLiteStartLedger(store: store), presence: SQLitePresenceStore(store: store),
+      ledger: ledger, presence: SQLitePresenceStore(store: store),
       principals: SQLiteIdentityStore(store: store), processes: processes, waits: waitQuota,
       authenticator: identity, settings: settings,
       clock: BoundedClock(wall: clock, elapsed: elapsed ?? ContinuousElapsedTime()))

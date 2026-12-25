@@ -34,6 +34,12 @@ public protocol SessionReading {
   func current() throws -> [PrincipalID: Presence]
 }
 
+/// What else depends on the reports of a session. It is told inside the transaction that stores
+/// the report, also about a report that is not stored.
+public protocol SessionObserving {
+  func observe(_ report: SessionReport, of agent: PrincipalID, at instant: Date) throws
+}
+
 /// Keeps what the client sessions of the principals report, and says which of them still run.
 public struct PresenceService: SessionReading {
   public static let clientLimit = 40
@@ -44,17 +50,22 @@ public struct PresenceService: SessionReading {
   private let processes: any ProcessInspecting
   private let userID: UInt32
   private let clock: any WallClock
+  private let observer: any SessionObserving
+  private let transactions: any TransactionRunner
 
   /// Only a process of `userID` can stand for a session.
   public init(
     store: any PresenceStore, authenticator: any Authenticating,
-    processes: any ProcessInspecting, userID: UInt32, clock: any WallClock
+    processes: any ProcessInspecting, userID: UInt32, clock: any WallClock,
+    observer: any SessionObserving, transactions: any TransactionRunner
   ) {
     self.store = store
     self.authenticator = authenticator
     self.processes = processes
     self.userID = userID
     self.clock = clock
+    self.observer = observer
+    self.transactions = transactions
   }
 
   /// Stores `report` for the principal of `token`, replacing its last one, except that the end of
@@ -65,6 +76,12 @@ public struct PresenceService: SessionReading {
       throw IdentityError.principalCredentialRequired
     }
     try Self.check(report)
+    try transactions.atomically {
+      try keep(report, of: principal)
+    }
+  }
+
+  private func keep(_ report: SessionReport, of principal: Principal) throws {
     let stored = try store.presence(of: principal.id)
     let now = clock.now()
     let presence = Presence(
@@ -72,6 +89,7 @@ public struct PresenceService: SessionReading {
       sessionID: report.sessionID, state: report.state, turn: report.turn,
       process: try process(of: report), reportedAt: now,
       turnEndedAt: Self.turnEnd(of: report, after: stored, now: now))
+    try observer.observe(report, of: principal.id, at: now)
     // The hook of an earlier session may run late; it says nothing about the one that replaced it.
     if presence.state == .ended, let stored,
       stored.state == .open, stored.sessionID != presence.sessionID

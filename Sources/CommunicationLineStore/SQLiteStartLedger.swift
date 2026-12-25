@@ -18,20 +18,58 @@ public final class SQLiteStartLedger: StartLedger {
   public func openStart(of agent: PrincipalID) throws -> OpenStartRecord? {
     let rows = try store.database.rows(
       """
-      SELECT id, client_pid, client_pid_start_ms FROM starts
-      WHERE agent = ?1 AND ended_at_ms IS NULL
+      SELECT id, session_id, client_pid, client_pid_start_ms, activity_at_ms IS NOT NULL
+      FROM starts WHERE agent = ?1 AND ended_at_ms IS NULL
       """, [.text(agent.rawValue)])
     guard let row = rows.first else { return nil }
-    guard case .integer(let id) = row[0], case .integer(let number) = row[1],
-      let pid = Int32(exactly: number), case .integer(let started) = row[2]
+    guard case .integer(let id) = row[0], case .text(let session) = row[1],
+      case .integer(let number) = row[2], let pid = Int32(exactly: number),
+      case .integer(let started) = row[3], case .integer(let active) = row[4]
     else { throw StoreError.invalidStoredIdentity("open start") }
-    return OpenStartRecord(id: id, process: ClientProcess(id: pid, startMilliseconds: started))
+    return OpenStartRecord(
+      id: id, sessionID: session,
+      process: ClientProcess(id: pid, startMilliseconds: started), hasActivity: active != 0)
   }
 
-  public func endAsProcessGone(start id: Int64, at instant: Date) throws {
+  public func end(start id: Int64, as outcome: StartOutcome, at instant: Date) throws {
     try store.database.execute(
-      "UPDATE starts SET ended_at_ms = ?1, outcome = 'process_gone' WHERE id = ?2",
+      """
+      UPDATE starts SET ended_at_ms = ?1, outcome = ?2,
+        used_cents = CASE WHEN ?2 = 'not_posted' THEN 0 ELSE used_cents END
+      WHERE id = ?3 AND ended_at_ms IS NULL
+      """,
+      [
+        .integer(try StoreTime.milliseconds(of: instant)), .text(outcome.rawValue), .integer(id),
+      ])
+  }
+
+  public func markActivity(start id: Int64, at instant: Date) throws {
+    try store.database.execute(
+      "UPDATE starts SET activity_at_ms = ?1 WHERE id = ?2 AND activity_at_ms IS NULL",
       [.integer(try StoreTime.milliseconds(of: instant)), .integer(id)])
+  }
+
+  public func markPosted(start id: Int64, at instant: Date) throws {
+    try store.database.execute(
+      "UPDATE starts SET posted_at_ms = ?1 WHERE id = ?2 AND posted_at_ms IS NULL",
+      [.integer(try StoreTime.milliseconds(of: instant)), .integer(id)])
+  }
+
+  public func progress(ofStart id: Int64) throws -> StartProgress? {
+    let rows = try store.database.rows(
+      "SELECT posted_at_ms IS NOT NULL, outcome FROM starts WHERE id = ?1", [.integer(id)])
+    guard let row = rows.first else { return nil }
+    guard case .integer(let posted) = row[0] else {
+      throw StoreError.invalidStoredIdentity("start")
+    }
+    var outcome: StartOutcome?
+    if case .text(let name) = row[1] {
+      guard let known = StartOutcome(rawValue: name) else {
+        throw StoreError.invalidStoredIdentity("start")
+      }
+      outcome = known
+    }
+    return StartProgress(isPosted: posted != 0, outcome: outcome)
   }
 
   /// The pending letters of `?1` that may be a reason: `?2` is the greatest depth, `?3` the starts

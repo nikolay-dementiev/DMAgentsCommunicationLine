@@ -4,11 +4,27 @@ import Foundation
 /// An open start and the client it waits for.
 public struct OpenStartRecord: Equatable, Sendable {
   public let id: Int64
+  public let sessionID: String
   public let process: ClientProcess
+  /// Whether the session has begun a turn since the reservation.
+  public let hasActivity: Bool
 
-  public init(id: Int64, process: ClientProcess) {
+  public init(id: Int64, sessionID: String, process: ClientProcess, hasActivity: Bool) {
     self.id = id
+    self.sessionID = sessionID
     self.process = process
+    self.hasActivity = hasActivity
+  }
+}
+
+/// How far a start has come.
+public struct StartProgress: Equatable, Sendable {
+  public let isPosted: Bool
+  public let outcome: StartOutcome?
+
+  public init(isPosted: Bool, outcome: StartOutcome?) {
+    self.isPosted = isPosted
+    self.outcome = outcome
   }
 }
 
@@ -55,7 +71,11 @@ public struct NewStart: Equatable, Sendable {
 /// reason or as shown.
 public protocol StartLedger: TransactionRunner {
   func openStart(of agent: PrincipalID) throws -> OpenStartRecord?
-  func endAsProcessGone(start id: Int64, at instant: Date) throws
+  /// A start that ends as not posted costs nothing.
+  func end(start id: Int64, as outcome: StartOutcome, at instant: Date) throws
+  func markActivity(start id: Int64, at instant: Date) throws
+  func markPosted(start id: Int64, at instant: Date) throws
+  func progress(ofStart id: Int64) throws -> StartProgress?
   /// The senders of the candidate letters of `agent`.
   func candidateSenders(of agent: PrincipalID, within reach: StartReach) throws -> Set<PrincipalID>
   /// For each sender, when the starts of `agent` that its letters were a reason of were reserved.
