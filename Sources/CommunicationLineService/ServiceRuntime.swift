@@ -93,7 +93,7 @@ public final class ServiceRuntime {
       store: SQLiteActivityStore(store: store), identity: identity, settings: settings,
       clock: clock)
     let transactions = SQLiteTransactionRunner(store: store)
-    let startClock = BoundedClock(wall: clock, elapsed: elapsed ?? ContinuousElapsedTime())
+    let startClock = SteadyClock(wall: clock, elapsed: elapsed ?? ContinuousElapsedTime())
     let cleanup = CleanupRunner(
       service: CleanupService(
         store: SQLiteRetentionStore(store: store), settings: settings, transactions: transactions,

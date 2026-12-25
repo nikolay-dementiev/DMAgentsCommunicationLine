@@ -10,7 +10,7 @@ public protocol ElapsedTimeSource {
 /// plus the time that really passed". Limits over a window use it, so that a clock that jumps gives
 /// no room back. A clock that is set back is believed, and what was written before the jump then
 /// lies in the future, where it still counts.
-public struct BoundedClock: WallClock {
+public struct SteadyClock: WallClock {
   private let wall: any WallClock
   private let elapsed: any ElapsedTimeSource
   private let start: Date
