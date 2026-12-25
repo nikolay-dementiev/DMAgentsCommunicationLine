@@ -27,6 +27,7 @@ public struct ExchangeFolder: Sendable {
   private static let requestSuffix = ".request.json"
   private static let resultSuffix = ".result.json"
   private static let claimedSuffix = ".claimed"
+  private static let stagedSuffix = ".new"
   private static let sweepAge: TimeInterval = 10 * 60
 
   public let path: String
@@ -53,7 +54,7 @@ public struct ExchangeFolder: Sendable {
     try check()
     let target = try file(name)
     let data = try JSONEncoder().encode(document)
-    let staged = "\(path)/.\(UUID().uuidString).new"
+    let staged = "\(path)/.\(UUID().uuidString)\(Self.stagedSuffix)"
     let descriptor = open(staged, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
     guard descriptor >= 0 else { throw ExchangeError.failed("create \(name)", code: errno) }
     defer { close(descriptor) }
@@ -143,14 +144,22 @@ public struct ExchangeFolder: Sendable {
   /// Removes requests, results and half-written files that nobody came for.
   public func sweep(now: Date) throws {
     try check()
-    for name in try names()
-    where name.hasSuffix(Self.requestSuffix) || name.hasSuffix(Self.resultSuffix)
-      || name.hasSuffix(Self.claimedSuffix) || name.hasSuffix(".new")
-    {
+    for name in try names() where Self.isPassing(name) {
       var info = stat()
       guard lstat(try file(name), &info) == 0 else { continue }
       let age = now.timeIntervalSince1970 - TimeInterval(info.st_mtimespec.tv_sec)
       if age > Self.sweepAge { try remove(name) }
+    }
+  }
+
+  /// Whether `name` is one this exchange gives a file that only passes through the folder.
+  private static func isPassing(_ name: String) -> Bool {
+    func named(_ text: Substring) -> Bool { UUID(uuidString: String(text)) != nil }
+    if name.hasPrefix("."), name.hasSuffix(stagedSuffix) {
+      return named(name.dropFirst().dropLast(stagedSuffix.count))
+    }
+    return [requestSuffix, resultSuffix, requestSuffix + claimedSuffix].contains {
+      name.hasSuffix($0) && named(name.dropLast($0.count))
     }
   }
 
