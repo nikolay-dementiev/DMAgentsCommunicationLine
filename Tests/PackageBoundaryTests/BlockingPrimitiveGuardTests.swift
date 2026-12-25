@@ -29,6 +29,11 @@ struct BlockingPrimitiveGuardTests {
   /// the reason the call is not on the pool. A new blocking call in one of these files is still
   /// reported, because only these exact lines are allowed.
   static let lineAllowList: [String: [String: String]] = [
+    "Tests/CommunicationLineEndToEndTests/StartRaceEndToEndTests.swift": [
+      "let answer = output.fileHandleForReading.readDataToEndOfFile()":
+        "read by result(), which is called only inside offPool closures",
+      "process.waitUntilExit()": "in result(), which is called only inside offPool closures",
+    ],
     "Tests/CommunicationLineCLITests/EventsStopTests.swift": [
       "private func hold() { release.wait() }":
         "runs on the request threads of the runner under test, which starts inside offPool",
