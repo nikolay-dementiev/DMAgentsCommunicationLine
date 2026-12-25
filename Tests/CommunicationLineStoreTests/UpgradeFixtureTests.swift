@@ -4,10 +4,12 @@ import SQLite3
 import Testing
 
 /// Whole stores of released versions, opened by the current migrations. `Fixtures/upgrade/schema-6`
-/// is the store of 0.1.0, `schema-10` the store of 0.2.0 and `schema-11` the store of 0.3.0, `schema-12` the store of 0.4.0; each was written by the programs of
+/// is the store of 0.1.0, `schema-10` the store of 0.2.0 and `schema-11` the store of 0.3.0, `schema-12` the store of 0.4.0, `schema-13` one with a right to start; each was written by the programs of
 /// that release (see the note beside it), not by the migrations of today.
 @Suite struct UpgradeFixtureTests {
-  private static let released = ["schema-6", "schema-9", "schema-10", "schema-11", "schema-12"]
+  private static let released = [
+    "schema-6", "schema-9", "schema-10", "schema-11", "schema-12", "schema-13",
+  ]
 
   /// A copy of the fixture's database inside a scratch folder, so that the fixture stays as it is.
   private func copy(of name: String) throws -> TemporaryDirectory {
@@ -34,7 +36,11 @@ import Testing
   /// Every row of every table, as sorted text, by table name; the tables that exist in `names`
   /// only, or all tables when `names` is nil.
   /// Read from a private copy, so that reading leaves no write-ahead log next to the store.
-  private func rows(of path: URL, tables names: Set<String>? = nil) throws -> [String: [String]] {
+  private func rows(
+    of path: URL, tables names: Set<String>? = nil, columns: [String: [String]]? = nil
+  )
+    throws -> [String: [String]]
+  {
     let scratch = try TemporaryDirectory()
     let snapshot = scratch.url.appendingPathComponent("copy.sqlite")
     try FileManager.default.copyItem(at: path, to: snapshot)
@@ -67,9 +73,22 @@ import Testing
     for table in try lines(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
     where names?.contains(table) ?? true {
-      dump[table] = try lines("SELECT * FROM \"\(table)\"").sorted()
+      // A later migration may add columns; the old ones are what must not change.
+      let kept = columns?[table]?.map { "\"\($0)\"" }.joined(separator: ", ") ?? "*"
+      dump[table] = try lines("SELECT \(kept) FROM \"\(table)\"").sorted()
     }
     return dump
+  }
+
+  private func columns(of path: URL, tables: some Sequence<String>) throws -> [String: [String]] {
+    let raw = try RawDatabase(path: path)
+    var found: [String: [String]] = [:]
+    for table in tables {
+      found[table] = try raw.text(
+        "SELECT group_concat(name) FROM pragma_table_info('\(table)')"
+      ).split(separator: ",").map(String.init)
+    }
+    return found
   }
 
   @Test(arguments: released)
@@ -79,20 +98,23 @@ import Testing
     #expect(before["principals"]?.isEmpty == false, "\(name): the fixture holds principals")
     #expect(before["messages"]?.isEmpty == false, "\(name): the fixture holds messages")
 
+    let columns = try columns(of: scratch.storePath, tables: before.keys)
+
     let store = try open(scratch)
     let raw = try RawDatabase(path: scratch.storePath)
     var after = try rows(
-      of: scratch.storePath, tables: Set(before.keys).union(["program_credentials"]))
+      of: scratch.storePath, tables: Set(before.keys).union(["program_credentials"]),
+      columns: columns)
     // Schema 13 moved the observer's rows, column for column, to the table of the programs.
     if before["observer_credential"] != nil {
       after["observer_credential"] = after["program_credentials"]
     }
 
-    #expect(try store.schemaVersion() == 13, "\(name): the current schema")
+    #expect(try store.schemaVersion() == 14, "\(name): the current schema")
     for (table, expected) in before where table != "presence" {
       // Migrations 7 to 10 reshape tables of the older stores, so only the count must agree there;
       // the stores of 0.2.0 and later are already at schema 10 or later and must not change a row.
-      if name == "schema-10" || name == "schema-11" || name == "schema-12" {
+      if ["schema-10", "schema-11", "schema-12", "schema-13"].contains(name) {
         #expect(after[table] == expected, "\(name): the rows of \(table) are unchanged")
       } else if table != "read_grants" {
         // The migrations that introduced read grants give the head of a family its grant, so the
@@ -180,7 +202,20 @@ import Testing
     #expect(try raw.integer("PRAGMA user_version") == 11, "the store is still schema 11")
     #expect(try raw.tableExists("events") == false, "no table of migration 12 is left")
     #expect(try rows(of: scratch.storePath) == before, "no row changed")
-    #expect(try open(scratch).schemaVersion() == 13, "the real migration still applies after it")
+    #expect(try open(scratch).schemaVersion() == 14, "the real migration still applies after it")
+  }
+
+  /// The store holds a rule and a pending letter that it covers; the letter has no depth.
+  @Test func test_mailStoredBeforeSchema14_startsNobody() throws {
+    let scratch = try copy(of: "schema-13")
+    let raw = try RawDatabase(path: scratch.storePath)
+    #expect(try raw.integer("SELECT count(*) FROM start_rules") == 1, "the fixture holds a rule")
+
+    let store = try open(scratch)
+
+    #expect(
+      try SQLiteStartRuleStore(store: store).waiting(after: nil, limit: 10).isEmpty,
+      "old mail is never a reason")
   }
 
   @Test(arguments: released)
@@ -191,7 +226,7 @@ import Testing
 
     let store = try open(scratch)
 
-    #expect(try store.schemaVersion() == 13, "\(name): still the current schema")
+    #expect(try store.schemaVersion() == 14, "\(name): still the current schema")
     #expect(try rows(of: scratch.storePath) == once, "\(name): a second open changes no row")
   }
 
@@ -210,7 +245,7 @@ import Testing
     #expect(try raw.integer("PRAGMA user_version") == 10, "the store is still schema 10")
     #expect(try raw.tableExists("presence") == false, "no table of migration 11 is left")
     #expect(try rows(of: scratch.storePath) == before, "no row changed")
-    #expect(try open(scratch).schemaVersion() == 13, "the real migration still applies after it")
+    #expect(try open(scratch).schemaVersion() == 14, "the real migration still applies after it")
   }
 }
 

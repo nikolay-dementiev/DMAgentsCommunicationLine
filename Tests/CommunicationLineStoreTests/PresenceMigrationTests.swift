@@ -28,7 +28,7 @@ import Testing
 
     let store = try open(scratch, SchemaMigrations.all)
 
-    #expect(try store.schemaVersion() == 13, "from \(version): the latest version")
+    #expect(try store.schemaVersion() == 14, "from \(version): the latest version")
     #expect(try raw.integer("SELECT count(*) FROM presence") == 0, "from \(version): empty")
     #expect(try raw.integer("SELECT count(*) FROM principals") == 2, "from \(version): kept")
     #expect(
