@@ -61,7 +61,7 @@ struct ServiceStartClientTests {
           .object([
             "start": .integer(3), "agent": .string("a"), "reserved_at_ms": .integer(2_000),
             "posted_at_ms": .integer(3_000), "activity_at_ms": .null, "ended_at_ms": .null,
-            "outcome": .null, "left": .integer(1),
+            "outcome": .null, "left": .integer(1), "left_oldest_at_ms": .integer(1_000),
           ])
         ]), "next": .null,
       ])
@@ -74,7 +74,8 @@ struct ServiceStartClientTests {
       starts == [
         PastStartSummary(
           id: 3, agent: PrincipalID("a"), reservedAt: Date(timeIntervalSince1970: 2),
-          postedAt: Date(timeIntervalSince1970: 3), left: 1)
+          postedAt: Date(timeIntervalSince1970: 3), left: 1,
+          leftOldestAt: Date(timeIntervalSince1970: 1))
       ], "every field")
   }
 

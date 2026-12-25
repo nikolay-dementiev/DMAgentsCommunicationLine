@@ -97,6 +97,7 @@ struct DispatcherStartListTests {
 
   @Test func test_aStart_isListedWithItsCountsAndTimes() throws {
     send(to: alpha)
+    fixture.clock.advance(seconds: 10)
     send(to: alpha)
     _ = try start(alpha)
 
@@ -106,10 +107,12 @@ struct DispatcherStartListTests {
       Set(row.keys) == [
         "start", "agent", "kind", "warmth", "reserved_cents", "used_cents", "letters",
         "reserved_at_ms", "posted_at_ms", "activity_at_ms", "ended_at_ms", "outcome", "left",
+        "left_oldest_at_ms",
       ], "nothing else, so nothing about a letter")
     #expect(row["agent"] == .string(alpha.id), "whose")
     #expect(row["letters"] == .integer(2), "how many counted")
     #expect(row["left"] == .integer(2), "both still wait")
+    #expect(row["left_oldest_at_ms"] == .integer(1_800_000_000_000), "since when the older one")
     #expect(row["outcome"] == .null, "open")
     #expect(try fixture.field(list(), "next") == .null, "one page")
   }

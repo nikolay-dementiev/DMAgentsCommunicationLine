@@ -35,11 +35,12 @@ struct StartRulesTests {
   private func start(
     _ id: Int64 = 1, reserved: TimeInterval, posted: TimeInterval? = nil,
     active: TimeInterval? = nil, ended: TimeInterval? = nil, outcome: String? = nil,
-    left: Int? = nil
+    left: Int? = nil, leftOldestAt: Date? = nil
   ) -> PastStartSummary {
     PastStartSummary(
       id: id, agent: alpha, reservedAt: Self.ago(reserved), postedAt: posted.map(Self.ago),
-      activityAt: active.map(Self.ago), endedAt: ended.map(Self.ago), outcome: outcome, left: left)
+      activityAt: active.map(Self.ago), endedAt: ended.map(Self.ago), outcome: outcome, left: left,
+      leftOldestAt: leftOldestAt)
   }
 
   private func refusal(
@@ -198,6 +199,16 @@ struct StartRulesTests {
     let result = plan(pending: [pending(alpha, waited: 301)], starts: [fresh])
 
     #expect(result.states[alpha] == AgentStatus(.held, "late"), "the person is told all the same")
+  }
+
+  @Test func test_mailAnOpenStartSaw_countsItsFiveMinutesFromItsArrival() {
+    let working = start(
+      reserved: 30, posted: 30, active: 20, left: 1,
+      leftOldestAt: now.addingTimeInterval(-301))
+
+    let result = plan(starts: [working])
+
+    #expect(result.states[alpha] == AgentStatus(.held, "late"), "it has waited five minutes")
   }
 
   // MARK: - Refusals
