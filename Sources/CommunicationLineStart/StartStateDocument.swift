@@ -55,6 +55,8 @@ public enum StartStateReading {
     /// Nil when the file says nothing about now; every agent is then unknown.
     public let agents: [PrincipalID: AgentStatus]?
     public let stopped: Bool
+
+    public func status(of agent: PrincipalID) -> AgentStatus { AgentStatus(.ready) }
   }
 
   /// Nil when there is no state file. A file that cannot be read is thrown.

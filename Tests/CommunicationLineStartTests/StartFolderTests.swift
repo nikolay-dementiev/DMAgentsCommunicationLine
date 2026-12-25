@@ -113,6 +113,9 @@ final class StartFolderTests {
 
     #expect(fresh?.agents == [PrincipalID("a"): held], "as written")
     #expect(fresh?.stopped == true, "the stop")
+    #expect(fresh?.status(of: PrincipalID("a")) == held, "an agent in the file")
+    #expect(fresh?.status(of: PrincipalID("b")) == AgentStatus(.off), "and one that is not")
+    #expect(stale?.status(of: PrincipalID("a")) == AgentStatus(.unknown), "an old file")
     #expect(stale?.agents == nil, "says nothing about now")
   }
 

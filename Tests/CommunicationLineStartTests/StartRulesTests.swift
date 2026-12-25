@@ -173,6 +173,25 @@ struct StartRulesTests {
     #expect(bothOld.ask == [alpha], "and it is still asked for")
   }
 
+  @Test func test_anOlderLetterAStartLeft_countsForTheEnd_whenANewOneArrives() {
+    let ended = start(reserved: 900, posted: 900, active: 890, ended: 800, left: 1)
+
+    let result = plan(pending: [pending(alpha, waited: 70)], starts: [ended])
+
+    #expect(result.states[alpha] == AgentStatus(.held, "late"), "mail waits since that start")
+    #expect(result.ask == [alpha], "and the new letter is asked for")
+  }
+
+  @Test func test_aNewLetterDuringALongStart_isNotCoveredByItForEver() {
+    let working = start(reserved: 900, posted: 900, active: 890, left: 0)
+
+    let soon = plan(pending: [pending(alpha, waited: 300)], starts: [working])
+    let long = plan(pending: [pending(alpha, waited: 301)], starts: [working])
+
+    #expect(soon.states[alpha] == AgentStatus(.ready), "the turn may still read it")
+    #expect(long.states[alpha] == AgentStatus(.held, "late"), "the person is told")
+  }
+
   // MARK: - Refusals
 
   @Test func test_aRefusalWithATime_isNotAskedBefore() {
