@@ -1,9 +1,17 @@
 import Foundation
 
+/// What the service asks of the clock that cuts connections at their deadlines.
+package protocol DeadlineScheduling: Sendable {
+  /// Runs `action` once `delay` seconds have passed.
+  func schedule(after delay: TimeInterval, _ action: @escaping @Sendable () -> Void)
+  /// Drops what is still waiting; nothing runs after it returns.
+  func stop()
+}
+
 /// Runs actions at given moments on a thread of its own. The service cuts connections at their
 /// deadlines with it instead of with the shared dispatch pool, whose workers can all be busy or
 /// blocked: a deadline that waits for a free worker is not a deadline.
-final class DeadlineTimer: @unchecked Sendable {
+final class DeadlineTimer: DeadlineScheduling, @unchecked Sendable {
   private struct Entry {
     let order: UInt64
     let moment: Date
