@@ -17,7 +17,7 @@ struct StartCleanupTests {
       store: SQLiteRetentionStore(store: world.fixture.identity.store),
       settings: world.fixture.settings,
       transactions: SQLiteTransactionRunner(store: world.fixture.identity.store),
-      clock: world.fixture.clock)
+      clock: world.fixture.clock, startClock: world.fixture.clock)
     try world.rule(world.fixture.alpha, by: world.fixture.alphaPeer)
     try world.idle(world.fixture.alpha)
     letter = try world.fixture.mail(from: world.fixture.alphaPeerToken, to: world.fixture.alpha)

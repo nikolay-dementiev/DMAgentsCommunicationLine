@@ -66,16 +66,16 @@ public struct CleanupService {
   /// A start is kept a day longer than the longest window that counts it.
   private static let startAge = StartQuota.weekWindow + 86_400
 
-  /// `startClock` is the clock the windows of starts are counted by; by default `clock`.
+  /// `startClock` is the clock the windows of starts are counted by.
   public init(
     store: any RetentionStore, settings: SettingsService, transactions: any TransactionRunner,
-    clock: any WallClock, startClock: (any WallClock)? = nil
+    clock: any WallClock, startClock: any WallClock
   ) {
     self.store = store
     self.settings = settings
     self.transactions = transactions
     self.clock = clock
-    self.startClock = startClock ?? clock
+    self.startClock = startClock
   }
 
   public func run() throws -> CleanupResult {

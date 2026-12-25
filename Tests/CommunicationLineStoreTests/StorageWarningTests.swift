@@ -16,7 +16,8 @@ import Testing
       storage = StorageService(store: SQLiteStorageStore(store: store), settings: world.settings)
       cleanup = CleanupService(
         store: SQLiteRetentionStore(store: store), settings: world.settings,
-        transactions: SQLiteTransactionRunner(store: store), clock: world.clock)
+        transactions: SQLiteTransactionRunner(store: store), clock: world.clock,
+        startClock: world.clock)
     }
 
     func setBudget(_ bytes: Int64) throws {
