@@ -239,7 +239,8 @@ struct AgentDocumentContractTests {
       }
       #expect(listed[kind] == names, "the page lists the operations of \(kind) as the service does")
     }
-    #expect(Set(listed.keys) == ["principal", "owner", "observer", "starter"], "a row for every kind")
+    #expect(
+      Set(listed.keys) == ["principal", "owner", "observer", "starter"], "a row for every kind")
   }
 
   @Test func test_theMailID_isTheSameInEveryDocument() throws {

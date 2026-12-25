@@ -126,11 +126,13 @@ struct ObserverCredentialTests {
     let first = String(repeating: "a", count: 64)
     let second = String(repeating: "b", count: 64)
     try raw.execute(
-      "INSERT INTO program_credentials (kind, digest, issued_at_ms) VALUES ('observer', '\(first)', 0)")
+      "INSERT INTO program_credentials (kind, digest, issued_at_ms) VALUES ('observer', '\(first)', 0)"
+    )
 
     #expect(throws: RawDatabaseError.self) {
       try raw.execute(
-        "INSERT INTO program_credentials (kind, digest, issued_at_ms) VALUES ('observer', '\(second)', 0)")
+        "INSERT INTO program_credentials (kind, digest, issued_at_ms) VALUES ('observer', '\(second)', 0)"
+      )
     }
     #expect(throws: RawDatabaseError.self) {
       try raw.execute(
@@ -142,7 +144,8 @@ struct ObserverCredentialTests {
     }
     try raw.execute("UPDATE program_credentials SET revoked_at_ms = 1")
     try raw.execute(
-      "INSERT INTO program_credentials (kind, digest, issued_at_ms) VALUES ('observer', '\(second)', 0)")
+      "INSERT INTO program_credentials (kind, digest, issued_at_ms) VALUES ('observer', '\(second)', 0)"
+    )
     #expect(
       try raw.integer("SELECT count(*) FROM program_credentials WHERE revoked_at_ms IS NULL") == 1,
       "after a revocation one new live row is allowed, and only one")
