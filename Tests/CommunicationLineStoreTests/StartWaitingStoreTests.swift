@@ -113,15 +113,34 @@ struct StartWaitingStoreTests {
     try allow(world, world.alpha, .family("A"))
     try allow(world, world.alphaHead, .family("A"))
     try world.mail(from: world.alphaPeerToken, to: world.alphaHead)
+    world.clock.instant += 60
     try world.mail(from: world.alphaPeerToken, to: world.alpha)
 
     let first = try store.waiting(after: nil, limit: 1)
     let entry = try #require(first.first, "the first page")
     let second = try store.waiting(
-      after: StartCursor(sequence: entry.oldestSequence, agent: entry.principal), limit: 1)
+      after: entry.cursor, limit: 1)
 
     #expect(first.map(\.principal) == [world.alphaHead.id], "the oldest letter first")
     #expect(second.map(\.principal) == [world.alpha.id], "then the next")
+  }
+
+  @Test func test_agentsWhoseOldestLetterIsOne_arePagedByTheirIDs() throws {
+    let world = try MessagingFixture()
+    let store = SQLiteStartRuleStore(store: world.identity.store)
+    try allow(world, world.alpha, .family("A"))
+    try allow(world, world.alphaHead, .family("A"))
+    _ = try world.messages.send(
+      token: world.alphaPeerToken, to: [world.alpha.id, world.alphaHead.id], subject: "s",
+      body: "b")
+
+    let first = try store.waiting(after: nil, limit: 1)
+    let entry = try #require(first.first, "the first page")
+    let second = try store.waiting(after: entry.cursor, limit: 1)
+
+    #expect(
+      Set((first + second).map(\.principal)) == [world.alpha.id, world.alphaHead.id],
+      "each agent once")
   }
 
   @Test func test_theQuery_walksTheRulesAndNotEveryPendingDelivery() throws {

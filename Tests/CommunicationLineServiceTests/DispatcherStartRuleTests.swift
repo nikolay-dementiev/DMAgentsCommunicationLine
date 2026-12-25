@@ -104,6 +104,46 @@ struct DispatcherStartRuleTests {
     #expect(both.failure?.code.rawValue == "bad_request", "two sources")
   }
 
+  @Test(arguments: [true, false])
+  func test_aRuleThatNamesADisabledPrincipal_isRefused(disablesTheAgent: Bool) throws {
+    let world = try makeWorld()
+    let disabled = disablesTheAgent ? world.alpha.id : world.beta.id
+    let off = world.fixture.call(
+      "principal.disable", token: world.owner, ["principal": .string(disabled)])
+
+    let response = world.add(["source_principal": .string(world.beta.id)])
+
+    #expect(off.isSuccess, "disabled: \(off)")
+    #expect(response.failure?.code.rawValue == "principal_disabled", "\(response)")
+    #expect(world.listed().isEmpty, "no rule waits for the principal to be enabled again")
+  }
+
+  @Test func test_theActivityLog_namesWhatARuleTouched() throws {
+    let world = try makeWorld()
+    let added = world.add(["source_family": .string("B")])
+    let id = try world.fixture.field(added, "id")
+    _ = world.fixture.call("start_rule.remove", token: world.owner, ["id": id])
+
+    let log = world.fixture.call("activity.list", token: world.owner, ["limit": .integer(50)])
+
+    guard case .array(let records) = try world.fixture.field(log, "records"),
+      case .integer(let n) = id
+    else {
+      Issue.record("the log is a list: \(log)")
+      return
+    }
+    let targets = records.compactMap { record -> [WireValue]? in
+      guard case .object(let row) = record, case .string(let operation)? = row["operation"],
+        operation.hasPrefix("start_rule."), case .array(let targets)? = row["targets"]
+      else { return nil }
+      return targets
+    }
+    #expect(
+      targets.prefix(2) == [
+        [.string(String(n)), .string(world.alpha.id), .string("B")], [.string(String(n))],
+      ], "the rule, the agent and the source; then the rule: \(targets)")
+  }
+
   @Test func test_removingAnUnknownRule_isRefused() throws {
     let world = try makeWorld()
 

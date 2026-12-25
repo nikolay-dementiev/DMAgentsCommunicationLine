@@ -76,6 +76,7 @@ struct DispatcherStartWaitingTests {
   @Test func test_aPage_isContinuedByItsCursor() throws {
     let world = try makeWorld()
     let alpha = try world.waitingAgent("alpha")
+    world.fixture.clock.advance(seconds: 60)
     let beta = try world.waitingAgent("beta")
 
     let first = world.fixture.call("start.waiting", token: world.starter, ["limit": .integer(1)])
@@ -84,6 +85,14 @@ struct DispatcherStartWaitingTests {
       "start.waiting", token: world.starter, ["limit": .integer(1), "after": cursor])
 
     #expect(agents(first).map { $0["principal"] } == [.string(alpha.id)], "the oldest first")
+    let oldest = try #require(agents(first).first?["oldest_at_ms"], "when")
+    guard case .integer(let milliseconds) = oldest else {
+      Issue.record("a time is a number")
+      return
+    }
+    #expect(
+      cursor == .string("\(milliseconds):\(alpha.id)"),
+      "the cursor says nothing that the entry does not")
     #expect(agents(second).map { $0["principal"] } == [.string(beta.id)], "then the next")
     #expect(try world.fixture.field(second, "next") == .null, "that was the last")
   }
@@ -123,6 +132,14 @@ struct DispatcherStartWaitingTests {
     #expect(try WireCoding.encode(response).count <= 4096, "the answer fits")
     let listed = agents(response).count
     #expect(listed > 0 && listed < 40, "a part of the list: \(listed)")
-    #expect(try world.fixture.field(response, "next") != .null, "and the way to the rest")
+    var seen = agents(response).compactMap { $0["principal"] }
+    var next = try world.fixture.field(response, "next")
+    while next != .null, seen.count <= 40 {
+      let page = small.dispatcher.handle(
+        WireRequest(token: world.starter, operation: "start.waiting", arguments: ["after": next]))
+      seen += agents(page).compactMap { $0["principal"] }
+      next = try world.fixture.field(page, "next")
+    }
+    #expect(seen.count == 40, "the cursors lead to every agent: \(seen.count)")
   }
 }
