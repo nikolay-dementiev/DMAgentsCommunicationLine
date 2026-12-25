@@ -65,17 +65,28 @@ public struct PresenceService: SessionReading {
       throw IdentityError.principalCredentialRequired
     }
     try Self.check(report)
+    let stored = try store.presence(of: principal.id)
+    let now = clock.now()
     let presence = Presence(
       client: report.client, coverage: report.coverage,
       sessionID: report.sessionID, state: report.state, turn: report.turn,
-      process: try process(of: report), reportedAt: clock.now())
+      process: try process(of: report), reportedAt: now,
+      turnEndedAt: Self.turnEnd(of: report, after: stored, now: now))
     // The hook of an earlier session may run late; it says nothing about the one that replaced it.
-    if presence.state == .ended, let stored = try store.presence(of: principal.id),
+    if presence.state == .ended, let stored,
       stored.state == .open, stored.sessionID != presence.sessionID
     {
       return
     }
     try store.save(presence, of: principal.id)
+  }
+
+  /// The end of a turn is the first idle report after a busy one of the same session.
+  private static func turnEnd(of report: SessionReport, after stored: Presence?, now: Date)
+    -> Date?
+  {
+    guard let stored, stored.sessionID == report.sessionID else { return nil }
+    return stored.turn == .busy && report.turn == .idle ? now : stored.turnEndedAt
   }
 
   /// Every stored session as it is now: an `open` one whose process is gone, or whose process id
@@ -94,7 +105,8 @@ public struct PresenceService: SessionReading {
     return Presence(
       client: presence.client, coverage: presence.coverage,
       sessionID: presence.sessionID, state: .ended, turn: presence.turn,
-      process: presence.process, reportedAt: presence.reportedAt)
+      process: presence.process, reportedAt: presence.reportedAt,
+      turnEndedAt: presence.turnEndedAt)
   }
 
   private func process(of report: SessionReport) throws -> ClientProcess? {
