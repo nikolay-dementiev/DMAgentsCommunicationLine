@@ -294,6 +294,34 @@ struct StartAdmissionTests {
     #expect(reason(try world.reserve(fixture.alpha)) == .agentLimit, "one cold start of an agent")
   }
 
+  @Test(arguments: [
+    ("limits.starts.warm.principal", StartRefusal.agentLimit, true),
+    ("limits.starts.warm.global", .globalLimit, true),
+    ("limits.starts.cold.principal", .agentLimit, false),
+    ("limits.starts.cold.global", .globalLimit, false),
+    ("limits.starts.pair", .pairLimit, false),
+    ("limits.starts.root", .nothingWaits, false),
+    ("limits.starts.budget.short", .budget, false),
+    ("limits.starts.budget.week", .budget, false),
+  ])
+  func test_eachLimitAtZero_admitsNothing(key: String, expected: StartRefusal, warm: Bool) throws {
+    try letter()
+    if warm { try world.idle(fixture.alpha, turnEndedAt: world.now) }
+    try world.set(key, 0)
+
+    #expect(reason(try world.reserve(fixture.alpha)) == expected, "\(key)")
+  }
+
+  @Test func test_theDepthLimit_isTheOneOfItsSetting() throws {
+    try world.set("limits.starts.depth", 0)
+    try letter()
+    let database = try fixture.identity.raw()
+    try database.execute("DROP TRIGGER messages_are_immutable")
+    try database.execute("UPDATE messages SET depth = 1")
+
+    #expect(reason(try world.reserve(fixture.alpha)) == .nothingWaits, "one deeper than allowed")
+  }
+
   @Test func test_onlyTheStarter_forAKnownAgentAndKind() throws {
     #expect(throws: IdentityError.starterCredentialRequired) {
       try world.admission.reserve(
