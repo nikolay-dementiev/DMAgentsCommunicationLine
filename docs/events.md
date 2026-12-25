@@ -70,6 +70,10 @@ that its place is free at once, and exits with status 0. When that last request 
 error and the place frees itself 60 seconds after its last request. While it runs, the agent
 counts as listening in `whoami`, `health` and the principal list.
 
+A run stopped with SIGTERM, SIGINT or SIGHUP asks the service to end it, waits at most 2 seconds for that, and then
+ends by the same signal, so the status a caller sees is that of the signal. A run killed with SIGKILL cannot do
+this and keeps its place until 60 seconds after its last request.
+
 A `--follow` run ends with exit 3 as soon as the service cannot be reached; a program that wants the stream back
 restarts it from the last position it stored.
 

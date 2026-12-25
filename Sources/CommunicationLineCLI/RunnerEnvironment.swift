@@ -13,6 +13,10 @@ public struct RunnerEnvironment: Sendable {
   public let outputClosed: @Sendable () -> Bool
   /// A name for one run of `events --follow`, made of letters, digits, hyphens and underscores.
   public let runIdentifier: @Sendable () -> String
+  /// The signals that ask a follower to stop.
+  public let stopSignals: any StopSignals
+  /// How long a stopped follower tries to give its place back before it ends anyway.
+  public let stopLimit: TimeInterval
 
   public init(
     pause: @escaping @Sendable (TimeInterval) -> Void,
@@ -22,7 +26,8 @@ public struct RunnerEnvironment: Sendable {
       try RunnerEnvironment.privateTokenFile($0)
     },
     outputClosed: @escaping @Sendable () -> Bool = { RunnerEnvironment.standardOutputClosed() },
-    runIdentifier: @escaping @Sendable () -> String = { UUID().uuidString.lowercased() }
+    runIdentifier: @escaping @Sendable () -> String = { UUID().uuidString.lowercased() },
+    stopSignals: any StopSignals = NoStopSignals(), stopLimit: TimeInterval = 2
   ) {
     self.pause = pause
     self.directoryExists = directoryExists
@@ -30,6 +35,8 @@ public struct RunnerEnvironment: Sendable {
     self.reserveTokenFile = reserveTokenFile
     self.outputClosed = outputClosed
     self.runIdentifier = runIdentifier
+    self.stopSignals = stopSignals
+    self.stopLimit = stopLimit
   }
 
   /// A pipe whose reader has gone reports a hang-up or an error on its write end; a terminal or a
@@ -51,5 +58,5 @@ public struct RunnerEnvironment: Sendable {
       var isDirectory: ObjCBool = false
       return FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory)
         && isDirectory.boolValue
-    })
+    }, stopSignals: ProcessStopSignals())
 }

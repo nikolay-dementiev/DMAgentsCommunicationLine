@@ -48,4 +48,23 @@ struct EventsSignalEndToEndTests {
       }
     }
   }
+
+  @Test func test_aServiceThatDoesNotAnswer_doesNotHoldTheEnding() async throws {
+    let world = try await EndToEndWorld.make()
+    let alice = try await world.enrol(family: "A", name: "alice")
+    let bob = try await world.enrol(family: "A", name: "bob")
+    let follower = try world.spawn(["events", "--json", "--follow"], token: bob.token)
+    defer { if follower.isRunning { kill(follower.identifier, SIGKILL) } }
+    _ = await waitForLines(follower, count: 1)
+    _ = try await world.send(from: alice, to: bob, subject: "parked")
+    _ = await waitForLines(follower, count: 2)
+
+    world.signalService(SIGSTOP)
+    defer { world.signalService(SIGCONT) }
+    kill(follower.identifier, SIGTERM)
+    let status = await follower.waitForExit(seconds: 30)
+
+    #expect(status == SIGTERM, "\(follower.standardError)")
+    #expect(follower.process.terminationReason == .uncaughtSignal, "ended by the signal")
+  }
 }

@@ -20,6 +20,7 @@ extension CommandRunner {
     var caughtUp = false
     var runNamed = false
     var lastLine = environment.now()
+    let stop = FollowStop()
     while true {
       if environment.outputClosed() {
         // Nobody reads the lines any more: the place is given back now, not after the lease.
@@ -33,12 +34,22 @@ extension CommandRunner {
       if let run, caughtUp {
         arguments["run"] = .string(run)
         arguments["wait"] = .integer(Int64(Self.eventSlice))
+        // Watched from the first request that takes a place; until then a signal ends the run.
+        if !runNamed { watchForStop(stop, run: run, request: request, socket: socket) }
         runNamed = true
       }
-      let page = try eventPage(
-        try exchange(
-          WireRequest(token: request.token, operation: request.operation, arguments: arguments),
-          socket: socket))
+      let asked = WireRequest(
+        token: request.token, operation: request.operation, arguments: arguments)
+      let answer: WireValue?
+      do {
+        answer = try stop.send(after: after) { try exchange(asked, socket: socket) }
+      } catch {
+        // A request that fails while the signal ends the run is no failure of its own.
+        if stop.isAsked { return stop.awaitTheEnd() }
+        throw error
+      }
+      guard let answer, !stop.isAsked else { return stop.awaitTheEnd() }
+      let page = try eventPage(answer)
       guard page.through >= after else {
         throw CommandFailure(
           .invalidResponse, "the service answered a position below the one asked for")
@@ -66,18 +77,64 @@ extension CommandRunner {
 
   /// Tells the service that the run asks for no more events. It is best effort: when it fails the
   /// place frees itself a lease time after the last request, and the command says so.
-  private func giveBack(run: String, request: WireRequest, socket: String, after: Int64) {
+  private func giveBack(
+    run: String, request: WireRequest, socket: String, after: Int64, deadline: Date? = nil
+  ) {
     var arguments = request.arguments
     arguments["after"] = .integer(after)
     arguments["run"] = .string(run)
     arguments["end"] = .bool(true)
     do {
-      _ = try exchange(
-        WireRequest(token: request.token, operation: request.operation, arguments: arguments),
-        socket: socket)
+      let end = WireRequest(
+        token: request.token, operation: request.operation, arguments: arguments)
+      if let deadline {
+        _ = try connect(socket).exchange(end, deadline: deadline)
+      } else {
+        _ = try exchange(end, socket: socket)
+      }
     } catch {
       standardError("the place of this run could not be given back and ends by itself: \(error)\n")
     }
+  }
+
+  /// On a stop signal the place is given back at once, a parked request of the run included, and
+  /// the process then ends by that signal. A service that does not answer holds it no longer than
+  /// the limit.
+  private func watchForStop(_ stop: FollowStop, run: String, request: WireRequest, socket: String) {
+    let runner = UncheckedRunner(self)
+    let signals = environment.stopSignals
+    let limit = environment.stopLimit
+    signals.watch { number in
+      stop.ask()
+      let done = DispatchSemaphore(value: 0)
+      let deadline = Date().addingTimeInterval(limit)
+      Thread.detachNewThread {
+        // A request that was under way may reach the service after an end and take the place
+        // again: the place is free for good once an end is sent with nothing under way.
+        var state = stop.state
+        while true {
+          runner.value.giveBack(
+            run: run, request: request, socket: socket, after: state.position, deadline: deadline)
+          guard state.underWay, Date() < deadline else { break }
+          Thread.sleep(forTimeInterval: 0.05)
+          state = stop.state
+        }
+        done.signal()
+      }
+      if done.wait(timeout: .now() + limit) == .timedOut {
+        runner.value.standardError("the place of this run was not given back and ends by itself\n")
+      }
+      signals.end(by: number)
+      stop.finish(status: 128 + number)
+    }
+  }
+
+  /// The runner on the thread of a signal. It uses the connection factory and standard error only,
+  /// which both entry points make safe to call from any thread.
+  private struct UncheckedRunner: @unchecked Sendable {
+    let value: CommandRunner
+
+    init(_ value: CommandRunner) { self.value = value }
   }
 
   private func quiet(since last: Date) -> Bool {
