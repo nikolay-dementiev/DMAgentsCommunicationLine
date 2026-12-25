@@ -238,11 +238,11 @@ private struct World {
         }
       }
 
-      // A real `commline` that takes a minute to answer a report and is as quick as ever otherwise.
+      // A real `commline` that takes an hour to answer a report and is as quick as ever otherwise.
       let wrapperFolder = TemporaryFolder()
       let wrapper = wrapperFolder.write(
         "commline",
-        "#!/bin/sh\ncase \"$*\" in *presence*) sleep 60 ;; esac\nexec '\(service.commlineBinary)' \"$@\"\n"
+        "#!/bin/sh\ncase \"$*\" in *presence*) sleep 3600 ;; esac\nexec '\(service.commlineBinary)' \"$@\"\n"
       )
       try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: wrapper)
       let slow = try World(
@@ -258,8 +258,8 @@ private struct World {
 
       #expect(
         Set(outputs.values).count == 1, "byte for byte the same output: \(outputs)")
-      // The report would take a minute: the time only tells a cut-off report from a waited one.
-      #expect(seconds < .seconds(60), "the slow report was cut off: \(seconds)")
+      // The report would take an hour: the time only tells a cut-off report from a waited one.
+      #expect(seconds < .seconds(hangGuard), "the slow report was cut off: \(seconds)")
     }
   }
 

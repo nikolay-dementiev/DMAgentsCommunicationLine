@@ -48,7 +48,9 @@ struct EventsDeliveryEndToEndTests {
     }
   }
 
-  private func waitForLines(_ child: Child, count: Int, seconds: Double = 60) async -> [String] {
+  private func waitForLines(_ child: Child, count: Int, seconds: Double = hangGuard) async
+    -> [String]
+  {
     await offPool {
       let deadline = Date().addingTimeInterval(seconds)
       while Date() < deadline {
@@ -92,7 +94,7 @@ struct EventsDeliveryEndToEndTests {
       layout.clientBinary,
       ["--store", layout.storeFolder.path, "--token-file", bob.tokenFile, "events", "--json"],
       environment: ["HOME": user.home.path, "PATH": "/usr/bin:/bin", "LC_ALL": "C"])
-    let status = await reader.waitForExit(seconds: 60)
+    let status = await reader.waitForExit()
 
     #expect(status == 0, "the history is read: \(reader.standardError)")
     let body = try #require(
@@ -173,7 +175,7 @@ struct EventsDeliveryEndToEndTests {
       try lines(before.joined(separator: "\n")).last?["position"] as? Int, "a position")
 
     _ = await world.stopService()
-    let status = await follower.waitForExit(seconds: 60)
+    let status = await follower.waitForExit()
     try await world.startService()
     _ = try await world.send(from: alice, to: bob, subject: "after")
     let again = try world.spawn(

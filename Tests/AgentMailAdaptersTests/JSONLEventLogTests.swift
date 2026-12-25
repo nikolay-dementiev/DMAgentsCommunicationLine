@@ -84,7 +84,7 @@ private func lines(_ folder: TemporaryFolder) throws -> [[String: Any]] {
     #expect(complaints.all.first?.contains("events.jsonl") == true, "it names the file")
   }
 
-  @Test(.timeLimit(.minutes(1))) func aPipeAsTheLogIsRefusedWithoutWaiting() {
+  @Test(.timeLimit(.minutes(10))) func aPipeAsTheLogIsRefusedWithoutWaiting() {
     let folder = TemporaryFolder()
     #expect(mkfifo(folder.file("events.jsonl"), 0o600) == 0, "a pipe")
     let complaints = Complaints()

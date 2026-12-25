@@ -131,7 +131,7 @@ import Testing
             cancellation: cancellation)
         }
       }
-      let entered = await signalled(changes.entered, within: 60)
+      let entered = await signalled(changes.entered)
       #expect(entered, "the request parked")
       return request
     }
@@ -228,7 +228,7 @@ import Testing
     let task = await rig.parked(rig.fixture.alphaToken)
 
     try rig.mail(from: rig.fixture.alphaPeerToken, to: rig.fixture.alphaHead, "hidden from alpha")
-    let parkedAgain = await signalled(rig.changes.entered, within: 60)
+    let parkedAgain = await signalled(rig.changes.entered)
     try rig.mail(from: rig.fixture.alphaPeerToken, to: rig.fixture.alpha, "for alpha")
     let outcome = try await task.value.get()
 

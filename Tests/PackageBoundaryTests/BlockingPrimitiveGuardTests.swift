@@ -21,6 +21,8 @@ struct BlockingPrimitiveGuardTests {
     "Tests/CommunicationLineCLITests/OffPool.swift": "the off-pool helpers of the CLI tests",
     "Tests/PackageBoundaryTests/OffPool.swift": "the off-pool helper of the boundary tests",
     "Tests/PackageBoundaryTests/BlockingPrimitiveGuardTests.swift": "this guard names them",
+    "Tests/PackageBoundaryTests/BoundedWaitGuardTests.swift":
+      "the guard of bounded waits quotes them",
   ]
 
   /// Single lines that may name a blocking primitive, by file: the text of the line, trimmed, and
@@ -127,14 +129,15 @@ struct BlockingPrimitiveGuardTests {
   struct GuardError: Error, CustomStringConvertible { let description: String }
 
   static func violations(
-    root: URL, allowList: [String: String], lines allowedLines: [String: [String: String]] = [:]
+    root: URL, allowList: [String: String], lines allowedLines: [String: [String: String]] = [:],
+    hits: (String) -> [String] = Self.hits
   ) throws -> [String] {
     var found: [String] = []
     for path in try scannedFiles(root: root) where allowList[path] == nil {
       let text = try Self.sourceText(root.appendingPathComponent(path))
       let allowed = allowedLines[path] ?? [:]
       let source = text.split(separator: "\n", omittingEmptySubsequences: false)
-      for hit in hits(in: text) {
+      for hit in hits(text) {
         let number = Int(hit.split(separator: ":")[0].dropFirst("line ".count)) ?? 0
         let lineText = source[number - 1].trimmingCharacters(in: .whitespaces)
         if allowed[lineText] == nil { found.append("\(path) \(hit)") }

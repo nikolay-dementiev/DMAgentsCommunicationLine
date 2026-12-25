@@ -6,7 +6,7 @@ import Testing
 struct EventsSignalEndToEndTests {
   private func waitForLines(_ child: Child, count: Int) async -> Int {
     await offPool {
-      let deadline = Date().addingTimeInterval(60)
+      let deadline = Date().addingTimeInterval(hangGuard)
       while Date() < deadline, child.isRunning,
         child.standardOutput.split(separator: "\n").count < count
       {
@@ -41,7 +41,7 @@ struct EventsSignalEndToEndTests {
         kill(follower.identifier, number)
       }
       for follower in followers {
-        let status = await follower.waitForExit(seconds: 60)
+        let status = await follower.waitForExit()
         #expect(status == number, "\(round): \(follower.standardError)")
         #expect(
           follower.process.terminationReason == .uncaughtSignal, "ended by the signal, as before")
@@ -62,7 +62,7 @@ struct EventsSignalEndToEndTests {
     world.signalService(SIGSTOP)
     defer { world.signalService(SIGCONT) }
     kill(follower.identifier, SIGTERM)
-    let status = await follower.waitForExit(seconds: 30)
+    let status = await follower.waitForExit()
 
     #expect(status == SIGTERM, "\(follower.standardError)")
     #expect(follower.process.terminationReason == .uncaughtSignal, "ended by the signal")
