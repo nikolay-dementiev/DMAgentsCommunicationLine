@@ -81,7 +81,9 @@ public final class StartRunner {
     // Everyone to ask is known before the first is asked, so none is lost from the state.
     for agent in plan.ask {
       guard let letters = pending.first(where: { $0.agent == agent }) else { continue }
-      try startOne(letters)
+      // Mail an earlier start saw and left is older than what counts for this one.
+      let left = starts.filter { $0.agent == agent }.compactMap(\.leftOldestAt).min()
+      try startOne(letters, waitingSince: min(letters.oldestAt, left ?? letters.oldestAt))
     }
     writeState()
     return plan.lookAt
@@ -101,7 +103,7 @@ public final class StartRunner {
 
   // MARK: - One start
 
-  private func startOne(_ letters: PendingAgent) throws {
+  private func startOne(_ letters: PendingAgent, waitingSince: Date) throws {
     let agent = letters.agent
     guard !files.isStopped(), case .ready(let sessionID, let since) = starter.readiness(of: agent),
       now().timeIntervalSince(since) >= StartTimes.quiet
@@ -120,7 +122,7 @@ public final class StartRunner {
     }
     let posted = post(Reservation(start: start, agent: agent, sessionID: sessionID))
     // A start does not make mail that has waited long handled.
-    let late = now().timeIntervalSince(letters.oldestAt) > StartTimes.late
+    let late = now().timeIntervalSince(waitingSince) > StartTimes.late
     states[agent] =
       !posted
       ? AgentStatus(.held, "not_posted")
