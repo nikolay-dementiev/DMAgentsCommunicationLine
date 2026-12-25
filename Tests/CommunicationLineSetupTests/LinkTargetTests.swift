@@ -129,3 +129,45 @@ extension LinkTargetTests {
     #expect(refusal(target, file) == nil, "a file git ignores stays on this Mac")
   }
 }
+
+extension LinkTargetTests {
+  /// The temporary folder of the system lies behind `/var`, itself a link to `/private/var`.
+  private func outside() throws
+    -> (fixture: SetupFixture, other: SetupFixture, folder: URL, spellings: [String])
+  {
+    let fixture = try SetupFixture()
+    let other = try SetupFixture()
+    let folder = other.home.appendingPathComponent("repo")
+    try other.write("notes\n", to: folder.appendingPathComponent("CLAUDE.local.md"))
+    let path = folder.path
+    let short = path.hasPrefix("/private/") ? String(path.dropFirst("/private".count)) : path
+    try #require(short.hasPrefix("/var/"), "the temporary folder is behind /var: \(path)")
+    return (fixture, other, folder, [short, "/private" + short])
+  }
+
+  @Test func test_aPathThroughASystemLink_isReadInEitherSpelling() throws {
+    let (fixture, other, _, spellings) = try outside()
+    defer { withExtendedLifetime(other) {} }
+
+    for spelling in spellings {
+      let read = try target(fixture).read(spelling + "/CLAUDE.local.md")
+      #expect(read == Data("notes\n".utf8), "the same real file: \(spelling)")
+    }
+  }
+
+  @Test func test_aLinkedFolderOnTheWay_isRefusedInEitherSpelling() throws {
+    let (fixture, other, folder, spellings) = try outside()
+    defer { withExtendedLifetime(other) {} }
+    let link = folder.deletingLastPathComponent().appendingPathComponent("linked")
+    try FileManager.default.createSymbolicLink(at: link, withDestinationURL: folder)
+
+    for spelling in spellings {
+      let path = (spelling as NSString).deletingLastPathComponent + "/linked/CLAUDE.local.md"
+      var code: LinkTarget.Refusal.Code?
+      do { _ = try target(fixture).read(path) } catch {
+        code = (error as? LinkTarget.Refusal)?.code
+      }
+      #expect(code == .linked, "a real link stays refused: \(spelling)")
+    }
+  }
+}
