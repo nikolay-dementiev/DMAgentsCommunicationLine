@@ -2,10 +2,12 @@ import CommunicationLineWire
 import Foundation
 import Testing
 
-/// The starter credential may call `whoami`, `start.waiting` and `start.reserve`, and nothing
-/// else.
+/// The starter credential may call `whoami` and the `start.` operations of the starter, and
+/// nothing else.
 struct StarterAccessTests {
-  private static let allowed: Set<String> = ["whoami", "start.waiting", "start.reserve"]
+  private static let allowed: Set<String> = [
+    "whoami", "start.waiting", "start.reserve", "start.report",
+  ]
 
   private struct World {
     let fixture: ServiceFixture

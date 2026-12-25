@@ -69,6 +69,46 @@ struct DispatcherStartReserveTests {
         == .object(["reason": .string("nothing_waits"), "retry_at_ms": .null]))
   }
 
+  private func presence(_ world: World, turn: String) {
+    _ = world.fixture.call(
+      "presence.report", token: world.alpha.token,
+      [
+        "client": .string("c"), "coverage": .string("turn_end"), "session_id": .string("s"),
+        "state": .string("open"), "turn": .string(turn), "client_pid": .integer(Int64(getpid())),
+      ])
+  }
+
+  private func report(_ world: World, _ start: Int64, _ result: String) -> WireResponse {
+    world.fixture.call(
+      "start.report", token: world.starter,
+      ["start": .integer(start), "result": .string(result)])
+  }
+
+  @Test func test_theReportsOfTheSession_endTheStartAndMakeTheNextOneWarm() throws {
+    let world = try makeWorld()
+    send(world)
+    _ = reserve(world)
+    #expect(report(world, 1, "posted").failure == nil, "posted is accepted")
+
+    presence(world, turn: "busy")
+    presence(world, turn: "idle")
+    send(world)
+
+    #expect(try world.fixture.string(reserve(world), "warmth") == "warm", "its turn just ended")
+    #expect(report(world, 1, "not_posted").failure?.code == .startEnded, "it is over")
+  }
+
+  @Test func test_aReportAboutNoStartOrWithAnUnknownResult_isRefused() throws {
+    let world = try makeWorld()
+
+    #expect(report(world, 7, "posted").failure?.code == .unknownStart, "no start 7")
+    #expect(report(world, 7, "woke").failure?.code == .badRequest, "not a result")
+    send(world)
+    _ = reserve(world)
+    _ = report(world, 1, "posted")
+    #expect(report(world, 1, "not_posted").failure?.code == .badRequest, "it was posted")
+  }
+
   @Test func test_aWallClockThatJumpsForward_givesNoRoomBack() throws {
     let world = try makeWorld(elapsed: Stopped())
     send(world)
