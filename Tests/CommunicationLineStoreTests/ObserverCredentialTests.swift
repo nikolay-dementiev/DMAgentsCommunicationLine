@@ -115,7 +115,7 @@ struct ObserverCredentialTests {
       try store.schemaVersion() == SchemaMigrations.all.count, "the store is at the latest version")
     #expect(try raw.integer("SELECT count(*) FROM credentials") == 2, "both credentials are kept")
     #expect(
-      try raw.integer("SELECT count(*) FROM observer_credential") == 0, "no observer credential")
+      try raw.integer("SELECT count(*) FROM program_credentials") == 0, "no observer credential")
   }
 
   @Test func test_theDatabase_refusesASecondLiveObserverRow_whateverTheCodeDoes() throws {
@@ -126,22 +126,23 @@ struct ObserverCredentialTests {
     let first = String(repeating: "a", count: 64)
     let second = String(repeating: "b", count: 64)
     try raw.execute(
-      "INSERT INTO observer_credential (digest, issued_at_ms) VALUES ('\(first)', 0)")
+      "INSERT INTO program_credentials (kind, digest, issued_at_ms) VALUES ('observer', '\(first)', 0)")
 
     #expect(throws: RawDatabaseError.self) {
       try raw.execute(
-        "INSERT INTO observer_credential (digest, issued_at_ms) VALUES ('\(second)', 0)")
+        "INSERT INTO program_credentials (kind, digest, issued_at_ms) VALUES ('observer', '\(second)', 0)")
     }
     #expect(throws: RawDatabaseError.self) {
       try raw.execute(
-        "INSERT INTO observer_credential (digest, issued_at_ms, revoked_at_ms) VALUES ('short', 0, 1)"
+        "INSERT INTO program_credentials (kind, digest, issued_at_ms, revoked_at_ms)
+        VALUES ('observer', 'short', 0, 1)"
       )
     }
-    try raw.execute("UPDATE observer_credential SET revoked_at_ms = 1")
+    try raw.execute("UPDATE program_credentials SET revoked_at_ms = 1")
     try raw.execute(
-      "INSERT INTO observer_credential (digest, issued_at_ms) VALUES ('\(second)', 0)")
+      "INSERT INTO program_credentials (kind, digest, issued_at_ms) VALUES ('observer', '\(second)', 0)")
     #expect(
-      try raw.integer("SELECT count(*) FROM observer_credential WHERE revoked_at_ms IS NULL") == 1,
+      try raw.integer("SELECT count(*) FROM program_credentials WHERE revoked_at_ms IS NULL") == 1,
       "after a revocation one new live row is allowed, and only one")
   }
 }
