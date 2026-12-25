@@ -235,7 +235,7 @@ struct StartAdmissionTests {
     try world.set("limits.starts.root", 1)
     try letter()
     let used = try fixture.identity.raw()
-    try used.execute("INSERT INTO start_roots VALUES (99, 1, 1)")
+    try used.execute("INSERT INTO start_roots VALUES (99, 1, 1, 0)")
 
     #expect(reason(try world.reserve(fixture.alpha)) == .nothingWaits, "its own root is used up")
   }
@@ -249,7 +249,8 @@ struct StartAdmissionTests {
         reserved_at_ms, warmth, reserved_cents, depth)
       VALUES (50, '\(fixture.alphaPeer.id.rawValue)', 'wake', 'p', 100, 5000, 1, 'warm', 0, 0)
       """)
-    try database.execute("INSERT INTO start_roots VALUES (50, 500, 0), (50, 600, 0), (7, 600, 1)")
+    try database.execute(
+      "INSERT INTO start_roots VALUES (50, 500, 0, 0), (50, 600, 0, 0), (7, 600, 1, 0)")
     try letter()
 
     #expect(reason(try world.reserve(fixture.alpha)) == .nothingWaits, "one root of two is used up")

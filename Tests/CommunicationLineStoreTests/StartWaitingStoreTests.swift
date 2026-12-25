@@ -204,10 +204,12 @@ struct StartWaitingStoreTests {
 
   @Test func test_aLetterWhoseRootIsUsedUp_doesNotCount() throws {
     let (world, database) = try oneLetter()
-    for start in 1...5 { try database.execute("INSERT INTO start_roots VALUES (\(start), 1, 1)") }
+    for start in 1...5 {
+      try database.execute("INSERT INTO start_roots VALUES (\(start), 1, 1, 0)")
+    }
     #expect(try waiting(world).count == 1, "five of six")
 
-    try database.execute("INSERT INTO start_roots VALUES (6, 1, 1)")
+    try database.execute("INSERT INTO start_roots VALUES (6, 1, 1, 0)")
 
     #expect(try waiting(world).isEmpty, "all six used")
   }

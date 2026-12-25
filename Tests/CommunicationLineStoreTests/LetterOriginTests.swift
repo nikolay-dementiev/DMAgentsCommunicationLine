@@ -27,7 +27,7 @@ struct LetterOriginTests {
       VALUES (\(id), '\(agent.id.rawValue)', 'wake', 's', \(pid), 5000, 1, 'warm', 50, \(depth))
       """)
     for root in roots {
-      try database.execute("INSERT INTO start_roots VALUES (\(id), \(root), 1)")
+      try database.execute("INSERT INTO start_roots VALUES (\(id), \(root), 1, 0)")
     }
   }
 
