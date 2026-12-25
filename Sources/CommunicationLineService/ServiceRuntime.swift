@@ -93,10 +93,11 @@ public final class ServiceRuntime {
       store: SQLiteActivityStore(store: store), identity: identity, settings: settings,
       clock: clock)
     let transactions = SQLiteTransactionRunner(store: store)
+    let startClock = BoundedClock(wall: clock, elapsed: elapsed ?? ContinuousElapsedTime())
     let cleanup = CleanupRunner(
       service: CleanupService(
         store: SQLiteRetentionStore(store: store), settings: settings, transactions: transactions,
-        clock: clock),
+        clock: clock, startClock: startClock),
       clock: clock)
     let ledger = SQLiteStartLedger(store: store)
     let endings = StartEndingService(
@@ -116,7 +117,7 @@ public final class ServiceRuntime {
       ledger: ledger, presence: SQLitePresenceStore(store: store),
       principals: SQLiteIdentityStore(store: store), processes: processes, waits: waitQuota,
       authenticator: identity, settings: settings,
-      clock: BoundedClock(wall: clock, elapsed: elapsed ?? ContinuousElapsedTime()))
+      clock: startClock)
     let dispatcher = RequestDispatcher(
       identity: identity, rights: rights, settings: settings, messages: messages,
       activity: activity, cleanup: cleanup, health: health, directory: directory,

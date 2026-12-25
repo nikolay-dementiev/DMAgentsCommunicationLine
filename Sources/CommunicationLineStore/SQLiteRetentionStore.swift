@@ -30,6 +30,29 @@ public final class SQLiteRetentionStore: RetentionStore {
       """)
   }
 
+  public func deleteFinishedStarts(reservedBefore cutoff: Date) throws {
+    try store.database.transaction {
+      try store.database.execute(
+        """
+        DELETE FROM starts
+        WHERE ended_at_ms IS NOT NULL AND reserved_at_ms < ?1
+          AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.origin_start = starts.id)
+          AND NOT EXISTS (
+            SELECT 1 FROM start_letters n CROSS JOIN deliveries d
+              ON d.message_seq = n.message_seq AND d.recipient = starts.agent
+            WHERE n.start_id = starts.id AND d.state = 'pending')
+        """, [.integer(try StoreTime.milliseconds(of: cutoff))])
+      // A root is reached through its own letter, or through a start that holds it.
+      try store.database.execute(
+        """
+        DELETE FROM start_roots
+        WHERE NOT EXISTS (SELECT 1 FROM messages m WHERE m.seq = start_roots.root)
+          AND root NOT IN (
+            SELECT r.root FROM starts s CROSS JOIN start_roots r ON r.start_id = s.id)
+        """)
+    }
+  }
+
   public func deleteActivity(before cutoff: Date) throws -> Int {
     let milliseconds = try StoreTime.milliseconds(of: cutoff)
     return try store.database.transaction {

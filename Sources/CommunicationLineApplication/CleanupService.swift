@@ -25,6 +25,9 @@ public protocol RetentionStore {
   func deleteActivity(before cutoff: Date) throws -> Int
   /// Deletes the oldest activity records until at most `rows` remain, whatever their age.
   func deleteActivity(beyondRows rows: Int) throws -> Int
+  /// Deletes the ended starts reserved before `cutoff` that no letter names and none of whose
+  /// noted letters is pending, and then the roots that nothing can reach any more.
+  func deleteFinishedStarts(reservedBefore cutoff: Date) throws
 }
 
 /// What the most recent cleanup run did, for the health report.
@@ -58,15 +61,21 @@ public struct CleanupService {
   private let settings: SettingsService
   private let transactions: any TransactionRunner
   private let clock: any WallClock
+  private let startClock: any WallClock
 
+  /// A start is kept a day longer than the longest window that counts it.
+  private static let startAge = StartQuota.weekWindow + 86_400
+
+  /// `startClock` is the clock the windows of starts are counted by; by default `clock`.
   public init(
     store: any RetentionStore, settings: SettingsService, transactions: any TransactionRunner,
-    clock: any WallClock
+    clock: any WallClock, startClock: (any WallClock)? = nil
   ) {
     self.store = store
     self.settings = settings
     self.transactions = transactions
     self.clock = clock
+    self.startClock = startClock ?? clock
   }
 
   public func run() throws -> CleanupResult {
@@ -79,6 +88,7 @@ public struct CleanupService {
     return try transactions.atomically {
       let deliveries = try store.deleteAcknowledgedDeliveries(before: messageCutoff)
       let messages = try store.deleteMessagesWithoutDeliveries()
+      try store.deleteFinishedStarts(reservedBefore: startClock.now() - Self.startAge)
       let activity =
         try store.deleteActivity(before: activityCutoff)
         + store.deleteActivity(beyondRows: maximumRows)
