@@ -125,6 +125,22 @@ struct StartRunnerTests {
     #expect(world.states[world.alpha] == AgentStatus(.held, "late"), "and still not handled")
   }
 
+  @Test func test_aStartForANewLetter_doesNotHideAnOlderOneAnEarlierStartLeft() {
+    world.waits(world.alpha, waited: 70)
+    world.starts.append(
+      PastStartSummary(
+        id: 3, agent: world.alpha, reservedAt: world.now.addingTimeInterval(-900),
+        postedAt: world.now.addingTimeInterval(-900),
+        activityAt: world.now.addingTimeInterval(-890),
+        endedAt: world.now.addingTimeInterval(-800), outcome: "turn_ended", left: 1,
+        leftOldestAt: world.now.addingTimeInterval(-960)))
+
+    _ = world.runner().look()
+
+    #expect(world.events.contains("report 1 posted"), "started for the new one")
+    #expect(world.states[world.alpha] == AgentStatus(.held, "late"), "the older still waits")
+  }
+
   // MARK: - Interrupted
 
   @Test func test_aStartInTheNote_mayHaveBeenPosted_andSoItIsReported() {
