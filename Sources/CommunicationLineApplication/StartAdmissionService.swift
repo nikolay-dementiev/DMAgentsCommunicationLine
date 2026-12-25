@@ -32,6 +32,7 @@ public struct StartAdmissionService {
   private let waits: any ListeningRegistry
   private let authenticator: any Authenticating
   private let settings: SettingsService
+  private let stop: any StartStopReading
   private let clock: any WallClock
   private let wall: any WallClock
 
@@ -42,8 +43,9 @@ public struct StartAdmissionService {
     ledger: any StartLedger, presence: any PresenceStore, principals: any PrincipalDirectory,
     processes: any ProcessInspecting, waits: any ListeningRegistry,
     authenticator: any Authenticating, settings: SettingsService, clock: any WallClock,
-    wall: any WallClock
+    wall: any WallClock, stop: any StartStopReading
   ) {
+    self.stop = stop
     self.ledger = ledger
     self.presence = presence
     self.principals = principals
@@ -62,6 +64,8 @@ public struct StartAdmissionService {
       throw IdentityError.starterCredentialRequired
     }
     guard let kind = StartKind(rawValue: kind) else { throw StartRuleError.unsupportedKind(kind) }
+    // Before everything else, so that a stopped service looks at nothing and writes nothing.
+    guard !stop.isStopped() else { return refused(.stopped) }
     return try ledger.atomically {
       guard try principals.principal(id: agent) != nil else {
         throw IdentityError.unknownPrincipal(agent)

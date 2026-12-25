@@ -21,7 +21,7 @@ struct StartWorld {
       principals: SQLiteIdentityStore(store: fixture.identity.store),
       processes: fixture.processes, waits: fixture.waitQuota,
       authenticator: fixture.identity.service, settings: fixture.settings,
-      clock: LaggingClock(wall: fixture.clock, lag: lag), wall: fixture.clock)
+      clock: LaggingClock(wall: fixture.clock, lag: lag), wall: fixture.clock, stop: NeverStopped())
   }
 
   var now: Date { fixture.clock.now() }
@@ -61,6 +61,10 @@ struct StartWorld {
   }
 
   func text(_ query: String) throws -> String { try fixture.identity.raw().text(query) }
+}
+
+struct NeverStopped: StartStopReading {
+  func isStopped() -> Bool { false }
 }
 
 struct LaggingClock: WallClock {

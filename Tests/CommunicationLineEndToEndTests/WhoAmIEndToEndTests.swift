@@ -46,8 +46,9 @@ struct WhoAmIEndToEndTests {
 
     #expect(result.status == 0, "the command succeeds: \(result.err)")
     #expect(
-      result.out.hasPrefix("kind: observer\noperations: health, principal.list, whoami"),
-      "the observer lists its three operations: \(result.out)")
+      result.out.hasPrefix(
+        "kind: observer\noperations: health, principal.list, start.list, whoami"),
+      "the observer lists what it may call: \(result.out)")
   }
 
   @Test func test_anUnknownToken_isRefused_withNothingOnStandardOutput() async throws {

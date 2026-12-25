@@ -107,6 +107,26 @@ extension RequestDispatcher {
     return WireMapping.startAnswer(answer)
   }
 
+  func performStartList(token: CredentialToken, arguments: Arguments) throws -> WireValue {
+    let open = try arguments.optionalBool("open") ?? false
+    let latest = try arguments.optionalBool("latest") ?? false
+    guard !(open && latest) else {
+      throw RequestError.badRequest("open and latest cannot be asked together")
+    }
+    let query = StartQuery(
+      agent: try arguments.optionalString("agent").map { PrincipalID($0) },
+      selection: latest ? .latest : open ? .open : .all,
+      before: try arguments.optionalInteger("after"))
+    var page = try startList.list(
+      query, limit: try arguments.optionalInteger("limit").map { Int(clamping: $0) }, token: token)
+    while page.starts.count > 1,
+      try WireCoding.encode(WireResponse.success(WireMapping.startPage(page))).count > frameMaximum
+    {
+      page = page.prefix(page.starts.count - 1)
+    }
+    return WireMapping.startPage(page)
+  }
+
   func performReport(token: CredentialToken, arguments: Arguments) throws -> WireValue {
     let result: StartResult = try arguments.oneOf("result")
     let start = try arguments.integer("start")

@@ -7,6 +7,8 @@ public enum StartWarmth: String, Sendable {
 
 /// Why a start is not admitted. Every one is a normal answer, not a failure.
 public enum StartRefusal: String, CaseIterable, Sendable {
+  /// The person stopped all starts.
+  case stopped
   case nothingWaits = "nothing_waits"
   case sessionUnknown = "session_unknown"
   case sessionBusy = "session_busy"

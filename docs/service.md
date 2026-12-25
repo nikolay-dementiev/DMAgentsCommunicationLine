@@ -127,6 +127,7 @@ the same way.
 | `start.waiting` | starter | `after` optional, the `next` of the page before; `limit` optional, at most `messaging.page_size` | `agents`: `principal`, `kinds`, `count` and `oldest_at_ms` of each enabled agent with pending letters that a live start rule counts and that can still count (see [Starts](#starts)), in the order of their oldest such letter, and `next` (`null` on the last page). Never more than one frame: a page is cut and `next` leads on |
 | `start.reserve` | starter | `agent`, `kind` (`wake`), `session_id` | When admitted: `start`, `letters` (how many counted), `warmth` (`warm` or `cold`) and `reserved_cents`. When not: `reason` and `retry_at_ms` (`null` when time alone does not help), and with `start_open` the `start` in the way while the starter has said nothing about it. Both are answers, not errors. See [Starts](#starts) |
 | `start.report` | starter | `start`, `result` (`posted` or `not_posted`) | `start` and `result` as given. The first report about a start is taken whether it is open or ended. The same report twice changes nothing; `unknown_start`; `start_ended` for `posted` after `not_posted`; `bad_request` for `not_posted` after `posted` |
+| `start.list` | owner, observer, starter | `agent` optional; `open` or `latest` optional, not both; `limit` optional, at most `messaging.page_size`; `after` optional, the `next` of the page before | `starts`, newest first: `start`, `agent`, `kind`, `warmth`, `reserved_cents`, `used_cents`, `letters` (how many counted at the reservation), `reserved_at_ms`, `posted_at_ms`, `activity_at_ms`, `ended_at_ms`, `outcome` (`null` while open or not known) and `left`, and `next` (`null` on the last page). `left` is how many letters at or under the mark of the start still wait, for the start with the greatest mark of its agent only, else `null`. `open` keeps the open starts. `latest` keeps of each agent its newest start and, when that is another one, the one with the greatest mark. Ids, counts and times; nothing about a sender, a subject or a text. Never more than one frame |
 | `start_rule.add` | owner | `agent`, `kind` (`wake`), and one of `source_principal`, `source_family` | `id` of the live rule of this agent, source and kind; a new one only when there is none. A disabled agent or principal source is refused (`principal_disabled`) |
 | `start_rule.remove` | owner | `id` | empty. Revoking a revoked rule changes nothing |
 | `start_rule.list` | owner | `agent` optional | `rules`: `id`, `agent`, `source_kind` (`principal` or `family`), `source`, `kind`, `created_at_ms`, `revoked_at_ms` (`null` while live) |
@@ -200,6 +201,7 @@ client is gone ends first. The reasons of a refusal, in the order they are check
 
 | `reason` | Meaning |
 |---|---|
+| `stopped` | The stop file is in the store folder. Nothing else is looked at and nothing is written |
 | `start_open` | The agent has a start that has not ended |
 | `nothing_waits` | No letter counts |
 | `session_unknown` | `session_id` is not the open session the agent reported, or its client no longer runs |
@@ -208,6 +210,11 @@ client is gone ends first. The reasons of a refusal, in the order they are check
 | `pair_limit` | Every sender of a counting letter has used its starts of this agent in 24 hours |
 | `agent_limit`, `global_limit` | The warm or cold starts of 5 hours are used up, of this agent or of all |
 | `budget` | What the start would reserve does not fit the budget of 5 hours or of 7 days |
+
+The stop file is `autostart.stop` in the store folder. While it is there, or while the service cannot tell
+whether it is, every `start.reserve` is refused with `stopped`. It stays after a reboot. It does not end a start
+that was admitted before, and a turn that has begun goes on in its session. Any program of the account can create
+and delete it.
 
 A refusal changes nothing but the activity log, except that an open start whose client is gone ends. An admitted
 start marks all pending mail of the agent as seen. It is warm when the last turn of the session ended at most

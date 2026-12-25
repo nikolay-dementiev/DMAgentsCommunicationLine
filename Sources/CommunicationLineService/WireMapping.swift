@@ -207,6 +207,29 @@ enum WireMapping {
     ])
   }
 
+  static func startPage(_ page: StartPage) -> WireValue {
+    .object([
+      "starts": .array(page.starts.map(startRecord)),
+      "next": page.next.map { .integer($0) } ?? .null,
+    ])
+  }
+
+  private static func startRecord(_ start: StartRecord) -> WireValue {
+    func number(_ value: Int?) -> WireValue { value.map { .integer(Int64($0)) } ?? .null }
+    func time(_ date: Date?) -> WireValue {
+      date.map { .integer(Int64(($0.timeIntervalSince1970 * 1000).rounded())) } ?? .null
+    }
+    return .object([
+      "start": .integer(start.id), "agent": .string(start.agent.rawValue),
+      "kind": .string(start.kind.rawValue), "warmth": .string(start.warmth.rawValue),
+      "reserved_cents": number(start.reservedCents), "used_cents": number(start.usedCents),
+      "letters": number(start.letters), "reserved_at_ms": time(start.reservedAt),
+      "posted_at_ms": time(start.postedAt), "activity_at_ms": time(start.activityAt),
+      "ended_at_ms": time(start.endedAt),
+      "outcome": start.outcome.map { .string($0.rawValue) } ?? .null, "left": number(start.left),
+    ])
+  }
+
   /// A refusal has `reason`; a reservation has none.
   static func startAnswer(_ answer: StartAnswer) -> WireValue {
     switch answer {

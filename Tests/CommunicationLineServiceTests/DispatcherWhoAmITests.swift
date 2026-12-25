@@ -30,12 +30,13 @@ import Testing
     "wait",
     "whoami",
   ]
-  private static let observerOperations = ["health", "principal.list", "whoami"]
+  private static let observerOperations = ["health", "principal.list", "start.list", "whoami"]
   private static let ownerOperations = [
     "activity.list", "credential.issue", "grant.add", "grant.list", "grant.revoke", "health",
     "health.cleanup", "observer.issue", "observer.revoke", "owner.credential", "principal.create",
     "principal.disable", "principal.enable", "principal.list", "rule.add", "rule.list",
-    "rule.remove", "setting.audit", "setting.get", "setting.list", "setting.set", "start_rule.add",
+    "rule.remove", "setting.audit", "setting.get", "setting.list", "setting.set", "start.list",
+    "start_rule.add",
     "start_rule.list", "start_rule.remove", "starter.issue", "starter.revoke", "whoami",
   ]
 
