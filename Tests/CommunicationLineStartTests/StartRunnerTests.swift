@@ -133,7 +133,7 @@ struct StartRunnerTests {
 
     _ = world.runner().look()
 
-    #expect(world.events == ["report 9 not_posted"], "so it is closed")
+    #expect(world.events == ["report 9 not_posted", "clear"], "so it is closed")
   }
 
   @Test func test_aReportThatDoesNotArrive_isRepeated_beforeAnythingElse() {
