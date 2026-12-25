@@ -207,7 +207,7 @@ enum WireMapping {
     ])
   }
 
-  /// A reservation has `start`; a refusal has `reason`.
+  /// A refusal has `reason`; a reservation has none.
   static func startAnswer(_ answer: StartAnswer) -> WireValue {
     switch answer {
     case .admitted(let start):
@@ -218,10 +218,12 @@ enum WireMapping {
       ])
     case .refused(let block):
       let retry = block.retryAt.map { Int64(($0.timeIntervalSince1970 * 1000).rounded()) }
-      return .object([
+      var fields: [String: WireValue] = [
         "reason": .string(block.reason.rawValue),
         "retry_at_ms": retry.map { .integer($0) } ?? .null,
-      ])
+      ]
+      if let start = block.openStart { fields["start"] = .integer(start) }
+      return .object(fields)
     }
   }
 

@@ -25,7 +25,8 @@ public struct StartEndingService: SessionObserving {
     self.clock = clock
   }
 
-  /// The same report given twice changes nothing.
+  /// The starter alone knows whether the line was posted, so its first word is taken whatever ended
+  /// the start before. The same word twice changes nothing; the other word is refused.
   public func report(start id: Int64, result: StartResult, starterToken: CredentialToken) throws {
     guard case .starter = try authenticator.authenticate(starterToken) else {
       throw IdentityError.starterCredentialRequired
@@ -37,19 +38,19 @@ public struct StartEndingService: SessionObserving {
       switch result {
       case .posted:
         if progress.isPosted { return }
-        guard progress.outcome == nil else { throw StartReportError.ended(id) }
+        guard progress.outcome != .notPosted else { throw StartReportError.ended(id) }
         try ledger.markPosted(start: id, at: clock.now())
       case .notPosted:
         if progress.outcome == .notPosted { return }
-        guard progress.outcome == nil else { throw StartReportError.ended(id) }
         guard !progress.isPosted else { throw StartReportError.alreadyPosted(id) }
-        try ledger.end(start: id, as: .notPosted, at: clock.now())
+        try ledger.markNotPosted(start: id, at: clock.now())
       }
     }
   }
 
-  /// A report moves only the start of its own session. Any report of the agent ends a start whose
-  /// client is gone.
+  /// A report moves only the start of its own session, with one exception: a process holds one
+  /// session, so another one open in the same process replaces it. Any report of the agent ends a
+  /// start whose client is gone.
   public func observe(_ report: SessionReport, of agent: PrincipalID, at instant: Date) throws {
     guard let start = try ledger.openStart(of: agent) else { return }
     if report.sessionID == start.sessionID {
@@ -64,8 +65,14 @@ public struct StartEndingService: SessionObserving {
         return
       }
     }
-    if try !processes.isRunning(start.process) {
+    guard try processes.isRunning(start.process) else {
       try ledger.end(start: start.id, as: .processGone, at: instant)
+      return
+    }
+    if report.state == .open, report.sessionID != start.sessionID,
+      report.processID == Int64(start.process.id)
+    {
+      try ledger.end(start: start.id, as: .sessionEnded, at: instant)
     }
   }
 }

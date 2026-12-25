@@ -8,12 +8,17 @@ public struct OpenStartRecord: Equatable, Sendable {
   public let process: ClientProcess
   /// Whether the session has begun a turn since the reservation.
   public let hasActivity: Bool
+  /// Whether the starter said it posted the line.
+  public let isPosted: Bool
 
-  public init(id: Int64, sessionID: String, process: ClientProcess, hasActivity: Bool) {
+  public init(
+    id: Int64, sessionID: String, process: ClientProcess, hasActivity: Bool, isPosted: Bool
+  ) {
     self.id = id
     self.sessionID = sessionID
     self.process = process
     self.hasActivity = hasActivity
+    self.isPosted = isPosted
   }
 }
 
@@ -70,8 +75,11 @@ public struct NewStart: Equatable, Sendable {
 /// reach, every one of its roots has starts left, and no earlier start of the agent has seen it.
 public protocol StartLedger: TransactionRunner {
   func openStart(of agent: PrincipalID) throws -> OpenStartRecord?
-  /// A start that ends as not posted costs nothing.
+  /// Ends an open start.
   func end(start id: Int64, as outcome: StartOutcome, at instant: Date) throws
+  /// Nobody was woken: the start, open or ended, costs nothing, gives back the mail it saw and is
+  /// charged to no root. It keeps the time it ended and still counts as a start.
+  func markNotPosted(start id: Int64, at instant: Date) throws
   func markActivity(start id: Int64, at instant: Date) throws
   func markPosted(start id: Int64, at instant: Date) throws
   func progress(ofStart id: Int64) throws -> StartProgress?

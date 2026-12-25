@@ -95,7 +95,7 @@ struct DispatcherStartReserveTests {
     send(world)
 
     #expect(try world.fixture.string(reserve(world), "warmth") == "warm", "its turn just ended")
-    #expect(report(world, 1, "not_posted").failure?.code == .startEnded, "it is over")
+    #expect(report(world, 1, "not_posted").failure?.code == .badRequest, "it was posted")
   }
 
   @Test func test_aReportAboutNoStartOrWithAnUnknownResult_isRefused() throws {
@@ -107,6 +107,23 @@ struct DispatcherStartReserveTests {
     _ = reserve(world)
     _ = report(world, 1, "posted")
     #expect(report(world, 1, "not_posted").failure?.code == .badRequest, "it was posted")
+  }
+
+  @Test func test_anOpenStartWithoutAWord_isNamed_andPostedAfterNotPostedIsRefused() throws {
+    let world = try makeWorld()
+    send(world)
+    _ = reserve(world)
+    send(world)
+
+    #expect(
+      reserve(world).result
+        == .object([
+          "reason": .string("start_open"), "retry_at_ms": .null, "start": .integer(1),
+        ]),
+      "the id of the start in the way")
+
+    _ = report(world, 1, "not_posted")
+    #expect(report(world, 1, "posted").failure?.code == .startEnded, "the words contradict")
   }
 
   @Test func test_aWallClockThatJumpsForward_givesNoRoomBack() throws {

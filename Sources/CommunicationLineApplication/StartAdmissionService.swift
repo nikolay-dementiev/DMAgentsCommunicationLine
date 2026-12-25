@@ -98,7 +98,9 @@ public struct StartAdmissionService {
     else { return refused(.sessionUnknown) }
     guard session.turn == .idle else { return refused(.sessionBusy) }
     guard waits.listeningSince(agent) == nil else { return refused(.listening) }
-    guard open == nil else { return refused(.startOpen) }
+    if let start = open {
+      return .refused(StartBlock(reason: .startOpen, openStart: start.isPosted ? nil : start.id))
+    }
     let pairs = try ledger.pairStarts(of: agent, after: now - StartQuota.pairWindow)
     let blocked = senders.filter { (pairs[$0]?.count ?? 0) >= limits.pair }
     guard blocked.count < senders.count else {

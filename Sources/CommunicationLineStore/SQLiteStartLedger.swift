@@ -18,29 +18,42 @@ public final class SQLiteStartLedger: StartLedger {
   public func openStart(of agent: PrincipalID) throws -> OpenStartRecord? {
     let rows = try store.database.rows(
       """
-      SELECT id, session_id, client_pid, client_pid_start_ms, activity_at_ms IS NOT NULL
+      SELECT id, session_id, client_pid, client_pid_start_ms, activity_at_ms IS NOT NULL,
+        posted_at_ms IS NOT NULL
       FROM starts WHERE agent = ?1 AND ended_at_ms IS NULL
       """, [.text(agent.rawValue)])
     guard let row = rows.first else { return nil }
     guard case .integer(let id) = row[0], case .text(let session) = row[1],
       case .integer(let number) = row[2], let pid = Int32(exactly: number),
-      case .integer(let started) = row[3], case .integer(let active) = row[4]
+      case .integer(let started) = row[3], case .integer(let active) = row[4],
+      case .integer(let posted) = row[5]
     else { throw StoreError.invalidStoredIdentity("open start") }
     return OpenStartRecord(
       id: id, sessionID: session,
-      process: ClientProcess(id: pid, startMilliseconds: started), hasActivity: active != 0)
+      process: ClientProcess(id: pid, startMilliseconds: started), hasActivity: active != 0,
+      isPosted: posted != 0)
   }
 
   public func end(start id: Int64, as outcome: StartOutcome, at instant: Date) throws {
     try store.database.execute(
       """
-      UPDATE starts SET ended_at_ms = ?1, outcome = ?2,
-        used_cents = CASE WHEN ?2 = 'not_posted' THEN 0 ELSE used_cents END
-      WHERE id = ?3 AND ended_at_ms IS NULL
+      UPDATE starts SET ended_at_ms = ?1, outcome = ?2 WHERE id = ?3 AND ended_at_ms IS NULL
       """,
       [
         .integer(try StoreTime.milliseconds(of: instant)), .text(outcome.rawValue), .integer(id),
       ])
+  }
+
+  public func markNotPosted(start id: Int64, at instant: Date) throws {
+    try store.database.execute(
+      """
+      UPDATE starts SET outcome = 'not_posted', ended_at_ms = coalesce(ended_at_ms, ?1),
+        used_cents = 0, shown_through = NULL
+      WHERE id = ?2
+      """, [.integer(try StoreTime.milliseconds(of: instant)), .integer(id)])
+    // The roots stay, for a letter may have been written in this start.
+    try store.database.execute(
+      "UPDATE start_roots SET charged = 0 WHERE start_id = ?1", [.integer(id)])
   }
 
   public func markActivity(start id: Int64, at instant: Date) throws {
