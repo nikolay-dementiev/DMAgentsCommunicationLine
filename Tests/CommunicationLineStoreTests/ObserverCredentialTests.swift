@@ -134,8 +134,10 @@ struct ObserverCredentialTests {
     }
     #expect(throws: RawDatabaseError.self) {
       try raw.execute(
-        "INSERT INTO program_credentials (kind, digest, issued_at_ms, revoked_at_ms)
-        VALUES ('observer', 'short', 0, 1)"
+        """
+        INSERT INTO program_credentials (kind, digest, issued_at_ms, revoked_at_ms)
+        VALUES ('observer', 'short', 0, 1)
+        """
       )
     }
     try raw.execute("UPDATE program_credentials SET revoked_at_ms = 1")
