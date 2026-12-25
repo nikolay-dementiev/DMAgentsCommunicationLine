@@ -1,3 +1,4 @@
+import CommunicationLineApplication
 import CommunicationLineStore
 import Foundation
 import SQLite3
@@ -214,7 +215,10 @@ import Testing
     let store = try open(scratch)
 
     #expect(
-      try SQLiteStartRuleStore(store: store).waiting(after: nil, limit: 10).isEmpty,
+      try SQLiteStartRuleStore(store: store).waiting(
+        after: nil, limit: 10, within: StartReach(depth: 3, root: 6)
+      )
+      .isEmpty,
       "old mail is never a reason")
   }
 

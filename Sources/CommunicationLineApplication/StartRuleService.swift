@@ -72,8 +72,10 @@ public protocol StartRuleStore {
   func rules(agent: PrincipalID?) throws -> [StartRule]
   func hasPrincipals(inFamily family: String) throws -> Bool
   /// The enabled agents that have pending letters under a live rule, in the order of their oldest
-  /// such letter, from the one after `cursor`.
-  func waiting(after cursor: StartCursor?, limit: Int) throws -> [WaitingAgent]
+  /// such letter, from the one after `cursor`. A letter that can never count again is left out: one
+  /// a start of the agent has seen, one out of reach by its depth, or one with a used-up root.
+  func waiting(after cursor: StartCursor?, limit: Int, within reach: StartReach) throws
+    -> [WaitingAgent]
 }
 
 /// The owner's rules of who may be started by whose letters. Owner only.
@@ -141,9 +143,18 @@ public struct StartRuleService {
     let size = limit ?? maximum
     guard size >= 1, size <= maximum else { throw MessagingError.invalidPageLimit(size) }
     // One more than the page tells whether there is a next one.
-    let found = try rules.waiting(after: cursor, limit: size + 1)
+    let reach = StartReach(
+      depth: try setting("limits.starts.depth"), root: try setting("limits.starts.root"))
+    let found = try rules.waiting(after: cursor, limit: size + 1, within: reach)
     let page = Array(found.prefix(size))
     return WaitingPage(agents: page, next: found.count > size ? page.last?.cursor : nil)
+  }
+
+  private func setting(_ key: String) throws -> Int {
+    guard case .integer(let configured) = try settings.serviceValue(of: key),
+      let number = Int(exactly: configured), number >= 0
+    else { throw MessagingError.invalidSetting(key: key) }
+    return number
   }
 
   private func requirePrincipal(_ id: PrincipalID) throws {
