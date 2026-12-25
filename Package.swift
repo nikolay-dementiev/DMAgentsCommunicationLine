@@ -105,6 +105,17 @@ let package = Package(
         "AgentMailKit",
       ]
     ),
+    .target(
+      name: "CommunicationLineStart",
+      dependencies: ["CommunicationLineDomain", "CommunicationLineWire"]
+    ),
+    .testTarget(
+      name: "CommunicationLineStartTests",
+      dependencies: [
+        "CommunicationLineStart", "CommunicationLineDomain", "CommunicationLineWire",
+        "CommunicationLineStore", "CommunicationLineApplication",
+      ]
+    ),
     .testTarget(
       name: "CommunicationLineDomainTests",
       dependencies: ["CommunicationLineDomain"]
