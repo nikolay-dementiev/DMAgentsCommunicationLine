@@ -64,6 +64,7 @@ public final class SQLiteIdentityStore: IdentityStore {
     }
   }
 
+  /// The rules that name the principal end with it, and enabling does not bring them back.
   public func disable(_ id: PrincipalID, at instant: Date) throws {
     let milliseconds = try StoreTime.milliseconds(of: instant)
     try store.database.transaction {
@@ -72,6 +73,11 @@ public final class SQLiteIdentityStore: IdentityStore {
       try store.database.execute(
         "UPDATE credentials SET revoked_at_ms = ?2 WHERE principal_id = ?1 AND revoked_at_ms IS NULL",
         [.text(id.rawValue), .integer(milliseconds)])
+      try store.database.execute(
+        """
+        UPDATE start_rules SET revoked_at_ms = ?2 WHERE revoked_at_ms IS NULL
+          AND (agent = ?1 OR (source_kind = 'principal' AND source = ?1))
+        """, [.text(id.rawValue), .integer(milliseconds)])
     }
   }
 

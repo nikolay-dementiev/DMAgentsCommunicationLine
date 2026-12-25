@@ -502,8 +502,29 @@ public enum SchemaMigrations {
       SELECT id, kind, digest, issued_at_ms, revoked_at_ms FROM observer_credential
       """,
       "DROP TABLE observer_credential",
+      """
+      CREATE TABLE start_rules (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        agent TEXT NOT NULL REFERENCES principals (id),
+        source_kind TEXT NOT NULL CHECK (source_kind IN ('principal', 'family')),
+        source TEXT NOT NULL CHECK (source <> ''),
+        kind TEXT NOT NULL CHECK (kind = 'wake'),
+        created_at_ms INTEGER NOT NULL,
+        revoked_at_ms INTEGER,
+        after_seq INTEGER NOT NULL CHECK (after_seq >= 0),
+        CHECK (NOT (source_kind = 'principal' AND source = agent))
+      )
+      """,
+      """
+      CREATE UNIQUE INDEX start_rules_one_live ON start_rules (agent, source_kind, source, kind)
+      WHERE revoked_at_ms IS NULL
+      """,
     ],
     expectedColumns: [
-      "program_credentials": ["id", "kind", "digest", "issued_at_ms", "revoked_at_ms"]
+      "program_credentials": ["id", "kind", "digest", "issued_at_ms", "revoked_at_ms"],
+      "start_rules": [
+        "id", "agent", "source_kind", "source", "kind", "created_at_ms", "revoked_at_ms",
+        "after_seq",
+      ],
     ])
 }

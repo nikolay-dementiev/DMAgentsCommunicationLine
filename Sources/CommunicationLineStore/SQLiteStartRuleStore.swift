@@ -1,0 +1,93 @@
+import CommunicationLineApplication
+import CommunicationLineDomain
+import Foundation
+
+/// Stores the rights to start in the SQLite database.
+public final class SQLiteStartRuleStore: StartRuleStore {
+  private let store: SQLiteStore
+
+  public init(store: SQLiteStore) {
+    self.store = store
+  }
+
+  public func add(agent: PrincipalID, source: StartSource, kind: StartKind, at instant: Date) throws
+    -> Int64
+  {
+    let (sourceKind, name) = Self.columns(of: source)
+    let created = try StoreTime.milliseconds(of: instant)
+    let key: [SQLiteValue] = [
+      .text(agent.rawValue), .text(sourceKind), .text(name), .text(kind.rawValue),
+    ]
+    // One transaction: no letter is stored between the reading of the boundary and the row.
+    return try store.database.transaction {
+      let live = try store.database.rows(
+        """
+        SELECT id FROM start_rules WHERE agent = ?1 AND source_kind = ?2 AND source = ?3
+          AND kind = ?4 AND revoked_at_ms IS NULL
+        """, key)
+      if let row = live.first { return try Self.id(row[0]) }
+      try store.database.execute(
+        """
+        INSERT INTO start_rules
+          (agent, source_kind, source, kind, created_at_ms, after_seq)
+        VALUES (?1, ?2, ?3, ?4, ?5, (SELECT coalesce(max(seq), 0) FROM messages))
+        """, key + [.integer(created)])
+      return try Self.id(try store.database.rows("SELECT last_insert_rowid()")[0][0])
+    }
+  }
+
+  public func revoke(id: Int64, at instant: Date) throws {
+    try store.database.execute(
+      "UPDATE start_rules SET revoked_at_ms = ?2 WHERE id = ?1 AND revoked_at_ms IS NULL",
+      [.integer(id), .integer(try StoreTime.milliseconds(of: instant))])
+  }
+
+  public func rules(agent: PrincipalID?) throws -> [StartRule] {
+    try store.database.rows(
+      """
+      SELECT id, agent, source_kind, source, kind, created_at_ms, revoked_at_ms FROM start_rules
+      WHERE ?1 IS NULL OR agent = ?1 ORDER BY id
+      """, [agent.map { .text($0.rawValue) } ?? .null]
+    ).map(Self.rule)
+  }
+
+  public func hasPrincipals(inFamily family: String) throws -> Bool {
+    try !store.database.rows(
+      "SELECT 1 FROM principals WHERE family = ?1 LIMIT 1", [.text(family)]
+    ).isEmpty
+  }
+
+  private static func columns(of source: StartSource) -> (kind: String, name: String) {
+    switch source {
+    case .principal(let id): return ("principal", id.rawValue)
+    case .family(let family): return ("family", family)
+    }
+  }
+
+  private static func id(_ value: SQLiteValue) throws -> Int64 {
+    guard case .integer(let id) = value else {
+      throw StoreError.invalidStoredIdentity("start rule")
+    }
+    return id
+  }
+
+  private static func rule(_ row: [SQLiteValue]) throws -> StartRule {
+    guard case .text(let agent) = row[1], case .text(let sourceKind) = row[2],
+      case .text(let name) = row[3], case .text(let kindName) = row[4],
+      let kind = StartKind(rawValue: kindName), case .integer(let created) = row[5]
+    else { throw StoreError.invalidStoredIdentity("start rule") }
+    let source: StartSource
+    switch sourceKind {
+    case "principal": source = .principal(PrincipalID(name))
+    case "family": source = .family(name)
+    default: throw StoreError.invalidStoredIdentity("start rule")
+    }
+    var revoked: Date?
+    if case .integer(let milliseconds) = row[6] {
+      revoked = Date(timeIntervalSince1970: Double(milliseconds) / 1000)
+    }
+    return StartRule(
+      id: try id(row[0]), agent: PrincipalID(agent), source: source, kind: kind,
+      createdAt: Date(timeIntervalSince1970: Double(created) / 1000), revokedAt: revoked)
+  }
+}

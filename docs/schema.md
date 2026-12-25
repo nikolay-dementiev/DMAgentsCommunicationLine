@@ -209,4 +209,7 @@ history of an older store is complete from its first message.
 | table `program_credentials` | One row per token ever issued to a program that is not an agent: `id`, `kind` (`observer` or `starter`), `digest` (SHA-256 of the token, 64 hex characters, unique), `issued_at_ms` and `revoked_at_ms` (`NULL` while the token is live) |
 | index `program_credentials_one_live` | Unique on `kind` where `revoked_at_ms IS NULL`: at most one live token of each kind exists |
 
+| table `start_rules` | One row per right to start: `id`, `agent` (a principal), `source_kind` (`principal` or `family`), `source`, `kind` (only `wake`), `created_at_ms`, `revoked_at_ms` (`NULL` while the rule is live) and `after_seq`, the highest message `seq` when the rule was made. A principal as its own source is refused by the table |
+| index `start_rules_one_live` | Unique on `agent`, `source_kind`, `source` and `kind` where `revoked_at_ms IS NULL` |
+
 The migration moves every row of `observer_credential`, live and revoked, with the kind `observer`, and drops that table. An observer token issued before keeps working.
