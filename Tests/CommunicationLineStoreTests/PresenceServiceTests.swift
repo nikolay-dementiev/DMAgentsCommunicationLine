@@ -148,3 +148,25 @@ struct PresenceServiceTests {
     #expect(try presences.presence(of: fixture.alpha.id)?.state == .open, "\(name): no write")
   }
 }
+
+extension PresenceServiceTests {
+  @Test func test_theEndOfATurn_isTheFirstIdleAfterBusy_ofTheSameSession() throws {
+    func turn(_ turn: TurnState, session: String = "s1") throws -> Date? {
+      try service.report(
+        SessionReport(
+          client: "some-client", coverage: .turnEnd, sessionID: session, state: .open,
+          turn: turn, processID: 100),
+        token: fixture.alphaToken)
+      return try presences.presence(of: fixture.alpha.id)?.turnEndedAt
+    }
+
+    #expect(try turn(.idle) == nil, "idle without a turn before it ends nothing")
+    #expect(try turn(.busy) == nil, "a turn under way has not ended")
+    let ended = fixture.clock.now()
+    #expect(try turn(.idle) == ended, "idle follows busy")
+    fixture.clock.instant += 10
+    #expect(try turn(.idle) == ended, "a repeated idle moves nothing")
+    #expect(try turn(.busy) == ended, "the last end is known while the next turn runs")
+    #expect(try turn(.idle, session: "s2") == nil, "another session starts unknown")
+  }
+}
