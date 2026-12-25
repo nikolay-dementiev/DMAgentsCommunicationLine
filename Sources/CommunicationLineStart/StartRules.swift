@@ -130,9 +130,11 @@ public enum StartRules {
       if input.stopped {
         plan.states[agent] = AgentStatus(.off, "stopped")
       } else if let open {
-        plan.states[agent] = status(ofOpen: open, now: input.now)
+        plan.states[agent] = status(ofOpen: open, letters: waiting[agent], now: input.now)
       } else if let letters = waiting[agent] {
-        look(at: letters, last: history.max { $0.id < $1.id }, input: input, into: &plan)
+        look(
+          at: letters, last: history.max { $0.id < $1.id }, left: marked, input: input,
+          into: &plan)
       } else {
         // A start saw the mail and ended; only a letter that comes later asks again.
         plan.states[agent] = AgentStatus(.held, "not_handled")
@@ -168,7 +170,9 @@ public enum StartRules {
     }
   }
 
-  private static func status(ofOpen start: PastStartSummary, now: Date) -> AgentStatus {
+  private static func status(
+    ofOpen start: PastStartSummary, letters: PendingAgent?, now: Date
+  ) -> AgentStatus {
     if now.timeIntervalSince(start.reservedAt) >= StartTimes.unresolved {
       return AgentStatus(.held, "unresolved")
     }
@@ -177,14 +181,17 @@ public enum StartRules {
     {
       return AgentStatus(.held, "no_activity")
     }
-    if (start.left ?? 0) > 0, now.timeIntervalSince(start.reservedAt) > StartTimes.late {
+    // Mail the start saw and has not read, or mail that came after it.
+    let since = (start.left ?? 0) > 0 ? start.reservedAt : letters?.oldestAt
+    if let since, now.timeIntervalSince(since) > StartTimes.late {
       return AgentStatus(.held, "late")
     }
     return AgentStatus(.ready)
   }
 
   private static func look(
-    at letters: PendingAgent, last: PastStartSummary?, input: StartInput, into plan: inout Draft
+    at letters: PendingAgent, last: PastStartSummary?, left: PastStartSummary?, input: StartInput,
+    into plan: inout Draft
   ) {
     let agent = letters.agent
     let sessionID: String
@@ -214,7 +221,9 @@ public enum StartRules {
       return
     }
     // Counted from the later of the two, and from nothing the runner remembers.
-    let due = max(letters.oldestAt, quietSince).addingTimeInterval(StartTimes.late)
+    // Mail an earlier start saw and left has waited since that start at least.
+    let waitedSince = min(letters.oldestAt, left?.reservedAt ?? letters.oldestAt)
+    let due = max(waitedSince, quietSince).addingTimeInterval(StartTimes.late)
     plan.states[agent] = input.now > due ? AgentStatus(.held, "late") : AgentStatus(.ready)
     let from = max(
       quietSince.addingTimeInterval(StartTimes.quiet),

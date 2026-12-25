@@ -56,7 +56,11 @@ public enum StartStateReading {
     public let agents: [PrincipalID: AgentStatus]?
     public let stopped: Bool
 
-    public func status(of agent: PrincipalID) -> AgentStatus { AgentStatus(.ready) }
+    /// An agent the runner does not list has nothing it will act on, so nobody is to wait for it.
+    public func status(of agent: PrincipalID) -> AgentStatus {
+      guard let agents else { return AgentStatus(.unknown) }
+      return agents[agent] ?? AgentStatus(.off)
+    }
   }
 
   /// Nil when there is no state file. A file that cannot be read is thrown.
