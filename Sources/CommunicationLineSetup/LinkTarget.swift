@@ -144,6 +144,10 @@ public struct LinkTarget {
 
   /// The bytes of the file, nil when there is none yet.
   public func read(_ path: String) throws -> Data? {
+    // The links on the way can only be told from the root.
+    guard path.hasPrefix("/") else {
+      throw Refusal(.notAFile, path, advice: "name an absolute path")
+    }
     let folder = (path as NSString).deletingLastPathComponent
     guard !between(folder).contains(where: { files.kind(of: $0) == .link }) else {
       throw Refusal(.linked, path)

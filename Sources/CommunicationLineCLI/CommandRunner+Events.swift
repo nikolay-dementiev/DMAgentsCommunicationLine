@@ -23,6 +23,8 @@ extension CommandRunner {
     let stop = FollowStop()
     while true {
       if environment.outputClosed() {
+        // The signal that stops the run may have closed the reader as well.
+        if stop.isAsked { return stop.awaitTheEnd() }
         // Nobody reads the lines any more: the place is given back now, not after the lease.
         if let run, runNamed { giveBack(run: run, request: request, socket: socket, after: after) }
         return CommandExitStatus.success.rawValue
@@ -88,7 +90,8 @@ extension CommandRunner {
       let end = WireRequest(
         token: request.token, operation: request.operation, arguments: arguments)
       if let deadline {
-        _ = try connect(socket).exchange(end, deadline: deadline)
+        let response = try connect(socket).exchange(end, deadline: deadline)
+        if let failure = response.failure { throw CommandFailure(failure) }
       } else {
         _ = try exchange(end, socket: socket)
       }

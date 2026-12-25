@@ -346,7 +346,11 @@ public struct SetupApply {
       } catch let unrecorded {
         throw ApplyIncomplete(reason: "\(error); and it could not be recorded: \(unrecorded)")
       }
-      let why = (error as? ApplyIncomplete)?.reason ?? "\(error)"
+      let why =
+        (error as? ApplyIncomplete)?.reason
+        ?? (error as? InstallError)?.message(
+          naming: clean(ShellLine.home(otherHome ? home : nil)))
+        ?? "\(error)"
       throw ApplyIncomplete(reason: "\(why); run the command again to go on")
     }
     try journal.done(step.id, writes: try after(step), made: made, added: added)
