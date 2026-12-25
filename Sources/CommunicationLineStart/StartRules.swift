@@ -116,9 +116,122 @@ public struct StartPlan: Sendable, Equatable {
 /// What to do at one look. It has no clock, no file and no connection of its own.
 public enum StartRules {
   public static func plan(_ input: StartInput) -> StartPlan {
-    StartPlan(ask: [], states: [:], refusals: [:], lookAt: input.now)
+    var plan = Draft(lookAt: input.now.addingTimeInterval(StartTimes.look))
+    let pending = input.pending.filter { $0.kinds.contains(input.kind.rawValue) }
+    let waiting = Dictionary(
+      pending.map { ($0.agent, $0) }, uniquingKeysWith: { first, _ in first })
+    let starts = Dictionary(grouping: input.starts, by: \.agent)
+
+    for agent in Set(waiting.keys).union(starts.keys) {
+      let history = starts[agent] ?? []
+      let open = history.first { $0.endedAt == nil }
+      let marked = history.first { ($0.left ?? 0) > 0 }
+      guard waiting[agent] != nil || open != nil || marked != nil else { continue }
+      if input.stopped {
+        plan.states[agent] = AgentStatus(.off, "stopped")
+      } else if let open {
+        plan.states[agent] = status(ofOpen: open, now: input.now)
+      } else if let letters = waiting[agent] {
+        look(at: letters, last: history.max { $0.id < $1.id }, input: input, into: &plan)
+      } else {
+        // A start saw the mail and ended; only a letter that comes later asks again.
+        plan.states[agent] = AgentStatus(.held, "not_handled")
+      }
+    }
+    let longestFirst = plan.ask.sorted {
+      ($0.oldestAt, $0.agent.rawValue) < ($1.oldestAt, $1.agent.rawValue)
+    }
+    return StartPlan(
+      ask: longestFirst.map(\.agent), states: plan.states, refusals: plan.refusals,
+      lookAt: plan.lookAt)
   }
 
   /// What an agent is said to be after the service refused it.
-  public static func status(after refusal: Refusal) -> AgentStatus? { nil }
+  public static func status(after refusal: Refusal) -> AgentStatus? {
+    switch refusal.reason {
+    case "nothing_waits": return nil
+    case "stopped": return AgentStatus(.off, "stopped")
+    case "pair_limit", "agent_limit", "global_limit", "budget": return AgentStatus(.held, "limit")
+    // A reason of a later service is a hold until it is known.
+    default: return AgentStatus(.held, refusal.reason)
+    }
+  }
+
+  private struct Draft {
+    var ask: [PendingAgent] = []
+    var states: [PrincipalID: AgentStatus] = [:]
+    var refusals: [PrincipalID: Refusal] = [:]
+    var lookAt: Date
+
+    mutating func lookAgain(at date: Date, after now: Date) {
+      if date > now { lookAt = min(lookAt, date) }
+    }
+  }
+
+  private static func status(ofOpen start: PastStartSummary, now: Date) -> AgentStatus {
+    if now.timeIntervalSince(start.reservedAt) >= StartTimes.unresolved {
+      return AgentStatus(.held, "unresolved")
+    }
+    if let posted = start.postedAt, start.activityAt == nil,
+      now.timeIntervalSince(posted) >= StartTimes.activity
+    {
+      return AgentStatus(.held, "no_activity")
+    }
+    if (start.left ?? 0) > 0, now.timeIntervalSince(start.reservedAt) > StartTimes.late {
+      return AgentStatus(.held, "late")
+    }
+    return AgentStatus(.ready)
+  }
+
+  private static func look(
+    at letters: PendingAgent, last: PastStartSummary?, input: StartInput, into plan: inout Draft
+  ) {
+    let agent = letters.agent
+    let sessionID: String
+    let quietSince: Date
+    switch input.readiness[agent] ?? .noAnswer {
+    case .noAnswer:
+      plan.states[agent] = AgentStatus(.unknown)
+      return
+    case .notReady(let reason):
+      plan.states[agent] = AgentStatus(.held, reason)
+      return
+    case .ready(let session, let since):
+      (sessionID, quietSince) = (session, since)
+    }
+    // The line of the last start never arrived: only a turn since then shows that it could now.
+    if let last, last.outcome == "not_posted", let ended = last.endedAt, quietSince <= ended {
+      plan.states[agent] = AgentStatus(.held, "not_posted")
+      return
+    }
+    if let refusal = input.refusals[agent],
+      holds(refusal, letters: letters, sessionID: sessionID, now: input.now)
+    {
+      plan.refusals[agent] = refusal
+      plan.states[agent] = status(after: refusal)
+      plan.lookAgain(
+        at: refusal.retryAt ?? refusal.at.addingTimeInterval(StartTimes.askAgain), after: input.now)
+      return
+    }
+    // Counted from the later of the two, and from nothing the runner remembers.
+    let due = max(letters.oldestAt, quietSince).addingTimeInterval(StartTimes.late)
+    plan.states[agent] = input.now > due ? AgentStatus(.held, "late") : AgentStatus(.ready)
+    let from = max(
+      quietSince.addingTimeInterval(StartTimes.quiet),
+      letters.oldestAt.addingTimeInterval(StartTimes.letter))
+    if input.now >= from {
+      plan.ask.append(letters)
+    } else {
+      plan.lookAgain(at: from, after: input.now)
+    }
+  }
+
+  private static func holds(
+    _ refusal: Refusal, letters: PendingAgent, sessionID: String, now: Date
+  ) -> Bool {
+    if let retryAt = refusal.retryAt { return now < retryAt }
+    return refusal.count == letters.count && refusal.oldestAt == letters.oldestAt
+      && refusal.sessionID == sessionID
+      && now.timeIntervalSince(refusal.at) < StartTimes.askAgain
+  }
 }
