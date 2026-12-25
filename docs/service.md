@@ -89,7 +89,7 @@ Instants are whole milliseconds since 1970. "Owner" means the owner token is req
 otherwise). "Any" means a principal token; the owner token is refused by the message operations.
 "Owner or observer" means the owner token or the read-only observer token (see [access](access.md)); an
 observer is refused every operation that is not marked so, with a permission error (`owner_required` or
-`agent_required`). The starter token is refused everything but `whoami` in the same way.
+`agent_required`). The starter token is refused everything but `whoami` and `start.waiting` in the same way.
 
 | `op` | Who | Arguments | Result |
 |---|---|---|---|
@@ -123,6 +123,7 @@ observer is refused every operation that is not marked so, with a permission err
 | `observer.revoke` | owner | none | empty. Succeeds when no observer token exists |
 | `starter.issue` | owner | none | `token` (shown once). Replaces the starter token that was issued before |
 | `starter.revoke` | owner | none | empty. Succeeds when no starter token exists |
+| `start.waiting` | starter | `after` optional, the `next` of the page before; `limit` optional, at most `messaging.page_size` | `agents`: `principal`, `kinds`, `count` and `oldest_at_ms` of each enabled agent with pending letters that a live start rule counts, in the order of their oldest such letter, and `next` (`null` on the last page). Never more than one frame: a page is cut and `next` leads on |
 | `start_rule.add` | owner | `agent`, `kind` (`wake`), and one of `source_principal`, `source_family` | `id` of the live rule of this agent, source and kind; a new one only when there is none |
 | `start_rule.remove` | owner | `id` | empty. Revoking a revoked rule changes nothing |
 | `start_rule.list` | owner | `agent` optional | `rules`: `id`, `agent`, `source_kind` (`principal` or `family`), `source`, `kind`, `created_at_ms`, `revoked_at_ms` (`null` while live) |
@@ -146,6 +147,7 @@ Each code belongs to one class; the CLI maps the class to its exit status.
 | `principal_disabled` | authentication | The principal is disabled |
 | `owner_required` | permission | The operation needs the owner token |
 | `agent_required` | permission | The operation needs a principal token |
+| `starter_required` | permission | The operation needs the starter token |
 | `recipient_refused` | permission | The send policy refuses a recipient |
 | `unknown_principal` | not found | No such principal |
 | `unknown_family` | not found | The family named in `family` has no principal |

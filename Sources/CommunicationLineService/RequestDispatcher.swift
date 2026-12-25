@@ -20,6 +20,7 @@ enum Operation: String, CaseIterable {
   case startRuleAdd = "start_rule.add"
   case startRuleRemove = "start_rule.remove"
   case startRuleList = "start_rule.list"
+  case startWaiting = "start.waiting"
   case grantAdd = "grant.add"
   case grantRevoke = "grant.revoke"
   case grantList = "grant.list"
@@ -45,6 +46,7 @@ extension Operation {
     case .send, .inbox, .read, .acknowledge, .wait, .events, .presenceReport: return [.principal]
     case .settingGet, .settingList: return [.owner, .principal]
     case .health, .principalList: return [.owner, .observer]
+    case .startWaiting: return [.starter]
     case .whoami: return [.owner, .observer, .starter, .principal]
     case .ownerCredential, .principalCreate, .principalDisable, .principalEnable,
       .credentialIssue, .observerIssue, .observerRevoke, .starterIssue, .starterRevoke, .grantAdd,
@@ -214,6 +216,8 @@ public struct RequestDispatcher: @unchecked Sendable {
       throw RequestError.badRequest("events is not performed here")
     case .whoami:
       return WireMapping.caller(try caller.describe(token: try token(of: request)))
+    case .startWaiting:
+      return try performWaiting(token: try token(of: request), arguments: arguments)
     case .activityList:
       return try performActivity(token: try token(of: request), arguments: arguments)
     case .health:

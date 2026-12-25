@@ -51,6 +51,51 @@ public final class SQLiteStartRuleStore: StartRuleStore {
     ).map(Self.rule)
   }
 
+  /// Walks the live rules and, for each, the pending deliveries of its agent after its boundary,
+  /// by index: agents without a rule are never read. `CROSS JOIN` holds that order. A letter that
+  /// two rules cover is counted once.
+  public static let waitingSQL = """
+    SELECT r.agent, group_concat(DISTINCT r.kind), count(DISTINCT d.message_seq),
+      min(m.created_at_ms), min(d.message_seq) AS oldest
+    FROM start_rules r
+    CROSS JOIN principals a ON a.id = r.agent AND a.enabled = 1
+    CROSS JOIN deliveries d
+      ON d.recipient = r.agent AND d.state = 'pending' AND d.message_seq > r.after_seq
+    CROSS JOIN messages m ON m.seq = d.message_seq AND m.sender <> r.agent
+    CROSS JOIN principals s ON s.id = m.sender AND s.enabled = 1
+    WHERE r.revoked_at_ms IS NULL
+      AND ((r.source_kind = 'principal' AND r.source = s.id)
+        OR (r.source_kind = 'family' AND r.source = s.family))
+    GROUP BY r.agent
+    HAVING ?1 IS NULL OR oldest > ?1 OR (oldest = ?1 AND r.agent > ?2)
+    ORDER BY oldest, r.agent
+    LIMIT ?3
+    """
+
+  public func waiting(after cursor: StartCursor?, limit: Int) throws -> [WaitingAgent] {
+    try store.database.rows(
+      Self.waitingSQL,
+      [
+        cursor.map { .integer($0.sequence) } ?? .null,
+        cursor.map { .text($0.agent.rawValue) } ?? .null, .integer(Int64(limit)),
+      ]
+    ).map { row in
+      guard case .text(let agent) = row[0], case .text(let kinds) = row[1],
+        case .integer(let count) = row[2], case .integer(let oldestAt) = row[3],
+        case .integer(let sequence) = row[4]
+      else { throw StoreError.invalidStoredIdentity("waiting agent") }
+      return WaitingAgent(
+        principal: PrincipalID(agent),
+        kinds: try kinds.split(separator: ",").map { name in
+          guard let kind = StartKind(rawValue: String(name)) else {
+            throw StoreError.invalidStoredIdentity("start rule")
+          }
+          return kind
+        }, count: Int(count), oldestAt: Date(timeIntervalSince1970: Double(oldestAt) / 1000),
+        oldestSequence: sequence)
+    }
+  }
+
   public func hasPrincipals(inFamily family: String) throws -> Bool {
     try !store.database.rows(
       "SELECT 1 FROM principals WHERE family = ?1 LIMIT 1", [.text(family)]

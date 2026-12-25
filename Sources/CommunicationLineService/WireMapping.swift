@@ -192,6 +192,22 @@ enum WireMapping {
     ])
   }
 
+  static func waitingPage(_ page: WaitingPage) -> WireValue {
+    .object([
+      "agents": .array(
+        page.agents.map { agent in
+          .object([
+            "principal": .string(agent.principal.rawValue),
+            "kinds": .array(agent.kinds.map { .string($0.rawValue) }),
+            "count": .integer(Int64(agent.count)),
+            "oldest_at_ms": .integer(
+              Int64((agent.oldestAt.timeIntervalSince1970 * 1000).rounded())),
+          ])
+        }),
+      "next": page.next.map { .string("\($0.sequence):\($0.agent.rawValue)") } ?? .null,
+    ])
+  }
+
   static func grant(_ stored: StoredReadGrant) -> WireValue {
     let reader: (String, String)
     switch stored.grant.reader {

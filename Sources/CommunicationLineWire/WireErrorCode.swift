@@ -48,6 +48,7 @@ public enum WireErrorCode: String, Sendable, Codable, CaseIterable {
   case tooManyFollowers = "too_many_followers"
   case unsupportedStartKind = "unsupported_start_kind"
   case unknownStartRule = "unknown_start_rule"
+  case starterRequired = "starter_required"
   case `internal` = "internal"
 
   public var errorClass: WireErrorClass {
@@ -56,7 +57,7 @@ public enum WireErrorCode: String, Sendable, Codable, CaseIterable {
       .storageFull, .tooManyFollowers:
       return .request
     case .tokenRequired, .unknownToken, .tokenRevoked, .principalDisabled: return .authentication
-    case .ownerRequired, .agentRequired, .recipientRefused: return .permission
+    case .ownerRequired, .agentRequired, .starterRequired, .recipientRefused: return .permission
     case .unknownPrincipal, .unknownFamily, .unknownRecipient, .messageUnavailable, .unknownGrant,
       .unknownKey, .unknownStartRule:
       return .notFound

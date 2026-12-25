@@ -8,6 +8,7 @@ public enum IdentityError: Error, Equatable {
   case principalDisabled
   case ownerCredentialRequired
   case principalCredentialRequired
+  case starterCredentialRequired
   case unknownPrincipal(PrincipalID)
   /// An owner asked about a family that has no principal.
   case unknownFamily(String)

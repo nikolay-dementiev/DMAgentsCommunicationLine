@@ -79,6 +79,26 @@ extension RequestDispatcher {
     return page.prefix(fits)
   }
 
+  /// The starter's page, cut to the frame. The smallest frame holds more than one entry.
+  func performWaiting(token: CredentialToken, arguments: Arguments) throws -> WireValue {
+    let cursor = try arguments.optionalString("after").map { text in
+      let parts = text.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
+      guard parts.count == 2, let sequence = Int64(parts[0]), !parts[1].isEmpty else {
+        throw RequestError.badRequest("argument after is not a next of this list")
+      }
+      return StartCursor(sequence: sequence, agent: PrincipalID(String(parts[1])))
+    }
+    var page = try startRules.waiting(
+      starterToken: token, after: cursor,
+      limit: try arguments.optionalInteger("limit").map { Int(clamping: $0) })
+    while page.agents.count > 1,
+      try WireCoding.encode(WireResponse.success(WireMapping.waitingPage(page))).count > frameMaximum
+    {
+      page = page.prefix(page.agents.count - 1)
+    }
+    return WireMapping.waitingPage(page)
+  }
+
   /// The report as the request words it. It names no principal: the token does.
   private static func sessionReport(_ arguments: Arguments) throws -> SessionReport {
     guard arguments.values["principal"] == nil else {

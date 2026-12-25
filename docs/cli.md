@@ -63,7 +63,7 @@ when the service fails or answers without a token. Standard output carries only 
 | `family migrate` | owner | `--store`, `--token-file <path>` (the owner token; without it, standard input), `--plan <file>`, `--dry-run` or `--json`, `--home` (not empty). Creates the agents of a plan and proves their mail, see [Family migrate](#family-migrate) |
 | `observer issue` | owner | `--token-out <path>`. Issues the read-only observer token, which can call `health` and `principal list` only; replaces the one issued before |
 | `observer revoke` | owner | Revokes the observer token. Succeeds when none exists |
-| `starter issue` | owner | `--token-out <path>`. Issues the token of the program that starts agents (no program of commline does yet); it can call `whoami` only and replaces the one issued before |
+| `starter issue` | owner | `--token-out <path>`. Issues the token of the program that starts agents (no program of commline does yet); it can call `whoami` and `start.waiting` only and replaces the one issued before |
 | `starter revoke` | owner | Revokes the starter token. Succeeds when none exists |
 | `autostart allow` | owner | `--agent <principal id>` and one of `--from-principal <principal id>`, `--from-family <name>`. Says that letters of that source may be a reason to start the agent, and prints the id of the rule. Nothing starts an agent yet. Allowing what is already allowed prints the id of the rule that is there |
 | `autostart disallow <rule-id>` | owner | Revokes a rule |

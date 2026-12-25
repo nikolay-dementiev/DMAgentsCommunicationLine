@@ -8,6 +8,56 @@ public enum StartRuleError: Error, Equatable {
   case unknownRule(Int64)
 }
 
+/// An agent with pending letters that a live rule counts, and nothing about the letters themselves.
+public struct WaitingAgent: Sendable, Equatable {
+  public let principal: PrincipalID
+  public let kinds: [StartKind]
+  public let count: Int
+  public let oldestAt: Date
+  /// The store's number of the oldest of those letters, which orders the list.
+  public let oldestSequence: Int64
+
+  public init(
+    principal: PrincipalID, kinds: [StartKind], count: Int, oldestAt: Date, oldestSequence: Int64
+  ) {
+    self.principal = principal
+    self.kinds = kinds
+    self.count = count
+    self.oldestAt = oldestAt
+    self.oldestSequence = oldestSequence
+  }
+
+  /// Where a page that ends with this agent goes on.
+  public var cursor: StartCursor { StartCursor(sequence: oldestSequence, agent: principal) }
+}
+
+public struct StartCursor: Sendable, Equatable {
+  public let sequence: Int64
+  public let agent: PrincipalID
+
+  public init(sequence: Int64, agent: PrincipalID) {
+    self.sequence = sequence
+    self.agent = agent
+  }
+}
+
+public struct WaitingPage: Sendable, Equatable {
+  public let agents: [WaitingAgent]
+  public let next: StartCursor?
+
+  public init(agents: [WaitingAgent], next: StartCursor?) {
+    self.agents = agents
+    self.next = next
+  }
+
+  /// The first `count` agents, and the way to the others.
+  public func prefix(_ count: Int) -> WaitingPage {
+    guard count < agents.count else { return self }
+    let kept = Array(agents.prefix(count))
+    return WaitingPage(agents: kept, next: kept.last?.cursor)
+  }
+}
+
 /// What the rights to start need from persistence.
 public protocol StartRuleStore {
   /// Answers the id of the live rule of this agent, source and kind, and makes it only when there is
@@ -19,6 +69,9 @@ public protocol StartRuleStore {
   /// Every rule, revoked ones too, or with `agent` only those of that agent.
   func rules(agent: PrincipalID?) throws -> [StartRule]
   func hasPrincipals(inFamily family: String) throws -> Bool
+  /// The enabled agents that have pending letters under a live rule, in the order of their oldest
+  /// such letter, from the one after `cursor`.
+  func waiting(after cursor: StartCursor?, limit: Int) throws -> [WaitingAgent]
 }
 
 /// The owner's rules of who may be started by whose letters. Owner only.
@@ -26,12 +79,14 @@ public struct StartRuleService {
   private let rules: any StartRuleStore
   private let principals: any IdentityStore
   private let authenticator: any Authenticating
+  private let settings: SettingsService
   private let clock: any WallClock
 
   public init(
     rules: any StartRuleStore, principals: any IdentityStore,
-    authenticator: any Authenticating, clock: any WallClock
+    authenticator: any Authenticating, settings: SettingsService, clock: any WallClock
   ) {
+    self.settings = settings
     self.rules = rules
     self.principals = principals
     self.authenticator = authenticator
@@ -69,6 +124,24 @@ public struct StartRuleService {
     try requireOwner(ownerToken)
     if let agent { try requirePrincipal(agent) }
     return try rules.rules(agent: agent)
+  }
+
+  /// Who waits under a right to start. The starter only: it is all the starter may read.
+  public func waiting(starterToken: CredentialToken, after cursor: StartCursor?, limit: Int?) throws
+    -> WaitingPage
+  {
+    guard case .starter = try authenticator.authenticate(starterToken) else {
+      throw IdentityError.starterCredentialRequired
+    }
+    guard case .integer(let configured) = try settings.serviceValue(of: "messaging.page_size"),
+      let maximum = Int(exactly: configured)
+    else { throw MessagingError.invalidSetting(key: "messaging.page_size") }
+    let size = limit ?? maximum
+    guard size >= 1, size <= maximum else { throw MessagingError.invalidPageLimit(size) }
+    // One more than the page tells whether there is a next one.
+    let found = try rules.waiting(after: cursor, limit: size + 1)
+    let page = Array(found.prefix(size))
+    return WaitingPage(agents: page, next: found.count > size ? page.last?.cursor : nil)
   }
 
   private func requirePrincipal(_ id: PrincipalID) throws {

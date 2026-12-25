@@ -122,7 +122,7 @@ public final class ServiceRuntime {
         clock: clock),
       startRules: StartRuleService(
         rules: SQLiteStartRuleStore(store: store), principals: SQLiteIdentityStore(store: store),
-        authenticator: identity, clock: clock),
+        authenticator: identity, settings: settings, clock: clock),
       frameMaximum: frameMaximum, transactions: transactions, reporter: reporter)
     return ServiceRuntime(
       dispatcher: dispatcher, frameMaximum: frameMaximum,
