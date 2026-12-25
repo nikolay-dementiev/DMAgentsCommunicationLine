@@ -111,7 +111,8 @@ public struct ServiceStartClient: StartService {
     return PastStartSummary(
       id: id, agent: PrincipalID(agent), reservedAt: reserved,
       postedAt: instant(fields["posted_at_ms"]), activityAt: instant(fields["activity_at_ms"]),
-      endedAt: instant(fields["ended_at_ms"]), outcome: outcome, left: left)
+      endedAt: instant(fields["ended_at_ms"]), outcome: outcome, left: left,
+      leftOldestAt: instant(fields["left_oldest_at_ms"]))
   }
 }
 

@@ -40,7 +40,8 @@ struct StartRulesTests {
     PastStartSummary(
       id: id, agent: alpha, reservedAt: Self.ago(reserved), postedAt: posted.map(Self.ago),
       activityAt: active.map(Self.ago), endedAt: ended.map(Self.ago), outcome: outcome, left: left,
-      leftOldestAt: leftOldestAt)
+      // A start with mail left says since when; without saying otherwise, since it was reserved.
+      leftOldestAt: leftOldestAt ?? ((left ?? 0) > 0 ? Self.ago(reserved) : nil))
   }
 
   private func refusal(
@@ -204,7 +205,7 @@ struct StartRulesTests {
   @Test func test_mailAnOpenStartSaw_countsItsFiveMinutesFromItsArrival() {
     let working = start(
       reserved: 30, posted: 30, active: 20, left: 1,
-      leftOldestAt: now.addingTimeInterval(-301))
+      leftOldestAt: Self.ago(301))
 
     let result = plan(starts: [working])
 

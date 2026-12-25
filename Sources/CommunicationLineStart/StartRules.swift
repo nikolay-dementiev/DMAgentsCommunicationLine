@@ -27,10 +27,13 @@ public struct PastStartSummary: Sendable, Equatable {
   public let outcome: String?
   /// How many letters the start saw still wait; said for the greatest mark of the agent only.
   public let left: Int?
+  /// When the oldest of those letters was sent.
+  public let leftOldestAt: Date?
 
   public init(
     id: Int64, agent: PrincipalID, reservedAt: Date, postedAt: Date? = nil,
-    activityAt: Date? = nil, endedAt: Date? = nil, outcome: String? = nil, left: Int? = nil
+    activityAt: Date? = nil, endedAt: Date? = nil, outcome: String? = nil, left: Int? = nil,
+    leftOldestAt: Date? = nil
   ) {
     self.id = id
     self.agent = agent
@@ -40,6 +43,7 @@ public struct PastStartSummary: Sendable, Equatable {
     self.endedAt = endedAt
     self.outcome = outcome
     self.left = left
+    self.leftOldestAt = leftOldestAt
   }
 }
 
@@ -130,7 +134,8 @@ public enum StartRules {
       if input.stopped {
         plan.states[agent] = AgentStatus(.off, "stopped")
       } else if let open {
-        plan.states[agent] = status(ofOpen: open, letters: waiting[agent], now: input.now)
+        plan.states[agent] = status(
+          ofOpen: open, letters: waiting[agent], seen: marked, now: input.now)
       } else if let letters = waiting[agent] {
         look(
           at: letters, last: history.max { $0.id < $1.id }, left: marked, input: input,
@@ -171,7 +176,7 @@ public enum StartRules {
   }
 
   private static func status(
-    ofOpen start: PastStartSummary, letters: PendingAgent?, now: Date
+    ofOpen start: PastStartSummary, letters: PendingAgent?, seen: PastStartSummary?, now: Date
   ) -> AgentStatus {
     if now.timeIntervalSince(start.reservedAt) >= StartTimes.unresolved {
       return AgentStatus(.held, "unresolved")
@@ -181,8 +186,8 @@ public enum StartRules {
     {
       return AgentStatus(.held, "no_activity")
     }
-    // Mail the start saw and has not read, or mail that came after it.
-    let since = (start.left ?? 0) > 0 ? start.reservedAt : letters?.oldestAt
+    // The oldest letter that waits, seen by a start or not.
+    let since = [letters?.oldestAt, seen?.leftOldestAt].compactMap { $0 }.min()
     if let since, now.timeIntervalSince(since) > StartTimes.late {
       return AgentStatus(.held, "late")
     }
@@ -222,7 +227,7 @@ public enum StartRules {
     }
     // Counted from the later of the two, and from nothing the runner remembers.
     // Mail an earlier start saw and left has waited since that start at least.
-    let waitedSince = min(letters.oldestAt, left?.reservedAt ?? letters.oldestAt)
+    let waitedSince = min(letters.oldestAt, left?.leftOldestAt ?? letters.oldestAt)
     let due = max(waitedSince, quietSince).addingTimeInterval(StartTimes.late)
     plan.states[agent] = input.now > due ? AgentStatus(.held, "late") : AgentStatus(.ready)
     let from = max(

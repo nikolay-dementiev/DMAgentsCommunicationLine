@@ -119,7 +119,12 @@ public final class StartRunner {
       start = admitted
     }
     let posted = post(Reservation(start: start, agent: agent, sessionID: sessionID))
-    states[agent] = posted ? AgentStatus(.ready) : AgentStatus(.held, "not_posted")
+    // A start does not make mail that has waited long handled.
+    let late = now().timeIntervalSince(letters.oldestAt) > StartTimes.late
+    states[agent] =
+      !posted
+      ? AgentStatus(.held, "not_posted")
+      : late ? AgentStatus(.held, "late") : AgentStatus(.ready)
     try report(start, posted: posted)
   }
 
