@@ -10,6 +10,7 @@ struct ServiceStartClientTests {
     var requests: [WireRequest] = []
     var answers: [WireResponse]
     var fails: ServiceConnectionError?
+    var deadlines: [Date] = []
 
     init(_ answers: [WireValue]) { self.answers = answers.map { .success($0) } }
 
@@ -17,6 +18,11 @@ struct ServiceStartClientTests {
       requests.append(request)
       if let fails { throw fails }
       return answers.count > 1 ? answers.removeFirst() : answers[0]
+    }
+
+    func exchange(_ request: WireRequest, deadline: Date) throws -> WireResponse {
+      deadlines.append(deadline)
+      return try exchange(request)
     }
   }
 
@@ -33,6 +39,15 @@ struct ServiceStartClientTests {
         ])
       ]), "next": next,
     ])
+  }
+
+  @Test func test_everyCall_hasAnEnd() throws {
+    let script = Script([Self.waiting("a", next: .null)])
+
+    _ = try client(script).pending()
+
+    let deadline = try #require(script.deadlines.first, "a hung service does not hold the runner")
+    #expect(deadline.timeIntervalSinceNow <= 30, "and it is near")
   }
 
   @Test func test_pending_readsEveryPage() throws {
