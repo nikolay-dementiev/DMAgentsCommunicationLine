@@ -35,4 +35,14 @@ struct OffPoolTests {
       try await OffPool.run { throw Boom() }
     }
   }
+
+  /// On a thread that lost the task of the test, a failed expectation is recorded for no test,
+  /// and the test that started the work reads as passed.
+  @Test func test_whatTheWorkRecords_belongsToTheTestThatStartedIt() async throws {
+    let blocking = await OffPool.blocking { Test.current?.name }
+    let running = try await OffPool.run { Test.current?.name }
+
+    #expect(blocking != nil, "work that cannot fail knows which test runs it")
+    #expect(running != nil, "work that can fail knows it too")
+  }
 }
