@@ -158,11 +158,12 @@ extension LinkTargetTests {
   @Test func test_aLinkedFolderOnTheWay_isRefusedInEitherSpelling() throws {
     let (fixture, other, folder, spellings) = try outside()
     defer { withExtendedLifetime(other) {} }
+    try other.write("notes\n", to: folder.appendingPathComponent("docs/CLAUDE.local.md"))
     let link = folder.deletingLastPathComponent().appendingPathComponent("linked")
     try FileManager.default.createSymbolicLink(at: link, withDestinationURL: folder)
 
     for spelling in spellings {
-      let path = (spelling as NSString).deletingLastPathComponent + "/linked/CLAUDE.local.md"
+      let path = (spelling as NSString).deletingLastPathComponent + "/linked/docs/CLAUDE.local.md"
       var code: LinkTarget.Refusal.Code?
       do { _ = try target(fixture).read(path) } catch {
         code = (error as? LinkTarget.Refusal)?.code
