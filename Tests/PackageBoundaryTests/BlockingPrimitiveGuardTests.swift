@@ -48,9 +48,7 @@ struct BlockingPrimitiveGuardTests {
       "releaseFirst.wait()": "runs on the detached thread that holds the lock under test"
     ],
     "Tests/CommunicationLineServiceTests/ServiceHostTests.swift": [
-      "Thread.sleep(forTimeInterval: 0.2)": "the body of a detached thread",
-      "Thread.sleep(forTimeInterval: 0.02)": "the trickle thread paces its own writes",
-      "finished.wait()": "the stop of the trickle thread, called from a detached thread",
+      "Thread.sleep(forTimeInterval: 0.2)": "the body of a detached thread"
     ],
     "Tests/CommunicationLineStoreTests/InboxQuotaTests.swift": [
       "release.wait()": "runs on a detached thread that holds a write transaction open",
