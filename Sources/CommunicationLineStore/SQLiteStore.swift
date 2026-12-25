@@ -80,16 +80,18 @@ public final class SQLiteStore {
   /// Refuses a file whose tables differ from what the migrations promise.
   private static func verifyColumns(of migrations: [Migration], in database: SQLiteDatabase) throws
   {
-    for migration in migrations {
-      for (table, expected) in migration.expectedColumns {
-        let found = try database.rows(
-          "SELECT name FROM pragma_table_info('\(table)') ORDER BY cid"
-        ).compactMap { row -> String? in
-          if case .text(let name)? = row.first { return name }
-          return nil
-        }
-        guard found == expected else { throw StoreError.unexpectedTable(table) }
+    // A later step may add columns to a table, so the last step that speaks of a table counts.
+    let promised = migrations.reduce(into: [String: [String]]()) {
+      $0.merge($1.expectedColumns) { _, later in later }
+    }
+    for (table, expected) in promised {
+      let found = try database.rows(
+        "SELECT name FROM pragma_table_info('\(table)') ORDER BY cid"
+      ).compactMap { row -> String? in
+        if case .text(let name)? = row.first { return name }
+        return nil
       }
+      guard found == expected else { throw StoreError.unexpectedTable(table) }
     }
   }
 

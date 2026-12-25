@@ -2,7 +2,7 @@
 public enum SchemaMigrations {
   public static let all: [Migration] = [
     version1, version2, version3, version4, version5, version6, version7, version8,
-    version9, version10, version11, version12, version13,
+    version9, version10, version11, version12, version13, version14,
   ]
 
   /// Version 1: stored settings and their append-only audit trail.
@@ -525,6 +525,86 @@ public enum SchemaMigrations {
       "start_rules": [
         "id", "agent", "source_kind", "source", "kind", "created_at_ms", "revoked_at_ms",
         "after_seq",
+      ],
+    ])
+
+  /// Version 14: the starts of agents, which letters each was made for, and where a letter comes
+  /// from. A letter stored before this step has no depth, so it is never a reason to start anyone.
+  private static let version14 = Migration(
+    version: 14,
+    statements: [
+      """
+      CREATE TABLE starts (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        agent TEXT NOT NULL REFERENCES principals (id),
+        kind TEXT NOT NULL CHECK (kind = 'wake'),
+        session_id TEXT NOT NULL CHECK (session_id <> ''),
+        client_pid INTEGER NOT NULL,
+        client_pid_start_ms INTEGER NOT NULL,
+        reserved_at_ms INTEGER NOT NULL,
+        warmth TEXT NOT NULL CHECK (warmth IN ('warm', 'cold')),
+        reserved_cents INTEGER NOT NULL CHECK (reserved_cents >= 0),
+        used_cents INTEGER CHECK (used_cents >= 0),
+        depth INTEGER NOT NULL CHECK (depth >= 0),
+        posted_at_ms INTEGER,
+        activity_at_ms INTEGER,
+        ended_at_ms INTEGER,
+        outcome TEXT CHECK (
+          outcome IN ('turn_ended', 'session_ended', 'process_gone', 'not_posted')),
+        CHECK ((ended_at_ms IS NULL) = (outcome IS NULL))
+      )
+      """,
+      "CREATE UNIQUE INDEX starts_one_open ON starts (agent) WHERE ended_at_ms IS NULL",
+      "CREATE INDEX starts_by_time ON starts (reserved_at_ms)",
+      """
+      CREATE TABLE start_letters (
+        start_id INTEGER NOT NULL REFERENCES starts (id) ON DELETE CASCADE,
+        message_seq INTEGER NOT NULL REFERENCES messages (seq) ON DELETE CASCADE,
+        role TEXT NOT NULL CHECK (role IN ('reason', 'shown', 'joined')),
+        PRIMARY KEY (start_id, message_seq)
+      ) WITHOUT ROWID
+      """,
+      "CREATE INDEX start_letters_by_message ON start_letters (message_seq)",
+      // Kept apart from the letters: the pair limit must hold after a letter is deleted.
+      """
+      CREATE TABLE start_senders (
+        start_id INTEGER NOT NULL REFERENCES starts (id) ON DELETE CASCADE,
+        sender TEXT NOT NULL,
+        PRIMARY KEY (start_id, sender)
+      ) WITHOUT ROWID
+      """,
+      // No foreign key to the start: a root keeps its count after an old start is deleted.
+      """
+      CREATE TABLE start_roots (
+        start_id INTEGER NOT NULL,
+        root INTEGER NOT NULL,
+        charged INTEGER NOT NULL CHECK (charged IN (0, 1)),
+        PRIMARY KEY (start_id, root)
+      ) WITHOUT ROWID
+      """,
+      "CREATE INDEX start_roots_charged ON start_roots (root) WHERE charged = 1",
+      "CREATE INDEX start_roots_by_root ON start_roots (root)",
+      "ALTER TABLE messages ADD COLUMN depth INTEGER CHECK (depth >= 0)",
+      "ALTER TABLE messages ADD COLUMN origin_start INTEGER REFERENCES starts (id)",
+      "CREATE INDEX messages_by_origin ON messages (origin_start) WHERE origin_start IS NOT NULL",
+      "ALTER TABLE presence ADD COLUMN turn_ended_at_ms INTEGER",
+    ],
+    expectedColumns: [
+      "starts": [
+        "id", "agent", "kind", "session_id", "client_pid", "client_pid_start_ms",
+        "reserved_at_ms", "warmth", "reserved_cents", "used_cents", "depth", "posted_at_ms",
+        "activity_at_ms", "ended_at_ms", "outcome",
+      ],
+      "start_letters": ["start_id", "message_seq", "role"],
+      "start_senders": ["start_id", "sender"],
+      "start_roots": ["start_id", "root", "charged"],
+      "messages": [
+        "seq", "id", "sender", "subject", "body", "created_at_ms", "mail_id", "depth",
+        "origin_start",
+      ],
+      "presence": [
+        "principal", "client", "coverage", "session_id", "state", "turn", "client_pid",
+        "client_pid_start_ms", "reported_at_ms", "turn_ended_at_ms",
       ],
     ])
 }

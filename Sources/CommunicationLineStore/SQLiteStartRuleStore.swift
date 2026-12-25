@@ -68,7 +68,8 @@ public final class SQLiteStartRuleStore: StartRuleStore {
     CROSS JOIN principals a ON a.id = r.agent AND a.enabled = 1
     CROSS JOIN deliveries d
       ON d.recipient = r.agent AND d.state = 'pending' AND d.message_seq > r.after_seq
-    CROSS JOIN messages m ON m.seq = d.message_seq AND m.sender <> r.agent
+    CROSS JOIN messages m
+      ON m.seq = d.message_seq AND m.sender <> r.agent AND m.depth IS NOT NULL
     CROSS JOIN principals s ON s.id = m.sender AND s.enabled = 1
     WHERE r.revoked_at_ms IS NULL
       AND ((r.source_kind = 'principal' AND r.source = s.id)

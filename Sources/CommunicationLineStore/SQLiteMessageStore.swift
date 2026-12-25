@@ -36,8 +36,8 @@ public final class SQLiteMessageStore: MessageStore {
       do {
         try store.database.execute(
           """
-          INSERT INTO messages (id, sender, mail_id, subject, body, created_at_ms)
-          VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+          INSERT INTO messages (id, sender, mail_id, subject, body, created_at_ms, depth)
+          VALUES (?1, ?2, ?3, ?4, ?5, ?6, 0)
           """,
           [
             .text(message.id.rawValue), .text(message.sender.rawValue),
