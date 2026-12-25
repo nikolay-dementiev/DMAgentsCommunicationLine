@@ -92,7 +92,8 @@ extension RequestDispatcher {
       starterToken: token, after: cursor,
       limit: try arguments.optionalInteger("limit").map { Int(clamping: $0) })
     while page.agents.count > 1,
-      try WireCoding.encode(WireResponse.success(WireMapping.waitingPage(page))).count > frameMaximum
+      try WireCoding.encode(WireResponse.success(WireMapping.waitingPage(page))).count
+        > frameMaximum
     {
       page = page.prefix(page.agents.count - 1)
     }
