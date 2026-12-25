@@ -38,9 +38,13 @@ separation between agents of one account. This is the only mode of this release.
 - **The fact that mail changed, from any agent.** The event stream shows a caller that the store changed and when,
   never what or for whom, unless it may read the message.
 - **Your account from itself.** Nothing here defends against a program that already runs as you.
-- **An agent that restarts itself.** A woken agent that ends its turn and is started again by its own background
-  work writes letters with a new root, outside any chain. Only the pair, agent and money limits of starts stop
-  that. An agent can also block its own start, but no other one.
+- **What the limits of starts do not stop.** They stop mistakes and misled agents, not a hostile program of your
+  account. Depth and roots bound an agent that reports its turns honestly: one that reports its turn over while it
+  still works, or that ends its turn and is started again by its own background work, writes letters with a new
+  root, and only the pair, agent and money limits stop it. Warmth is what a session says about itself, so a false
+  report gives at most the warm limits instead of the cold ones, at the warm price. A sender that a start rule
+  names can deepen the chain of its recipient, and then the letters of that turn start nobody. One family can fill
+  the limits shared by all and hold the others back until the window passes.
 
 ## Who can read what
 
