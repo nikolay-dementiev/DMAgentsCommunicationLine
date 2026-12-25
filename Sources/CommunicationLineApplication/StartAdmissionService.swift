@@ -33,8 +33,11 @@ public struct StartAdmissionService {
   private let authenticator: any Authenticating
   private let settings: SettingsService
   private let clock: any WallClock
+  private let wall: any WallClock
 
   /// `waits` holds the parked waits only: a run that follows the event stream is not a wait.
+  /// `clock` measures the windows; `wall` is the clock that writes turn ends and that the starter
+  /// reads.
   public init(
     ledger: any StartLedger, presence: any PresenceStore, principals: any PrincipalDirectory,
     processes: any ProcessInspecting, waits: any ListeningRegistry,
@@ -49,6 +52,7 @@ public struct StartAdmissionService {
     self.authenticator = authenticator
     self.settings = settings
     self.clock = clock
+    self.wall = wall
   }
 
   public func reserve(
@@ -62,8 +66,19 @@ public struct StartAdmissionService {
       guard try principals.principal(id: agent) != nil else {
         throw IdentityError.unknownPrincipal(agent)
       }
-      return try decide(agent: agent, kind: kind, sessionID: sessionID, now: clock.now())
+      let now = clock.now()
+      let answer = try decide(agent: agent, kind: kind, sessionID: sessionID, now: now)
+      return onWallClock(answer, now: now)
     }
+  }
+
+  /// A moment to retry at is told to a program that only knows the wall clock.
+  private func onWallClock(_ answer: StartAnswer, now: Date) -> StartAnswer {
+    guard case .refused(let block) = answer, let retryAt = block.retryAt else { return answer }
+    return .refused(
+      StartBlock(
+        reason: block.reason, retryAt: wall.now().addingTimeInterval(retryAt.timeIntervalSince(now))
+      ))
   }
 
   private func decide(agent: PrincipalID, kind: StartKind, sessionID: String, now: Date) throws
@@ -92,7 +107,7 @@ public struct StartAdmissionService {
       }
       return .refused(StartBlock(reason: .pairLimit, retryAt: moments.min()))
     }
-    let warmth = limits.warmth(turnEndedAt: session.turnEndedAt, now: now)
+    let warmth = limits.warmth(turnEndedAt: session.turnEndedAt, now: wall.now())
     let history = try ledger.starts(after: now - StartQuota.weekWindow)
     if let block = StartQuota.block(
       for: agent, warmth: warmth, history: history, limits: limits, now: now)
