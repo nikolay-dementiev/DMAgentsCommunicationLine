@@ -192,6 +192,14 @@ struct StartRulesTests {
     #expect(long.states[alpha] == AgentStatus(.held, "late"), "the person is told")
   }
 
+  @Test func test_aStartPostedForMailThatHasWaitedPastFiveMinutes_isStillLate() {
+    let fresh = start(reserved: 30, posted: 30, active: 20, left: 1)
+
+    let result = plan(pending: [pending(alpha, waited: 301)], starts: [fresh])
+
+    #expect(result.states[alpha] == AgentStatus(.held, "late"), "the person is told all the same")
+  }
+
   // MARK: - Refusals
 
   @Test func test_aRefusalWithATime_isNotAskedBefore() {

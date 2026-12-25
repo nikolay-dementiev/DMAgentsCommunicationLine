@@ -116,6 +116,15 @@ struct StartRunnerTests {
     #expect(world.states[world.alpha] == AgentStatus(.held, "limit"), "and still shown")
   }
 
+  @Test func test_mailThatWaitedPastFiveMinutes_isLate_alsoWhenItsAgentIsStartedNow() {
+    world.waits(world.alpha, waited: 301)
+
+    _ = world.runner().look()
+
+    #expect(world.events.contains("report 1 posted"), "started")
+    #expect(world.states[world.alpha] == AgentStatus(.held, "late"), "and still not handled")
+  }
+
   // MARK: - Interrupted
 
   @Test func test_aStartInTheNote_mayHaveBeenPosted_andSoItIsReported() {
