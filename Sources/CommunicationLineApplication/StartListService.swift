@@ -24,11 +24,14 @@ public struct StartRecord: Equatable, Sendable {
   /// How many letters the start saw still wait; only for the start with the greatest mark of its
   /// agent.
   public let left: Int?
+  /// When the oldest of those letters was sent.
+  public let leftOldestAt: Date?
 
   public init(
     id: Int64, agent: PrincipalID, kind: StartKind, warmth: StartWarmth, reservedCents: Int,
     usedCents: Int?, letters: Int, reservedAt: Date, postedAt: Date?, activityAt: Date?,
-    endedAt: Date?, outcome: StartOutcome?, left: Int?
+    endedAt: Date?, outcome: StartOutcome?, left: Int?,
+    leftOldestAt: Date?
   ) {
     self.id = id
     self.agent = agent
@@ -43,6 +46,7 @@ public struct StartRecord: Equatable, Sendable {
     self.endedAt = endedAt
     self.outcome = outcome
     self.left = left
+    self.leftOldestAt = leftOldestAt
   }
 }
 

@@ -32,6 +32,11 @@ public struct SQLiteStartHistory: StartHistory {
         CASE WHEN s.shown_through = (SELECT max(shown_through) FROM starts WHERE agent = s.agent)
           THEN (SELECT count(*) FROM deliveries d WHERE d.recipient = s.agent
             AND d.state = 'pending' AND d.message_seq <= s.shown_through)
+        END,
+        CASE WHEN s.shown_through = (SELECT max(shown_through) FROM starts WHERE agent = s.agent)
+          THEN (SELECT min(m.created_at_ms) FROM deliveries d
+            CROSS JOIN messages m ON m.seq = d.message_seq WHERE d.recipient = s.agent
+            AND d.state = 'pending' AND d.message_seq <= s.shown_through)
         END
       FROM starts s
       WHERE (?1 IS NULL OR s.agent = ?1) AND (?2 IS NULL OR s.id < ?2) \(narrowed)
@@ -75,6 +80,6 @@ public struct SQLiteStartHistory: StartHistory {
       usedCents: number(5).map { Int($0) }, letters: Int(letters),
       reservedAt: Date(timeIntervalSince1970: Double(reservedAt) / 1000), postedAt: instant(8),
       activityAt: instant(9), endedAt: instant(10), outcome: outcome,
-      left: number(12).map { Int($0) })
+      left: number(12).map { Int($0) }, leftOldestAt: instant(13))
   }
 }

@@ -227,6 +227,7 @@ enum WireMapping {
       "posted_at_ms": time(start.postedAt), "activity_at_ms": time(start.activityAt),
       "ended_at_ms": time(start.endedAt),
       "outcome": start.outcome.map { .string($0.rawValue) } ?? .null, "left": number(start.left),
+      "left_oldest_at_ms": start.leftOldestAt.map(milliseconds) ?? .null,
     ])
   }
 
