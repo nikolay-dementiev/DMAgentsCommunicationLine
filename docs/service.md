@@ -195,15 +195,16 @@ commline does that yet.
 `start.reserve` checks and reserves in one transaction. A pending letter counts while a live start rule of the
 agent covers it, its depth is known and at most `limits.starts.depth`, every one of its roots has been charged
 fewer than `limits.starts.root` times, its sender is under `limits.starts.pair` for this agent, and no earlier
-start of the agent has seen it. The reasons of a refusal, in the order they are checked (the list may grow):
+start of the agent has seen it. An open start refuses before anything else is looked at, except that one whose
+client is gone ends first. The reasons of a refusal, in the order they are checked (the list may grow):
 
 | `reason` | Meaning |
 |---|---|
+| `start_open` | The agent has a start that has not ended |
 | `nothing_waits` | No letter counts |
 | `session_unknown` | `session_id` is not the open session the agent reported, or its client no longer runs |
 | `session_busy` | The session is in a turn |
 | `listening` | A `wait` of the agent is parked, so it is woken already |
-| `start_open` | The agent has a start that has not ended |
 | `pair_limit` | Every sender of a counting letter has used its starts of this agent in 24 hours |
 | `agent_limit`, `global_limit` | The warm or cold starts of 5 hours are used up, of this agent or of all |
 | `budget` | What the start would reserve does not fit the budget of 5 hours or of 7 days |
@@ -231,10 +232,11 @@ outcome stays. Its first `not_posted` makes the outcome `not_posted`: the start 
 and the letters it saw can count again. It still counts for the count and pair limits.
 
 The rule about an unknown id holds for one starter, which asks for one agent at a time and writes the id down
-before it posts. A starter that loses the answer to `start.reserve` learns the id only when new mail waits for the
-agent: until then `start.waiting` does not list it and `start.reserve` answers `nothing_waits`.
+before it posts. A starter that loses the answer to `start.reserve` asks again for the agent: the refusal names
+the id.
 
-A letter written while its sender has an open start takes its roots from that start and is one deeper than it.
+A letter written while its sender has an open start takes the roots that start has then and is one deeper than
+it. A root that reaches the start later does not count for that letter.
 The letters that counted for a start give it their roots, charged, and their greatest depth. A letter that arrives
 while the start is open adds its roots and depth only when a live start rule of the recipient covers its sender
 and the sender is not the recipient. Letters that only waited add nothing. A chain of agents that answer each
@@ -302,8 +304,6 @@ The bound for the owner. At most 16 connections are held unclassified. When a ne
   threshold can differ per principal. The scan is bounded by the pending quota of each principal.
 - The memory of the last cleanup is lost when the service restarts.
 - A start takes a late report of an earlier session, sent from the same process, for a replacement and ends.
-- A letter that arrives in an open start can bring a root that is used up. Letters written earlier in that start
-  then stop counting too.
 - A `not_posted` that arrives more than 8 days late can make mail seen by an older, deleted start count again.
 - After a restart the service believes the wall clock: a clock set wrong while it was stopped moves the windows
   of starts, and starts that lie in the future then still count.
