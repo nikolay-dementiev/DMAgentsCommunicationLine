@@ -123,7 +123,7 @@ operations of each kind:
 | kind `principal` | `acknowledge`, `events`, `inbox`, `presence.report`, `read`, `send`, `setting.get`, `setting.list`, `wait`, `whoami` |
 | kind `owner` | `activity.list`, `credential.issue`, `grant.add`, `grant.list`, `grant.revoke`, `health`, `health.cleanup`, `observer.issue`, `observer.revoke`, `owner.credential`, `principal.create`, `principal.disable`, `principal.enable`, `principal.list`, `rule.add`, `rule.list`, `rule.remove`, `setting.audit`, `setting.get`, `setting.list`, `setting.set`, `start_rule.add`, `start_rule.list`, `start_rule.remove`, `starter.issue`, `starter.revoke`, `whoami` |
 | kind `observer` | `health`, `principal.list`, `whoami` |
-| kind `starter` | `start.reserve`, `start.waiting`, `whoami` |
+| kind `starter` | `start.report`, `start.reserve`, `start.waiting`, `whoami` |
 
 A token the service does not know, or one that was revoked, or one of a disabled principal, is refused as for every operation (`token_required`, `unknown_token`, `token_revoked`, `principal_disabled`), and no document is printed.
 

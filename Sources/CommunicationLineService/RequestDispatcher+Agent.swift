@@ -107,6 +107,13 @@ extension RequestDispatcher {
     return WireMapping.startAnswer(answer)
   }
 
+  func performReport(token: CredentialToken, arguments: Arguments) throws -> WireValue {
+    let result: StartResult = try arguments.oneOf("result")
+    let start = try arguments.integer("start")
+    try endings.report(start: start, result: result, starterToken: token)
+    return .object(["start": .integer(start), "result": .string(result.rawValue)])
+  }
+
   /// The report as the request words it. It names no principal: the token does.
   private static func sessionReport(_ arguments: Arguments) throws -> SessionReport {
     guard arguments.values["principal"] == nil else {

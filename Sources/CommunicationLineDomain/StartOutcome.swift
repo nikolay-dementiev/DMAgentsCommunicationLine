@@ -10,7 +10,7 @@ public enum StartOutcome: String, Sendable {
 }
 
 /// What the starter says it did with a reservation.
-public enum StartResult: String, Sendable {
+public enum StartResult: String, Sendable, CaseIterable {
   case posted
   case notPosted = "not_posted"
 }

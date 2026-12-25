@@ -133,7 +133,8 @@ public final class ServiceRuntime {
       startRules: StartRuleService(
         rules: SQLiteStartRuleStore(store: store), principals: SQLiteIdentityStore(store: store),
         authenticator: identity, settings: settings, clock: clock),
-      starts: starts, frameMaximum: frameMaximum, transactions: transactions, reporter: reporter)
+      starts: starts, endings: endings,
+      frameMaximum: frameMaximum, transactions: transactions, reporter: reporter)
     return ServiceRuntime(
       dispatcher: dispatcher, frameMaximum: frameMaximum,
       cleanupInterval: try positiveSeconds("cleanup.interval", settings), cleanup: cleanup,
