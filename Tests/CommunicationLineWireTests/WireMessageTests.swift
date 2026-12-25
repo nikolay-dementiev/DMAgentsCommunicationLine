@@ -88,7 +88,7 @@ struct WireMessageTests {
         "subject_too_large", "body_too_large", "expiry_in_the_past",
         "scope_not_allowed", "subject_required", "subject_not_allowed", "invalid_value",
         "duplicate_mail_id", "invalid_mail_id", "position_unknown", "too_many_followers",
-        "unsupported_start_kind", "unknown_start_rule", "internal",
+        "unsupported_start_kind", "unknown_start_rule", "starter_required", "internal",
       ], "the code names are a contract: they change only with a protocol change")
   }
 
