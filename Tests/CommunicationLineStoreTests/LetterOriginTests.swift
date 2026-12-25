@@ -1,4 +1,5 @@
 import CommunicationLineDomain
+import CommunicationLineStore
 import Foundation
 import Testing
 
@@ -98,6 +99,13 @@ struct LetterOriginTests {
     try fixture.mail(from: fixture.alphaToken, to: fixture.alphaPeer)
 
     #expect(try start(8) == "0 process_gone joined:0 roots:", "ended when a letter reaches it")
+  }
+
+  @Test func test_theReadOfASend_findsOpenStartsByIndex() throws {
+    let plan = try database.plan(of: SQLiteMessageStore.openStartsSQL(agents: 3))
+
+    #expect(plan.contains("starts_one_open"), "by the index of open starts: \(plan)")
+    #expect(!plan.contains("SCAN"), "no walk over the starts: \(plan)")
   }
 
   @Test func test_anEndedStart_isNeitherOriginNorJoined() throws {

@@ -9,18 +9,22 @@ extension SQLiteMessageStore {
     let depth: Int64
   }
 
+  /// The one read every send makes for the starts of the `count` agents it names.
+  public static func openStartsSQL(agents count: Int) -> String {
+    let places = (1...count).map { "?\($0)" }.joined(separator: ", ")
+    return """
+      SELECT agent, id, depth, client_pid, client_pid_start_ms FROM starts
+      WHERE ended_at_ms IS NULL AND agent IN (\(places))
+      """
+  }
+
   /// The open starts of `agents`. One whose client no longer runs ends here and is not among them.
   func openStarts(of agents: [PrincipalID], at milliseconds: Int64) throws
     -> [PrincipalID: OpenStart]
   {
     let ids = Array(Set(agents))
-    let places = ids.indices.map { "?\($0 + 1)" }.joined(separator: ", ")
     let rows = try store.database.rows(
-      """
-      SELECT agent, id, depth, client_pid, client_pid_start_ms FROM starts
-      WHERE ended_at_ms IS NULL AND agent IN (\(places))
-      """,
-      ids.map { .text($0.rawValue) })
+      Self.openStartsSQL(agents: ids.count), ids.map { .text($0.rawValue) })
     var open: [PrincipalID: OpenStart] = [:]
     for row in rows {
       guard case .text(let agent) = row[0], case .integer(let id) = row[1],
