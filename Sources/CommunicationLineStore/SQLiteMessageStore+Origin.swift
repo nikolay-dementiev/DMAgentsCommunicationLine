@@ -42,15 +42,25 @@ extension SQLiteMessageStore {
     return open
   }
 
-  /// Notes in `start` a letter that reached its agent while it was open: the start takes the roots
-  /// of the letter, without being charged for them, and its greatest depth. `origin` is the start
-  /// the letter was written in; a letter without one is its own root.
-  func join(_ start: OpenStart, letter sequence: Int64, from origin: OpenStart?, depth: Int64)
-    throws
-  {
-    try store.database.execute(
-      "INSERT INTO start_letters (start_id, message_seq, role) VALUES (?1, ?2, 'joined')",
-      [.integer(start.id), .integer(sequence)])
+  /// A letter that reaches an agent while its start is open brings into the start its roots,
+  /// which the start is not charged for, and its depth, but only when a rule of the person lets its
+  /// sender start this agent. `origin` is the start the letter was written in; a letter without one
+  /// is its own root.
+  func join(
+    _ start: OpenStart, of recipient: PrincipalID, letter sequence: Int64, from sender: PrincipalID,
+    writtenIn origin: OpenStart?, depth: Int64
+  ) throws {
+    // A rule of a family covers the agent itself, and an agent does not deepen its own start.
+    guard sender != recipient else { return }
+    let covering = try store.database.rows(
+      """
+      SELECT 1 FROM start_rules r CROSS JOIN principals s ON s.id = ?2
+      WHERE r.agent = ?1 AND r.revoked_at_ms IS NULL AND r.after_seq < ?3
+        AND ((r.source_kind = 'principal' AND r.source = s.id)
+          OR (r.source_kind = 'family' AND r.source = s.family))
+      LIMIT 1
+      """, [.text(recipient.rawValue), .text(sender.rawValue), .integer(sequence)])
+    guard !covering.isEmpty else { return }
     if let origin {
       try store.database.execute(
         """

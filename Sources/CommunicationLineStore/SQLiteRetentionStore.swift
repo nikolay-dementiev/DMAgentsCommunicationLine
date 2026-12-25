@@ -37,10 +37,8 @@ public final class SQLiteRetentionStore: RetentionStore {
         DELETE FROM starts
         WHERE ended_at_ms IS NOT NULL AND reserved_at_ms < ?1
           AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.origin_start = starts.id)
-          AND NOT EXISTS (
-            SELECT 1 FROM start_letters n CROSS JOIN deliveries d
-              ON d.message_seq = n.message_seq AND d.recipient = starts.agent
-            WHERE n.start_id = starts.id AND d.state = 'pending')
+          AND (shown_through IS NULL OR shown_through < (
+            SELECT max(s.shown_through) FROM starts s WHERE s.agent = starts.agent))
         """, [.integer(try StoreTime.milliseconds(of: cutoff))])
       // A root is reached through its own letter, or through a start that holds it.
       try store.database.execute(

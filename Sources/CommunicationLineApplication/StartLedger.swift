@@ -67,8 +67,7 @@ public struct NewStart: Equatable, Sendable {
 /// that what was checked is what is written.
 ///
 /// A letter is a candidate while a live rule of its agent covers it, its depth is known and within
-/// reach, every one of its roots has starts left, and no earlier start of the agent noted it as a
-/// reason or as shown.
+/// reach, every one of its roots has starts left, and no earlier start of the agent has seen it.
 public protocol StartLedger: TransactionRunner {
   func openStart(of agent: PrincipalID) throws -> OpenStartRecord?
   /// A start that ends as not posted costs nothing.
@@ -82,8 +81,9 @@ public protocol StartLedger: TransactionRunner {
   func pairStarts(of agent: PrincipalID, after instant: Date) throws -> [PrincipalID: [Date]]
   /// Every start reserved after `instant`.
   func starts(after instant: Date) throws -> [PastStart]
-  /// Writes the start and notes every pending letter of its agent: a candidate of a sender not in
-  /// `blocked` as a reason, which charges its roots; any other as shown.
+  /// Writes the start and marks all pending mail of its agent as seen. The candidates of senders not
+  /// in `blocked` are its reasons: they give it their senders, depth and roots, which it is charged
+  /// for.
   ///
   /// - Returns: the id of the start and how many letters were a reason.
   func reserve(_ start: NewStart, within reach: StartReach, blocked: Set<PrincipalID>) throws

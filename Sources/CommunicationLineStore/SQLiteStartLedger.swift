@@ -73,8 +73,9 @@ public final class SQLiteStartLedger: StartLedger {
   }
 
   /// The pending letters of `?1` that may be a reason: `?2` is the greatest depth, `?3` the starts
-  /// a root has, `?4` a start whose own notes do not count as earlier ones. A root is used up
-  /// when `?3` starts are charged to it; a letter written in a start has the roots of that start.
+  /// a root has. Mail at or under the greatest mark of the agent was seen by an earlier start. A
+  /// root is used up when `?3` starts are charged to it; a letter written in a start has the roots
+  /// of that start.
   static let candidatesSQL = """
     WITH spent AS MATERIALIZED (
       SELECT root FROM start_roots WHERE charged = 1 GROUP BY root HAVING count(*) >= ?3),
@@ -86,6 +87,7 @@ public final class SQLiteStartLedger: StartLedger {
     CROSS JOIN principals s ON s.id = m.sender AND s.enabled = 1
     CROSS JOIN principals a ON a.id = d.recipient AND a.enabled = 1
     WHERE d.recipient = ?1 AND d.state = 'pending' AND m.sender <> ?1
+      AND d.message_seq > coalesce((SELECT max(shown_through) FROM starts WHERE agent = ?1), 0)
       AND m.depth IS NOT NULL AND m.depth <= ?2 AND ?3 > 0
       AND CASE WHEN m.origin_start IS NULL THEN m.seq NOT IN (SELECT root FROM spent)
         ELSE m.origin_start NOT IN (SELECT start_id FROM used_up) END
@@ -94,10 +96,6 @@ public final class SQLiteStartLedger: StartLedger {
         WHERE r.agent = ?1 AND r.revoked_at_ms IS NULL AND d.message_seq > r.after_seq
           AND ((r.source_kind = 'principal' AND r.source = s.id)
             OR (r.source_kind = 'family' AND r.source = s.family)))
-      AND NOT EXISTS (
-        SELECT 1 FROM start_letters n CROSS JOIN starts t ON t.id = n.start_id
-        WHERE n.message_seq = d.message_seq AND n.role IN ('reason', 'shown')
-          AND t.agent = ?1 AND t.id <> ?4)
     """
 
   public func candidateSenders(of agent: PrincipalID, within reach: StartReach) throws
@@ -105,7 +103,7 @@ public final class SQLiteStartLedger: StartLedger {
   {
     let rows = try store.database.rows(
       "SELECT DISTINCT sender FROM (\(Self.candidatesSQL))",
-      Self.bindings(agent, reach, start: 0))
+      Self.bindings(agent, reach))
     return Set(
       try rows.map { row in
         guard case .text(let sender) = row[0] else {
@@ -166,66 +164,55 @@ public final class SQLiteStartLedger: StartLedger {
         .text(start.warmth.rawValue), .integer(Int64(start.cents)),
       ])
     let id = try integer("SELECT last_insert_rowid()", [])
-    try noteLetters(of: start.agent, in: id, within: reach, blocked: blocked)
-    try noteSenders(of: id)
-    try noteRoots(of: id)
+    let letters = try noteReasons(of: start.agent, in: id, within: reach, blocked: blocked)
+    // Written last: what counts is read against the marks of the earlier starts.
     try store.database.execute(
       """
-      UPDATE starts SET depth = (
-        SELECT coalesce(max(m.depth), 0) FROM start_letters n
-        CROSS JOIN messages m ON m.seq = n.message_seq WHERE n.start_id = ?1)
-      WHERE id = ?1
-      """, [.integer(id)])
-    let letters = try integer(
-      "SELECT count(*) FROM start_letters WHERE start_id = ?1 AND role = 'reason'", [.integer(id)])
-    return (id, Int(letters))
+      UPDATE starts SET shown_through = (
+        SELECT max(message_seq) FROM deliveries WHERE recipient = ?1 AND state = 'pending')
+      WHERE id = ?2
+      """, [.text(start.agent.rawValue), .integer(id)])
+    return (id, letters)
   }
 
-  private func noteLetters(
+  /// Writes what the reasons bring into the start: their senders, their greatest depth and their
+  /// roots, which the start is charged for. Returns how many reasons there are. Mail that only
+  /// waited brings nothing.
+  private func noteReasons(
     of agent: PrincipalID, in start: Int64, within reach: StartReach, blocked: Set<PrincipalID>
-  ) throws {
+  ) throws -> Int {
     let names = blocked.map(\.rawValue).sorted()
-    let places = names.indices.map { "?\($0 + 5)" }.joined(separator: ", ")
-    try store.database.execute(
+    let places = names.indices.map { "?\($0 + 4)" }.joined(separator: ", ")
+    let reasons = """
+      SELECT c.seq, c.sender, m.depth, m.origin_start FROM (\(Self.candidatesSQL)) c
+      CROSS JOIN messages m ON m.seq = c.seq WHERE c.sender NOT IN (\(places))
       """
-      INSERT INTO start_letters (start_id, message_seq, role)
-      SELECT ?4, seq, 'reason' FROM (\(Self.candidatesSQL)) WHERE sender NOT IN (\(places))
-      """, Self.bindings(agent, reach, start: start) + names.map { .text($0) })
+    let bindings = Self.bindings(agent, reach) + names.map { SQLiteValue.text($0) }
+    // The statements that write name the start after the parameters of the reasons.
+    let id = "?\(bindings.count + 1)"
+    let writing = bindings + [.integer(start)]
     try store.database.execute(
-      """
-      INSERT OR IGNORE INTO start_letters (start_id, message_seq, role)
-      SELECT ?2, message_seq, 'shown' FROM deliveries WHERE recipient = ?1 AND state = 'pending'
-      """, [.text(agent.rawValue), .integer(start)])
-  }
-
-  private func noteSenders(of start: Int64) throws {
+      "INSERT INTO start_senders (start_id, sender) SELECT DISTINCT \(id), sender FROM (\(reasons))",
+      writing)
+    let rows = try store.database.rows(
+      "SELECT count(*), coalesce(max(depth), 0) FROM (\(reasons))", bindings)
+    guard case .integer(let letters)? = rows.first?.first,
+      case .integer(let depth)? = rows.first?.last
+    else { throw StoreError.invalidStoredIdentity("start") }
     try store.database.execute(
-      """
-      INSERT INTO start_senders (start_id, sender)
-      SELECT DISTINCT ?1, m.sender FROM start_letters n
-      CROSS JOIN messages m ON m.seq = n.message_seq
-      WHERE n.start_id = ?1 AND n.role = 'reason'
-      """, [.integer(start)])
-  }
-
-  /// The roots of every noted letter; a start is charged for the roots of its reasons only.
-  private func noteRoots(of start: Int64) throws {
+      "UPDATE starts SET depth = ?1 WHERE id = ?2", [.integer(depth), .integer(start)])
+    // Last: a root charged here changes which letters count.
     try store.database.execute(
       """
       INSERT INTO start_roots (start_id, root, charged)
-      SELECT ?1, root, max(charged) FROM (
-        SELECT n.message_seq AS root, n.role = 'reason' AS charged FROM start_letters n
-        CROSS JOIN messages m ON m.seq = n.message_seq
-        WHERE n.start_id = ?1 AND m.origin_start IS NULL
-        UNION ALL
-        SELECT r.root, o.charged FROM (
-          SELECT m.origin_start AS origin, max(n.role = 'reason') AS charged FROM start_letters n
-          CROSS JOIN messages m ON m.seq = n.message_seq
-          WHERE n.start_id = ?1 AND m.origin_start IS NOT NULL
-          GROUP BY m.origin_start) o
-        CROSS JOIN start_roots r ON r.start_id = o.origin)
-      GROUP BY root
-      """, [.integer(start)])
+      SELECT \(id), root, 1 FROM (
+        SELECT seq AS root FROM (\(reasons)) WHERE origin_start IS NULL
+        UNION
+        SELECT r.root FROM (
+          SELECT DISTINCT origin_start FROM (\(reasons)) WHERE origin_start IS NOT NULL) o
+        CROSS JOIN start_roots r ON r.start_id = o.origin_start)
+      """, writing)
+    return Int(letters)
   }
 
   private func integer(_ sql: String, _ bindings: [SQLiteValue]) throws -> Int64 {
@@ -235,13 +222,8 @@ public final class SQLiteStartLedger: StartLedger {
     return value
   }
 
-  private static func bindings(_ agent: PrincipalID, _ reach: StartReach, start: Int64)
-    -> [SQLiteValue]
-  {
-    [
-      .text(agent.rawValue), .integer(Int64(reach.depth)), .integer(Int64(reach.root)),
-      .integer(start),
-    ]
+  private static func bindings(_ agent: PrincipalID, _ reach: StartReach) -> [SQLiteValue] {
+    [.text(agent.rawValue), .integer(Int64(reach.depth)), .integer(Int64(reach.root))]
   }
 
   private static func instant(_ milliseconds: Int64) -> Date {

@@ -67,7 +67,9 @@ public final class SQLiteMessageStore: MessageStore {
           "INSERT INTO deliveries (message_seq, recipient, state) VALUES (?1, ?2, 'pending')",
           [.integer(sequence), .text(recipient.rawValue)])
         if let start = open[recipient] {
-          try join(start, letter: sequence, from: origin, depth: depth)
+          try join(
+            start, of: recipient, letter: sequence, from: message.sender, writtenIn: origin,
+            depth: depth)
         }
       }
     }

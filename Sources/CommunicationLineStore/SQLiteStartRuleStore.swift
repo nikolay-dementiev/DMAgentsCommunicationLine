@@ -71,17 +71,14 @@ public final class SQLiteStartRuleStore: StartRuleStore {
     FROM start_rules r
     CROSS JOIN principals a ON a.id = r.agent AND a.enabled = 1
     CROSS JOIN deliveries d
-      ON d.recipient = r.agent AND d.state = 'pending' AND d.message_seq > r.after_seq
+      ON d.recipient = r.agent AND d.state = 'pending' AND d.message_seq > max(r.after_seq,
+        coalesce((SELECT max(shown_through) FROM starts WHERE agent = r.agent), 0))
     CROSS JOIN messages m
       ON m.seq = d.message_seq AND m.sender <> r.agent AND m.depth IS NOT NULL AND m.depth <= ?4
     CROSS JOIN principals s ON s.id = m.sender AND s.enabled = 1
     WHERE r.revoked_at_ms IS NULL AND ?5 > 0
       AND CASE WHEN m.origin_start IS NULL THEN m.seq NOT IN (SELECT root FROM spent)
         ELSE m.origin_start NOT IN (SELECT start_id FROM used_up) END
-      AND NOT EXISTS (
-        SELECT 1 FROM start_letters n CROSS JOIN starts t ON t.id = n.start_id
-        WHERE n.message_seq = d.message_seq AND n.role IN ('reason', 'shown')
-          AND t.agent = r.agent)
       AND ((r.source_kind = 'principal' AND r.source = s.id)
         OR (r.source_kind = 'family' AND r.source = s.family))
     GROUP BY r.agent
