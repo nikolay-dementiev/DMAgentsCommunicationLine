@@ -24,7 +24,7 @@ extension SystemHostCommands {
       report.commline.state == .running
       ? try held(by: layout, token: ownerToken(layout.ownerTokenURL.path)) : ExistingAccess()
     let plan = try SetupPlanner(home: layout.home, discovery: report, moved: moved(home))
-      .plan(answers, data: data, existing: existing, planPath: planFile)
+      .plan(answers, data: data, existing: existing, planPath: planFile, namedHome: home)
     let document = Self.terminalSafe(try Self.line(plan.jsonValue))
     guard try PlanFile.create(Data((document + "\n").utf8), at: planFile) else {
       throw PlanRefused(failures: [

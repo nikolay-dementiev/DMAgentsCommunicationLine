@@ -299,7 +299,7 @@ public struct SetupApply {
         if status == Self.kitUnknownCommand {
           let older =
             "the installed mail programs are older and cannot apply a plan; run "
-            + "commline install --mail-only, then run this again"
+            + "commline install --mail-only\(clean(ShellLine.home(otherHome ? home : nil))), then run this again"
           if journal.state.done.isEmpty {
             throw ApplyRefused(code: "not_installed", reason: older)
           }
