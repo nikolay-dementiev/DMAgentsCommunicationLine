@@ -82,10 +82,13 @@ public struct PastStart: Equatable, Sendable {
 public struct StartBlock: Equatable, Sendable {
   public let reason: StartRefusal
   public let retryAt: Date?
+  /// The open start in the way, while the starter has said nothing about it.
+  public let openStart: Int64?
 
-  public init(reason: StartRefusal, retryAt: Date? = nil) {
+  public init(reason: StartRefusal, retryAt: Date? = nil, openStart: Int64? = nil) {
     self.reason = reason
     self.retryAt = retryAt
+    self.openStart = openStart
   }
 }
 

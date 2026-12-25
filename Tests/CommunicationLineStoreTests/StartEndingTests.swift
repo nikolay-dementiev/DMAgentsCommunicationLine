@@ -73,16 +73,25 @@ struct StartEndingTests {
     #expect(try row() == "session_ended posted:0 active:0 used:-")
   }
 
-  @Test func test_reportsOfAnotherSession_neverEndIt() throws {
-    try report(.busy, session: "other")
-    try report(.idle, session: "other")
+  @Test func test_anotherSessionOfAnotherProcess_neverEndsIt() throws {
+    fixture.processes.run(101, startedAt: 5000)
+
+    try report(.busy, session: "other", pid: 101)
+    try report(.idle, session: "other", pid: 101)
     try report(.idle, session: "other", state: .ended)
 
-    #expect(try row() == "open posted:0 active:0 used:-", "another session says nothing about it")
+    #expect(try row() == "open posted:0 active:0 used:-", "two sessions of one agent may live")
+  }
+
+  @Test func test_anotherSessionOfTheSameProcess_replacesTheOneThatWasStarted() throws {
+    try report(.idle, session: "next")
+
+    #expect(try row() == "session_ended posted:0 active:0 used:-", "a process holds one session")
   }
 
   @Test func test_aLateEndOfAReplacedSession_stillEndsItsStart() throws {
-    try report(.idle, session: "next")
+    fixture.processes.run(101, startedAt: 5000)
+    try report(.idle, session: "next", pid: 101)
 
     try report(.idle, state: .ended)
 
@@ -116,12 +125,59 @@ struct StartEndingTests {
     #expect(reason(try world.reserve(fixture.alpha)) == .agentLimit, "one cold start in 5 hours")
   }
 
-  @Test func test_aReportForAnEndedOrUnknownStart_isRefused() throws {
+  @Test func test_theFirstPosted_isTakenWhateverEndedTheStart() throws {
     try report(.idle, state: .ended)
 
+    try say(.posted)
+    try say(.posted)
+
+    #expect(try row() == "session_ended posted:1 active:0 used:-", "noted, the outcome stays")
+    #expect(throws: StartReportError.alreadyPosted(start)) { try say(.notPosted) }
+  }
+
+  @Test func test_theFirstNotPosted_replacesTheOutcomeOfAnEndedStart() throws {
+    try report(.idle, state: .ended)
+    fixture.clock.instant += 60
+
+    try say(.notPosted)
+
+    #expect(try row() == "not_posted posted:0 active:0 used:0", "it cost nothing")
+    #expect(
+      try world.text("SELECT CAST(ended_at_ms < reserved_at_ms + 1000 AS TEXT) FROM starts") == "1",
+      "it ended when the session did")
     #expect(throws: StartReportError.ended(start)) { try say(.posted) }
-    #expect(throws: StartReportError.ended(start)) { try say(.notPosted) }
+  }
+
+  @Test func test_anUnknownStart_isRefused() throws {
     #expect(throws: StartReportError.unknownStart(99)) { try say(.posted, about: 99) }
+  }
+
+  @Test func test_theLettersOfANotPostedStart_countAgain() throws {
+    try world.set("limits.starts.cold.principal", 5)
+    try world.set("limits.starts.root", 1)
+
+    try say(.notPosted)
+
+    let waiting = try SQLiteStartRuleStore(store: fixture.identity.store).waiting(
+      after: nil, limit: 10, within: StartReach(depth: 3, root: 1))
+    #expect(waiting.map(\.count) == [1], "nobody was woken for it")
+    #expect(
+      try admitted(try world.reserve(fixture.alpha)).letters == 1, "and its root is not charged")
+  }
+
+  @Test func test_anOpenStartWithoutAWord_isNamedInTheRefusal() throws {
+    try fixture.mail(from: fixture.alphaPeerToken, to: fixture.alpha)
+
+    #expect(
+      try world.reserve(fixture.alpha)
+        == .refused(StartBlock(reason: .startOpen, openStart: start)),
+      "a starter that lost the answer learns the id")
+
+    try say(.posted)
+
+    #expect(
+      try world.reserve(fixture.alpha) == .refused(StartBlock(reason: .startOpen)),
+      "a posted one is not for it to take back")
   }
 
   @Test func test_onlyTheStarterReports() throws {
