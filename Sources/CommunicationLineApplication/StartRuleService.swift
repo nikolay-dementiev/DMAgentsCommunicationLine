@@ -79,13 +79,13 @@ public protocol StartRuleStore {
 /// The owner's rules of who may be started by whose letters. Owner only.
 public struct StartRuleService {
   private let rules: any StartRuleStore
-  private let principals: any IdentityStore
+  private let principals: any PrincipalDirectory
   private let authenticator: any Authenticating
   private let settings: SettingsService
   private let clock: any WallClock
 
   public init(
-    rules: any StartRuleStore, principals: any IdentityStore,
+    rules: any StartRuleStore, principals: any PrincipalDirectory,
     authenticator: any Authenticating, settings: SettingsService, clock: any WallClock
   ) {
     self.settings = settings
