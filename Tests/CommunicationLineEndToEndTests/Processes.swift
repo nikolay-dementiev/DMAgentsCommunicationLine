@@ -24,13 +24,17 @@ func builtExecutable(_ name: String) throws -> URL {
 /// test targets run in one process.
 func offPool<Value: Sendable>(_ work: @escaping @Sendable () -> Value) async -> Value {
   let once = SingleRun(work)
-  return await withCheckedContinuation { continuation in
-    Thread.detachNewThread {
-      // What `work` holds is let go before the caller goes on. It may be the last reference to a
-      // home with a running service, and the process may end right after.
-      guard let value = once.run() else { return }
-      continuation.resume(returning: value)
-    }
+  // What `work` holds is let go before the caller goes on. It may be the last reference to a
+  // home with a running service, and the process may end right after.
+  return await withTaskExecutorPreference(OwnThread()) { once.run() }
+}
+
+/// Runs each job on a thread made for it. As the preference of a task it keeps that task, so that
+/// what the work records belongs to the test that started it.
+private final class OwnThread: TaskExecutor {
+  func enqueue(_ job: consuming ExecutorJob) {
+    let job = UnownedJob(job)
+    Thread.detachNewThread { job.runSynchronously(on: self.asUnownedTaskExecutor()) }
   }
 }
 
@@ -40,10 +44,10 @@ private final class SingleRun<Value>: @unchecked Sendable {
   init(_ work: @escaping @Sendable () -> Value) { self.work = work }
 
   /// Runs the work and drops it. Called once, by one thread.
-  func run() -> Value? {
-    let value = work?()
-    work = nil
-    return value
+  func run() -> Value {
+    defer { work = nil }
+    // Set by the initializer and dropped only here.
+    return work!()
   }
 }
 

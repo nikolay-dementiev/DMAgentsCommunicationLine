@@ -5,9 +5,7 @@ import Foundation
 /// including the deadlines other tests measure. The shared dispatch pool is no place either: one
 /// test of this target fills it on purpose.
 func offPool<Value: Sendable>(_ work: @escaping @Sendable () -> Value) async -> Value {
-  await withCheckedContinuation { continuation in
-    Thread.detachNewThread { continuation.resume(returning: work()) }
-  }
+  await withTaskExecutorPreference(OwnThread()) { work() }
 }
 
 func offPool<Value: Sendable>(_ work: @escaping @Sendable () throws -> Value) async throws
@@ -23,4 +21,13 @@ let hangGuard: Double = 600
 /// Whether `semaphore` is signalled within `seconds`, waiting on a dispatch thread.
 func signalled(_ semaphore: DispatchSemaphore, within seconds: Double = hangGuard) async -> Bool {
   await offPool { semaphore.wait(timeout: .now() + seconds) == .success }
+}
+
+/// Runs each job on a thread made for it. As the preference of a task it keeps that task, so that
+/// what the work records belongs to the test that started it.
+private final class OwnThread: TaskExecutor {
+  func enqueue(_ job: consuming ExecutorJob) {
+    let job = UnownedJob(job)
+    Thread.detachNewThread { job.runSynchronously(on: self.asUnownedTaskExecutor()) }
+  }
 }
