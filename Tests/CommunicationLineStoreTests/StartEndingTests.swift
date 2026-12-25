@@ -165,6 +165,15 @@ struct StartEndingTests {
       try admitted(try world.reserve(fixture.alpha)).letters == 1, "and its root is not charged")
   }
 
+  @Test func test_anOpenStartRefusesFirst_whateverElseIsTrue() throws {
+    let named = StartAnswer.refused(StartBlock(reason: .startOpen, openStart: start))
+
+    #expect(try world.reserve(fixture.alpha) == named, "also with nothing new waiting")
+    #expect(
+      try world.reserve(fixture.alpha, session: "other") == named,
+      "also for a session the agent did not report")
+  }
+
   @Test func test_anOpenStartWithoutAWord_isNamedInTheRefusal() throws {
     try fixture.mail(from: fixture.alphaPeerToken, to: fixture.alpha)
 
