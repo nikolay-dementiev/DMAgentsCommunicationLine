@@ -287,6 +287,38 @@ struct AutostartControlCommandTests {
     #expect(json.standardOutput.contains(#""stopped":true"#), "\(json.standardOutput)")
   }
 
+  @Test(arguments: ["stop", "resume", "status", "log"])
+  func test_noCall_waitsForEver(command: String) throws {
+    defer { cleanUp() }
+    ownerToken()
+    let cli = harness { request in
+      switch request.operation {
+      case "whoami": return Self.ownerAnswer
+      case "principal.list": return Self.principals
+      default: return Self.page([Self.row(5, agent: "p-1")])
+      }
+    }
+    let before = Date()
+
+    #expect(cli.run(store + ["autostart", command]) == 0, "\(cli.standardError)")
+
+    #expect(!cli.connection.requests.isEmpty, "something was asked")
+    #expect(cli.connection.deadlines.count == cli.connection.requests.count, "each with an end")
+    #expect(
+      cli.connection.deadlines.allSatisfy { $0 <= before.addingTimeInterval(60) },
+      "soon enough for a person: \(cli.connection.deadlines)")
+  }
+
+  @Test func test_status_asJSON_saysOnStandardErrorWhyTheCountIsNotKnown() {
+    defer { cleanUp() }
+    ownerToken()
+    let cli = harness { _ in .failure(code: .ownerRequired, message: "no") }
+
+    #expect(cli.run(store + ["autostart", "status", "--json"]) == 0, "the stop is known")
+
+    #expect(cli.standardError.contains("open starts: not known, "), "\(cli.standardError)")
+  }
+
   @Test func test_status_asJSON_isOneDocument() {
     defer { cleanUp() }
     let cli = harness()

@@ -14,7 +14,15 @@ final class FakeConnection: ServiceConnection, @unchecked Sendable {
     self.answer = answer
   }
 
+  private var recordedDeadlines: [Date] = []
+
   var requests: [WireRequest] { lock.withLock { recorded } }
+  var deadlines: [Date] { lock.withLock { recordedDeadlines } }
+
+  func exchange(_ request: WireRequest, deadline: Date) throws -> WireResponse {
+    lock.withLock { recordedDeadlines.append(deadline) }
+    return try exchange(request)
+  }
 
   func exchange(_ request: WireRequest) throws -> WireResponse {
     lock.withLock { recorded.append(request) }
