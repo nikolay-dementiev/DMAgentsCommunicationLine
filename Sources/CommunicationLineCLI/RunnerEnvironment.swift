@@ -18,6 +18,8 @@ public struct RunnerEnvironment: Sendable {
   public let stopSignals: any StopSignals
   /// How long a stopped follower tries to give its place back before it ends anyway.
   public let stopLimit: TimeInterval
+  /// The zone a person reads times in.
+  public let timeZone: TimeZone
 
   public init(
     pause: @escaping @Sendable (TimeInterval) -> Void,
@@ -31,7 +33,8 @@ public struct RunnerEnvironment: Sendable {
     },
     outputClosed: @escaping @Sendable () -> Bool = { RunnerEnvironment.standardOutputClosed() },
     runIdentifier: @escaping @Sendable () -> String = { UUID().uuidString.lowercased() },
-    stopSignals: any StopSignals = NoStopSignals(), stopLimit: TimeInterval = 2
+    stopSignals: any StopSignals = NoStopSignals(), stopLimit: TimeInterval = 2,
+    timeZone: TimeZone = .current
   ) {
     self.pause = pause
     self.directoryExists = directoryExists
@@ -42,6 +45,7 @@ public struct RunnerEnvironment: Sendable {
     self.runIdentifier = runIdentifier
     self.stopSignals = stopSignals
     self.stopLimit = stopLimit
+    self.timeZone = timeZone
   }
 
   /// A pipe whose reader has gone reports a hang-up or an error on its write end; a terminal or a

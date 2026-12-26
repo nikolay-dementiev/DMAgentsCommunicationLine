@@ -53,9 +53,13 @@ extension CommandRunner {
     do {
       let open = try listedStarts(store, invocation, arguments: ["open": .bool(true)])
       standardOutput("open starts: \(open.count)")
+      if open.isEmpty { return }
+      let names = agentNames(store, invocation)
       for start in open {
         standardOutput(
-          Renderer.escaped("  start \(start.id) of \(start.agent), reserved \(start.reservedAt)"))
+          Renderer.escaped(
+            "  start \(start.id) of \(named(start.agent, names)), "
+              + "reserved \(localTime(start.reservedAt))"))
       }
     } catch {
       standardOutput("open starts: not known, \(reason(of: error))")
@@ -92,7 +96,7 @@ extension CommandRunner {
       return
     }
     standardOutput(
-      stopped ? "stopped: since \(since.map(String.init) ?? "a time not known")" : "stopped: no")
+      stopped ? "stopped: since \(since.map(localTime) ?? "a time not known")" : "stopped: no")
     standardOutput("open starts: " + (open.map(String.init) ?? "not known, \(unknown)"))
   }
 
@@ -126,10 +130,11 @@ extension CommandRunner {
       try printDocument(["agents": .array(rows)])
       return
     }
+    let names = agents.isEmpty ? [:] : agentNames(store, invocation)
     for (agent, total) in agents {
       // The tabs separate the fields, so only what the service named is escaped.
       standardOutput(
-        "\(Renderer.escaped(agent))\tstarts \(total.warm + total.cold)"
+        "\(Renderer.escaped(named(agent, names)))\tstarts \(total.warm + total.cold)"
           + " (warm \(total.warm), cold \(total.cold))\tletters \(total.letters)"
           + "\tleft \(total.left)\testimated \(total.cents) cents reserved")
     }
@@ -161,6 +166,40 @@ extension CommandRunner {
       after = next
       asked["after"] = .integer(next)
     }
+  }
+
+  /// `family/name` of every agent by id, or nothing: the ids still say who is meant, so the command
+  /// goes on and says why the names are missing.
+  private func agentNames(_ store: AutostartStore, _ invocation: Invocation) -> [String: String] {
+    do {
+      let request = WireRequest(
+        token: try ownerToken(store, invocation), operation: "principal.list")
+      guard case .object(let fields) = try exchange(request, socket: store.socket),
+        case .array(let rows)? = fields["principals"]
+      else { throw CommandFailure(.invalidResponse, "the list of agents cannot be read") }
+      let named = rows.compactMap { row -> (String, String)? in
+        guard case .object(let agent) = row, case .string(let id)? = agent["id"],
+          case .string(let family)? = agent["family"], case .string(let name)? = agent["name"]
+        else { return nil }
+        return (id, "\(family)/\(name)")
+      }
+      return Dictionary(named, uniquingKeysWith: { first, _ in first })
+    } catch {
+      standardError("the names of the agents are not known, \(reason(of: error))")
+      return [:]
+    }
+  }
+
+  private func named(_ agent: String, _ names: [String: String]) -> String {
+    names[agent].map { "\($0) (\(agent))" } ?? agent
+  }
+
+  private func localTime(_ milliseconds: Int64) -> String {
+    let formatter = DateFormatter()
+    formatter.locale = Locale(identifier: "en_US_POSIX")
+    formatter.timeZone = environment.timeZone
+    formatter.dateFormat = "yyyy-MM-dd HH:mm"
+    return formatter.string(from: Date(timeIntervalSince1970: Double(milliseconds) / 1000))
   }
 
   private static var unreadableList: CommandFailure {
