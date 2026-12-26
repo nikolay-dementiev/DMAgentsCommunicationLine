@@ -15,6 +15,7 @@ struct AutostartControlCommandTests {
       fileURLWithPath: "/tmp/cla-" + UUID().uuidString.prefix(8).lowercased(), isDirectory: true)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
     store = ["--store", folder.path]
+    FileManager.default.createFile(atPath: folder.path + "/commline.sqlite", contents: Data())
   }
 
   private var stopFile: String { folder.path + "/autostart.stop" }
@@ -117,6 +118,22 @@ struct AutostartControlCommandTests {
     #expect(cli.standardError.contains("none"), "names the folder: \(cli.standardError)")
   }
 
+  @Test(arguments: ["stop", "resume", "status", "log"])
+  func test_aFolderWithoutAStore_isRefused_andNothingIsWritten(command: String) throws {
+    defer { cleanUp() }
+    ownerToken()
+    try FileManager.default.removeItem(atPath: folder.path + "/commline.sqlite")
+    let cli = harness()
+
+    let status = cli.run(store + ["autostart", command])
+
+    #expect(status != 0, "nothing was done, so it is not success")
+    #expect(cli.standardError.contains("no store at \(folder.path)"), "\(cli.standardError)")
+    #expect(!isStopped, "no file is written")
+    #expect(cli.connection.requests.isEmpty, "nothing is asked")
+    #expect(cli.standardOutput.isEmpty, "nothing is claimed: \(cli.standardOutput)")
+  }
+
   // MARK: - resume
 
   @Test func test_resume_removesTheStop_onceTheServiceKnowsTheOwner() {
@@ -180,6 +197,28 @@ struct AutostartControlCommandTests {
     #expect(stopped.run(store + ["autostart", "status"]) == 0, "it succeeds without a service")
     #expect(stopped.standardOutput.contains("stopped: since 1700000000000"), "since when")
     #expect(stopped.standardOutput.contains("open starts: not known"), "says it could not look")
+  }
+
+  @Test(arguments: ["a refusal", "an answer that is no list"])
+  func test_status_saysTheStop_whateverTheServiceAnswers(answered: String) {
+    defer { cleanUp() }
+    ownerToken()
+    _ = harness().run(store + ["autostart", "stop"])
+    let answer: @Sendable (WireRequest) throws -> WireResponse = { _ in
+      answered == "a refusal"
+        ? .failure(code: .ownerRequired, message: "no") : .success(.object([:]))
+    }
+    let text = harness(answer: answer)
+    let json = harness(answer: answer)
+
+    let first = text.run(store + ["autostart", "status"])
+    let second = json.run(store + ["autostart", "status", "--json"])
+
+    #expect(first == 0 && second == 0, "the stop is known: \(text.standardError)")
+    #expect(text.standardOutput.contains("stopped: since"), "\(text.standardOutput)")
+    #expect(text.standardOutput.contains("open starts: not known, "), "\(text.standardOutput)")
+    #expect(json.standardOutput.contains(#""open_starts":null"#), "\(json.standardOutput)")
+    #expect(json.standardOutput.contains(#""stopped":true"#), "\(json.standardOutput)")
   }
 
   @Test func test_status_asJSON_isOneDocument() {
