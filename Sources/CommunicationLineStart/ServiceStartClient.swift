@@ -7,12 +7,13 @@ public struct ServiceStartClient: StartService {
   private let connection: any ServiceConnection
   private let token: String
 
-  /// How long one call may take before the service counts as away.
-  private static let patience: TimeInterval = 30
+  private let patience: TimeInterval
 
-  public init(connection: any ServiceConnection, token: String) {
+  /// `patience` is how long one call may take before the service counts as away.
+  public init(connection: any ServiceConnection, token: String, patience: TimeInterval = 30) {
     self.connection = connection
     self.token = token
+    self.patience = patience
   }
 
   public func pending() throws -> [PendingAgent] {
@@ -74,7 +75,7 @@ public struct ServiceStartClient: StartService {
     do {
       response = try connection.exchange(
         WireRequest(token: token, operation: operation, arguments: arguments),
-        deadline: Date().addingTimeInterval(Self.patience))
+        deadline: Date().addingTimeInterval(patience))
     } catch ServiceConnectionError.invalidResponse {
       throw StartServiceError.unreadable
     } catch {
