@@ -13,7 +13,7 @@ protect against a process that can read another agent's token or edit the databa
   starter credential. The owner has its own kind; an agent token is never accepted for an owner operation, and the owner's token is never a
   principal.
 - The observer credential is for a program that is not an agent, such as a dashboard. It reads the `health`
-  document and the `principal.list` result and nothing else: every other operation is refused with a
+  document, the `principal.list` result and the list of starts (`start.list`) and nothing else: every other operation is refused with a
   permission error, and no request of an observer changes anything. It is not a principal, so it has no
   inbox and nothing can be sent to it. The owner issues it with `commline observer issue --token-out <path>`
   (a new one replaces the old) and takes it back with `commline observer revoke`. Its requests are recorded in

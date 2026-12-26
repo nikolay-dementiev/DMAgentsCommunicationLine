@@ -127,7 +127,7 @@ the same way.
 | `start.waiting` | starter | `after` optional, the `next` of the page before; `limit` optional, at most `messaging.page_size` | `agents`: `principal`, `kinds`, `count` and `oldest_at_ms` of each enabled agent with pending letters that a live start rule counts and that can still count (see [Starts](#starts)), in the order of their oldest such letter, and `next` (`null` on the last page). Never more than one frame: a page is cut and `next` leads on |
 | `start.reserve` | starter | `agent`, `kind` (`wake`), `session_id` | When admitted: `start`, `letters` (how many counted), `warmth` (`warm` or `cold`) and `reserved_cents`. When not: `reason` and `retry_at_ms` (`null` when time alone does not help), and with `start_open` the `start` in the way while the starter has said nothing about it. Both are answers, not errors. See [Starts](#starts) |
 | `start.report` | starter | `start`, `result` (`posted` or `not_posted`) | `start` and `result` as given. The first report about a start is taken whether it is open or ended. The same report twice changes nothing; `unknown_start`; `start_ended` for `posted` after `not_posted`; `bad_request` for `not_posted` after `posted` |
-| `start.list` | owner, observer, starter | `agent` optional; `open` or `latest` optional, not both; `limit` optional, at most `messaging.page_size`; `after` optional, the `next` of the page before | `starts`, newest first: `start`, `agent`, `kind`, `warmth`, `reserved_cents`, `used_cents`, `letters` (how many counted at the reservation), `reserved_at_ms`, `posted_at_ms`, `activity_at_ms`, `ended_at_ms`, `outcome` (`null` while open or not known) and `left`, and `next` (`null` on the last page). `left` is how many letters at or under the mark of the start still wait, for the start with the greatest mark of its agent only, else `null`; `left_oldest_at_ms` is when the oldest of those letters was sent, `null` when there is none. `open` keeps the open starts. `latest` keeps of each agent its newest start and, when that is another one, the one with the greatest mark. Ids, counts and times; nothing about a sender, a subject or a text. Never more than one frame |
+| `start.list` | owner, observer, starter | `agent` optional; `open` or `latest` optional, not both; `limit` optional, at most `messaging.page_size`; `after` optional, the `next` of the page before | `starts`, newest first: `start`, `agent`, `kind`, `warmth`, `reserved_cents`, `used_cents`, `letters` (how many counted at the reservation), `reserved_at_ms`, `posted_at_ms`, `activity_at_ms`, `ended_at_ms`, `outcome` (`null` while open or not known) and `left`, and `next` (`null` on the last page). `left` is how many letters at or under the mark of the start still wait and are covered by a live start rule, for the start with the greatest mark of its agent only, else `null`; `left_oldest_at_ms` is when the oldest of those letters was sent, `null` when there is none. `open` keeps the open starts. `latest` keeps of each agent its newest start and, when that is another one, the one with the greatest mark. Ids, counts and times; nothing about a sender, a subject or a text. Never more than one frame |
 | `start_rule.add` | owner | `agent`, `kind` (`wake`), and one of `source_principal`, `source_family` | `id` of the live rule of this agent, source and kind; a new one only when there is none. A disabled agent or principal source is refused (`principal_disabled`) |
 | `start_rule.remove` | owner | `id` | empty. Revoking a revoked rule changes nothing |
 | `start_rule.list` | owner | `agent` optional | `rules`: `id`, `agent`, `source_kind` (`principal` or `family`), `source`, `kind`, `created_at_ms`, `revoked_at_ms` (`null` while live) |
@@ -264,8 +264,10 @@ oldest letter that counts has waited 60 seconds, the longest waiting agent first
 start it looks at the stop file, asks the starter once more, calls `start.reserve`, writes the id of the start to
 its journal and flushes it to the disk, looks at the stop file again, posts, calls `start.report` and clears the
 journal. After an interruption a start named in the journal is reported `posted`, because the line may be there,
-and an open start without a word that the journal does not name is reported `not_posted`. A report that does not
-arrive is repeated before anything else is started.
+and an open start without a word that the journal does not name is reported `not_posted`. A journal that cannot be
+read may name any of them, so then they are reported `posted`. A report that does not arrive, or fails for the
+moment, is repeated before anything else is started; only `unknown_start`, `start_ended` and `bad_request` end it.
+A call that the service does not answer within 30 seconds counts as not arrived.
 
 It says one state for each agent:
 
@@ -281,9 +283,10 @@ speaks of it.
 
 Its files are in the folder `start` of the store folder (mode 0700, files 0600): `lock` (one runner for a store),
 `journal`, `state.json` and `start.log`, which holds fixed words, agent ids and start ids only and is emptied when
-it passes 1 MiB. A file is replaced in one step and never written through a link; one that cannot be read counts as
-empty and the log says so. `state.json` carries the time it was written, and a reader takes one older than 60
-seconds as `unknown`.
+it passes 1 MiB. `journal` and `state.json` are replaced in one step, no file is written through a link, and a log that has a second
+name is left alone. `state.json` carries the time it was written, and a reader takes one more than 60 seconds old,
+or that far ahead of its clock, as `unknown`. A look that does not reach the service writes a state that knows no
+agent.
 
 ## Retention and cleanup
 
