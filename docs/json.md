@@ -5,7 +5,7 @@ JSON looks like, what a failure under `--json` looks like, and which outcomes ar
 single commands have their own pages: [agent documents](agent-documents.md) for `send`, `inbox`, `read` and
 `wait`, the [whoami document](agent-documents.md#whoami) for `whoami`, [health](health.md) for `health`, the [settings list](settings.md#the-settings-list-document) and [settings audit](settings.md#the-settings-audit-document) documents for `setting list` and `setting audit`, [the command page](cli.md#family-migrate) for the report of
 `family migrate`, the [discover document](setup.md#the-discover-document-version-1) for `setup discover`, the [plan document](setup.md#the-plan-document-version-1) for `setup plan`, the [apply document](setup.md#the-apply-document-version-1) for `setup apply`, the [link document](setup.md#the-link-document-version-1) for `setup link`, the [undo document](setup.md#the-undo-document-version-1) for `setup undo`, the [doctor document](setup.md#the-doctor-document-version-1) for `setup doctor`, the [agent check document](agents.md#the-agent-check-document) for `agent check`, and the [host commands](#host-commands) below for `install`, `uninstall`, `owner recover` and
-`agent add`. The catalog of commands, their options and the exit statuses is the [help document](help-document.md).
+`agent add`. `autostart status` and `autostart log` print the [autostart status](#autostart-status) and [autostart log](#autostart-log) documents. The catalog of commands, their options and the exit statuses is the [help document](help-document.md).
 
 ## Stability rule
 
@@ -190,6 +190,26 @@ Under `--mail-only` there is no service, so `programs`, `store`, `socket`, `owne
 | `token_file` | string | Path of the token file (mode 0600) |
 | `instruction_file` | string | Path of the instruction file (mode 0600) |
 | `command_file` | string or null | Path of the mail command file; `null` for an agent without a client |
+
+## Autostart
+
+A failure is the error document. The instants are milliseconds since 1970-01-01 UTC.
+
+### `autostart status`
+
+| Field | Type | Meaning |
+|---|---|---|
+| `version` | integer | `1` |
+| `stopped` | boolean | `true` while the stop file is there, or cannot be checked |
+| `stopped_since_ms` | integer or null | When the stop was set; `null` when not stopped, or when not known |
+| `open_starts` | integer or null | How many starts have not ended; `null` when no token was read or the service did not answer |
+
+### `autostart log`
+
+| Field | Type | Meaning |
+|---|---|---|
+| `version` | integer | `1` |
+| `agents` | array | One object per agent that has a start still kept, by id: `agent`, `starts`, `warm`, `cold`, `letters` (that counted at the reservations), `letters_left` (seen by a start and still waiting), `estimated_cents` (what was reserved for the starts that were not `not_posted`; a weight for admission, not a bill) |
 
 ## Exceptions
 

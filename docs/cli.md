@@ -19,7 +19,9 @@ A token file must be a regular file (not a link) owned by the caller, and must n
 writable by group or others (mode 0600). Otherwise the command stops before it connects, with status 10.
 
 `owner init` is the only command that asks the service without a token. The host commands `install`, `uninstall` and
-`owner recover` read none either; `agent add` and `family migrate` read the owner token.
+`owner recover` read none either; `agent add` and `family migrate` read the owner token. `autostart stop` needs none.
+`autostart stop`, `resume`, `status` and `log` read a token from `--token-file` or else from the owner token file of the
+store, never from standard input.
 
 ### Commands that issue a token
 
@@ -61,9 +63,9 @@ when the service fails or answers without a token. Standard output carries only 
 | `agent add` | owner | `--store`, `--token-file <path>` (the owner token; without it, standard input), `--family`, `--name`, optionally `--role <label>`, `--client claude-code`, `--home` (not empty), `--json`. Prints the principal id and the files written, or with `--json` the [document](json.md#host-commands) |
 | `agent check` | any token | `--store`, `--token-file <path>` (the agent's own token; without it, standard input), `--client claude-code`, `--home` (not empty), `--json`. Compares the instruction file and the mail command of that agent with what the current templates produce, and prints `same`, `differs` (with the line), `missing` or `unreadable` for each. Read-only. Exits 12 when a file is not `same`, with the report on standard output. See [agents](agents.md#checking-the-files-agent-check) |
 | `family migrate` | owner | `--store`, `--token-file <path>` (the owner token; without it, standard input), `--plan <file>`, `--dry-run` or `--json`, `--home` (not empty). Creates the agents of a plan and proves their mail, see [Family migrate](#family-migrate) |
-| `observer issue` | owner | `--token-out <path>`. Issues the read-only observer token, which can call `health` and `principal list` only; replaces the one issued before |
+| `observer issue` | owner | `--token-out <path>`. Issues the read-only observer token, which can call `health`, `principal list` and `start.list` only; replaces the one issued before |
 | `observer revoke` | owner | Revokes the observer token. Succeeds when none exists |
-| `starter issue` | owner | `--token-out <path>`. Issues the token of the program that starts agents (no program of commline does yet); it can call `whoami`, `start.waiting`, `start.reserve` and `start.report` only and replaces the one issued before |
+| `starter issue` | owner | `--token-out <path>`. Issues the token of the program that starts agents (no program of commline does yet); it can call `whoami`, `start.list`, `start.waiting`, `start.reserve` and `start.report` only and replaces the one issued before |
 | `starter revoke` | owner | Revokes the starter token. Succeeds when none exists |
 | `autostart allow` | owner | `--agent <principal id>` and one of `--from-principal <principal id>`, `--from-family <name>`. Says that letters of that source may be a reason to start the agent, and prints the id of the rule. Nothing starts an agent yet. Allowing what is already allowed prints the id of the rule that is there. A rule that names a disabled principal is refused |
 | `autostart disallow <rule-id>` | owner | Revokes a rule |
@@ -80,9 +82,13 @@ These act on the machine, not on the service, and need no `--store`, `--socket` 
 | Command | Options | What it does |
 |---|---|---|
 | `install` | `--home <folder>` (not empty), `--mail-only`, `--json` | Installs the service and the mail programs for the caller; with `--mail-only` the mail programs only. See [install](install.md) |
-| `uninstall` | `--home <folder>` (not empty), `--delete-data`, `--json` | Removes what the install wrote; keeps the store unless `--delete-data` and no mail is pending |
+| `uninstall` | `--home <folder>` (not empty), `--delete-data`, `--json` | Removes what the install wrote and the `start` folder of the store; keeps the rest of the store unless `--delete-data` and no mail is pending |
 | `mail-wake enable` | `--home <folder>` (not empty) | Starts the login item of `mail-wake` for the caller, now and at every login. `install` places the program and never starts it. See [wake](agent-mail/wake.md) |
 | `mail-wake disable` | `--home <folder>` (not empty) | Stops `mail-wake` and removes its login item; `uninstall` does this first and refuses to go on when it fails |
+| `autostart stop` | `--store <folder>` (default the installed one), `--token-file <path>` (default the owner token file of the store), `--home <folder>` (not empty) | Stops every start of an agent at once. Needs neither the service nor a token, works twice and stays after a reboot. It does not end a turn that has begun: that goes on in its session, and a line sent at that very moment may still begin one turn. Lists the open starts when a token can be read and the service answers, else says so and still succeeds |
+| `autostart resume` | `--store <folder>` (default the installed one), `--token-file <path>` (default the owner token file of the store), `--home <folder>` (not empty) | Lets agents be started again. The service checks that the token is the owner's before the stop is removed |
+| `autostart status` | `--store <folder>` (default the installed one), `--token-file <path>` (default the owner token file of the store), `--home <folder>` (not empty), `--json` | Whether starts are stopped, since when, and how many are open. Says whether they are stopped whatever the service answers. With `--token-file` the observer token will do |
+| `autostart log` | `--store <folder>` (default the installed one), `--token-file <path>` (default the owner token file of the store), `--home <folder>` (not empty), `--json` | Per agent what was started: starts, warm and cold, letters that counted, letters still waiting and the cents reserved, an estimate and not a bill. Covers the starts clean-up still keeps, about 8 days |
 | `setup discover` | `--home <folder>` (not empty), `--projects <folder>` (absolute, repeatable), `--mailbox <file>` (absolute, repeatable), `--json` | Says what is already set up, and writes nothing. See [setup](setup.md) |
 | `setup link` | `--plan <file>` (absolute, required), `--print`, `--home <folder>` (not empty), `--json` | Adds a short mail section to the instruction files an applied plan names, after one question in your terminal. See [setup](setup.md#setup-link) |
 | `setup undo` | `--plan <file>` or `--journal <file>` (with neither, the one record there is), `--dry-run`, `--token-file <path>`, `--home <folder>` (not empty), `--json` | Takes back what apply and link made of one plan, after one question in your terminal. See [setup](setup.md#setup-undo) |
@@ -90,6 +96,10 @@ These act on the machine, not on the service, and need no `--store`, `--socket` 
 | `setup apply` | `--plan <file>` (absolute, required), `--token-file <path>` (the owner token, read only when the service runs; default the one of the install), `--home <folder>` (not empty), `--json` | Runs the plan after one question in your terminal. See [setup](setup.md#setup-apply) |
 | `setup plan` | `--answers <file>` and `--out <file>` (absolute, required), `--token-file <path>` (the owner token, read only when the service runs; default the one of the install), `--home <folder>` (not empty), `--json` | Writes the plan of what would be set up to a new private file and changes nothing else. Exit 13 for refused answers, 14 for failed checks. See [setup](setup.md#setup-plan) |
 | `owner recover` | `--home <folder>` (not empty), `--json` | Gives the owner a new token when the token file is lost or was never written. See [install](install.md) |
+
+The four commands fail on a folder that holds no store, and write nothing there. Their text output gives times as the
+local date and time and agents as `family/name` with the id behind it, or the id alone when the names cannot be read;
+`--json` gives ids and milliseconds. A service that does not answer within 10 seconds counts as not answering.
 
 A `--home` that is empty, holds only whitespace, or is not an absolute path (it must start with `/`; `~` is not
 expanded) is a usage error (exit status 2) for each command that takes it.
@@ -135,7 +145,7 @@ it, its positional arguments and its options; a group of options of which exactl
 Words that start several commands (`commline principal --help`) list those commands.
 
 - The tree groups the commands by who runs them: any principal, the owner, or the machine. `install`, `uninstall`,
-  `mail-wake enable`, `mail-wake disable` and `owner recover` need no service. `agent add` and `family migrate` are owner commands: they take their own
+  `mail-wake enable`, `mail-wake disable` and `owner recover` need no service, and neither does `autostart stop`. `agent add`, `family migrate`, `autostart resume`, `autostart status` and `autostart log` are owner commands: they take their own
   options (no `--socket`) but ask the service with the owner token. The help of a command names its token: the
   token of its group, the observer token as well for `health` and `principal list`, and no token for `owner init`.
   `setting get` and `setting list` are for any principal.

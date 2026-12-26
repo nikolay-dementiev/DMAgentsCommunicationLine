@@ -14,7 +14,15 @@ final class FakeConnection: ServiceConnection, @unchecked Sendable {
     self.answer = answer
   }
 
+  private var recordedDeadlines: [Date] = []
+
   var requests: [WireRequest] { lock.withLock { recorded } }
+  var deadlines: [Date] { lock.withLock { recordedDeadlines } }
+
+  func exchange(_ request: WireRequest, deadline: Date) throws -> WireResponse {
+    lock.withLock { recordedDeadlines.append(deadline) }
+    return try exchange(request)
+  }
 
   func exchange(_ request: WireRequest) throws -> WireResponse {
     lock.withLock { recorded.append(request) }
@@ -104,6 +112,18 @@ final class FakeHost: HostCommands, @unchecked Sendable {
           dryRun: dryRun, asJSON: asJSON))
     }
     return try result.get()
+  }
+
+  /// The store folder of an installed commline, as this host answers it.
+  var installedStoreFolder = "/tmp/cl-installed-store"
+  private var storeRecords: [String?] = []
+  var installedStoreAsked: [String?] { lock.withLock { storeRecords } }
+
+  func installedStore(home: String?) -> String {
+    lock.withLock {
+      storeRecords.append(home)
+      return installedStoreFolder
+    }
   }
 
   struct MailWakeCall: Equatable {
@@ -273,7 +293,7 @@ final class CLIHarness: @unchecked Sendable {
           guard let limit = self.outputClosedAfterRequests else { return false }
           return self.connection.requests.count >= limit
         },
-        runIdentifier: { "run-under-test" }),
+        runIdentifier: { "run-under-test" }, timeZone: TimeZone(secondsFromGMT: 3600) ?? .gmt),
       encode: encode)
     return runner.run(arguments)
   }

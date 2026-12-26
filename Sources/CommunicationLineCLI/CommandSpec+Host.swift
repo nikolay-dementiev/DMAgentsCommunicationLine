@@ -19,6 +19,14 @@ extension CommandSpecs {
 
   private static let jsonFlag = OptionSpec.flag("json", "print the result as one JSON object")
 
+  private static let autostartOptions: [OptionSpec] = [
+    .value("store", "folder", "the store folder, instead of the installed one"),
+    .value(
+      "token-file", "path",
+      "the file that holds the token; without it the owner token file of the store is read"),
+    home,
+  ]
+
   /// The commands that run on the machine without the service.
   static let hostSpecs: [CommandSpec] = [
     .local(
@@ -42,6 +50,19 @@ extension CommandSpecs {
       ["owner", "recover"], .host,
       "give the owner a new token when the token file is lost; the service is stopped meanwhile",
       options: [home, jsonFlag]),
+    .local(
+      ["autostart", "stop"], .host,
+      "stop all starts of agents at once; needs neither the service nor a token",
+      options: autostartOptions),
+    .local(
+      ["autostart", "resume"], .owner, "let agents be started again after a stop",
+      options: autostartOptions),
+    .local(
+      ["autostart", "status"], .owner, "say whether starts are stopped and how many are open",
+      options: autostartOptions + [jsonFlag]),
+    .local(
+      ["autostart", "log"], .owner, "say per agent what was started, with an estimate of it",
+      options: autostartOptions + [jsonFlag]),
     .local(
       ["setup", "discover"], .host,
       "say what is already set up on this machine; read-only",

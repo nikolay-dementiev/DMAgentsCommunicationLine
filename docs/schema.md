@@ -217,7 +217,8 @@ The migration moves every row of `observer_credential`, live and revoked, with t
 
 | Object | Rule |
 |---|---|
-| table `starts` | One row per admitted start: `id` (never reused), `agent`, `kind` (only `wake`), `session_id`, `client_pid` and `client_pid_start_ms` (the client the start waits for), `reserved_at_ms`, `warmth` (`warm` or `cold`), `reserved_cents`, `used_cents` (NULL while not known), `depth`, `posted_at_ms`, `activity_at_ms`, `ended_at_ms` and `outcome` (`turn_ended`, `session_ended`, `process_gone` or `not_posted`; NULL exactly while open) and `shown_through` (the `seq` of the newest letter that waited at the reservation; NULL after `not_posted`) |
+| table `starts` | One row per admitted start: `id` (never reused), `agent`, `kind` (only `wake`), `session_id`, `client_pid` and `client_pid_start_ms` (the client the start waits for), `reserved_at_ms`, `warmth` (`warm` or `cold`), `reserved_cents`, `used_cents` (NULL while not known), `depth`, `posted_at_ms`, `activity_at_ms`, `ended_at_ms` and `outcome` (`turn_ended`, `session_ended`, `process_gone` or `not_posted`; NULL exactly while open) `shown_through` (the `seq` of the newest letter that waited at the reservation; NULL after `not_posted`) and `letters` (how many letters counted at the reservation) |
+| index `starts_by_agent` | On `agent`: the newest start of each agent |
 | index `starts_by_mark` | On `agent` and `shown_through`: letters at or under the greatest mark of an agent were seen by one of its starts and are never a reason again |
 | index `starts_one_open` | Unique on `agent` where `ended_at_ms IS NULL`: an agent has at most one open start |
 | table `start_senders` | The senders of the letters that counted for a start; kept apart from the letters so that the pair limit holds after a letter is deleted |

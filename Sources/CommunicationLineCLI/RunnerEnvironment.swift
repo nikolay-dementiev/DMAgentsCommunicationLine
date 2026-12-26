@@ -6,6 +6,7 @@ import Foundation
 public struct RunnerEnvironment: Sendable {
   public let pause: @Sendable (TimeInterval) -> Void
   public let directoryExists: @Sendable (String) -> Bool
+  public let fileExists: @Sendable (String) -> Bool
   public let now: @Sendable () -> Date
   /// Creates the file a new token goes into, before the token is asked for.
   public let reserveTokenFile: @Sendable (String) throws -> any ReservedTokenFile
@@ -17,26 +18,34 @@ public struct RunnerEnvironment: Sendable {
   public let stopSignals: any StopSignals
   /// How long a stopped follower tries to give its place back before it ends anyway.
   public let stopLimit: TimeInterval
+  /// The zone a person reads times in.
+  public let timeZone: TimeZone
 
   public init(
     pause: @escaping @Sendable (TimeInterval) -> Void,
     directoryExists: @escaping @Sendable (String) -> Bool,
+    fileExists: @escaping @Sendable (String) -> Bool = {
+      FileManager.default.fileExists(atPath: $0)
+    },
     now: @escaping @Sendable () -> Date = { Date() },
     reserveTokenFile: @escaping @Sendable (String) throws -> any ReservedTokenFile = {
       try RunnerEnvironment.privateTokenFile($0)
     },
     outputClosed: @escaping @Sendable () -> Bool = { RunnerEnvironment.standardOutputClosed() },
     runIdentifier: @escaping @Sendable () -> String = { UUID().uuidString.lowercased() },
-    stopSignals: any StopSignals = NoStopSignals(), stopLimit: TimeInterval = 2
+    stopSignals: any StopSignals = NoStopSignals(), stopLimit: TimeInterval = 2,
+    timeZone: TimeZone = .current
   ) {
     self.pause = pause
     self.directoryExists = directoryExists
+    self.fileExists = fileExists
     self.now = now
     self.reserveTokenFile = reserveTokenFile
     self.outputClosed = outputClosed
     self.runIdentifier = runIdentifier
     self.stopSignals = stopSignals
     self.stopLimit = stopLimit
+    self.timeZone = timeZone
   }
 
   /// A pipe whose reader has gone reports a hang-up or an error on its write end; a terminal or a

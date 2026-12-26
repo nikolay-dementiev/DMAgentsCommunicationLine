@@ -118,6 +118,48 @@ struct UninstallerTests {
     }
   }
 
+  // MARK: - The files of the runner
+
+  private static let runnerFiles = [
+    "lock", "journal", "journal.new", "state.json", "state.json.new", "start.log",
+  ]
+
+  @Test func test_uninstall_removesTheFilesOfTheRunner_andKeepsTheStop() throws {
+    let world = try World()
+    let folder = world.layout.storeFolder.appendingPathComponent("start")
+    for name in Self.runnerFiles { try world.plant(folder.appendingPathComponent(name)) }
+    let stop = world.layout.storeFolder.appendingPathComponent("autostart.stop")
+    try world.plant(stop)
+
+    let report = try world.uninstaller().uninstall(deleteData: false)
+
+    #expect(!world.exists(folder), "nothing of the runner stays")
+    #expect(world.exists(stop), "what was stopped stays stopped while the store stays")
+    #expect(report.removed.contains(folder.path), "and the report says so")
+  }
+
+  @Test func test_uninstall_leavesWhatIsNotOfTheRunnerInItsFolder_andFollowsNoLink() throws {
+    let world = try World()
+    let folder = world.layout.storeFolder.appendingPathComponent("start")
+    let stranger = folder.appendingPathComponent("my-notes.txt")
+    try world.plant(stranger)
+
+    _ = try world.uninstaller().uninstall(deleteData: false)
+
+    #expect(world.exists(stranger), "not ours")
+
+    let other = try World()
+    let elsewhere = other.home.url.appendingPathComponent("elsewhere")
+    try other.plant(elsewhere.appendingPathComponent("journal"))
+    try FileManager.default.createSymbolicLink(
+      at: other.layout.storeFolder.appendingPathComponent("start"),
+      withDestinationURL: elsewhere)
+
+    _ = try other.uninstaller().uninstall(deleteData: false)
+
+    #expect(other.exists(elsewhere.appendingPathComponent("journal")), "behind a link")
+  }
+
   @Test func test_uninstall_removesTheCommandFilesTheManifestNames() throws {
     let world = try World()
     let command = world.layout.claudeCommandsFolder.appendingPathComponent("commline-lead.md")

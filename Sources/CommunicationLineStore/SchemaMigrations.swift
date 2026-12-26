@@ -552,11 +552,15 @@ public enum SchemaMigrations {
         outcome TEXT CHECK (
           outcome IN ('turn_ended', 'session_ended', 'process_gone', 'not_posted')),
         shown_through INTEGER,
+        -- How many letters were a reason.
+        letters INTEGER NOT NULL DEFAULT 0 CHECK (letters >= 0),
         CHECK ((ended_at_ms IS NULL) = (outcome IS NULL))
       )
       """,
       "CREATE UNIQUE INDEX starts_one_open ON starts (agent) WHERE ended_at_ms IS NULL",
       "CREATE INDEX starts_by_time ON starts (reserved_at_ms)",
+      // The newest start of each agent.
+      "CREATE INDEX starts_by_agent ON starts (agent)",
       // The greatest mark of an agent: mail at or under it was seen by one of its starts.
       "CREATE INDEX starts_by_mark ON starts (agent, shown_through)",
       // Kept with the start: the pair limit must hold after a letter is deleted.
@@ -589,7 +593,7 @@ public enum SchemaMigrations {
       "starts": [
         "id", "agent", "kind", "session_id", "client_pid", "client_pid_start_ms",
         "reserved_at_ms", "warmth", "reserved_cents", "used_cents", "depth", "posted_at_ms",
-        "activity_at_ms", "ended_at_ms", "outcome", "shown_through",
+        "activity_at_ms", "ended_at_ms", "outcome", "shown_through", "letters",
       ],
       "start_senders": ["start_id", "sender"],
       "start_roots": ["start_id", "root", "charged", "brought_by"],

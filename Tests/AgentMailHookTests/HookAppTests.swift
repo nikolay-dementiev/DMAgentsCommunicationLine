@@ -431,6 +431,23 @@ struct HookBindTests {
   }
 }
 
+/// Answers as commline does, at once, and keeps the limit each call was given.
+private final class AnsweringCommline: ProcessRunner, @unchecked Sendable {
+  private let lock = NSLock()
+  private var calls: [(arguments: [String], limit: Duration)] = []
+
+  func limits(of command: String) -> [Duration] {
+    lock.withLock { calls.filter { $0.arguments.contains(command) }.map(\.limit) }
+  }
+
+  func run(_ spec: ProcessSpec, timeout: Duration) async throws -> ProcessResult {
+    lock.withLock { calls.append((spec.arguments, timeout)) }
+    let answer = spec.arguments.contains("whoami") ? #"{"name":"alice"}"# : #"{"entries":[]}"#
+    return ProcessResult(
+      status: 0, stdout: Data(answer.utf8), stderr: Data(), timedOut: false, truncated: false)
+  }
+}
+
 /// The tight limits belong to a hook event: a person who typed the command waits for it.
 struct HookPersonCommandTests {
   private let world: MailWorld
@@ -466,24 +483,22 @@ struct HookPersonCommandTests {
   /// The second question of `bind` for an agent of commline, after its mail has been counted.
   @Test func test_bind_askingForTheNameOfTheToken_keepsToThePersonsLimit() async throws {
     let commline = world.folder.file("commline")
-    try """
-    #!/bin/sh
-    case "$*" in
-      *whoami*) sleep 3; echo '{"name":"alice"}' ;;
-      *) echo '{"entries":[]}' ;;
-    esac
-    """.write(toFile: commline, atomically: true, encoding: .utf8)
+    try "#!/bin/sh\n".write(toFile: commline, atomically: true, encoding: .utf8)
     try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: commline)
+    let runner = AnsweringCommline()
+    let app = HookApp(
+      home: world.home, programs: "/abs/bin", runner: runner, personTimeout: .seconds(77))
 
-    let bound = await run(
-      "bind",
+    let bound = await app.run(
       [
+        "bind", "--config", world.folder.file("cfg/wake.json"), "--client", "claude-code",
         "--folder", world.project, "--name", "alice", "--store", world.folder.file("store"),
         "--token-file", world.folder.file("token"), "--commline", commline, "--state-dir",
         world.stateDir,
-      ], personTimeout: .seconds(1))
+      ], environment: [:], input: { Data() }, commit: { true })
 
-    #expect(bound.status == 1, "the name did not come in time: \(bound.err)")
+    #expect(bound.status == 0, "\(bound.complaints)")
+    #expect(runner.limits(of: "whoami") == [.seconds(77)], "the person's limit, not the constant")
   }
 
   @Test func test_bindAndCheck_waitForASettingsScriptThatAHookEventWouldGiveUpOn() async {

@@ -183,10 +183,10 @@ public final class SQLiteStartLedger: StartLedger {
     // Written last: what counts is read against the marks of the earlier starts.
     try store.database.execute(
       """
-      UPDATE starts SET shown_through = (
+      UPDATE starts SET letters = ?3, shown_through = (
         SELECT max(message_seq) FROM deliveries WHERE recipient = ?1 AND state = 'pending')
       WHERE id = ?2
-      """, [.text(start.agent.rawValue), .integer(id)])
+      """, [.text(start.agent.rawValue), .integer(id), .integer(Int64(letters))])
     return (id, letters)
   }
 

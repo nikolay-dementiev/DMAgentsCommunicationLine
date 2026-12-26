@@ -1,6 +1,7 @@
 import CommunicationLineApplication
 import CommunicationLineDomain
 import CommunicationLineStore
+import CommunicationLineWire
 import Foundation
 
 /// The wall clock of the running service.
@@ -13,10 +14,14 @@ public enum ServiceRuntimeError: Error, Equatable {
   case invalidFrameMaximum(Int64)
 }
 
+extension StopFile: StartStopReading {
+  public func isStopped() -> Bool { isPresent() }
+}
+
 /// The composition root: the one place that picks the concrete store, services and arrival.
 public final class ServiceRuntime {
   /// File names inside the store folder.
-  public static let databaseName = "commline.sqlite"
+  public static let databaseName = ServiceFiles.databaseName
 
   public let dispatcher: RequestDispatcher
   /// The largest frame the service reads or writes, from the `service.frame_max` setting at start.
@@ -117,7 +122,8 @@ public final class ServiceRuntime {
       ledger: ledger, presence: SQLitePresenceStore(store: store),
       principals: SQLiteIdentityStore(store: store), processes: processes, waits: waitQuota,
       authenticator: identity, settings: settings,
-      clock: startClock, wall: clock)
+      clock: startClock, wall: clock,
+      stop: StopFile(storeFolder: storeFolder))
     let dispatcher = RequestDispatcher(
       identity: identity, rights: rights, settings: settings, messages: messages,
       activity: activity, cleanup: cleanup, health: health, directory: directory,
@@ -135,6 +141,8 @@ public final class ServiceRuntime {
         rules: SQLiteStartRuleStore(store: store), principals: SQLiteIdentityStore(store: store),
         authenticator: identity, settings: settings, clock: clock),
       starts: starts, endings: endings,
+      startList: StartListService(
+        history: SQLiteStartHistory(store: store), authenticator: identity, settings: settings),
       frameMaximum: frameMaximum, transactions: transactions, reporter: reporter)
     return ServiceRuntime(
       dispatcher: dispatcher, frameMaximum: frameMaximum,

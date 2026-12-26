@@ -38,6 +38,12 @@ separation between agents of one account. This is the only mode of this release.
 - **The fact that mail changed, from any agent.** The event stream shows a caller that the store changed and when,
   never what or for whom, unless it may read the message.
 - **Your account from itself.** Nothing here defends against a program that already runs as you.
+- **The stop of all starts from your account.** The stop is a file in the store folder. `commline autostart
+  resume` asks for the owner token, but any program that runs as you can delete the file, and then starts are
+  admitted again.
+- **The files of the runner from your account.** Any program that runs as you can read, change or delete the
+  journal, the state and the log in the `start` folder of the store. A changed journal or state misleads the runner
+  and the reader of the state; it admits no start, which only the service does.
 - **What the limits of starts do not stop.** They stop mistakes and misled agents, not a hostile program of your
   account. Depth and roots bound an agent that reports its turns honestly: one that reports its turn over while it
   still works, or that ends its turn and is started again by its own background work, writes letters with a new
@@ -52,7 +58,7 @@ separation between agents of one account. This is the only mode of this release.
 |---|---|---|
 | An agent with its token | Its own inbox, and what a read grant lets it | Another agent's inbox, unless granted |
 | The owner token | Health, principals, rules, grants, the activity log and every stored setting | The text of a message: the message operations refuse the owner token. It can still issue a new token for any principal, or a read grant, and whoever holds that reads the mail |
-| The observer token | `health` and the list of principals of every family, nothing else; each request is recorded under the actor `observer` | Messages, inboxes, settings |
+| The observer token | `health`, the list of principals of every family and the list of starts (agent ids, counts and times), nothing else; each request is recorded under the actor `observer` | Messages, inboxes, settings |
 | The starter token | From `start.waiting`: for each enabled agent with pending letters that a start rule of the owner counts, its principal id, the kind of start, how many letters and when the oldest was sent; so whoever holds the token learns who has mail waiting and since when. From `start.reserve`: for a named agent and session, whether it may be started and why not, how many letters count, and whether the session is warm. It can reserve and report starts, within the limits the owner set. From `whoami`, its own kind. Each request is recorded under the actor `starter`. Nothing uses the start rules yet: no program of commline starts an agent | Messages, subjects, senders, inboxes, settings, names, families, the rules themselves |
 | `mail-wake` | For a `commline` agent: counts, from the observer token. For a file agent: it opens the mailbox and reads it to count what is not handled; only the count leaves the program | Nothing of a message is kept or shown: no text, sender or subject |
 | `mail-hook` | The mail of the agent of the bound folder, through the mail programs, to count it | The prompt of the person and the text of the session; the text of a message goes nowhere, the forced turn has a fixed text |

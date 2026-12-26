@@ -157,6 +157,7 @@ public enum CommandSpecs {
       "send", "inbox", "read", "wait", "whoami", "health", "setting list", "setting audit",
       "install", "uninstall", "owner recover", "agent add", "agent check", "family migrate",
       "setup discover", "setup plan", "setup apply", "setup link", "setup undo", "setup doctor",
+      "autostart status", "autostart log",
     ].map { ($0, $0) })
 
   /// The options every service command takes.

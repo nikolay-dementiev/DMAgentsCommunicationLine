@@ -9,11 +9,11 @@ import Foundation
 /// Standard output carries the result only; every diagnostic goes to standard error.
 public struct CommandRunner {
   let connect: (String) -> any ServiceConnection
-  private let tokenReader: TokenReader
+  let tokenReader: TokenReader
   let standardOutput: (String) -> Void
   let standardError: (String) -> Void
   let encode: (WireValue) throws -> Data
-  private let host: any HostCommands
+  let host: any HostCommands
   let environment: RunnerEnvironment
 
   public init(
@@ -84,6 +84,10 @@ public struct CommandRunner {
       return CommandExitStatus.success.rawValue
     }
     try invocation.requireValidOptions()
+    if Self.autostartControls.contains(invocation.words) {
+      try check(invocation, positionals: [])
+      return try runAutostart(invocation)
+    }
     if let status = try runHostCommand(invocation) { return status }
     let (command, positionals) = try resolve(invocation)
     let socket = try socketPath(of: invocation)
@@ -109,6 +113,10 @@ public struct CommandRunner {
       request, command: command, asJSON: invocation.flags.contains("json"), socket: socket,
       reservation: reservation)
   }
+
+  private static let autostartControls: [[String]] = [
+    ["autostart", "stop"], ["autostart", "resume"], ["autostart", "status"], ["autostart", "log"],
+  ]
 
   // MARK: - Help
 
@@ -423,10 +431,13 @@ public struct CommandRunner {
   }
 
   /// Sends one request and returns its result; a refusal or a broken answer is a failure.
-  func exchange(_ request: WireRequest, socket: String) throws -> WireValue {
+  func exchange(_ request: WireRequest, socket: String, deadline: Date? = nil) throws -> WireValue {
     let response: WireResponse
     do {
-      response = try connect(socket).exchange(request)
+      let connection = connect(socket)
+      response =
+        try deadline.map { try connection.exchange(request, deadline: $0) }
+        ?? connection.exchange(request)
     } catch ServiceConnectionError.unreachable(let reason) {
       throw CommandFailure(.serviceUnreachable, "the service is not reachable: \(reason)")
     } catch ServiceConnectionError.invalidResponse {

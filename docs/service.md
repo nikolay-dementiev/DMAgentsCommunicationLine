@@ -127,6 +127,7 @@ the same way.
 | `start.waiting` | starter | `after` optional, the `next` of the page before; `limit` optional, at most `messaging.page_size` | `agents`: `principal`, `kinds`, `count` and `oldest_at_ms` of each enabled agent with pending letters that a live start rule counts and that can still count (see [Starts](#starts)), in the order of their oldest such letter, and `next` (`null` on the last page). Never more than one frame: a page is cut and `next` leads on |
 | `start.reserve` | starter | `agent`, `kind` (`wake`), `session_id` | When admitted: `start`, `letters` (how many counted), `warmth` (`warm` or `cold`) and `reserved_cents`. When not: `reason` and `retry_at_ms` (`null` when time alone does not help), and with `start_open` the `start` in the way while the starter has said nothing about it. Both are answers, not errors. See [Starts](#starts) |
 | `start.report` | starter | `start`, `result` (`posted` or `not_posted`) | `start` and `result` as given. The first report about a start is taken whether it is open or ended. The same report twice changes nothing; `unknown_start`; `start_ended` for `posted` after `not_posted`; `bad_request` for `not_posted` after `posted` |
+| `start.list` | owner, observer, starter | `agent` optional; `open` or `latest` optional, not both; `limit` optional, at most `messaging.page_size`; `after` optional, the `next` of the page before | `starts`, newest first: `start`, `agent`, `kind`, `warmth`, `reserved_cents`, `used_cents`, `letters` (how many counted at the reservation), `reserved_at_ms`, `posted_at_ms`, `activity_at_ms`, `ended_at_ms`, `outcome` (`null` while open or not known) and `left`, and `next` (`null` on the last page). `left` is how many letters at or under the mark of the start still wait and are covered by a live start rule, for the start with the greatest mark of its agent only, else `null`; `left_oldest_at_ms` is when the oldest of those letters was sent, `null` when there is none. `open` keeps the open starts. `latest` keeps of each agent its newest start and, when that is another one, the one with the greatest mark. Ids, counts and times; nothing about a sender, a subject or a text. Never more than one frame |
 | `start_rule.add` | owner | `agent`, `kind` (`wake`), and one of `source_principal`, `source_family` | `id` of the live rule of this agent, source and kind; a new one only when there is none. A disabled agent or principal source is refused (`principal_disabled`) |
 | `start_rule.remove` | owner | `id` | empty. Revoking a revoked rule changes nothing |
 | `start_rule.list` | owner | `agent` optional | `rules`: `id`, `agent`, `source_kind` (`principal` or `family`), `source`, `kind`, `created_at_ms`, `revoked_at_ms` (`null` while live) |
@@ -200,6 +201,7 @@ client is gone ends first. The reasons of a refusal, in the order they are check
 
 | `reason` | Meaning |
 |---|---|
+| `stopped` | The stop file is in the store folder. Nothing else is looked at and nothing is written |
 | `start_open` | The agent has a start that has not ended |
 | `nothing_waits` | No letter counts |
 | `session_unknown` | `session_id` is not the open session the agent reported, or its client no longer runs |
@@ -208,6 +210,11 @@ client is gone ends first. The reasons of a refusal, in the order they are check
 | `pair_limit` | Every sender of a counting letter has used its starts of this agent in 24 hours |
 | `agent_limit`, `global_limit` | The warm or cold starts of 5 hours are used up, of this agent or of all |
 | `budget` | What the start would reserve does not fit the budget of 5 hours or of 7 days |
+
+The stop file is `autostart.stop` in the store folder. While it is there, or while the service cannot tell
+whether it is, every `start.reserve` is refused with `stopped`. It stays after a reboot. It does not end a start
+that was admitted before, and a turn that has begun goes on in its session. Any program of the account can create
+and delete it.
 
 A refusal changes nothing but the activity log, except that an open start whose client is gone ends. An admitted
 start marks all pending mail of the agent as seen. It is warm when the last turn of the session ended at most
@@ -245,6 +252,43 @@ other therefore ends at the root and depth limits.
 Every window runs on the wall clock read at the start of the service plus the time that really passed since,
 sleep included. Setting the wall clock, forward or back, gives no room back; a correction reaches the windows at
 the next start of the service.
+
+### The runner
+
+The runner is the part that decides when to ask for a start, in the library `CommunicationLineStart`. It asks a
+*starter* whether a session is quiet and to post the line into it. No program of commline runs it and no starter
+is written yet, so nobody is woken.
+
+It looks every 15 seconds. It asks for a start when the turn of the session has been over for 120 seconds and the
+oldest letter that counts has waited 60 seconds, the longest waiting agent first and never two at once. Around one
+start it looks at the stop file, asks the starter once more, calls `start.reserve`, writes the id of the start to
+its journal and flushes it to the disk, looks at the stop file again, posts, calls `start.report` and clears the
+journal. After an interruption a start named in the journal is reported `posted`, because the line may be there,
+and an open start without a word that the journal does not name is reported `not_posted`. A journal that cannot be
+read may name any of them, so then they are reported `posted`. A report that does not arrive, or fails for the
+moment, is repeated before anything else is started; only `unknown_start`, `start_ended` and `bad_request` end it.
+A call that the service does not answer within 30 seconds counts as not arrived.
+A `start.reserve` that the service answers with an error holds that one agent with the code of the error as its
+reason, like a refusal that names no time, and the look goes on with the next agent.
+
+It says one state for each agent:
+
+| State | Meaning | Reasons |
+|---|---|---|
+| `ready` | The mail is being handled, or will be within minutes | |
+| `held` | The person is to be told | `no_activity` (posted, no turn after 60 seconds), `unresolved` (open for 30 minutes), `not_handled` (the start ended and its letters wait), `not_posted`, `late` (mail has waited five minutes), `limit` (a pair, agent or global limit, or the budget), and every reason of a refusal or of the starter |
+| `off` | No start will be made | `stopped`; an agent with nothing that counts is not listed |
+| `unknown` | The service or the starter does not answer | |
+
+A letter whose chain has used up `limits.starts.depth` or `limits.starts.root` counts for no start, so no state
+speaks of it.
+
+Its files are in the folder `start` of the store folder (mode 0700, files 0600): `lock` (one runner for a store),
+`journal`, `state.json` and `start.log`, which holds fixed words, agent ids and start ids only and is emptied when
+it passes 1 MiB. `journal` and `state.json` are replaced in one step, no file is written through a link, and a log that has a second
+name is left alone. `state.json` carries the time it was written, and a reader takes one more than 60 seconds old,
+or that far ahead of its clock, as `unknown`. A look that does not reach the service writes a state that knows no
+agent.
 
 ## Retention and cleanup
 

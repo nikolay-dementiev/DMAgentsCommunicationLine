@@ -13,20 +13,21 @@ protect against a process that can read another agent's token or edit the databa
   starter credential. The owner has its own kind; an agent token is never accepted for an owner operation, and the owner's token is never a
   principal.
 - The observer credential is for a program that is not an agent, such as a dashboard. It reads the `health`
-  document and the `principal.list` result and nothing else: every other operation is refused with a
+  document, the `principal.list` result and the list of starts (`start.list`) and nothing else: every other operation is refused with a
   permission error, and no request of an observer changes anything. It is not a principal, so it has no
   inbox and nothing can be sent to it. The owner issues it with `commline observer issue --token-out <path>`
   (a new one replaces the old) and takes it back with `commline observer revoke`. Its requests are recorded in
   the activity log under the actor `observer`, a successful read included, so a dashboard that polls adds one
   record per poll.
 - The starter credential belongs to the program that may start agents. No program of commline starts one yet. It
-  may call `whoami`, `start.waiting`, `start.reserve` and `start.report` and nothing else; every other operation is refused with a permission error. The owner issues it
+  may call `whoami`, `start.list`, `start.waiting`, `start.reserve` and `start.report` and nothing else; every other operation is refused with a permission error. The owner issues it
   with `commline starter issue --token-out <path>` and takes it back with `commline starter revoke`, with the same
   rules as the observer's. Its requests are recorded under the actor `starter`.
 - A right to start says that letters of a principal or of a family may be a reason to start an agent. Only the
   owner gives it (`commline autostart allow`); a send rule or a read grant never does. An agent is never its own
   source, and a rule for its family does not count its own letters. A rule counts only letters stored after it was
-  made. Disabling a principal revokes the rules that name it, and enabling does not bring them back. Nothing uses
+  made. `commline autostart stop` refuses every start whatever the rights say, until
+  `commline autostart resume`. Disabling a principal revokes the rules that name it, and enabling does not bring them back. Nothing uses
   these rights yet: no program of commline starts an agent.
 - `authenticate(token)` returns the owner, the observer, the starter or the principal. Three distinct errors say why it did not:
   `unknownToken`, `principalDisabled` and `tokenRevoked`. Digests are compared in constant time.
