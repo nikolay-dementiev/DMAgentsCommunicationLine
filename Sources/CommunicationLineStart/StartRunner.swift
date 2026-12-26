@@ -30,6 +30,8 @@ public final class StartRunner {
   /// A report the service has not taken yet. Nothing else is started before it has.
   private var unsent: (start: Int64, posted: Bool)?
   private var toldToStop: Set<Int64> = []
+  /// The starts of the last look that had the service, for a stop set while it is away.
+  private var lastStarts: [PastStartSummary] = []
   private var states: [PrincipalID: AgentStatus] = [:]
 
   public init(
@@ -56,19 +58,19 @@ public final class StartRunner {
       return try lookOrFail()
     } catch {
       // Without the service nothing is known about anybody, except that a stop is a stop.
-      let status =
-        files.isStopped() ? AgentStatus(.off, "stopped") : AgentStatus(.unknown)
-      states = states.mapValues { _ in status }
+      if files.isStopped() { stopOpenStarts(lastStarts) }
+      states = [:]
       files.log.note(category(of: error), agent: nil, start: nil)
-      writeState()
+      writeState(known: false)
       return now().addingTimeInterval(StartTimes.look)
     }
   }
 
   private func lookOrFail() throws -> Date {
-    try finishEarlierStarts()
+    let noteLost = try finishEarlierStarts()
     var starts = try service.latestStarts()
-    if try closeUnpostedStarts(starts) { starts = try service.latestStarts() }
+    if try closeUnpostedStarts(starts, noteLost: noteLost) { starts = try service.latestStarts() }
+    lastStarts = starts
     let pending = try service.pending()
     let stopped = files.isStopped()
     if stopped { stopOpenStarts(starts) }
@@ -114,7 +116,8 @@ public final class StartRunner {
       let refusal = Refusal(
         reason: reason, retryAt: retryAt, at: now(), sessionID: sessionID, count: letters.count,
         oldestAt: letters.oldestAt)
-      refusals[agent] = refusal
+      // A stop can be taken back at any moment, and the next look sees whether it was.
+      if reason != "stopped" { refusals[agent] = refusal }
       states[agent] = StartRules.status(after: refusal)
       return
     case .admitted(let admitted):
@@ -154,12 +157,15 @@ public final class StartRunner {
 
   // MARK: - Reports
 
-  /// The service takes the first word about a start. A refusal of it is final.
+  /// The service takes the first word about a start. These say that it will never take this one;
+  /// every other failure is for the moment.
+  private static let finalRefusals: Set<String> = ["unknown_start", "start_ended", "bad_request"]
+
   private func report(_ start: Int64, posted: Bool) throws {
     unsent = (start, posted)
     do {
       try service.report(start: start, posted: posted)
-    } catch StartServiceError.refused {
+    } catch StartServiceError.refused(let code) where Self.finalRefusals.contains(code) {
       files.log.note("report_refused", agent: nil, start: start)
     }
     unsent = nil
@@ -171,22 +177,32 @@ public final class StartRunner {
     }
   }
 
-  private func finishEarlierStarts() throws {
+  /// Whether a note is there that cannot be read, so that any open start may be the one it names.
+  private func finishEarlierStarts() throws -> Bool {
     if let unsent {
       try report(unsent.start, posted: unsent.posted)
-    } else if let noted = files.journal.read() {
+      return false
+    }
+    do {
       // Noted and not reported: the line may be there.
-      try report(noted, posted: true)
+      if let noted = try files.journal.read() { try report(noted, posted: true) }
+      return false
+    } catch is StartFileError {
+      files.log.note("journal_unreadable", agent: nil, start: nil)
+      return true
     }
   }
 
   /// An open start without a word and without a note was never posted.
-  private func closeUnpostedStarts(_ starts: [PastStartSummary]) throws -> Bool {
+  private func closeUnpostedStarts(_ starts: [PastStartSummary], noteLost: Bool) throws -> Bool {
     let silent = starts.filter { $0.endedAt == nil && $0.postedAt == nil }
     for start in silent {
-      files.log.note("never_posted", agent: start.agent, start: start.id)
-      try report(start.id, posted: false)
+      files.log.note(
+        noteLost ? "outcome_not_known" : "never_posted", agent: start.agent, start: start.id)
+      try report(start.id, posted: noteLost)
     }
+    // With no start left to speak for, a note that cannot be read says nothing.
+    if noteLost, silent.isEmpty { try files.journal.clear() }
     return !silent.isEmpty
   }
 
@@ -201,9 +217,9 @@ public final class StartRunner {
     }
   }
 
-  private func writeState() {
+  private func writeState(known: Bool = true) {
     do {
-      try files.state.write(states, stopped: files.isStopped(), at: now())
+      try files.state.write(known ? states : nil, stopped: files.isStopped(), at: now())
     } catch {
       // A reader takes an old file as unknown.
       files.log.note("state_failed", agent: nil, start: nil)

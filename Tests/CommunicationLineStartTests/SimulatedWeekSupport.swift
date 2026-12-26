@@ -46,8 +46,8 @@ final class SimulatedFiles: StartJournal, StartStateWriting, StartLogging {
   func read() -> Int64? { noted }
   func write(_ start: Int64) throws { noted = start }
   func clear() throws { noted = nil }
-  func write(_ states: [PrincipalID: AgentStatus], stopped: Bool, at: Date) throws {
-    self.states = states
+  func write(_ states: [PrincipalID: AgentStatus]?, stopped: Bool, at: Date) throws {
+    self.states = states ?? [:]
   }
   func note(_ category: String, agent: PrincipalID?, start: Int64?) {}
 }

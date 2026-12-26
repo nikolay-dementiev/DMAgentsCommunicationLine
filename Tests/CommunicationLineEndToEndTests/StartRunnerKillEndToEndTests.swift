@@ -23,10 +23,15 @@ private final class Mortal: StartService, Starter, StartJournal, StartStateWriti
   private let folder: StartFolder
   private let session: Session
   private let diesAt: RunnerStep?
+  private let quietSince: Date
   private var dead = false
   private(set) var states: [PrincipalID: AgentStatus] = [:]
 
-  init(service: ServiceStartClient, folder: StartFolder, session: Session, diesAt: RunnerStep?) {
+  init(
+    service: ServiceStartClient, folder: StartFolder, session: Session, diesAt: RunnerStep?,
+    quietSince: Date = Date(timeIntervalSince1970: 0)
+  ) {
+    self.quietSince = quietSince
     self.service = service
     self.folder = folder
     self.session = session
@@ -71,7 +76,7 @@ private final class Mortal: StartService, Starter, StartJournal, StartStateWriti
   var kind: StartKind { .wake }
 
   func readiness(of agent: PrincipalID) -> Readiness {
-    .ready(sessionID: "s", quietSince: Date(timeIntervalSince1970: 0))
+    .ready(sessionID: "s", quietSince: quietSince)
   }
 
   func start(_ reservation: Reservation) -> PostOutcome {
@@ -83,7 +88,7 @@ private final class Mortal: StartService, Starter, StartJournal, StartStateWriti
 
   func stop(start: Int64) -> StopOutcome { .cannotBeStopped }
 
-  func read() -> Int64? { dead ? nil : folder.read() }
+  func read() throws -> Int64? { dead ? nil : try folder.read() }
 
   func write(_ start: Int64) throws {
     if dead { throw Dead() }
@@ -97,9 +102,9 @@ private final class Mortal: StartService, Starter, StartJournal, StartStateWriti
     die(at: .afterClear)
   }
 
-  func write(_ states: [PrincipalID: AgentStatus], stopped: Bool, at: Date) throws {
+  func write(_ states: [PrincipalID: AgentStatus]?, stopped: Bool, at: Date) throws {
     if dead { throw Dead() }
-    self.states = states
+    self.states = states ?? [:]
     try folder.write(states, stopped: stopped, at: at)
   }
 
@@ -124,12 +129,14 @@ private final class Mortal: StartService, Starter, StartJournal, StartStateWriti
 
     /// Looks twice with a new runner, which is gone when this returns. The clock of the runner is
     /// ahead, so that the letter has waited long enough.
-    func run(_ session: Mortal.Session, diesAt: RunnerStep?, ahead: TimeInterval = 600)
-      throws -> [PrincipalID: AgentStatus]
-    {
+    func run(
+      _ session: Mortal.Session, diesAt: RunnerStep?, ahead: TimeInterval = 600,
+      quietSince: Date = Date(timeIntervalSince1970: 0)
+    ) throws -> [PrincipalID: AgentStatus] {
       let opened = try StartFolder.open(storeFolder: folder, complain: { _ in })
       let files = try #require(opened, "the runner before is gone")
-      let mortal = Mortal(service: service, folder: files, session: session, diesAt: diesAt)
+      let mortal = Mortal(
+        service: service, folder: files, session: session, diesAt: diesAt, quietSince: quietSince)
       let runner = StartRunner(
         service: mortal, starter: mortal,
         files: StartRunnerFiles(
@@ -190,8 +197,10 @@ private final class Mortal: StartService, Starter, StartJournal, StartStateWriti
       let session = Mortal.Session()
       _ = try scene.run(session, diesAt: step)
 
-      let states = try scene.run(session, diesAt: nil)
-      let later = try scene.run(session, diesAt: nil, ahead: 1200)
+      // The session has had a turn since, so mail whose line never arrived may be asked for again.
+      let turn = Date() + 60
+      let states = try scene.run(session, diesAt: nil, quietSince: turn)
+      let later = try scene.run(session, diesAt: nil, ahead: 1200, quietSince: turn)
       let starts = try scene.service.latestStarts()
 
       #expect(session.lines.count <= 1, "one letter, at most one line: \(session.lines)")
@@ -203,11 +212,13 @@ private final class Mortal: StartService, Starter, StartJournal, StartStateWriti
       #expect(
         shown?.state == .held && shown?.reason != nil,
         "ten minutes on the person is told why: \(String(describing: shown))")
-      // A start admitted and never posted is closed, and its mail is not started for again here.
-      let posted: Set<RunnerStep> = [
-        .beforeReserve, .afterPost, .reportLost, .afterReport, .afterClear,
-      ]
-      #expect(session.lines.count == (posted.contains(step) ? 1 : 0), "after \(step)")
+      // Once the note is written the line may be there, so its start is never called unposted.
+      // A start admitted and not noted was never posted, and it counts for the limit of its sender.
+      let neverSent: Set<RunnerStep> = [.afterReserve, .afterNote]
+      #expect(session.lines.count == (neverSent.contains(step) ? 0 : 1), "after \(step)")
+      if step != .afterReserve {
+        #expect(!starts.contains { $0.outcome == "not_posted" }, "after \(step): \(starts)")
+      }
     }
   }
 
@@ -226,7 +237,7 @@ private final class Mortal: StartService, Starter, StartJournal, StartStateWriti
         token: scene.starterToken, complain: { _ in })
 
       #expect(second == nil, "one runner a store")
-      #expect(first.read() == 41, "the note is as it was")
+      #expect(try first.read() == 41, "the note is as it was")
       #expect(session.lines.isEmpty, "nobody was started")
     }
   }

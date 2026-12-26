@@ -62,20 +62,19 @@ final class StartFolderTests {
   @Test func test_theJournal_isReadBack_andCleared() throws {
     let files = try #require(try open())
 
-    #expect(files.read() == nil, "nothing yet")
+    #expect(try files.read() == nil, "nothing yet")
     try files.write(12)
-    #expect(files.read() == 12, "written")
+    #expect(try files.read() == 12, "written")
     try files.clear()
     try files.clear()
-    #expect(files.read() == nil, "gone, also when cleared twice")
+    #expect(try files.read() == nil, "gone, also when cleared twice")
   }
 
-  @Test func test_aJournalThatCannotBeRead_isAnEmptyOne_andTheLogSaysSo() throws {
+  @Test func test_aJournalThatCannotBeRead_isNotAnEmptyOne() throws {
     let files = try #require(try open())
     try Data("x".utf8).write(to: URL(fileURLWithPath: folder + "/journal"))
 
-    #expect(files.read() == nil, "empty")
-    #expect(try text("start.log").contains("journal_unreadable"), "noted")
+    #expect(throws: StartFileError.self, "something is noted") { try files.read() }
   }
 
   @Test func test_nothingIsReadOrWrittenThroughALink() throws {
@@ -86,7 +85,7 @@ final class StartFolderTests {
       #expect(symlink(target, folder + "/" + name) == 0, "a link in place of \(name)")
     }
 
-    #expect(files.read() == nil, "not followed")
+    #expect(throws: StartFileError.self, "not followed") { try files.read() }
     files.note("posted", agent: nil, start: nil)
     try files.write(5)
 

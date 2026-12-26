@@ -27,6 +27,7 @@ final class RunnerWorld {
   var journalled: Int64?
   var journalFails = false
   var states: [PrincipalID: AgentStatus] = [:]
+  var known = true
   var notes: [String] = []
 
   let alpha = PrincipalID("alpha")
@@ -124,8 +125,9 @@ extension RunnerWorld: StartJournal, StartStateWriting, StartLogging {
     events.append("clear")
   }
 
-  func write(_ states: [PrincipalID: AgentStatus], stopped: Bool, at: Date) throws {
-    self.states = states
+  func write(_ states: [PrincipalID: AgentStatus]?, stopped: Bool, at: Date) throws {
+    self.states = states ?? [:]
+    known = states != nil
   }
 
   func note(_ category: String, agent: PrincipalID?, start: Int64?) { notes.append(category) }

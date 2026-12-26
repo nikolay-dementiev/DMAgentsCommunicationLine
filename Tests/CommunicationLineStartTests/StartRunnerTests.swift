@@ -170,7 +170,7 @@ struct StartRunnerTests {
 
     _ = runner.look()
     #expect(world.events == ["reserve alpha", "journal 1", "post 1 to s"], "nothing further")
-    #expect(world.states[world.beta] == AgentStatus(.unknown), "the service does not answer")
+    #expect(!world.known, "the service does not answer")
     world.events = []
     world.reportError = nil
     world.waiting = []
@@ -199,7 +199,7 @@ struct StartRunnerTests {
     world.serviceError = .unreachable
     _ = runner.look()
 
-    #expect(world.states[world.alpha] == AgentStatus(.unknown), "nothing is claimed")
+    #expect(!world.known, "nothing is claimed")
     #expect(world.notes.contains("service_unreachable"), "noted")
   }
 

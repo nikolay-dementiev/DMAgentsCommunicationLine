@@ -5,13 +5,15 @@ import Foundation
 
 /// The note of the one start whose line is being posted.
 public protocol StartJournal {
-  func read() -> Int64?
+  /// Nil when there is no note. A note that is there and cannot be read is thrown.
+  func read() throws -> Int64?
   func write(_ start: Int64) throws
   func clear() throws
 }
 
 public protocol StartStateWriting {
-  func write(_ states: [PrincipalID: AgentStatus], stopped: Bool, at: Date) throws
+  /// Nil states say that nothing is known about anybody.
+  func write(_ states: [PrincipalID: AgentStatus]?, stopped: Bool, at: Date) throws
 }
 
 /// What the runner notes about itself: a fixed word, an agent id and a start id, and nothing else.
@@ -48,7 +50,13 @@ public final class StartFolder: StartJournal, StartStateWriting, StartLogging {
     self.complain = complain
   }
 
-  deinit { close(lock) }
+  /// Unlocked by name: a child process between its fork and its exec still holds the descriptor.
+  deinit {
+    if flock(lock, LOCK_UN) != 0 {
+      complain("\(StartFileError("unlock", folder + "/lock", errno))")
+    }
+    close(lock)
+  }
 
   /// Nil when another runner holds the store. `complain` takes what cannot be written to the log.
   public static func open(
@@ -79,11 +87,11 @@ public final class StartFolder: StartJournal, StartStateWriting, StartLogging {
 
   // MARK: - Journal
 
-  public func read() -> Int64? {
-    guard let data = contents("journal") else { return nil }
+  public func read() throws -> Int64? {
+    let path = folder + "/journal"
+    guard let data = try StartStateDocument.contents(of: path) else { return nil }
     guard let start = Int64(String(decoding: data, as: UTF8.self)) else {
-      note("journal_unreadable", agent: nil, start: nil)
-      return nil
+      throw StartFileError("read", path, EFTYPE)
     }
     return start
   }
@@ -100,7 +108,7 @@ public final class StartFolder: StartJournal, StartStateWriting, StartLogging {
 
   // MARK: - State
 
-  public func write(_ states: [PrincipalID: AgentStatus], stopped: Bool, at: Date) throws {
+  public func write(_ states: [PrincipalID: AgentStatus]?, stopped: Bool, at: Date) throws {
     let document = StartStateDocument(states, stopped: stopped, at: at)
     let encoder = JSONEncoder()
     encoder.outputFormatting = .sortedKeys
@@ -134,16 +142,6 @@ public final class StartFolder: StartJournal, StartStateWriting, StartLogging {
   }
 
   // MARK: - Files
-
-  /// Nil for a file that is not there, and for one that cannot be read, which is noted.
-  private func contents(_ name: String) -> Data? {
-    do {
-      return try StartStateDocument.contents(of: folder + "/" + name)
-    } catch {
-      note("\(name)_unreadable", agent: nil, start: nil)
-      return nil
-    }
-  }
 
   /// Written beside the file and moved over it, so that a reader sees the old or the new.
   private func replace(_ name: String, with data: Data) throws {

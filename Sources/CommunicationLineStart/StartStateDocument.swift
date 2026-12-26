@@ -12,21 +12,24 @@ struct StartStateDocument: Codable {
   let version: Int
   let writtenAtMilliseconds: Int64
   let stopped: Bool
-  let agents: [String: Agent]
+  /// Nil when the runner does not know.
+  let agents: [String: Agent]?
 
   enum CodingKeys: String, CodingKey {
     case version, stopped, agents
     case writtenAtMilliseconds = "written_at_ms"
   }
 
-  init(_ states: [PrincipalID: AgentStatus], stopped: Bool, at: Date) {
+  init(_ states: [PrincipalID: AgentStatus]?, stopped: Bool, at: Date) {
     version = 1
     writtenAtMilliseconds = Int64(at.timeIntervalSince1970 * 1000)
     self.stopped = stopped
-    agents = Dictionary(
-      uniqueKeysWithValues: states.map {
-        ($0.key.rawValue, Agent(state: $0.value.state.rawValue, reason: $0.value.reason))
-      })
+    agents = states.map { states in
+      Dictionary(
+        uniqueKeysWithValues: states.map {
+          ($0.key.rawValue, Agent(state: $0.value.state.rawValue, reason: $0.value.reason))
+        })
+    }
   }
 
   /// Nil when there is no such file. A link is not followed.
@@ -70,10 +73,11 @@ public enum StartStateReading {
     guard let data = try StartStateDocument.contents(of: path) else { return nil }
     let document = try JSONDecoder().decode(StartStateDocument.self, from: data)
     let age = now.timeIntervalSince1970 - Double(document.writtenAtMilliseconds) / 1000
-    guard document.version == 1, age <= fresh else {
+    // A time far ahead of the reader's clock says as little as an old one.
+    guard document.version == 1, abs(age) <= fresh, let written = document.agents else {
       return Snapshot(agents: nil, stopped: document.stopped)
     }
-    let agents = document.agents.map { id, agent in
+    let agents = written.map { id, agent in
       // A state of a later runner is a hold until it is known.
       (
         PrincipalID(id),
