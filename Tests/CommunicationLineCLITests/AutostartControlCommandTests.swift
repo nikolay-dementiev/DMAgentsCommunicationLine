@@ -60,6 +60,23 @@ struct AutostartControlCommandTests {
     CLIHarness(stdin: "tok-from-stdin-0123456789\n", answer: answer)
   }
 
+  private static let principals = WireResponse.success(
+    .object([
+      "principals": .array([
+        .object(["id": .string("p-1"), "family": .string("A"), "name": .string("alpha")])
+      ])
+    ]))
+
+  /// A service with one known agent and one start of each of two agents.
+  private func namingHarness(namesAnswer: WireResponse? = nil) -> CLIHarness {
+    ownerToken()
+    let names = namesAnswer ?? Self.principals
+    return harness { request in
+      request.operation == "principal.list"
+        ? names : Self.page([Self.row(5, agent: "p-1"), Self.row(4, agent: "p-2")])
+    }
+  }
+
   private func cleanUp() { try? FileManager.default.removeItem(at: folder) }
 
   // MARK: - stop
@@ -89,7 +106,10 @@ struct AutostartControlCommandTests {
     let status = cli.run(store + ["autostart", "stop"])
 
     #expect(status == 0, "it succeeds: \(cli.standardError)")
-    #expect(cli.connection.requests.map(\.operation) == ["start.list"], "one request")
+    #expect(
+      cli.connection.requests.map(\.operation) == ["start.list", "principal.list"],
+      "the starts, then the names")
+    #expect(cli.connection.requests.last?.token == "tok-owner-0123456789", "the same token")
     #expect(cli.connection.requests.first?.arguments["open"] == .bool(true), "open starts only")
     #expect(cli.connection.requests.first?.token == "tok-owner-0123456789", "the owner's")
     #expect(cli.standardOutput.contains("open starts: 1"), "how many")
@@ -132,6 +152,52 @@ struct AutostartControlCommandTests {
     #expect(!isStopped, "no file is written")
     #expect(cli.connection.requests.isEmpty, "nothing is asked")
     #expect(cli.standardOutput.isEmpty, "nothing is claimed: \(cli.standardOutput)")
+  }
+
+  // MARK: - What a person reads
+
+  /// 1 800 000 000 s after 1970 is 2027-01-15 08:00 UTC, and the zone of the test is one hour on.
+  @Test func test_stop_namesTheAgents_andSaysLocalTime() {
+    defer { cleanUp() }
+    let cli = namingHarness()
+
+    #expect(cli.run(store + ["autostart", "stop"]) == 0, "\(cli.standardError)")
+
+    #expect(
+      cli.standardOutput.contains("start 5 of A/alpha (p-1), reserved 2027-01-15 09:00"),
+      "name, id and time: \(cli.standardOutput)")
+    #expect(
+      cli.standardOutput.contains("start 4 of p-2, reserved"),
+      "an agent that is not listed keeps its id: \(cli.standardOutput)")
+  }
+
+  @Test func test_log_namesTheAgents() {
+    defer { cleanUp() }
+    let cli = namingHarness()
+
+    #expect(cli.run(store + ["autostart", "log"]) == 0, "\(cli.standardError)")
+
+    #expect(cli.standardOutput.contains("A/alpha (p-1)\tstarts 1"), "\(cli.standardOutput)")
+  }
+
+  @Test func test_withoutTheNames_theIdsStandAlone_andItIsSaid() {
+    defer { cleanUp() }
+    let cli = namingHarness(namesAnswer: .failure(code: .ownerRequired, message: "no"))
+
+    #expect(cli.run(store + ["autostart", "log"]) == 0, "the log is what was asked")
+
+    #expect(cli.standardOutput.contains("p-1\tstarts 1"), "\(cli.standardOutput)")
+    #expect(cli.standardError.contains("names of the agents"), "\(cli.standardError)")
+  }
+
+  @Test func test_json_keepsIdsAndAsksNoNames() {
+    defer { cleanUp() }
+    let cli = namingHarness()
+
+    #expect(cli.run(store + ["autostart", "log", "--json"]) == 0, "\(cli.standardError)")
+
+    #expect(cli.connection.requests.map(\.operation) == ["start.list"], "one request")
+    #expect(!cli.standardOutput.contains("alpha"), "\(cli.standardOutput)")
   }
 
   // MARK: - resume
@@ -195,7 +261,7 @@ struct AutostartControlCommandTests {
     let stopped = harness(answer: Self.unreachable)
 
     #expect(stopped.run(store + ["autostart", "status"]) == 0, "it succeeds without a service")
-    #expect(stopped.standardOutput.contains("stopped: since 1700000000000"), "since when")
+    #expect(stopped.standardOutput.contains("stopped: since 2023-11-14 23:13"), "since when")
     #expect(stopped.standardOutput.contains("open starts: not known"), "says it could not look")
   }
 
@@ -257,7 +323,7 @@ struct AutostartControlCommandTests {
     let status = cli.run(store + ["autostart", "log"])
 
     #expect(status == 0, "it succeeds: \(cli.standardError)")
-    #expect(cli.connection.requests.count == 2, "both pages")
+    #expect(cli.connection.requests.count == 3, "both pages, then the names")
     #expect(
       cli.standardOutput.contains(
         "p-1\tstarts 2 (warm 1, cold 1)\tletters 6\tleft 3\testimated 400 cents reserved"),

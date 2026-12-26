@@ -285,7 +285,7 @@ final class CLIHarness: @unchecked Sendable {
           guard let limit = self.outputClosedAfterRequests else { return false }
           return self.connection.requests.count >= limit
         },
-        runIdentifier: { "run-under-test" }),
+        runIdentifier: { "run-under-test" }, timeZone: TimeZone(secondsFromGMT: 3600) ?? .gmt),
       encode: encode)
     return runner.run(arguments)
   }
