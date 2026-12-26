@@ -434,7 +434,7 @@ public struct CommandRunner {
   func exchange(_ request: WireRequest, socket: String, deadline: Date? = nil) throws -> WireValue {
     let response: WireResponse
     do {
-      let connection = try connect(socket)
+      let connection = connect(socket)
       response =
         try deadline.map { try connection.exchange(request, deadline: $0) }
         ?? connection.exchange(request)
