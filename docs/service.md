@@ -268,6 +268,8 @@ and an open start without a word that the journal does not name is reported `not
 read may name any of them, so then they are reported `posted`. A report that does not arrive, or fails for the
 moment, is repeated before anything else is started; only `unknown_start`, `start_ended` and `bad_request` end it.
 A call that the service does not answer within 30 seconds counts as not arrived.
+A `start.reserve` that the service answers with an error holds that one agent with the code of the error as its
+reason, like a refusal that names no time, and the look goes on with the next agent.
 
 It says one state for each agent:
 

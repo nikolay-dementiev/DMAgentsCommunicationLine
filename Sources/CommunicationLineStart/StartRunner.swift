@@ -111,7 +111,7 @@ public final class StartRunner {
       now().timeIntervalSince(since) >= StartTimes.quiet
     else { return }
     let start: Int64
-    switch try service.reserve(agent: agent, kind: starter.kind, sessionID: sessionID) {
+    switch try reserve(agent, sessionID: sessionID) {
     case .refused(let reason, let retryAt):
       let refusal = Refusal(
         reason: reason, retryAt: retryAt, at: now(), sessionID: sessionID, count: letters.count,
@@ -132,6 +132,17 @@ public final class StartRunner {
       ? AgentStatus(.held, "not_posted")
       : late ? AgentStatus(.held, "late") : AgentStatus(.ready)
     try report(start, posted: posted)
+  }
+
+  /// An error about one agent holds that agent only: it would meet the same agent first at every
+  /// look, and nobody after it would ever be asked for.
+  private func reserve(_ agent: PrincipalID, sessionID: String) throws -> ReserveAnswer {
+    do {
+      return try service.reserve(agent: agent, kind: starter.kind, sessionID: sessionID)
+    } catch StartServiceError.refused(let code) {
+      files.log.note("reserve_refused", agent: agent, start: nil)
+      return .refused(reason: code, retryAt: nil)
+    }
   }
 
   /// Whether the line may be in the session. The note is on the disk before the post, so that an
