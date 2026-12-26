@@ -21,7 +21,7 @@ extension StopFile: StartStopReading {
 /// The composition root: the one place that picks the concrete store, services and arrival.
 public final class ServiceRuntime {
   /// File names inside the store folder.
-  public static let databaseName = "commline.sqlite"
+  public static let databaseName = ServiceFiles.databaseName
 
   public let dispatcher: RequestDispatcher
   /// The largest frame the service reads or writes, from the `service.frame_max` setting at start.

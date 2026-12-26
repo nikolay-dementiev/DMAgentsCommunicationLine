@@ -1,3 +1,4 @@
+import CommunicationLineWire
 import Foundation
 
 /// Every path the install writes, derived from one home folder. Nothing outside it is touched, so a
@@ -37,6 +38,6 @@ public struct HostLayout: Sendable, Equatable {
 
   public var ownerTokenURL: URL { storeFolder.appendingPathComponent("owner.token") }
   public var logURL: URL { storeFolder.appendingPathComponent("service.log") }
-  public var databaseURL: URL { storeFolder.appendingPathComponent("commline.sqlite") }
+  public var databaseURL: URL { storeFolder.appendingPathComponent(ServiceFiles.databaseName) }
   public var socketURL: URL { storeFolder.appendingPathComponent("commline.sock") }
 }

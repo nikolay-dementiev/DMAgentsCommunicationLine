@@ -30,8 +30,10 @@ extension CommandRunner {
     let store = AutostartStore(
       folder: folder,
       stop: StopFile(storeFolder: URL(fileURLWithPath: folder, isDirectory: true)))
-    guard environment.directoryExists(folder) else {
-      throw CommandFailure(.commlineFailed, "there is no store folder at \(folder)")
+    // A stop written anywhere else would be reported as done while the real store goes on.
+    let database = (folder as NSString).appendingPathComponent(ServiceFiles.databaseName)
+    guard environment.fileExists(database) else {
+      throw CommandFailure(.commlineFailed, "there is no store at \(folder)")
     }
     switch invocation.words.last {
     case "stop": try stopStarts(store, invocation)
@@ -78,9 +80,8 @@ extension CommandRunner {
     var unknown = ""
     do {
       open = try listedStarts(store, invocation, arguments: ["open": .bool(true)]).count
-    } catch let failure as CommandFailure where failure.name == "service_unreachable" {
-      unknown = reason(of: failure)
-    } catch let error as TokenInputError {
+    } catch {
+      // The stop is a file: no answer of the service may hide it.
       unknown = reason(of: error)
     }
     if invocation.flags.contains("json") {

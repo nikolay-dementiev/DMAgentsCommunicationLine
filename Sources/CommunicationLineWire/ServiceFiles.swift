@@ -1,6 +1,8 @@
 /// The names of the files the service keeps inside the store folder, shared by the service and its
 /// clients.
 public enum ServiceFiles {
+  /// The database of a store. A folder without it is no store.
+  public static let databaseName = "commline.sqlite"
   public static let socketName = "commline.sock"
   /// Held with `flock` for as long as a service uses the store, and by an uninstall that deletes it.
   public static let lockName = "commline.lock"

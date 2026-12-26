@@ -6,6 +6,7 @@ import Foundation
 public struct RunnerEnvironment: Sendable {
   public let pause: @Sendable (TimeInterval) -> Void
   public let directoryExists: @Sendable (String) -> Bool
+  public let fileExists: @Sendable (String) -> Bool
   public let now: @Sendable () -> Date
   /// Creates the file a new token goes into, before the token is asked for.
   public let reserveTokenFile: @Sendable (String) throws -> any ReservedTokenFile
@@ -21,6 +22,9 @@ public struct RunnerEnvironment: Sendable {
   public init(
     pause: @escaping @Sendable (TimeInterval) -> Void,
     directoryExists: @escaping @Sendable (String) -> Bool,
+    fileExists: @escaping @Sendable (String) -> Bool = {
+      FileManager.default.fileExists(atPath: $0)
+    },
     now: @escaping @Sendable () -> Date = { Date() },
     reserveTokenFile: @escaping @Sendable (String) throws -> any ReservedTokenFile = {
       try RunnerEnvironment.privateTokenFile($0)
@@ -31,6 +35,7 @@ public struct RunnerEnvironment: Sendable {
   ) {
     self.pause = pause
     self.directoryExists = directoryExists
+    self.fileExists = fileExists
     self.now = now
     self.reserveTokenFile = reserveTokenFile
     self.outputClosed = outputClosed
