@@ -30,6 +30,39 @@ struct StartRunnerTests {
         == ["reserve beta", "clear", "reserve alpha", "clear"], "never two at once")
   }
 
+  @Test func test_anAgentTheServiceAnswersWithAnError_isHeld_andTheOthersAreStarted() {
+    world.waits(world.alpha, waited: 300)
+    world.waits(world.beta, waited: 70)
+    world.reserveErrors[world.alpha] = .refused("bad_request")
+    let runner = world.runner()
+
+    for round in 1...3 {
+      _ = runner.look()
+
+      #expect(world.states[world.alpha] == AgentStatus(.held, "bad_request"), "round \(round)")
+      #expect(world.known, "the others are still known in round \(round)")
+      world.now.addTimeInterval(15)
+    }
+
+    #expect(world.events.contains("post 1 to s"), "beta is started in the first look")
+    #expect(
+      world.events.filter { $0 == "reserve alpha" }.count == 1,
+      "not asked again while nothing changed: \(world.events)")
+    #expect(world.notes.contains("reserve_refused"), "said in the log: \(world.notes)")
+  }
+
+  @Test(arguments: [StartServiceError.unreachable, .unreadable])
+  func test_aServiceThatDoesNotAnswerTheReservation_endsTheLook(error: StartServiceError) {
+    world.waits(world.alpha, waited: 300)
+    world.waits(world.beta, waited: 70)
+    world.reserveErrors[world.alpha] = error
+
+    _ = world.runner().look()
+
+    #expect(!world.events.contains("reserve beta"), "nobody else is asked for")
+    #expect(!world.known, "nothing is known")
+  }
+
   @Test func test_aStopSetWhileTheReservationWasMade_postsNothing() {
     world.waits(world.alpha)
     // The second question to the starter is the one just before the reservation.

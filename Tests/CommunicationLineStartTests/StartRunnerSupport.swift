@@ -15,6 +15,8 @@ final class RunnerWorld {
   var nextStart: Int64 = 0
   var serviceError: StartServiceError?
   var reportError: StartServiceError?
+  /// The agents whose reservation the service answers with an error.
+  var reserveErrors: [PrincipalID: StartServiceError] = [:]
 
   // The starter.
   var readiness: [PrincipalID: Readiness] = [:]
@@ -70,6 +72,7 @@ extension RunnerWorld: StartService {
 
   func reserve(agent: PrincipalID, kind: StartKind, sessionID: String) throws -> ReserveAnswer {
     events.append("reserve \(agent.rawValue)")
+    if let error = reserveErrors[agent] { throw error }
     if let answer = answers[agent] { return answer }
     nextStart += 1
     return .admitted(start: nextStart)
