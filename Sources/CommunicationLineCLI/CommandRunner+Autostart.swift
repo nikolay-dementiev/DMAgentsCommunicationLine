@@ -4,6 +4,7 @@ import Foundation
 /// The person's stop and the view of what was started. They work on the store folder itself, so
 /// that stopping needs neither the service nor a token.
 extension CommandRunner {
+  private static let patience: TimeInterval = 10
   private static let notABill = "covers the starts that clean-up still keeps, about 8 days"
 
   private struct AutostartStore {
@@ -33,7 +34,7 @@ extension CommandRunner {
     // A stop written anywhere else would be reported as done while the real store goes on.
     let database = (folder as NSString).appendingPathComponent(ServiceFiles.databaseName)
     guard environment.fileExists(database) else {
-      throw CommandFailure(.commlineFailed, "there is no store at \(folder)")
+      throw CommandFailure(.commlineFailed, "there is no store at \(folder), or it cannot be read")
     }
     switch invocation.words.last {
     case "stop": try stopStarts(store, invocation)
@@ -68,7 +69,7 @@ extension CommandRunner {
 
   private func resumeStarts(_ store: AutostartStore, _ invocation: Invocation) throws {
     let request = WireRequest(token: try ownerToken(store, invocation), operation: "whoami")
-    guard case .object(let fields) = try exchange(request, socket: store.socket),
+    guard case .object(let fields) = try ask(request, store),
       fields["kind"] == .string("owner")
     else {
       throw CommandFailure(wire: .ownerRequired, "the owner token is required")
@@ -89,6 +90,8 @@ extension CommandRunner {
       unknown = reason(of: error)
     }
     if invocation.flags.contains("json") {
+      // The document has no place for a reason.
+      if open == nil { standardError("open starts: not known, \(unknown)") }
       try printDocument([
         "stopped": .bool(stopped), "stopped_since_ms": since.map { .integer($0) } ?? .null,
         "open_starts": open.map { .integer(Int64($0)) } ?? .null,
@@ -143,6 +146,12 @@ extension CommandRunner {
 
   // MARK: - Steps
 
+  /// With an end: a person waits, and a service that accepts and then says nothing must not keep
+  /// these commands from saying what they know.
+  private func ask(_ request: WireRequest, _ store: AutostartStore) throws -> WireValue {
+    try exchange(request, socket: store.socket, deadline: Date().addingTimeInterval(Self.patience))
+  }
+
   /// Every page of `start.list`.
   private func listedStarts(
     _ store: AutostartStore, _ invocation: Invocation, arguments: [String: WireValue]
@@ -153,7 +162,7 @@ extension CommandRunner {
     var after: Int64?
     while true {
       let request = WireRequest(token: token, operation: "start.list", arguments: asked)
-      guard case .object(let page) = try exchange(request, socket: store.socket),
+      guard case .object(let page) = try ask(request, store),
         case .array(let rows)? = page["starts"]
       else { throw Self.unreadableList }
       for row in rows {
@@ -174,7 +183,7 @@ extension CommandRunner {
     do {
       let request = WireRequest(
         token: try ownerToken(store, invocation), operation: "principal.list")
-      guard case .object(let fields) = try exchange(request, socket: store.socket),
+      guard case .object(let fields) = try ask(request, store),
         case .array(let rows)? = fields["principals"]
       else { throw CommandFailure(.invalidResponse, "the list of agents cannot be read") }
       let named = rows.compactMap { row -> (String, String)? in

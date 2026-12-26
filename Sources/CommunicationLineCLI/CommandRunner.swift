@@ -431,10 +431,13 @@ public struct CommandRunner {
   }
 
   /// Sends one request and returns its result; a refusal or a broken answer is a failure.
-  func exchange(_ request: WireRequest, socket: String) throws -> WireValue {
+  func exchange(_ request: WireRequest, socket: String, deadline: Date? = nil) throws -> WireValue {
     let response: WireResponse
     do {
-      response = try connect(socket).exchange(request)
+      let connection = try connect(socket)
+      response =
+        try deadline.map { try connection.exchange(request, deadline: $0) }
+        ?? connection.exchange(request)
     } catch ServiceConnectionError.unreachable(let reason) {
       throw CommandFailure(.serviceUnreachable, "the service is not reachable: \(reason)")
     } catch ServiceConnectionError.invalidResponse {

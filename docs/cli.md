@@ -99,7 +99,7 @@ These act on the machine, not on the service, and need no `--store`, `--socket` 
 
 The four commands fail on a folder that holds no store, and write nothing there. Their text output gives times as the
 local date and time and agents as `family/name` with the id behind it, or the id alone when the names cannot be read;
-`--json` gives ids and milliseconds.
+`--json` gives ids and milliseconds. A service that does not answer within 10 seconds counts as not answering.
 
 A `--home` that is empty, holds only whitespace, or is not an absolute path (it must start with `/`; `~` is not
 expanded) is a usage error (exit status 2) for each command that takes it.
