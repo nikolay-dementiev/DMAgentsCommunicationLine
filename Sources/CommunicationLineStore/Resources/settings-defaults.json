@@ -224,6 +224,114 @@
       "range": { "min": 4096, "max": 16777216 },
       "scopes": ["global"],
       "description": "The largest request or response frame on the service socket. A larger frame is refused before its body is read."
+    },
+    {
+      "key": "limits.starts.warm.principal",
+      "type": "integer",
+      "unit": "starts",
+      "default": 6,
+      "range": { "min": 0, "max": 1000 },
+      "scopes": ["global"],
+      "description": "The most warm starts of one agent in 5 hours. Zero admits none."
+    },
+    {
+      "key": "limits.starts.warm.global",
+      "type": "integer",
+      "unit": "starts",
+      "default": 20,
+      "range": { "min": 0, "max": 10000 },
+      "scopes": ["global"],
+      "description": "The most warm starts of all agents in 5 hours. Zero admits none."
+    },
+    {
+      "key": "limits.starts.cold.principal",
+      "type": "integer",
+      "unit": "starts",
+      "default": 1,
+      "range": { "min": 0, "max": 1000 },
+      "scopes": ["global"],
+      "description": "The most cold starts of one agent in 5 hours. Zero admits none."
+    },
+    {
+      "key": "limits.starts.cold.global",
+      "type": "integer",
+      "unit": "starts",
+      "default": 3,
+      "range": { "min": 0, "max": 10000 },
+      "scopes": ["global"],
+      "description": "The most cold starts of all agents in 5 hours. Zero admits none."
+    },
+    {
+      "key": "limits.starts.pair",
+      "type": "integer",
+      "unit": "starts",
+      "default": 12,
+      "range": { "min": 0, "max": 10000 },
+      "scopes": ["global"],
+      "description": "The most starts of one agent by letters of one sender in 24 hours. Zero admits none."
+    },
+    {
+      "key": "limits.starts.root",
+      "type": "integer",
+      "unit": "starts",
+      "default": 6,
+      "range": { "min": 0, "max": 1000 },
+      "scopes": ["global"],
+      "description": "The most starts that can follow from one letter, ever. Zero admits none."
+    },
+    {
+      "key": "limits.starts.depth",
+      "type": "integer",
+      "unit": "letters",
+      "default": 3,
+      "range": { "min": 0, "max": 100 },
+      "scopes": ["global"],
+      "description": "The longest chain of letters written in starts that can still start an agent. Zero lets only a letter written outside a start do it."
+    },
+    {
+      "key": "limits.starts.budget.short",
+      "type": "integer",
+      "unit": "cents",
+      "default": 1500,
+      "range": { "min": 0, "max": 10000000 },
+      "scopes": ["global"],
+      "description": "The most that starts may reserve or use in 5 hours, by the weights of starts.price. Zero admits none."
+    },
+    {
+      "key": "limits.starts.budget.week",
+      "type": "integer",
+      "unit": "cents",
+      "default": 8000,
+      "range": { "min": 0, "max": 100000000 },
+      "scopes": ["global"],
+      "description": "The most that starts may reserve or use in 7 days, by the weights of starts.price. Zero admits none."
+    },
+    {
+      "key": "starts.price.warm",
+      "type": "integer",
+      "unit": "cents",
+      "default": 50,
+      "range": { "min": 0, "max": 100000 },
+      "scopes": ["global"],
+      "description": "The weight of a warm start for the budgets. It is not the bill of the client."
+    },
+    {
+      "key": "starts.price.cold",
+      "type": "integer",
+      "unit": "cents",
+      "default": 300,
+      "range": { "min": 0, "max": 100000 },
+      "scopes": ["global"],
+      "description": "The weight of a cold start for the budgets. It is not the bill of the client."
+    },
+    {
+      "key": "starts.warm_window",
+      "type": "integer",
+      "unit": "seconds",
+      "default": 3300,
+      "range": { "min": 0, "max": 86400 },
+      "scopes": ["global"],
+      "description": "How long after the end of a turn a session is taken to be warm."
     }
   ]
 }

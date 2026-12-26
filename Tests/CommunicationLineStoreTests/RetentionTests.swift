@@ -17,7 +17,8 @@ import Testing
       let store = world.identity.store
       cleanup = CleanupService(
         store: SQLiteRetentionStore(store: store), settings: world.settings,
-        transactions: SQLiteTransactionRunner(store: store), clock: world.clock)
+        transactions: SQLiteTransactionRunner(store: store), clock: world.clock,
+        startClock: world.clock)
       activity = SQLiteActivityStore(store: store)
     }
 

@@ -26,6 +26,20 @@ final class RecordingArrival: MailArrival {
   }
 }
 
+/// The processes that run, as the test says.
+final class TableProcesses: ProcessInspecting, @unchecked Sendable {
+  private let lock = NSLock()
+  private var running: [Int32: RunningProcess] = [:]
+
+  func run(_ id: Int32, startedAt milliseconds: Int64) {
+    lock.withLock {
+      running[id] = RunningProcess(startMilliseconds: milliseconds, userID: UInt32(geteuid()))
+    }
+  }
+
+  func process(of id: Int32) throws -> RunningProcess? { lock.withLock { running[id] } }
+}
+
 /// Runs a closure between the authentication of a caller and the transaction of a send, which is the
 /// moment a principal can be disabled or a rule removed.
 final class HookedMessageStore: MessageStore {
@@ -94,6 +108,7 @@ struct MessagingFixture {
   let store: HookedMessageStore
   let recorder = RecordingArrival()
   let waitQuota = WaitQuota()
+  let processes = TableProcesses()
   let clock = MutableClock(Date(timeIntervalSince1970: 1_800_000_000))
   let alpha: Principal
   let alphaToken: CredentialToken
@@ -142,7 +157,8 @@ struct MessagingFixture {
     settings = SettingsService(
       catalog: try BundledSettingsCatalogSource.shipped.load(),
       store: SQLiteSettingsStore(store: identity.store), clock: clock, authenticator: service)
-    store = HookedMessageStore(base: SQLiteMessageStore(store: identity.store))
+    store = HookedMessageStore(
+      base: SQLiteMessageStore(store: identity.store, processes: processes))
     messages = MessageService(
       store: store, rights: SQLiteRightsStore(store: identity.store), authenticator: service,
       settings: settings,

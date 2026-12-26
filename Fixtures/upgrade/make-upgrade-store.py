@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """Writes one upgrade fixture: a whole store made by the code of one revision.
 
-Usage: make-upgrade-store.py <bin-dir> <out-dir> [--mail-id] [--grant]
+Usage: make-upgrade-store.py <bin-dir> <out-dir> [--mail-id] [--grant] [--start-rule]
 
 <bin-dir> holds the `commline` and `commline-service` built from the revision the fixture is for
 (build them from a clean export of that revision, for example `git archive <rev> | tar -x -C <dir>`
 followed by `swift build --product commline --product commline-service`). <out-dir> must not exist.
 `--mail-id` is for a revision whose `send` takes `--mail-id` (schema 9 and later). `--grant` adds one
-read grant, for a revision that has `grant add` (schema 10 and later).
+read grant, for a revision that has `grant add` (schema 10 and later). `--start-rule` adds a starter
+token and one right to start before the mail, for a revision that has `autostart allow` (schema 13 and
+later).
 
 The script starts a throw-away service, runs a fixed scenario through real `commline` commands,
 stops the service, folds the write-ahead log into the database and writes:
@@ -32,6 +34,7 @@ import time
 BIN, OUT = sys.argv[1], sys.argv[2]
 WITH_MAIL_ID = "--mail-id" in sys.argv[3:]
 WITH_GRANT = "--grant" in sys.argv[3:]
+WITH_START_RULE = "--start-rule" in sys.argv[3:]
 if os.path.exists(OUT):
     raise SystemExit(f"{OUT} exists")
 
@@ -79,6 +82,11 @@ try:
     observer = run(["observer", "issue", "--token-out", f"{TOKENS}/observer.token"], token="owner",
                    check=False).returncode == 0
 
+    if WITH_START_RULE:
+        run(["starter", "issue", "--token-out", f"{TOKENS}/starter.token"], token="owner")
+        run(["autostart", "allow", "--agent", principals["bob"], "--from-principal", principals["alice"]],
+            token="owner")
+
     def send(sender, recipient, subject, mail_id=None):
         args = ["send", "--to", principals[recipient], "--subject", subject, "--body", f"body of {subject}"]
         if mail_id and WITH_MAIL_ID:
@@ -114,6 +122,7 @@ for leftover in ("commline.sock", "commline.lock", "commline.sqlite-wal", "comml
 manifest = {
     "schema_version": version,
     "grants": 1 if WITH_GRANT else 0,
+    "start_rules": 1 if WITH_START_RULE else 0,
     "principals": principals,
     "observer": observer,
     "messages": messages,

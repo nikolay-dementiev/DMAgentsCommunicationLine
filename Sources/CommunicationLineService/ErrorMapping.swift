@@ -21,6 +21,7 @@ public enum ErrorMapping {
     case let error as IdentityError: return identity(error)
     case let error as RightsError: return rights(error)
     case let error as StartRuleError: return startRule(error)
+    case let error as StartReportError: return startReport(error)
     case let error as MessagingError: return messaging(error)
     case let error as MessageError: return message(error)
     case let error as SettingsServiceError: return settings(error)
@@ -84,6 +85,14 @@ public enum ErrorMapping {
     case .invalidRule: return (.invalidRule, "the rule or grant is not valid")
     case .expiryInThePast: return (.expiryInThePast, "the expiry is not in the future")
     case .unknownGrant(let id): return (.unknownGrant, "no grant \(id)")
+    }
+  }
+
+  private static func startReport(_ error: StartReportError) -> (WireErrorCode, String) {
+    switch error {
+    case .unknownStart(let id): return (.unknownStart, "no start \(id)")
+    case .ended(let id): return (.startEnded, "the start \(id) has ended")
+    case .alreadyPosted(let id): return (.badRequest, "the start \(id) was already posted")
     }
   }
 

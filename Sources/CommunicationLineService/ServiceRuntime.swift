@@ -56,7 +56,8 @@ public final class ServiceRuntime {
   public static func open(
     storeFolder: URL, clock: (any WallClock)? = nil,
     reporter: any FailureReporter = StandardErrorReporter(),
-    processes: any ProcessInspecting = SystemProcessInspector()
+    processes: any ProcessInspecting = SystemProcessInspector(),
+    elapsed: (any ElapsedTimeSource)? = nil
   ) throws -> ServiceRuntime {
     let catalog = try BundledSettingsCatalogSource.shipped.load()
     let busyTimeout = try integerDefault(of: "store.busy_timeout", in: catalog)
@@ -80,7 +81,8 @@ public final class ServiceRuntime {
     let listening = MergedListeningRegistry([waitQuota, followers])
     let storage = StorageService(store: SQLiteStorageStore(store: store), settings: settings)
     let messages = MessageService(
-      store: SignallingMessageStore(base: SQLiteMessageStore(store: store), changes: changes),
+      store: SignallingMessageStore(
+        base: SQLiteMessageStore(store: store, processes: processes), changes: changes),
       rights: SQLiteRightsStore(store: store),
       authenticator: identity, settings: settings, identifiers: UUIDIdentifierSource(),
       clock: clock, arrival: arrival,
@@ -91,14 +93,18 @@ public final class ServiceRuntime {
       store: SQLiteActivityStore(store: store), identity: identity, settings: settings,
       clock: clock)
     let transactions = SQLiteTransactionRunner(store: store)
+    let startClock = SteadyClock(wall: clock, elapsed: elapsed ?? ContinuousElapsedTime())
     let cleanup = CleanupRunner(
       service: CleanupService(
         store: SQLiteRetentionStore(store: store), settings: settings, transactions: transactions,
-        clock: clock),
+        clock: clock, startClock: startClock),
       clock: clock)
+    let ledger = SQLiteStartLedger(store: store)
+    let endings = StartEndingService(
+      ledger: ledger, processes: processes, authenticator: identity, clock: clock)
     let presence = PresenceService(
       store: SQLitePresenceStore(store: store), authenticator: identity, processes: processes,
-      userID: UInt32(geteuid()), clock: clock)
+      userID: UInt32(geteuid()), clock: clock, observer: endings, transactions: transactions)
     let directory = DirectoryService(
       store: SQLiteDirectoryStore(store: store), identity: identity, listening: listening,
       sessions: presence)
@@ -107,6 +113,11 @@ public final class ServiceRuntime {
       storage: storage,
       cleanup: cleanup, identity: identity, directory: directory, listening: listening,
       clock: clock, startedAt: clock.now())
+    let starts = StartAdmissionService(
+      ledger: ledger, presence: SQLitePresenceStore(store: store),
+      principals: SQLiteIdentityStore(store: store), processes: processes, waits: waitQuota,
+      authenticator: identity, settings: settings,
+      clock: startClock, wall: clock)
     let dispatcher = RequestDispatcher(
       identity: identity, rights: rights, settings: settings, messages: messages,
       activity: activity, cleanup: cleanup, health: health, directory: directory,
@@ -123,6 +134,7 @@ public final class ServiceRuntime {
       startRules: StartRuleService(
         rules: SQLiteStartRuleStore(store: store), principals: SQLiteIdentityStore(store: store),
         authenticator: identity, settings: settings, clock: clock),
+      starts: starts, endings: endings,
       frameMaximum: frameMaximum, transactions: transactions, reporter: reporter)
     return ServiceRuntime(
       dispatcher: dispatcher, frameMaximum: frameMaximum,

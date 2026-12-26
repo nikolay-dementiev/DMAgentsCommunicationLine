@@ -5,14 +5,17 @@ import SQLite3
 
 /// Stores messages and their deliveries in the SQLite database.
 public final class SQLiteMessageStore: MessageStore {
-  private let store: SQLiteStore
+  let store: SQLiteStore
+  let processes: any ProcessInspecting
   // The send transaction reads principals and rules on the same connection that writes the message,
   // so these two readers are built here from the one store rather than injected.
   private let identity: SQLiteIdentityStore
   private let rights: SQLiteRightsStore
 
-  public init(store: SQLiteStore) {
+  /// `processes` says whether the client of an open start still runs.
+  public init(store: SQLiteStore, processes: any ProcessInspecting) {
     self.store = store
+    self.processes = processes
     identity = SQLiteIdentityStore(store: store)
     rights = SQLiteRightsStore(store: store)
   }
@@ -33,16 +36,20 @@ public final class SQLiteMessageStore: MessageStore {
           sender: try identity.principal(id: message.sender), recipients: recipients,
           rules: try rights.sendRules(), pendingCounts: pending))
       guard !message.recipients.isEmpty else { throw MessageError.noRecipients }
+      let open = try openStarts(of: message.recipients + [message.sender], at: created)
+      let origin = open[message.sender]
+      let depth = origin.map { $0.depth + 1 } ?? 0
       do {
         try store.database.execute(
           """
-          INSERT INTO messages (id, sender, mail_id, subject, body, created_at_ms)
-          VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+          INSERT INTO messages
+            (id, sender, mail_id, subject, body, created_at_ms, depth, origin_start)
+          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
           """,
           [
             .text(message.id.rawValue), .text(message.sender.rawValue),
             .text(message.mailID.rawValue), .text(message.subject), .text(message.body),
-            .integer(created),
+            .integer(created), .integer(depth), origin.map { .integer($0.id) } ?? .null,
           ])
       } catch StoreError.sqlite(_, let code, let text)
         where code == SQLITE_CONSTRAINT && text.contains("messages.mail_id")
@@ -59,6 +66,11 @@ public final class SQLiteMessageStore: MessageStore {
         try store.database.execute(
           "INSERT INTO deliveries (message_seq, recipient, state) VALUES (?1, ?2, 'pending')",
           [.integer(sequence), .text(recipient.rawValue)])
+        if let start = open[recipient] {
+          try join(
+            start, of: recipient, letter: sequence, from: message.sender, writtenIn: origin,
+            depth: depth)
+        }
       }
     }
   }

@@ -20,7 +20,7 @@ protect against a process that can read another agent's token or edit the databa
   the activity log under the actor `observer`, a successful read included, so a dashboard that polls adds one
   record per poll.
 - The starter credential belongs to the program that may start agents. No program of commline starts one yet. It
-  may call `whoami` and `start.waiting` and nothing else; every other operation is refused with a permission error. The owner issues it
+  may call `whoami`, `start.waiting`, `start.reserve` and `start.report` and nothing else; every other operation is refused with a permission error. The owner issues it
   with `commline starter issue --token-out <path>` and takes it back with `commline starter revoke`, with the same
   rules as the observer's. Its requests are recorded under the actor `starter`.
 - A right to start says that letters of a principal or of a family may be a reason to start an agent. Only the

@@ -31,7 +31,8 @@ private struct FixedListening: ListeningRegistry {
       let cleanup = CleanupRunner(
         service: CleanupService(
           store: SQLiteRetentionStore(store: store), settings: world.settings,
-          transactions: SQLiteTransactionRunner(store: store), clock: world.clock),
+          transactions: SQLiteTransactionRunner(store: store), clock: world.clock,
+          startClock: world.clock),
         clock: world.clock)
       return HealthService(
         store: SQLiteHealthStore(store: store), settings: world.settings,

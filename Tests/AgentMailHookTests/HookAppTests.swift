@@ -27,7 +27,8 @@ private final class Harness: @unchecked Sendable {
       home: world.home, programs: "/abs/bin",
       runner: ProcessGroupRunner(groups: ProcessGroups()),
       // The budgets of the program are too tight for a suite that runs everything at once.
-      scriptTimeout: .seconds(hangGuard), channelTimeout: .seconds(hangGuard))
+      scriptTimeout: .seconds(hangGuard), channelTimeout: .seconds(hangGuard),
+      personTimeout: .seconds(hangGuard))
     let result = await app.run(
       arguments, environment: environment, input: self.input ?? { Data(input.utf8) },
       commit: { [inTime] in inTime })
@@ -40,6 +41,12 @@ private final class Harness: @unchecked Sendable {
     await run(
       ["bind", "--config", config, "--client", "claude-code", "--folder", world.project]
         + extra.map { $0 == "STATE" ? world.stateDir : $0 })
+  }
+
+  /// A `bind` a test builds on: it has to have worked.
+  func prepare(sourceLocation: SourceLocation = #_sourceLocation) async {
+    let bound = await bind()
+    #expect(bound.status == 0, "bind: \(bound.err)", sourceLocation: sourceLocation)
   }
 
   func stop(
@@ -83,7 +90,7 @@ struct HookStopTests {
   }
 
   @Test func test_stop_withoutMail_isSilent() async throws {
-    _ = await harness.bind()
+    await harness.prepare()
 
     let result = await harness.stop()
 
@@ -124,7 +131,7 @@ struct HookStopTests {
   }
 
   @Test func test_stop_withBadInput_isSilentAndLogged() async throws {
-    _ = await harness.bind()
+    await harness.prepare()
 
     let result = await harness.run(
       ["stop", "--client", "claude-code", "--config", harness.config], input: "SENTINEL{")
@@ -135,7 +142,7 @@ struct HookStopTests {
   }
 
   @Test func test_stop_withABrokenConfig_saysSoOnStderr() async throws {
-    _ = await harness.bind()
+    await harness.prepare()
     harness.world.folder.write("cfg/wake.json", "{")
 
     let result = await harness.stop()
@@ -191,7 +198,7 @@ struct HookStopTests {
     #expect(missing.out.isEmpty, "\(missing)")
     #expect(harness.generalLog.contains("does not exist"), "\(harness.generalLog)")
 
-    _ = await harness.bind()
+    await harness.prepare()
     harness.world.folder.write("cfg/wake.json", "{")
     _ = await harness.stop()
 
@@ -311,7 +318,7 @@ struct HookBindTests {
   }
 
   @Test func test_check_withAChannelThatCannotBeCounted_saysSoAndStillCounts() async throws {
-    _ = await harness.bind()
+    await harness.prepare()
     try harness.world.deliver("one")
     harness.world.folder.write("box/ALPHA.seen", "nonsense\n")
 
@@ -325,7 +332,7 @@ struct HookBindTests {
   }
 
   @Test func test_bind_theSameEntryAgain_isDone_andWritesOneEntry() async throws {
-    _ = await harness.bind()
+    await harness.prepare()
 
     let again = await harness.bind()
 
@@ -334,7 +341,7 @@ struct HookBindTests {
   }
 
   @Test func test_bind_anotherAgentToABoundFolder_isRefused() async {
-    _ = await harness.bind()
+    await harness.prepare()
 
     let other = await harness.bind(["--as", "alice", "--state-dir", "/other/state"])
 
@@ -342,7 +349,7 @@ struct HookBindTests {
   }
 
   @Test func test_unbind_namingTheAgent_removesOnlyAnEqualEntry() async throws {
-    _ = await harness.bind()
+    await harness.prepare()
     let unbind = [
       "unbind", "--config", harness.config, "--client", "claude-code", "--folder",
       harness.world.project,
@@ -359,7 +366,7 @@ struct HookBindTests {
 
   @Test(arguments: [["--state-dir", "/s"], ["--token-file", "/t"], ["--settings-dir", "/d"]])
   func test_unbind_withHalfAnAgent_removesNothing(extra: [String]) async throws {
-    _ = await harness.bind()
+    await harness.prepare()
 
     let result = await harness.run(
       [
@@ -397,7 +404,7 @@ struct HookBindTests {
   }
 
   @Test func test_check_saysWhatStopWouldDo_andKeepsNoState() async throws {
-    _ = await harness.bind()
+    await harness.prepare()
     try harness.world.deliver("one")
     let check = [
       "check", "--config", harness.config, "--client", "claude-code", "--folder",
@@ -434,13 +441,49 @@ struct HookPersonCommandTests {
     try world.script("sleep 1.5\ncat '\(world.folder.file("alice.json"))'")
   }
 
-  private func run(_ command: String, _ extra: [String]) async -> (status: Int32, err: String) {
+  /// The limits of a hook event stay the tight ones of the program.
+  private func run(
+    _ command: String, _ extra: [String], personTimeout: Duration = .seconds(hangGuard)
+  ) async -> (status: Int32, err: String) {
     let app = HookApp(
-      home: world.home, programs: "/abs/bin", runner: ProcessGroupRunner(groups: ProcessGroups()))
+      home: world.home, programs: "/abs/bin", runner: ProcessGroupRunner(groups: ProcessGroups()),
+      personTimeout: personTimeout)
     let result = await app.run(
       [command, "--config", world.folder.file("cfg/wake.json"), "--client", "claude-code"] + extra,
       environment: [:], input: { Data() }, commit: { true })
     return (result.status, result.complaints.joined(separator: "\n"))
+  }
+
+  @Test func test_bind_pastThePersonsLimit_refusesAndSaysWhy() async {
+    let bound = await run(
+      "bind", ["--folder", world.project, "--as", "alice", "--state-dir", world.stateDir],
+      personTimeout: .milliseconds(100))
+
+    #expect(bound.status == 1, "refused")
+    #expect(bound.err.contains("the agent does not answer"), "why: \(bound.err)")
+  }
+
+  /// The second question of `bind` for an agent of commline, after its mail has been counted.
+  @Test func test_bind_askingForTheNameOfTheToken_keepsToThePersonsLimit() async throws {
+    let commline = world.folder.file("commline")
+    try """
+    #!/bin/sh
+    case "$*" in
+      *whoami*) sleep 3; echo '{"name":"alice"}' ;;
+      *) echo '{"entries":[]}' ;;
+    esac
+    """.write(toFile: commline, atomically: true, encoding: .utf8)
+    try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: commline)
+
+    let bound = await run(
+      "bind",
+      [
+        "--folder", world.project, "--name", "alice", "--store", world.folder.file("store"),
+        "--token-file", world.folder.file("token"), "--commline", commline, "--state-dir",
+        world.stateDir,
+      ], personTimeout: .seconds(1))
+
+    #expect(bound.status == 1, "the name did not come in time: \(bound.err)")
   }
 
   @Test func test_bindAndCheck_waitForASettingsScriptThatAHookEventWouldGiveUpOn() async {

@@ -7,8 +7,10 @@ import Testing
 /// its fixture to `fixtures` and moves `currentSchema`.
 @Suite struct UpgradeEndToEndTests {
   /// The schema version of the current code.
-  private static let currentSchema = 13
-  private static let fixtures = ["schema-6", "schema-9", "schema-10", "schema-11", "schema-12"]
+  private static let currentSchema = 14
+  private static let fixtures = [
+    "schema-6", "schema-9", "schema-10", "schema-11", "schema-12", "schema-13",
+  ]
 
   private struct Manifest: Decodable {
     let schema_version: Int

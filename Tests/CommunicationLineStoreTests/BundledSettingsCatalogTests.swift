@@ -37,6 +37,18 @@ import Testing
         "limits.connections.owner_reserve": .integer(8),
         "service.request_deadline": .integer(10),
         "service.frame_max": .integer(2_097_152),
+        "limits.starts.warm.principal": .integer(6),
+        "limits.starts.warm.global": .integer(20),
+        "limits.starts.cold.principal": .integer(1),
+        "limits.starts.cold.global": .integer(3),
+        "limits.starts.pair": .integer(12),
+        "limits.starts.root": .integer(6),
+        "limits.starts.depth": .integer(3),
+        "limits.starts.budget.short": .integer(1500),
+        "limits.starts.budget.week": .integer(8000),
+        "starts.price.warm": .integer(50),
+        "starts.price.cold": .integer(300),
+        "starts.warm_window": .integer(3300),
       ], "the shipped keys and defaults")
   }
 

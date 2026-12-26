@@ -129,7 +129,8 @@ import Testing
         catalog: try BundledSettingsCatalogSource.shipped.load(),
         store: SQLiteSettingsStore(store: store), clock: clock, authenticator: identity)
       messages = MessageService(
-        store: SQLiteMessageStore(store: store), rights: SQLiteRightsStore(store: store),
+        store: SQLiteMessageStore(store: store, processes: TableProcesses()),
+        rights: SQLiteRightsStore(store: store),
         authenticator: identity, settings: settings, identifiers: SequentialIdentifiers(),
         clock: clock, arrival: RecordingArrival(),
         waitLimiter: WaitQuota(),

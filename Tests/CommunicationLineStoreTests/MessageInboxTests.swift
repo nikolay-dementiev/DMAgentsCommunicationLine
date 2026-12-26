@@ -57,7 +57,7 @@ import Testing
 
   @Test func test_inbox_storeRefusesAPageLimitBelowOne() throws {
     let fixture = try MessagingFixture()
-    let store = SQLiteMessageStore(store: fixture.identity.store)
+    let store = SQLiteMessageStore(store: fixture.identity.store, processes: TableProcesses())
     try fixture.mail(from: fixture.alphaToken, to: fixture.alphaPeer)
 
     for limit in [0, -1] {

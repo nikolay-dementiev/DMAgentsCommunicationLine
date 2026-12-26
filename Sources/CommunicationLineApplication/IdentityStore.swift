@@ -53,10 +53,14 @@ public struct StoredCredential: Equatable, Sendable {
   }
 }
 
-/// What the identity use cases need from persistence.
-public protocol IdentityStore {
-  func insertPrincipal(_ principal: Principal, at instant: Date) throws
+/// The principals that exist, for a use case that only has to look one up.
+public protocol PrincipalDirectory {
   func principal(id: PrincipalID) throws -> Principal?
+}
+
+/// What the identity use cases need from persistence.
+public protocol IdentityStore: PrincipalDirectory {
+  func insertPrincipal(_ principal: Principal, at instant: Date) throws
 
   /// Sets the enabled flag and revokes every credential of the principal that is still live, in one
   /// transaction: enabling never revives a credential.

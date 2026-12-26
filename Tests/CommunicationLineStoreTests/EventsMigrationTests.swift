@@ -62,7 +62,7 @@ import Testing
 
     let store = try open(scratch, SchemaMigrations.all)
 
-    #expect(try store.schemaVersion() == 13, "the latest version")
+    #expect(try store.schemaVersion() == 14, "the latest version")
     #expect(
       try order(raw)
         == "message:1: message:2: acknowledged:1:bob acknowledged:2:bob acknowledged:1:carol "

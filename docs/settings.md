@@ -109,6 +109,18 @@ Deciding who may change a setting is not part of this layer.
 | `limits.waits.principal` | integer, waits | 2 | 0..64 | global |
 | `limits.followers.global` | integer, runs | 16 | 0..256 | global |
 | `limits.followers.principal` | integer, runs | 2 | 0..16 | global |
+| `limits.starts.warm.principal` | integer, starts | 6 | 0..1000 | global |
+| `limits.starts.warm.global` | integer, starts | 20 | 0..10000 | global |
+| `limits.starts.cold.principal` | integer, starts | 1 | 0..1000 | global |
+| `limits.starts.cold.global` | integer, starts | 3 | 0..10000 | global |
+| `limits.starts.pair` | integer, starts | 12 | 0..10000 | global |
+| `limits.starts.root` | integer, starts | 6 | 0..1000 | global |
+| `limits.starts.depth` | integer, letters | 3 | 0..100 | global |
+| `limits.starts.budget.short` | integer, cents | 1500 | 0..10000000 | global |
+| `limits.starts.budget.week` | integer, cents | 8000 | 0..100000000 | global |
+| `starts.price.warm` | integer, cents | 50 | 0..100000 | global |
+| `starts.price.cold` | integer, cents | 300 | 0..100000 | global |
+| `starts.warm_window` | integer, seconds | 3300 | 0..86400 | global |
 | `limits.connections` | integer, connections | 256 | 1..4096 | global |
 | `service.request_deadline` | duration, seconds | 10 | 1..300 | global |
 | `limits.connections.owner_reserve` | integer, connections | 8 | 0..1024 | global |
@@ -117,6 +129,11 @@ Deciding who may change a setting is not part of this layer.
 | `storage.refusal_percent` | integer, percent | 95 | 1..100 | global |
 | `messaging.wait_recheck` | duration, seconds | 5 | 1..60 | global |
 | `service.frame_max` | bytes | 2097152 | 4096..16777216 | global |
+
+The `limits.starts.*` and `starts.*` keys bound how often the service admits the start of an agent. A window is
+5 hours for the warm and cold counts and the short budget, 24 hours for a pair and 7 days for the week budget. Zero as
+a count or budget limit admits nothing; a depth of zero admits only letters written outside a start. The prices are weights for admission, not the bill of the client. A start that was not posted
+costs 0 cents and still counts as a start.
 
 `messaging.wait` is the default and the maximum time a wait may stay parked; zero turns parked waits off, so a wait only reports pending mail.
 The subject and body limits count UTF-8 bytes. The three `messaging.*` size keys are v0.1 proposals that split the

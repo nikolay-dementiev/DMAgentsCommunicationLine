@@ -39,10 +39,13 @@ public struct Presence: Equatable, Sendable {
   public let turn: TurnState
   public let process: ClientProcess?
   public let reportedAt: Date
+  /// When the session's last turn ended, as far as its reports show; nil while unknown.
+  public let turnEndedAt: Date?
 
   public init(
     client: String, coverage: ClientCoverage, sessionID: String,
-    state: SessionState, turn: TurnState, process: ClientProcess?, reportedAt: Date
+    state: SessionState, turn: TurnState, process: ClientProcess?, reportedAt: Date,
+    turnEndedAt: Date? = nil
   ) {
     self.client = client
     self.coverage = coverage
@@ -51,6 +54,7 @@ public struct Presence: Equatable, Sendable {
     self.turn = turn
     self.process = process
     self.reportedAt = reportedAt
+    self.turnEndedAt = turnEndedAt
   }
 }
 

@@ -15,13 +15,14 @@ public final class SQLitePresenceStore: PresenceStore {
       """
       INSERT INTO presence
         (principal, client, coverage, session_id, state, turn, client_pid,
-         client_pid_start_ms, reported_at_ms)
-      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+         client_pid_start_ms, reported_at_ms, turn_ended_at_ms)
+      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
       ON CONFLICT (principal) DO UPDATE SET
         client = excluded.client, coverage = excluded.coverage,
         session_id = excluded.session_id, state = excluded.state, turn = excluded.turn,
         client_pid = excluded.client_pid, client_pid_start_ms = excluded.client_pid_start_ms,
-        reported_at_ms = excluded.reported_at_ms
+        reported_at_ms = excluded.reported_at_ms,
+        turn_ended_at_ms = excluded.turn_ended_at_ms
       """,
       [
         .text(principal.rawValue), .text(presence.client), .text(presence.coverage.rawValue),
@@ -29,6 +30,7 @@ public final class SQLitePresenceStore: PresenceStore {
         presence.process.map { .integer(Int64($0.id)) } ?? .null,
         presence.process.map { .integer($0.startMilliseconds) } ?? .null,
         .integer(try StoreTime.milliseconds(of: presence.reportedAt)),
+        try presence.turnEndedAt.map { .integer(try StoreTime.milliseconds(of: $0)) } ?? .null,
       ])
   }
 
@@ -46,7 +48,7 @@ public final class SQLitePresenceStore: PresenceStore {
     let rows = try store.database.rows(
       """
       SELECT principal, client, coverage, session_id, state, turn, client_pid,
-             client_pid_start_ms, reported_at_ms
+             client_pid_start_ms, reported_at_ms, turn_ended_at_ms
       FROM presence WHERE \(condition)
       """,
       values)
@@ -69,8 +71,18 @@ public final class SQLitePresenceStore: PresenceStore {
       Presence(
         client: client, coverage: coverage, sessionID: session, state: state,
         turn: turn, process: try process(id: row[6], start: row[7]),
-        reportedAt: Date(timeIntervalSince1970: Double(reported) / 1000))
+        reportedAt: Date(timeIntervalSince1970: Double(reported) / 1000),
+        turnEndedAt: try instant(row[9], of: principal))
     )
+  }
+
+  private static func instant(_ value: SQLiteValue, of principal: String) throws -> Date? {
+    switch value {
+    case .null: return nil
+    case .integer(let milliseconds):
+      return Date(timeIntervalSince1970: Double(milliseconds) / 1000)
+    case .text: throw StoreError.invalidStoredIdentity("presence of \(principal)")
+    }
   }
 
   private static func process(id: SQLiteValue, start: SQLiteValue) throws -> ClientProcess? {

@@ -105,6 +105,8 @@ line, the second the codes of the service, with the status of their class.
 | `unknown_key` | 6 | No such setting |
 | `starter_required` | 5 | Only the starter token may call this |
 | `unknown_start_rule` | 6 | No such start rule |
+| `unknown_start` | 6 | No such start |
+| `start_ended` | 7 | The start was reported `not_posted`: `posted` contradicts it and changes nothing |
 | `invalid_name` | 7 | A blank family, name or role, or one with control characters, backticks, `@` or `$` |
 | `invalid_rule` | 7 | A blank rule or grant field, or a start rule whose source is the agent itself |
 | `unsupported_start_kind` | 7 | A kind of start that does not exist |

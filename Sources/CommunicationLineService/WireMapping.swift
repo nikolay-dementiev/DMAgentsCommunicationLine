@@ -207,6 +207,26 @@ enum WireMapping {
     ])
   }
 
+  /// A refusal has `reason`; a reservation has none.
+  static func startAnswer(_ answer: StartAnswer) -> WireValue {
+    switch answer {
+    case .admitted(let start):
+      return .object([
+        "start": .integer(start.start), "letters": .integer(Int64(start.letters)),
+        "warmth": .string(start.warmth.rawValue),
+        "reserved_cents": .integer(Int64(start.reservedCents)),
+      ])
+    case .refused(let block):
+      let retry = block.retryAt.map { Int64(($0.timeIntervalSince1970 * 1000).rounded()) }
+      var fields: [String: WireValue] = [
+        "reason": .string(block.reason.rawValue),
+        "retry_at_ms": retry.map { .integer($0) } ?? .null,
+      ]
+      if let start = block.openStart { fields["start"] = .integer(start) }
+      return .object(fields)
+    }
+  }
+
   static func grant(_ stored: StoredReadGrant) -> WireValue {
     let reader: (String, String)
     switch stored.grant.reader {

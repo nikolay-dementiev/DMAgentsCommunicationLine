@@ -15,13 +15,15 @@ final class ServiceFixture: @unchecked Sendable {
 
   init(
     clock: TestClock = TestClock(), reporter: any FailureReporter = StandardErrorReporter(),
-    processes: any ProcessInspecting = SystemProcessInspector()
+    processes: any ProcessInspecting = SystemProcessInspector(),
+    elapsed: (any ElapsedTimeSource)? = nil
   ) throws {
     let name = "cl-" + UUID().uuidString.prefix(8).lowercased()
     folder = URL(fileURLWithPath: "/tmp/\(name)", isDirectory: true)
     self.clock = clock
     runtime = try ServiceRuntime.open(
-      storeFolder: folder, clock: clock, reporter: reporter, processes: processes)
+      storeFolder: folder, clock: clock, reporter: reporter, processes: processes,
+      elapsed: elapsed ?? ClockElapsedTime(clock))
   }
 
   deinit {
@@ -64,6 +66,15 @@ final class ServiceFixture: @unchecked Sendable {
     }
     return value
   }
+}
+
+/// The time that passed as the test clock tells it, so that moving the clock moves the windows.
+struct ClockElapsedTime: ElapsedTimeSource {
+  private let clock: TestClock
+
+  init(_ clock: TestClock) { self.clock = clock }
+
+  func elapsed() -> TimeInterval { clock.now().timeIntervalSince1970 }
 }
 
 enum FixtureError: Error {

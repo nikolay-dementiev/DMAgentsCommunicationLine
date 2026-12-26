@@ -60,17 +60,27 @@ public final class SQLiteStartRuleStore: StartRuleStore {
 
   /// Walks the live rules and, for each, the pending deliveries of its agent after its boundary,
   /// by index: agents without a rule are never read. `CROSS JOIN` holds that order. A letter that
-  /// two rules cover is counted once.
+  /// two rules cover is counted once. `?4` is the greatest depth, `?5` the starts a root has.
   public static let waitingSQL = """
+    WITH spent AS MATERIALIZED (
+      SELECT root FROM start_roots WHERE charged = 1 GROUP BY root HAVING count(*) >= ?5),
+    used_up AS MATERIALIZED (
+      SELECT start_id, min(brought_by) AS since FROM start_roots
+      WHERE root IN (SELECT root FROM spent) GROUP BY start_id)
     SELECT r.agent, group_concat(DISTINCT r.kind), count(DISTINCT d.message_seq),
       min(m.created_at_ms) AS oldest
     FROM start_rules r
     CROSS JOIN principals a ON a.id = r.agent AND a.enabled = 1
     CROSS JOIN deliveries d
-      ON d.recipient = r.agent AND d.state = 'pending' AND d.message_seq > r.after_seq
-    CROSS JOIN messages m ON m.seq = d.message_seq AND m.sender <> r.agent
+      ON d.recipient = r.agent AND d.state = 'pending' AND d.message_seq > max(r.after_seq,
+        coalesce((SELECT max(shown_through) FROM starts WHERE agent = r.agent), 0))
+    CROSS JOIN messages m
+      ON m.seq = d.message_seq AND m.sender <> r.agent AND m.depth IS NOT NULL AND m.depth <= ?4
     CROSS JOIN principals s ON s.id = m.sender AND s.enabled = 1
-    WHERE r.revoked_at_ms IS NULL
+    LEFT JOIN used_up u ON u.start_id = m.origin_start
+    WHERE r.revoked_at_ms IS NULL AND ?5 > 0
+      AND CASE WHEN m.origin_start IS NULL THEN m.seq NOT IN (SELECT root FROM spent)
+        ELSE u.since IS NULL OR u.since >= m.seq END
       AND ((r.source_kind = 'principal' AND r.source = s.id)
         OR (r.source_kind = 'family' AND r.source = s.family))
     GROUP BY r.agent
@@ -79,12 +89,15 @@ public final class SQLiteStartRuleStore: StartRuleStore {
     LIMIT ?3
     """
 
-  public func waiting(after cursor: StartCursor?, limit: Int) throws -> [WaitingAgent] {
+  public func waiting(after cursor: StartCursor?, limit: Int, within reach: StartReach) throws
+    -> [WaitingAgent]
+  {
     try store.database.rows(
       Self.waitingSQL,
       [
         cursor.map { .integer($0.oldestAtMilliseconds) } ?? .null,
         cursor.map { .text($0.agent.rawValue) } ?? .null, .integer(Int64(limit)),
+        .integer(Int64(reach.depth)), .integer(Int64(reach.root)),
       ]
     ).map { row in
       guard case .text(let agent) = row[0], case .text(let kinds) = row[1],
