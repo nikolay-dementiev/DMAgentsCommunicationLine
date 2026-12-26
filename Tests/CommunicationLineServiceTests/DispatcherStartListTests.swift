@@ -174,6 +174,20 @@ struct DispatcherStartListTests {
     #expect(try rows().map { $0["left"] } == [.integer(1)], "its own note starts nobody")
   }
 
+  @Test func test_left_doesNotCountALetterFromASenderThatNoRuleCovers() throws {
+    let outsider = try fixture.enrol(owner: owner, family: "B", name: "outsider")
+    // It may write to the agent, and no start rule names it or its family.
+    _ = fixture.call("rule.add", token: owner, ["from": .string("B"), "to": .string("A")])
+    let sent = fixture.call(
+      "send", token: outsider.token,
+      ["to": .array([.string(alpha.id)]), "subject": .string("s"), "body": .string("b")])
+    #expect(sent.failure == nil, "the letter arrives: \(String(describing: sent.failure))")
+    send(to: alpha)
+    _ = try start(alpha)
+
+    #expect(try rows().map { $0["left"] } == [.integer(1)], "only the letter a rule covers")
+  }
+
   @Test func test_theOwnerAndTheObserverMayList_andNoAgent() {
     #expect(list(token: owner).failure == nil, "the owner")
     #expect(list(token: observer).failure == nil, "the observer")
