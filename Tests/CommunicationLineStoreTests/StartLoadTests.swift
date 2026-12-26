@@ -40,6 +40,8 @@ struct StartLoadTests {
 
   @Test func test_listingTheLatest_overAFullQuotaAndTenThousandStarts_usesTheIndexes() throws {
     let world = try StartWorld()
+    // With a rule every letter counts, so the list has to look at all of them.
+    try world.rule(world.fixture.alpha, by: world.fixture.alphaPeer)
     let agent = world.fixture.alpha.id.rawValue
     let raw = try world.fixture.identity.raw()
     try raw.execute(

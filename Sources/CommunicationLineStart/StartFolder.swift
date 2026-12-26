@@ -123,16 +123,21 @@ public final class StartFolder: StartJournal, StartStateWriting, StartLogging {
     if let start { line += " start=\(start)" }
     let path = folder + "/start.log"
     let descriptor = Darwin.open(
-      path, O_WRONLY | O_CREAT | O_APPEND | O_NOFOLLOW | O_CLOEXEC, 0o600)
+      path, O_WRONLY | O_CREAT | O_APPEND | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK, 0o600)
     guard descriptor >= 0 else {
       complain("\(StartFileError("open", path, errno)): \(line)")
       return
     }
     defer { close(descriptor) }
+    // A file with a second name, or none at all, is not the log, and it is never shortened.
     var status = stat()
-    if fstat(descriptor, &status) == 0, status.st_size > Self.logLimit,
-      ftruncate(descriptor, 0) != 0
-    {
+    guard fstat(descriptor, &status) == 0, status.st_mode & S_IFMT == S_IFREG,
+      status.st_nlink == 1
+    else {
+      complain("\(StartFileError("use as the log", path, EFTYPE)): \(line)")
+      return
+    }
+    if status.st_size > Self.logLimit, ftruncate(descriptor, 0) != 0 {
       complain("\(StartFileError("shorten", path, errno))")
     }
     let bytes = Array((line + "\n").utf8)

@@ -116,8 +116,9 @@ public final class StartRunner {
       let refusal = Refusal(
         reason: reason, retryAt: retryAt, at: now(), sessionID: sessionID, count: letters.count,
         oldestAt: letters.oldestAt)
-      // A stop can be taken back at any moment, and the next look sees whether it was.
-      if reason != "stopped" { refusals[agent] = refusal }
+      // A stop can be taken back at any moment, and mail that did not count can count again: the
+      // next look sees both.
+      if reason != "stopped", reason != "nothing_waits" { refusals[agent] = refusal }
       states[agent] = StartRules.status(after: refusal)
       return
     case .admitted(let admitted):
