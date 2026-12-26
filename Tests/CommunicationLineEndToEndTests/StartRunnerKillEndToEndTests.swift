@@ -124,7 +124,8 @@ private final class Mortal: StartService, Starter, StartJournal, StartStateWriti
 
     var service: ServiceStartClient {
       ServiceStartClient(
-        connection: SocketServiceConnection(socketPath: world.socketPath), token: starterToken)
+        connection: SocketServiceConnection(socketPath: world.socketPath), token: starterToken,
+        patience: hangGuard)
     }
 
     /// Looks twice with a new runner, which is gone when this returns. The clock of the runner is

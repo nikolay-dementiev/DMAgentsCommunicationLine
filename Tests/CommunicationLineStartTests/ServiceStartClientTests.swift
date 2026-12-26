@@ -50,6 +50,15 @@ struct ServiceStartClientTests {
     #expect(deadline.timeIntervalSinceNow <= 30, "and it is near")
   }
 
+  @Test func test_theEndOfACall_canBeHandedIn() throws {
+    let script = Script([Self.waiting("a", next: .null)])
+
+    _ = try ServiceStartClient(connection: script, token: "t", patience: 600).pending()
+
+    let deadline = try #require(script.deadlines.first, "a deadline")
+    #expect(deadline.timeIntervalSinceNow > 500, "for a loaded machine")
+  }
+
   @Test func test_pending_readsEveryPage() throws {
     let script = Script([
       Self.waiting("a", next: .string("1000:a")), Self.waiting("b", next: .null),
