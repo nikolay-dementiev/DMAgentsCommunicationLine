@@ -164,6 +164,16 @@ struct DispatcherStartListTests {
     #expect(try rows().map { $0["left"] } == [.integer(2), .null], "the letter above waits apart")
   }
 
+  @Test func test_left_doesNotCountALetterThatCouldNeverStartTheAgent() throws {
+    _ = fixture.call(
+      "send", token: alpha.token,
+      ["to": .array([.string(alpha.id)]), "subject": .string("own"), "body": .string("b")])
+    send(to: alpha)
+    _ = try start(alpha)
+
+    #expect(try rows().map { $0["left"] } == [.integer(1)], "its own note starts nobody")
+  }
+
   @Test func test_theOwnerAndTheObserverMayList_andNoAgent() {
     #expect(list(token: owner).failure == nil, "the owner")
     #expect(list(token: observer).failure == nil, "the observer")

@@ -94,6 +94,35 @@ final class StartRunnerFailureTests {
     #expect(world.events.first == "reserve alpha", "asked at the next look")
   }
 
+  @Test func test_aRefusalBecauseNothingWaited_doesNotHideMailThatCountsAgain() {
+    world.waits(world.alpha)
+    world.answers[world.alpha] = .refused(reason: "nothing_waits", retryAt: nil)
+    let runner = world.runner()
+    _ = runner.look()
+
+    world.answers = [:]
+    world.now += 15
+    world.events = []
+    _ = runner.look()
+
+    #expect(world.events.first == "reserve alpha", "asked, for the service says it waits")
+  }
+
+  @Test func test_aLogThatIsAnotherFileUnderASecondName_isLeftAlone() throws {
+    var complaints: [String] = []
+    let opened = try StartFolder.open(storeFolder: store, complain: { complaints.append($0) })
+    let files = try #require(opened, "nobody else holds it")
+    let other = store.appendingPathComponent("other")
+    let content = Data(repeating: 0x61, count: (1 << 20) + 1)
+    try content.write(to: other)
+    try FileManager.default.linkItem(at: other, to: store.appendingPathComponent("start/start.log"))
+
+    files.note("posted", agent: nil, start: nil)
+
+    #expect(try Data(contentsOf: other) == content, "not shortened and not written")
+    #expect(complaints.count == 1, "and said")
+  }
+
   @Test func test_aStateDatedAheadOfTheClock_saysNothingAboutNow() throws {
     let files = try folder()
     try files.write([world.alpha: AgentStatus(.ready)], stopped: false, at: world.now)
