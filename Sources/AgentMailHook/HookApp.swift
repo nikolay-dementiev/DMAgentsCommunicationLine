@@ -19,6 +19,7 @@ public struct HookApp: Sendable {
   let scriptTimeout: Duration
   let channelTimeout: Duration
   let presenceTimeout: Duration
+  let personTimeout: Duration
   let ancestry: any ProcessAncestry
   /// The hook's own process: the walk to the client starts at its parent.
   let processID: Int32
@@ -28,9 +29,11 @@ public struct HookApp: Sendable {
     scriptTimeout: Duration = HookLimits.scriptTimeout,
     channelTimeout: Duration = HookLimits.channelTimeout,
     presenceTimeout: Duration = HookLimits.presenceTimeout,
+    personTimeout: Duration = HookLimits.personTimeout,
     ancestry: any ProcessAncestry = SystemProcessAncestry(), processID: Int32 = getpid()
   ) {
     self.presenceTimeout = presenceTimeout
+    self.personTimeout = personTimeout
     self.ancestry = ancestry
     self.processID = processID
     self.scriptTimeout = scriptTimeout
@@ -82,8 +85,7 @@ public struct HookApp: Sendable {
   /// For a command that a person waits for, which no hook deadline bounds.
   func patientCounter(_ complaints: Complaints) -> MailCounter {
     MailCounter(
-      home: home, runner: runner, scriptTimeout: HookLimits.personTimeout,
-      channelTimeout: HookLimits.personTimeout
+      home: home, runner: runner, scriptTimeout: personTimeout, channelTimeout: personTimeout
     ) { complaints.add($0) }
   }
 
