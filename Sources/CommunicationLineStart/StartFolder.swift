@@ -64,15 +64,7 @@ public final class StartFolder: StartJournal, StartStateWriting, StartLogging {
     complain: @escaping (String) -> Void
   ) throws -> StartFolder? {
     let folder = storeFolder.appendingPathComponent(name, isDirectory: true).path
-    if mkdir(folder, 0o700) != 0, errno != EEXIST {
-      throw StartFileError("create", folder, errno)
-    }
-    var status = stat()
-    guard lstat(folder, &status) == 0 else { throw StartFileError("check", folder, errno) }
-    guard status.st_mode & S_IFMT == S_IFDIR else {
-      throw StartFileError("use as a folder", folder, ENOTDIR)
-    }
-    guard chmod(folder, 0o700) == 0 else { throw StartFileError("protect", folder, errno) }
+    try PrivateFiles.makeFolder(folder)
     let path = folder + "/lock"
     let lock = Darwin.open(path, O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0o600)
     guard lock >= 0 else { throw StartFileError("open", path, errno) }
@@ -97,13 +89,11 @@ public final class StartFolder: StartJournal, StartStateWriting, StartLogging {
   }
 
   public func write(_ start: Int64) throws {
-    try replace("journal", with: Data(String(start).utf8))
+    try PrivateFiles.replace("journal", in: folder, with: Data(String(start).utf8))
   }
 
   public func clear() throws {
-    let path = folder + "/journal"
-    if unlink(path) != 0, errno != ENOENT { throw StartFileError("remove", path, errno) }
-    try synchroniseFolder()
+    try PrivateFiles.remove("journal", in: folder)
   }
 
   // MARK: - State
@@ -112,7 +102,7 @@ public final class StartFolder: StartJournal, StartStateWriting, StartLogging {
     let document = StartStateDocument(states, stopped: stopped, at: at)
     let encoder = JSONEncoder()
     encoder.outputFormatting = .sortedKeys
-    try replace("state.json", with: try encoder.encode(document))
+    try PrivateFiles.replace("state.json", in: folder, with: try encoder.encode(document))
   }
 
   // MARK: - Log
@@ -144,33 +134,5 @@ public final class StartFolder: StartJournal, StartStateWriting, StartLogging {
     if Darwin.write(descriptor, bytes, bytes.count) != bytes.count {
       complain("\(StartFileError("write", path, errno)): \(line)")
     }
-  }
-
-  // MARK: - Files
-
-  /// Written beside the file and moved over it, so that a reader sees the old or the new.
-  private func replace(_ name: String, with data: Data) throws {
-    let path = folder + "/" + name
-    let temporary = path + ".new"
-    if unlink(temporary) != 0, errno != ENOENT {
-      throw StartFileError("remove", temporary, errno)
-    }
-    let descriptor = Darwin.open(
-      temporary, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
-    guard descriptor >= 0 else { throw StartFileError("create", temporary, errno) }
-    defer { close(descriptor) }
-    let written = data.withUnsafeBytes { Darwin.write(descriptor, $0.baseAddress, $0.count) }
-    guard written == data.count, fsync(descriptor) == 0 else {
-      throw StartFileError("write", temporary, errno)
-    }
-    guard rename(temporary, path) == 0 else { throw StartFileError("replace", path, errno) }
-    try synchroniseFolder()
-  }
-
-  private func synchroniseFolder() throws {
-    let descriptor = Darwin.open(folder, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
-    guard descriptor >= 0 else { throw StartFileError("open", folder, errno) }
-    defer { close(descriptor) }
-    guard fsync(descriptor) == 0 else { throw StartFileError("write", folder, errno) }
   }
 }
