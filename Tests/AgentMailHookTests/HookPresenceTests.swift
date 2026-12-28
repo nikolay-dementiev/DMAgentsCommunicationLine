@@ -97,6 +97,79 @@ struct HookPresenceTests {
     ] + (pid ? ["--client-pid", "49"] : [])
   }
 
+  private func facts(_ call: ProcessSpec) -> [String] {
+    Array(call.arguments.drop { $0 != "--client-pid" }.dropFirst(2))
+  }
+
+  @Test func test_anEndedTurn_saysHowItEnded_whatRunsBehindIt_andWhetherPermissionsAreAsked()
+    async throws
+  {
+    let setup = try Setup()
+    let asked = #","permission_mode":"auto","background_tasks":[]"#
+    let skipped =
+      #","permission_mode":"bypassPermissions","background_tasks":[{"command":"SECRET"}]"#
+    _ = await setup.run("stop", event: "Stop", extra: #","stop_hook_active":true"# + asked)
+    _ = await setup.run("stop", event: "Stop", extra: #","stop_hook_active":true"# + skipped)
+    _ = await setup.run("turn-ended", event: "Interrupt")
+    _ = await setup.run("turn-ended", event: "StopFailure")
+
+    #expect(
+      setup.runner.calls.map(facts) == [
+        ["--end", "finished", "--background", "none", "--permissions", "asked"],
+        ["--end", "finished", "--background", "some", "--permissions", "skipped"],
+        ["--end", "interrupted", "--background", "unknown", "--permissions", "unknown"],
+        ["--end", "failed", "--background", "unknown", "--permissions", "unknown"],
+      ], "one set of facts for each report")
+    #expect(
+      !setup.runner.calls.flatMap(\.arguments).joined().contains("SECRET"),
+      "of a background task only the count is taken")
+  }
+
+  @Test(arguments: [
+    ("default", "asked"), ("acceptEdits", "asked"), ("auto", "asked"), ("dontAsk", "asked"),
+    ("bypassPermissions", "skipped"), ("plan", "unknown"), ("manual", "unknown"),
+  ])
+  func test_eachPermissionMode_isAskedSkippedOrUnknown(mode: String, said: String) async throws {
+    let setup = try Setup()
+    _ = await setup.run(
+      "prompt", event: "UserPromptSubmit", extra: #","permission_mode":"\#(mode)""#)
+
+    #expect(
+      setup.runner.calls.map(facts) == [["--background", "unknown", "--permissions", said]],
+      "\(mode); a running turn has no end")
+  }
+
+  @Test func test_aBackgroundListThatIsNoList_isUnknown() async throws {
+    let setup = try Setup()
+    _ = await setup.run(
+      "stop", event: "Stop", extra: #","stop_hook_active":true,"background_tasks":0"#)
+
+    #expect(
+      setup.runner.calls.map(facts) == [
+        ["--end", "finished", "--background", "unknown", "--permissions", "unknown"]
+      ], "nothing is guessed")
+  }
+
+  @Test func test_theAddressOfTheInbox_goesToCommlineInItsEnvironmentAlone() async throws {
+    let setup = try Setup()
+    _ = await setup.run(
+      "session-start", event: "SessionStart",
+      environment: [
+        "CLAUDE_CODE_MESSAGING_SOCKET": "/tmp/SENTINEL-address",
+        "CLAUDE_CODE_MESSAGING_TOKEN": "SENTINEL-token", "HOME": "/x",
+      ])
+
+    #expect(
+      setup.runner.calls.map(\.environment) == [
+        [
+          "PATH": "/usr/bin:/bin", "LC_ALL": "C",
+          "CLAUDE_CODE_MESSAGING_SOCKET": "/tmp/SENTINEL-address",
+        ]
+      ], "the address and no other variable, never the token")
+    let said = setup.runner.calls.flatMap(\.arguments).joined() + setup.generalLog
+    #expect(!said.contains("SENTINEL"), "in no argument and no log: \(said)")
+  }
+
   @Test func test_eachEvent_reportsItsStateAndPrintsNothing() async throws {
     let setup = try Setup()
     let events = [
