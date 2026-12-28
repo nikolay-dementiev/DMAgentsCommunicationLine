@@ -181,9 +181,10 @@ struct HookPresenceTests {
       let result = await setup.run(command, event: name)
       #expect(result.status == 0 && result.output == nil, "\(command) prints nothing")
     }
+    let unsaid = ["--background", "unknown", "--permissions", "unknown"]
     #expect(
       setup.runner.calls.map(\.arguments)
-        == events.map { expected(state: $0.2, turn: $0.3, pid: $0.4) },
+        == events.map { expected(state: $0.2, turn: $0.3, pid: $0.4) + ($0.4 ? unsaid : []) },
       "the exact arguments of each report")
   }
 
@@ -370,6 +371,10 @@ struct HookPresenceTests {
       input: { Data(input.utf8) }, commit: { true })
 
     #expect(result.status == 0 && result.output == nil, "prints nothing, forces nothing")
+    let end = event == "Interrupt" ? "interrupted" : "failed"
+    let facts =
+      client == "claude-code"
+      ? ["--end", end, "--background", "unknown", "--permissions", "unknown"] : []
     #expect(
       setup.runner.calls.map(\.arguments).map { Array($0.dropFirst(4)) }
         == [
@@ -377,7 +382,7 @@ struct HookPresenceTests {
             "presence", "report", "--client", client, "--coverage", "turn_end", "--session-id",
             "s1",
             "--state", "open", "--turn", "idle", "--client-pid", "49",
-          ]
+          ] + facts
         ], "open, idle: \(setup.runner.calls.map(\.arguments))")
     let everything = setup.runner.calls.flatMap(\.arguments).joined() + setup.generalLog
     #expect(!everything.contains("SENTINEL"), "nothing of the failure text is passed on or logged")

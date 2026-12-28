@@ -22,7 +22,11 @@ struct HookInputTests {
   @Test func test_stopInput_ofBothClients_isRead() throws {
     let expected = HookInput(sessionID: "s-1", directory: "/a", stopHookActive: false)
 
-    #expect(try HookInput.stop(json(claude), client: .claudeCode) == expected, "Claude Code")
+    let finished = SessionFacts(end: "finished", background: "unknown", permissions: "unknown")
+    #expect(
+      try HookInput.stop(json(claude), client: .claudeCode)
+        == HookInput(sessionID: "s-1", directory: "/a", stopHookActive: false, facts: finished),
+      "Claude Code")
     #expect(
       try HookInput.stop(changed("transcript_path", "null"), client: .codex) == expected,
       "Codex may have no transcript")
