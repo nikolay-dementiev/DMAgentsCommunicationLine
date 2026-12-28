@@ -16,9 +16,14 @@ public struct HookInput: Sendable, Equatable {
   /// A session start that only follows a compaction of the context: the session was running.
   public let compaction: Bool
 
+  /// Nil for a client that cannot be woken.
+  public let facts: SessionFacts?
+
   public init(
-    sessionID: String, directory: String, stopHookActive: Bool?, compaction: Bool = false
+    sessionID: String, directory: String, stopHookActive: Bool?, compaction: Bool = false,
+    facts: SessionFacts? = nil
   ) {
+    self.facts = facts
     self.compaction = compaction
     self.sessionID = sessionID
     self.directory = directory
@@ -51,7 +56,8 @@ public struct HookInput: Sendable, Equatable {
     // The only place that looks at `source`, and the value is not kept.
     guard event == .sessionStart, fields["source"] as? String == "compact" else { return read }
     return HookInput(
-      sessionID: read.sessionID, directory: read.directory, stopHookActive: nil, compaction: true)
+      sessionID: read.sessionID, directory: read.directory, stopHookActive: nil, compaction: true,
+      facts: read.facts)
   }
 
   private static func object(_ data: Data) throws -> [String: Any] {
@@ -88,7 +94,29 @@ public struct HookInput: Sendable, Equatable {
     guard let directory = fields["cwd"] as? String, directory.hasPrefix("/") else {
       throw Fault(description: "the input has no absolute cwd")
     }
-    return HookInput(sessionID: session, directory: directory, stopHookActive: active)
+    return HookInput(
+      sessionID: session, directory: directory, stopHookActive: active,
+      facts: spec.kind == .claudeCode ? facts(fields, stopEvent: spec.stopEvent) : nil)
+  }
+
+  private static func facts(_ fields: [String: Any], stopEvent: String) -> SessionFacts {
+    let end: String? =
+      switch fields["hook_event_name"] as? String {
+      case stopEvent: "finished"
+      case "Interrupt": "interrupted"
+      case "StopFailure": "failed"
+      default: nil
+      }
+    // Only the count is taken: what runs there is not for this program to read.
+    let background = (fields["background_tasks"] as? [Any]).map { $0.isEmpty ? "none" : "some" }
+    // `plan` skips the checks in some sessions and not in others, so it is not known.
+    let permissions =
+      switch fields["permission_mode"] as? String {
+      case "default", "acceptEdits", "auto", "dontAsk": "asked"
+      case "bypassPermissions": "skipped"
+      default: "unknown"
+      }
+    return SessionFacts(end: end, background: background ?? "unknown", permissions: permissions)
   }
 
   private static func boolean(_ value: Any?) -> Bool? {

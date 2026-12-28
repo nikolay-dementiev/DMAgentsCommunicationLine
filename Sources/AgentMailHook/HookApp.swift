@@ -64,10 +64,12 @@ public struct HookApp: Sendable {
     case .stop:
       // The only variable that is read, and it can only turn blocking off.
       if environment["AGENT_MAIL_HOOK"] == "off" { return Result() }
-      result = await stop(parsed, input: input, commit: commit, complaints: complaints)
+      result = await stop(
+        parsed, environment: environment, input: input, commit: commit, complaints: complaints)
     case .sessionStart, .prompt, .sessionEnd, .turnEnded:
       if environment["AGENT_MAIL_HOOK"] == "off" { return Result() }
-      result = await presenceEvent(parsed, input: input, complaints: complaints)
+      result = await presenceEvent(
+        parsed, environment: environment, input: input, complaints: complaints)
     case .check: result = await check(parsed, complaints: complaints)
     case .bind: result = await bind(parsed, complaints: complaints)
     case .unbind: result = unbind(parsed)
@@ -119,8 +121,8 @@ public struct HookApp: Sendable {
   }
 
   private func stop(
-    _ arguments: HookArguments, input: @Sendable () throws -> Data, commit: @Sendable () -> Bool,
-    complaints: Complaints
+    _ arguments: HookArguments, environment: [String: String],
+    input: @Sendable () throws -> Data, commit: @Sendable () -> Bool, complaints: Complaints
   ) async -> Result {
     let general = Self.general(arguments) { complaints.add($0) }
     var agent = ""
@@ -154,7 +156,7 @@ public struct HookApp: Sendable {
     agent = " \(binding.agent.name)"
     let tracker = PresenceTracker(
       app: self, arguments: arguments, hook: hook, binding: binding, general: general,
-      complaints: complaints)
+      complaints: complaints, environment: environment)
     switch hook.stopHookActive {
     case true?:
       await tracker.report(.stopped)

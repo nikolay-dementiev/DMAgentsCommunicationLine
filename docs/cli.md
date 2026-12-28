@@ -72,7 +72,7 @@ when the service fails or answers without a token. Standard output carries only 
 | `autostart rights` | owner | `--agent <principal id>` optional. One line for each rule, revoked ones too: id, agent, source, kind, when revoked |
 | `events` | any | `--json` (required), `--after <position>`, `--follow`. Prints one JSON line per event of the mail the caller may read, then `caught_up`; with `--follow` it keeps printing. See [events](events.md) |
 | `wait` | any | `--timeout <seconds>`. Prints `mail` or `timeout`. |
-| `presence report` | any | `--client`, `--coverage wakes\|turn_end\|none`, `--session-id`, `--state open\|ended`, `--turn busy\|idle`, `--client-pid <pid>` (required when `open`). Stores what the client session of the token's agent is doing, for `reach` in [health](health.md#reach). Prints `ok`, or with `--json` an empty object |
+| `presence report` | any | `--client`, `--coverage wakes\|turn_end\|none`, `--session-id`, `--state open\|ended`, `--turn busy\|idle`, `--client-pid <pid>` (required when `open`), `--end finished\|interrupted\|failed`, `--background none\|some\|unknown`, `--permissions asked\|skipped\|unknown` (accepted and not yet used). Stores what the client session of the token's agent is doing, for `reach` in [health](health.md#reach). Prints `ok`, or with `--json` an empty object |
 | `wait --until-mail` | any | No time limit: repeats the cycles and reconnects after a service restart. Prints `mail` (with `--json`, the `wait` document) and exits 0 only when mail is pending. Not combinable with `--timeout`. It gives up after ten answers in a row that are neither mail nor a timeout, with exit status 8 |
 
 ## Host commands
