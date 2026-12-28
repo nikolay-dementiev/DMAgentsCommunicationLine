@@ -1,0 +1,124 @@
+import CommunicationLineDomain
+import Darwin
+import Foundation
+
+/// One agent a person switched on.
+public struct Consent: Equatable, Sendable {
+  public let agent: PrincipalID
+  /// New at every consent and never used again, so that an old session file says nothing.
+  public let number: Int
+  /// The rights that switching on made, `family:<name>` or `principal:<id>`: switching off takes
+  /// back these and no others.
+  public let madeRules: [String]
+
+  public init(agent: PrincipalID, number: Int, madeRules: [String]) {
+    self.agent = agent
+    self.number = number
+    self.madeRules = madeRules
+  }
+}
+
+/// The consents of a store. Readers take no lock: the file is replaced in one step. Writers hold
+/// one, so that two of them lose nothing.
+public struct ConsentStore: Sendable {
+  public static let fileName = "consent.json"
+  private static let limit = 1 << 20
+
+  private let folder: String
+
+  public init(storeFolder: URL) {
+    folder = storeFolder.appendingPathComponent(StartFolder.name, isDirectory: true).path
+  }
+
+  public func entries() throws -> [Consent] {
+    try load().agents.map(\.consent)
+  }
+
+  public func entry(of agent: PrincipalID) throws -> Consent? {
+    try entries().first { $0.agent == agent }
+  }
+
+  /// The rights an earlier consent of the agent made stay in the new one.
+  @discardableResult
+  public func add(_ agent: PrincipalID, madeRules: [String]) throws -> Consent {
+    try change { document in
+      let earlier = document.agents.first { $0.agent == agent.rawValue }?.madeRules ?? []
+      document.last += 1
+      let entry = Entry(
+        agent: agent.rawValue, number: document.last,
+        madeRules: earlier + madeRules.filter { !earlier.contains($0) })
+      document.agents.removeAll { $0.agent == agent.rawValue }
+      document.agents.append(entry)
+      return entry.consent
+    }
+  }
+
+  /// Nil when the agent was not switched on.
+  @discardableResult
+  public func remove(_ agent: PrincipalID) throws -> Consent? {
+    try change { document in
+      let found = document.agents.first { $0.agent == agent.rawValue }?.consent
+      document.agents.removeAll { $0.agent == agent.rawValue }
+      return found
+    }
+  }
+
+  private func change<Result>(_ edit: (inout Document) -> Result) throws -> Result {
+    try PrivateFiles.makeFolder(folder)
+    let path = folder + "/consent.lock"
+    let lock = Darwin.open(path, O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0o600)
+    guard lock >= 0 else { throw StartFileError("open", path, errno) }
+    defer { close(lock) }
+    guard flock(lock, LOCK_EX) == 0 else { throw StartFileError("lock", path, errno) }
+    // Unlocked by name: a child process between its fork and its exec still holds the descriptor.
+    defer { flock(lock, LOCK_UN) }
+    var document = try load()
+    let result = edit(&document)
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = .sortedKeys
+    try PrivateFiles.replace(Self.fileName, in: folder, with: try encoder.encode(document))
+    return result
+  }
+
+  private func load() throws -> Document {
+    let path = folder + "/" + Self.fileName
+    let descriptor = Darwin.open(path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK)
+    if descriptor < 0 {
+      let code = errno
+      if code == ENOENT { return Document(version: 1, last: 0, agents: []) }
+      throw StartFileError("open", path, code)
+    }
+    let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+    var status = stat()
+    guard fstat(descriptor, &status) == 0, status.st_mode & S_IFMT == S_IFREG,
+      status.st_uid == geteuid(), status.st_mode & 0o077 == 0
+    else { throw StartFileError("trust", path, EPERM) }
+    let data = try handle.read(upToCount: Self.limit) ?? Data()
+    let document = try JSONDecoder().decode(Document.self, from: data)
+    guard document.version == 1 else { throw StartFileError("read", path, EFTYPE) }
+    return document
+  }
+
+  private struct Document: Codable {
+    let version: Int
+    /// The highest number ever given.
+    var last: Int
+    var agents: [Entry]
+  }
+
+  private struct Entry: Codable {
+    let agent: String
+    let number: Int
+    let madeRules: [String]
+
+    enum CodingKeys: String, CodingKey {
+      case agent
+      case number = "consent"
+      case madeRules = "made_rules"
+    }
+
+    var consent: Consent {
+      Consent(agent: PrincipalID(agent), number: number, madeRules: madeRules)
+    }
+  }
+}
