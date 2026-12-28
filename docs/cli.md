@@ -97,7 +97,7 @@ These act on the machine, not on the service, and need no `--store`, `--socket` 
 | `setup plan` | `--answers <file>` and `--out <file>` (absolute, required), `--token-file <path>` (the owner token, read only when the service runs; default the one of the install), `--home <folder>` (not empty), `--json` | Writes the plan of what would be set up to a new private file and changes nothing else. Exit 13 for refused answers, 14 for failed checks. See [setup](setup.md#setup-plan) |
 | `owner recover` | `--home <folder>` (not empty), `--json` | Gives the owner a new token when the token file is lost or was never written. See [install](install.md) |
 
-The four commands fail on a folder that holds no store, and write nothing there. Their text output gives times as the
+The four `autostart` commands fail on a folder that holds no store, and write nothing there. Their text output gives times as the
 local date and time and agents as `family/name` with the id behind it, or the id alone when the names cannot be read;
 `--json` gives ids and milliseconds. A service that does not answer within 10 seconds counts as not answering.
 
