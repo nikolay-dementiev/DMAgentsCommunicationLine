@@ -23,7 +23,21 @@ public struct StarterJob {
     try job.launchd.loadedJob(label: Self.label, userID: job.userID) != nil
   }
 
-  public func load() throws {}
+  /// Writes the plist and loads the job.
+  public func load() throws { try job.load() }
 
-  public func unload() throws {}
+  /// Ends the job and waits until launchd no longer shows it, then removes the plist. A job that
+  /// stays keeps its plist, so that a later run finds it.
+  public func unload() throws {
+    if try job.stop() {
+      let deadline = Date().addingTimeInterval(patience)
+      while try isLoaded() {
+        guard Date() < deadline else {
+          throw InstallError.launchd("\(Self.label) was told to end and is still loaded")
+        }
+        Thread.sleep(forTimeInterval: 0.05)
+      }
+    }
+    _ = try job.removePlistIfOurs()
+  }
 }
