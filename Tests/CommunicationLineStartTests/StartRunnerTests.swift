@@ -121,7 +121,18 @@ struct StartRunnerTests {
     _ = world.runner().look()
 
     #expect(world.events.contains("report 1 not_posted"), "said")
-    #expect(world.states[world.alpha] == AgentStatus(.held, "not_posted"), "shown")
+    #expect(world.states[world.alpha] == AgentStatus(.held, "no_socket"), "shown with its reason")
+  }
+
+  @Test func test_theReasonOfALineThatWasNotPosted_staysOverTheNextLooks() {
+    world.waits(world.alpha)
+    world.outcome = .notPosted(reason: "other_process")
+    let runner = world.runner()
+
+    _ = runner.look()
+    _ = runner.look()
+
+    #expect(world.states[world.alpha] == AgentStatus(.held, "other_process"), "still why")
   }
 
   @Test func test_aNoteThatCannotBeWritten_meansNoPost() {
