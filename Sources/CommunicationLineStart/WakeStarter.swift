@@ -10,8 +10,9 @@ public protocol ConsentReading {
 /// The session files a starter reads and tidies.
 public protocol SessionKeeping {
   func listing() throws -> SessionListing
-  func remove(sessionID: String) throws
-  func discard(_ names: [String]) throws
+  func removeLeftovers() throws
+  func remove(_ record: SessionRecord, readIn listing: SessionListing) throws
+  func discard(_ listing: SessionListing) throws
 }
 
 extension ConsentStore: ConsentReading {}
@@ -98,7 +99,7 @@ public struct WakeStarter: Starter {
       {
         living.append(record)
       } else {
-        try sessions.remove(sessionID: record.sessionID)
+        try sessions.remove(record, readIn: listing)
       }
     }
     // Nobody can say whose such a file was, so this look is sure about nobody.
