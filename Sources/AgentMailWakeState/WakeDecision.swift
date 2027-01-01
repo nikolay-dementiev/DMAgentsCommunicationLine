@@ -76,7 +76,7 @@ public enum WakeDecision {
     }
     lower(&next, to: observation)
     if next.told == nil, slept { next.epochStart = now }
-    let ready = settled(next, now: now)
+    let ready = settled(next, now: now) && !observation.starting
     guard let told = next.told else {
       guard ready else { return (.none, next) }
       return (.notify, noticing(&next, observation, at: now))

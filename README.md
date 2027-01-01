@@ -133,6 +133,12 @@ commline autostart disallow <rule id> --store <store folder> --token-file <token
 commline autostart rights --agent <principal id> --store <store folder> --token-file <token file>
 commline autostart rights --agent <principal id> --store <store folder> --token-file <token file> --json
 
+commline autostart enable --agent <family>/<name>
+# no JSON form yet
+
+commline autostart disable --agent <family>/<name>
+# no JSON form yet
+
 commline autostart stop
 # no JSON form yet
 
@@ -141,6 +147,9 @@ commline autostart resume
 
 commline autostart status
 commline autostart status --json
+
+commline autostart state
+commline autostart state --json
 
 commline autostart log
 commline autostart log --json
@@ -259,6 +268,7 @@ entry point.
 - [Moving an agent family to commline](docs/migration.md)
 - [Acceptance](docs/acceptance.md)
 - [Mail for agents: clients, hooks, notifications](docs/agent-mail/overview.md)
+- [Waking an open session](docs/waking.md): switch it on, what it costs, why it stays silent
 - [Configuration of the mail programs](docs/agent-mail/configuration.md)
 - [Mailbox formats](docs/agent-mail/formats.md)
 - [The `agent-mail` interface](docs/agent-mail/interface.md)

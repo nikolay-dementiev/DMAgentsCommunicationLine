@@ -317,6 +317,10 @@ could not be looked at is never `ok`: a fault that keeps it from looking is itse
 `not_checked` is left for what no program can know and for what hangs on a fault already named. The last line counts
 both.
 
+Where [waking](waking.md) was ever switched on, it also says what keeps it from working, under `Waking`: a switched
+on agent without a right to start, a right that nobody switched on, the program that wakes not loaded or not
+reporting, its token refused, and an agent whose mailbox, hook entries or settings no longer let it be woken.
+
 | `id` | What is checked |
 |---|---|
 | `records` | a record of setup can be read |

@@ -12,7 +12,9 @@ struct PackageBoundaryTests {
 
   private static let mailPrefix = "AgentMail"
   private static let commlinePrefix = "CommunicationLine"
-  private static let commlinePrograms: Set<String> = ["commline", "commline-service"]
+  private static let commlinePrograms: Set<String> = [
+    "commline", "commline-service", "commline-starter",
+  ]
   private static let mailPrograms: Set<String> = [
     "agent-mail", "mail-settings", "mail-flip", "mail-status", "mail-retire", "mail-hook",
     "mail-wake", "commline-notifier",

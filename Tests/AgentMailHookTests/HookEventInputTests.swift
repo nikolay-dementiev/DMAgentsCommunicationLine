@@ -22,9 +22,13 @@ struct HookEventInputTests {
     (.sessionEnd, "SessionEnd"),
   ])
   func test_eachEvent_ofBothClients_isReadByItsOwnName(event: HookEvent, name: String) throws {
-    let expected = HookInput(sessionID: "s-1", directory: "/a", stopHookActive: nil)
-
     for client in [ClientKind.claudeCode, .codex] {
+      // Only the client that can be woken says more; these inputs say nothing about it.
+      let facts =
+        client == .claudeCode
+        ? SessionFacts(end: nil, background: "unknown", permissions: "unknown") : nil
+      let expected = HookInput(
+        sessionID: "s-1", directory: "/a", stopHookActive: nil, facts: facts)
       #expect(
         try HookInput.event(input(name), event: event, client: client) == expected,
         "\(client) \(name)")

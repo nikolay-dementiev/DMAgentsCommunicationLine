@@ -19,12 +19,13 @@ extension CommandSpecs {
 
   private static let jsonFlag = OptionSpec.flag("json", "print the result as one JSON object")
 
+  private static let autostartToken = OptionSpec.value(
+    "token-file", "path",
+    "the file that holds the token; without it the owner token file of the store is read")
+
   private static let autostartOptions: [OptionSpec] = [
     .value("store", "folder", "the store folder, instead of the installed one"),
-    .value(
-      "token-file", "path",
-      "the file that holds the token; without it the owner token file of the store is read"),
-    home,
+    autostartToken, home,
   ]
 
   /// The commands that run on the machine without the service.
@@ -50,6 +51,32 @@ extension CommandSpecs {
       ["owner", "recover"], .host,
       "give the owner a new token when the token file is lost; the service is stopped meanwhile",
       options: [home, jsonFlag]),
+    .local(
+      ["autostart", "enable"], .owner,
+      "switch waking on for one agent; asks you on a terminal",
+      options: [
+        .value("agent", "family/name or id", "the agent to wake", required: true),
+        .value(
+          "from-family", "name", "a further family whose letters wake it", repeatable: true),
+        .value(
+          "from-principal", "family/name or id", "a further agent whose letters wake it",
+          repeatable: true),
+        autostartToken, home,
+      ]),
+    .local(
+      ["autostart", "disable"], .owner, "switch waking off and take back what enable made",
+      options: [
+        .value("agent", "family/name or id", "the agent to switch off"),
+        .flag("all", "switch every agent off"), autostartToken, home,
+      ],
+      atMostOneOf: [["agent", "all"]]),
+    .local(
+      ["autostart", "state"], .host,
+      "what the program that wakes says now, for other programs; no service, no token",
+      options: [
+        .value("store", "folder", "the store folder; without it the installed one"), home,
+        .flag("json", "print one JSON document"),
+      ]),
     .local(
       ["autostart", "stop"], .host,
       "stop all starts of agents at once; needs neither the service nor a token",

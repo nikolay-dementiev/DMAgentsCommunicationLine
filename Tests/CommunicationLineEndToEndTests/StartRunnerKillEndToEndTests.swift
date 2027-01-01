@@ -233,9 +233,8 @@ private final class Mortal: StartService, Starter, StartJournal, StartStateWriti
       try first.write(41)
 
       let second = try StartRunner.open(
-        storeFolder: scene.folder,
-        starter: Mortal(service: scene.service, folder: first, session: session, diesAt: nil),
-        token: scene.starterToken, complain: { _ in })
+        storeFolder: scene.folder, token: scene.starterToken, complain: { _ in }
+      ) { _ in Mortal(service: scene.service, folder: first, session: session, diesAt: nil) }
 
       #expect(second == nil, "one runner a store")
       #expect(try first.read() == 41, "the note is as it was")

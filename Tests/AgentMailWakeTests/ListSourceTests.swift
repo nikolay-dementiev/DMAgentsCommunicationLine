@@ -10,6 +10,11 @@ private final class FakeDirectory: CommlineDirectory, @unchecked Sendable {
   private let lock = NSLock()
   private var recorded: [(family: String?, binary: String, store: String, token: String)] = []
   var answers: [String: Result<[PrincipalInfo], KitFailure>] = [:]
+  var starts: Result<StartStates, KitFailure> = .success(StartStates(known: false))
+
+  func startStates(channel: AgentSettings.CommlineChannel) async throws -> StartStates {
+    try starts.get()
+  }
 
   var calls: [(family: String?, binary: String, store: String, token: String)] {
     lock.withLock { recorded }
@@ -52,6 +57,43 @@ private func info(
 
 struct ListSourceTests {
   private let now = Date(timeIntervalSince1970: 1_800_000_000)
+
+  private func twoAgents() throws -> (MasterFile, FakeDirectory) {
+    let file = try master(
+      #""f":{"observer_token_file":"/obs/f"}"#,
+      agent("a", family: "f", store: "/s1", id: "p1") + ","
+        + agent("b", family: "f", store: "/s1", id: "p2"))
+    let directory = FakeDirectory()
+    directory.answers["/s1"] = .success([
+      info("p1", family: "f", name: "a"), info("p2", family: "f", name: "b"),
+    ])
+    return (file, directory)
+  }
+
+  @Test(arguments: ["ready", "held", "off", "unknown", "some-later-word"])
+  func test_onlyAReadyAgent_isOneAboutToBeWoken(state: String) async throws {
+    let (file, directory) = try twoAgents()
+    directory.starts = .success(
+      StartStates(known: true, agents: ["p1": StartStates.Agent(state: state)]))
+
+    let reading = await ListSource(master: file, directory: directory).read()
+
+    #expect(
+      reading.rows.filter(\.starting).map(\.key) == (state == "ready" ? ["p1"] : []),
+      "only ready keeps a notice back")
+  }
+
+  @Test func test_aCommlineThatCannotSay_changesNothing_andIsNoted() async throws {
+    let (file, directory) = try twoAgents()
+    directory.starts = .failure(KitFailure(code: "commline_failed", message: "no such command"))
+
+    let reading = await ListSource(master: file, directory: directory).read()
+
+    #expect(reading.rows.count == 2, "the mail is still read")
+    #expect(reading.rows.allSatisfy { !$0.starting }, "nobody is about to be woken")
+    #expect(reading.problems.isEmpty, "no notification about it")
+    #expect(reading.notes.first?.contains("commline_failed") == true, "but it is said")
+  }
 
   @Test func test_oneListingIsAskedForTheWholeStore_withTheObserverTokenOfTheFamily() async throws {
     let file = try master(

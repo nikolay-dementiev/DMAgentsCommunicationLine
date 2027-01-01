@@ -120,9 +120,13 @@ extension CommandCatalog {
           .value("turn", "busy|idle", "whether a turn is running", required: true),
           .value(
             "client-pid", "pid", "the process of the session; required for an open session"),
+          .value("end", "finished|interrupted|failed", "how the last turn ended"),
+          .value("background", "none|some|unknown", "whether something runs behind the session"),
+          .value("permissions", "asked|skipped|unknown", "whether the client asks for them"),
         ]),
       operation: "presence.report", needsToken: true, presentation: .acknowledged,
       arguments: { invocation, _ in
+        _ = try SessionFacts(invocation)
         var arguments: [String: WireValue] = [
           "client": .string(try required(invocation, "client")),
           "coverage": .string(try required(invocation, "coverage")),

@@ -15,6 +15,8 @@ public struct SourceRow: Equatable, Sendable {
   public let client: String?
   public let sessionOpen: Bool
   public let busySince: Date?
+  /// The program that wakes sessions is about to start one for this agent.
+  public var starting = false
 
   public init(
     key: String, name: String, family: String, source: String, pending: Int, delivery: Delivery,
@@ -49,6 +51,8 @@ public struct SourceProblem: Equatable, Sendable {
 public struct SourceReading: Equatable, Sendable {
   public var rows: [SourceRow] = []
   public var problems: [SourceProblem] = []
+  /// What was not learned and changes no decision.
+  public var notes: [String] = []
 
   public init(rows: [SourceRow] = [], problems: [SourceProblem] = []) {
     self.rows = rows

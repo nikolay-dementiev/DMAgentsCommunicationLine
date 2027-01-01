@@ -14,11 +14,15 @@ final class PresenceTracker: @unchecked Sendable {
   private let complaints: Complaints
   /// Known once the mail was counted; asked for otherwise.
   var channel: MailCounter.Reach?
+  /// The address of the session's inbox socket. The variable with its token is never read.
+  private let inbox: String?
 
   init(
     app: HookApp, arguments: HookArguments, hook: HookInput, binding: WakeBinding,
-    general: HookLog, complaints: Complaints
+    general: HookLog, complaints: Complaints, environment: [String: String]
   ) {
+    inbox =
+      arguments.client == .claudeCode ? environment["CLAUDE_CODE_MESSAGING_SOCKET"] : nil
     self.app = app
     self.arguments = arguments
     self.hook = hook
@@ -39,14 +43,16 @@ final class PresenceTracker: @unchecked Sendable {
       channel = reach
     }
     await app.send(
-      moment, reach: reach, hook: hook, binding: binding, arguments: arguments, general: general)
+      moment, reach: reach, hook: hook, binding: binding, arguments: arguments, general: general,
+      inbox: inbox)
   }
 }
 
 extension HookApp {
   /// The events other than the end of a turn: they print nothing, whatever happens.
   func presenceEvent(
-    _ arguments: HookArguments, input: @Sendable () throws -> Data, complaints: Complaints
+    _ arguments: HookArguments, environment: [String: String],
+    input: @Sendable () throws -> Data, complaints: Complaints
   ) async -> Result {
     let general = Self.general(arguments) { complaints.add($0) }
     let label = "\(arguments.client.rawValue) \(arguments.command.rawValue)"
@@ -89,7 +95,7 @@ extension HookApp {
     }
     let tracker = PresenceTracker(
       app: self, arguments: arguments, hook: hook, binding: binding, general: general,
-      complaints: complaints)
+      complaints: complaints, environment: environment)
     let moment: PresenceReport.Moment
     switch arguments.command {
     case .sessionStart: moment = .sessionStart
@@ -103,7 +109,7 @@ extension HookApp {
 
   func send(
     _ moment: PresenceReport.Moment, reach: MailCounter.Reach, hook: HookInput,
-    binding: WakeBinding, arguments: HookArguments, general: HookLog
+    binding: WakeBinding, arguments: HookArguments, general: HookLog, inbox: String?
   ) async {
     let label = "\(arguments.client.rawValue) presence \(binding.agent.name)"
     // Without a name to look for there is no process to find, and so no session to report.
@@ -134,11 +140,17 @@ extension HookApp {
     let pid = ClientProcessFinder.find(
       from: processID, client: arguments.client, ancestry: ancestry)
     let report = PresenceReport(
-      moment: moment, client: arguments.client, sessionID: hook.sessionID, clientPID: pid)
+      moment: moment, client: arguments.client, sessionID: hook.sessionID, clientPID: pid,
+      facts: hook.facts)
     guard let reportArguments = report.arguments else {
       general.record(
         "\(label) not reported: no process of the client was identified above the hook")
       return
+    }
+    var environment = ["PATH": "/usr/bin:/bin", "LC_ALL": "C"]
+    // In the environment of the child and not among its arguments, which every account can read.
+    if let inbox, report.moment != .sessionEnd {
+      environment["CLAUDE_CODE_MESSAGING_SOCKET"] = inbox
     }
     do {
       let result = try await CommlineBinaryGuard(inner: runner).run(
@@ -146,7 +158,7 @@ extension HookApp {
           executable: channel.binary,
           arguments: ["--store", channel.store, "--token-file", channel.tokenFile]
             + reportArguments,
-          environment: ["PATH": "/usr/bin:/bin", "LC_ALL": "C"], outputLimit: 4096),
+          environment: environment, outputLimit: 4096),
         timeout: presenceTimeout)
       if result.timedOut {
         general.record("\(label) not reported: the report ran out of time")

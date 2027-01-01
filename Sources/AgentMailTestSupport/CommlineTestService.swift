@@ -19,7 +19,7 @@ public final class CommlineTestService: @unchecked Sendable {
   private var ownerToken: String { "\(root)/owner.token" }
   private var process: Process?
 
-  private static let programNames = ["commline", "commline-service"]
+  private static let programNames = ["commline", "commline-service", "commline-starter"]
 
   private static let fix =
     "Build them with `swift build --product commline --product commline-service`; a plain `swift test` builds them too."

@@ -9,7 +9,12 @@ private final class FakeDirectory: CommlineDirectory, @unchecked Sendable {
   private let lock = NSLock()
   private var callCount = 0
   var answer: Result<[PrincipalInfo], KitFailure> = .success([])
+  var starts: Result<StartStates, KitFailure> = .success(StartStates(known: false))
   var calls: Int { lock.withLock { callCount } }
+
+  func startStates(channel: AgentSettings.CommlineChannel) async throws -> StartStates {
+    try starts.get()
+  }
 
   func principals(
     family: String?, channel: AgentSettings.CommlineChannel, observerTokenFile: String

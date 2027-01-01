@@ -373,6 +373,7 @@ A row of `agents`:
 | `commline` | object or null | `pending`, `enabled`, `listening_since_ms` from the directory |
 | `events` | object | `last_hour` (counts by kind), `last_wake_channel_failure_ms`, `last_settings_fallback_ms` |
 | `reach` | object | `state` (`wakes`, `turn_end`, `notify` or `none`) and `reason` (a sentence when `state` is `none`, else null): how mail reaches the agent. `notify` means only that `mail-wake` is alive, sees the agent, has not paused it, and nothing else delivers the mail |
+| `start` | object or null | `state` (`ready`, `held`, `off` or `unknown`) and `reason` (string or null): whether the program that wakes sessions is about to wake one of this agent, as `commline autostart state` says. `null` without a commline channel; `unknown` when commline cannot say |
 
 ## mail-retire
 

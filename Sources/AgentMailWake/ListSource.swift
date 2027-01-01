@@ -43,7 +43,17 @@ public struct ListSource: RowSource {
       do {
         let listed = try await directory.principals(
           family: nil, channel: channel, observerTokenFile: token)
-        let found = rows(of: listed, families: families)
+        var found = rows(of: listed, families: families)
+        do {
+          let states = try await directory.startStates(channel: channel)
+          for index in found.indices {
+            found[index].starting = states.of(found[index].key).state == "ready"
+          }
+        } catch {
+          // Without it the person is told as before, so this is a note and no problem.
+          let category = (error as? KitFailure)?.code ?? "commline_failed"
+          reading.notes.append("whether sessions are about to be woken is not known: \(category)")
+        }
         reading.rows += found.prefix(WakeLimits.rows)
         if found.count > WakeLimits.rows {
           // Agents past the cap are not watched; that is said, not hidden.

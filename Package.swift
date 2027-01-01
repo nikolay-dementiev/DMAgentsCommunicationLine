@@ -34,11 +34,12 @@ let package = Package(
       resources: [.copy("Resources/settings-defaults.json")]
     ),
     .target(name: "CommunicationLineWire"),
+    .target(name: "CommunicationLineSystem", dependencies: ["CommunicationLineApplication"]),
     .target(
       name: "CommunicationLineService",
       dependencies: [
         "CommunicationLineDomain", "CommunicationLineApplication", "CommunicationLineStore",
-        "CommunicationLineWire",
+        "CommunicationLineWire", "CommunicationLineSystem",
       ]
     ),
     .target(
@@ -69,12 +70,16 @@ let package = Package(
       name: "CommunicationLineCLI",
       dependencies: [
         "CommunicationLineWire", "CommunicationLineInstall", "CommunicationLineDomain",
-        "CommunicationLineSetup",
+        "CommunicationLineSetup", "CommunicationLineApplication", "CommunicationLineStart",
+        "CommunicationLineSystem",
       ]
     ),
     .testTarget(
       name: "CommunicationLineCLITests",
-      dependencies: ["CommunicationLineCLI", "CommunicationLineWire", "CommunicationLineInstall"]
+      dependencies: [
+        "CommunicationLineCLI", "CommunicationLineWire", "CommunicationLineInstall",
+        "CommunicationLineApplication", "CommunicationLineStart", "CommunicationLineDomain",
+      ]
     ),
     .executableTarget(
       name: "commline",
@@ -84,11 +89,15 @@ let package = Package(
       name: "commline-service",
       dependencies: ["CommunicationLineService"]
     ),
+    .executableTarget(
+      name: "commline-starter",
+      dependencies: ["CommunicationLineStart", "CommunicationLineSystem"]
+    ),
     .testTarget(
       name: "CommunicationLineServiceTests",
       dependencies: [
         "CommunicationLineService", "CommunicationLineWire", "CommunicationLineDomain",
-        "CommunicationLineApplication",
+        "CommunicationLineApplication", "CommunicationLineSystem",
       ]
     ),
     .testTarget(
@@ -98,8 +107,9 @@ let package = Package(
     .testTarget(
       name: "CommunicationLineEndToEndTests",
       dependencies: [
-        "commline", "commline-service", "CommunicationLineService", "CommunicationLineDomain",
-        "CommunicationLineStart",
+        "commline", "commline-service", "commline-starter", "CommunicationLineService",
+        "CommunicationLineDomain",
+        "CommunicationLineStart", "CommunicationLineSystem",
         "CommunicationLineInstall", "CommunicationLineWire", "CommunicationLineCLI", "agent-mail",
         "mail-settings",
         "mail-flip", "mail-status", "mail-retire", "mail-hook", "mail-wake", "commline-notifier",
@@ -108,13 +118,16 @@ let package = Package(
     ),
     .target(
       name: "CommunicationLineStart",
-      dependencies: ["CommunicationLineDomain", "CommunicationLineWire"]
+      dependencies: [
+        "CommunicationLineDomain", "CommunicationLineWire", "CommunicationLineApplication",
+      ]
     ),
     .testTarget(
       name: "CommunicationLineStartTests",
       dependencies: [
         "CommunicationLineStart", "CommunicationLineDomain", "CommunicationLineWire",
         "CommunicationLineStore", "CommunicationLineService", "CommunicationLineApplication",
+        "CommunicationLineSystem",
       ]
     ),
     .testTarget(
@@ -188,13 +201,15 @@ let package = Package(
       name: "AgentMailHookTests",
       dependencies: [
         "AgentMailHook", "AgentMailApplication", "AgentMailDomain", "AgentMailTestSupport",
-        "AgentMailWakeState", "commline", "commline-service", "mail-hook", "AgentMailShared",
+        "AgentMailWakeState", "commline", "commline-service", "commline-starter", "mail-hook",
+        "AgentMailShared",
       ]),
     .testTarget(
       name: "AgentMailAdaptersTests",
       dependencies: [
         "AgentMailApplication", "AgentMailDomain", "AgentMailTestSupport", "commline",
-        "commline-service", "AgentMailShared", "AgentMailFileChannel", "AgentMailCommlineChannel",
+        "commline-service", "commline-starter", "AgentMailShared", "AgentMailFileChannel",
+        "AgentMailCommlineChannel",
         "AgentMailStack",
       ]
     ),

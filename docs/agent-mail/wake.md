@@ -76,6 +76,9 @@ An agent is **unreachable** when mail waits and none of these holds: a `wait` is
 `wakes`, or the waiter lock of a file agent is held); a hooked session is mid-turn and its client shows mail at
 the end of the turn (`turn_end`, taken as ended after 4 hours, or at once when its report is dated more than a minute ahead of the clock); the agent is paused or disabled.
 
+- While a session of the agent is about to be woken (`commline autostart state` says `ready`), the notice and its
+  reminders are kept back. They come as soon as the state is anything else; a state that cannot be read changes
+  nothing.
 - The notice comes when the mail has been unreachable for the grace of 2 minutes. A turn or a wake restarts the
   grace; what was already told stays told, so an agent that keeps one message open over short turns is announced
   once, then reminded.

@@ -1,5 +1,6 @@
 import CommunicationLineCLI
 import CommunicationLineInstall
+import CommunicationLineSetup
 import CommunicationLineWire
 import Foundation
 
@@ -19,7 +20,9 @@ final class HostWorld {
     let programs = URL(fileURLWithPath: root + "/programs", isDirectory: true)
     try FileManager.default.createDirectory(at: programs, withIntermediateDirectories: true)
     // An install that did run would then get as far as launchd.
-    for name in [HostLayout.clientName, HostLayout.serviceName] + MailLayout.programNames {
+    for name in [HostLayout.clientName, HostLayout.serviceName, HostLayout.starterName]
+      + MailLayout.programNames
+    {
       try Data().write(to: programs.appendingPathComponent(name))
     }
     try FileManager.default.createDirectory(
@@ -66,6 +69,9 @@ final class CountingLaunchd: LaunchdControl, @unchecked Sendable {
   var calls: [String] { lock.withLock { recorded } }
 
   func holds(_ loadedJob: LoadedJob) { lock.withLock { job = loadedJob } }
+  func forget() { lock.withLock { job = nil } }
+  private var refuses = false
+  func refuseBootstrap() { lock.withLock { refuses = true } }
 
   private func record(_ call: String) { lock.withLock { recorded.append(call) } }
 
@@ -74,7 +80,10 @@ final class CountingLaunchd: LaunchdControl, @unchecked Sendable {
     return lock.withLock { job }
   }
 
-  func bootstrap(plist: URL, userID: UInt32) throws { record("bootstrap") }
+  func bootstrap(plist: URL, userID: UInt32) throws {
+    if lock.withLock({ refuses }) { throw InstallError.launchd("refused") }
+    record("bootstrap")
+  }
 
   func bootout(label: String, userID: UInt32) throws { record("bootout") }
 }
@@ -86,6 +95,8 @@ final class RecordingHost: HostCommands {
   private(set) var calls: [String] = []
 
   init(forwardingTo host: any HostCommands) { self.host = host }
+
+  func waking(home: String?) -> any WakeHost { host.waking(home: home) }
 
   func install(home: String?, mailOnly: Bool, asJSON: Bool) throws -> [String] {
     calls.append("install")
@@ -118,7 +129,8 @@ final class RecordingHost: HostCommands {
     home: String?, planFile: String, ownerToken: (String) throws -> String, asJSON: Bool
   ) throws -> [String] {
     calls.append("setup apply")
-    return try host.apply(home: home, planFile: planFile, ownerToken: ownerToken, asJSON: asJSON)
+    return try host.apply(
+      home: home, planFile: planFile, ownerToken: ownerToken, asJSON: asJSON)
   }
 
   func link(home: String?, planFile: String, printOnly: Bool, asJSON: Bool) throws -> [String] {
@@ -137,11 +149,12 @@ final class RecordingHost: HostCommands {
   }
 
   func doctor(
-    home: String?, roundTrip: Bool, ownerToken: (String) throws -> String, asJSON: Bool
+    home: String?, roundTrip: Bool, ownerToken: (String) throws -> String, asJSON: Bool,
+    also: () -> [DoctorCheck]
   ) throws -> DoctorOutput {
     calls.append("setup doctor")
     return try host.doctor(
-      home: home, roundTrip: roundTrip, ownerToken: ownerToken, asJSON: asJSON)
+      home: home, roundTrip: roundTrip, ownerToken: ownerToken, asJSON: asJSON, also: also)
   }
 
   func mailWake(enable: Bool, home: String?) throws -> [String] {

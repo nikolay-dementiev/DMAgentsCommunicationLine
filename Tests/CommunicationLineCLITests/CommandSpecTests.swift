@@ -11,12 +11,13 @@ struct CommandSpecTests {
 
   private func words(_ spec: CommandSpec) -> String { spec.words.joined(separator: " ") }
 
-  @Test func test_theCatalog_listsFiftyThreeCommands_twelveOfThemOnTheHost() {
-    #expect(Self.specs.count == 53, "35 service commands and 18 that are not sent as a request")
+  @Test func test_theCatalog_listsFiftySixCommands_thirteenOfThemOnTheHost() {
+    #expect(Self.specs.count == 56, "35 service commands and 21 that are not sent as a request")
     #expect(
       Self.specs.filter { $0.audience == .host }.map(words).sorted()
         == [
-          "autostart stop", "install", "mail-wake disable", "mail-wake enable", "owner recover",
+          "autostart state", "autostart stop", "install", "mail-wake disable", "mail-wake enable",
+          "owner recover",
           "setup apply", "setup discover", "setup doctor", "setup link", "setup plan", "setup undo",
           "uninstall",
         ],
@@ -24,13 +25,14 @@ struct CommandSpecTests {
     #expect(
       Self.specs.filter { !$0.takesGlobalOptions }.map(words).sorted()
         == [
-          "agent add", "agent check", "autostart log", "autostart resume", "autostart status",
-          "autostart stop", "family migrate", "install", "mail-wake disable",
+          "agent add", "agent check", "autostart disable", "autostart enable", "autostart log",
+          "autostart resume", "autostart state",
+          "autostart status", "autostart stop", "family migrate", "install", "mail-wake disable",
           "mail-wake enable", "owner recover", "setup apply", "setup discover", "setup doctor",
           "setup link",
           "setup plan", "setup undo", "uninstall",
         ],
-      "the eighteen commands that declare their own options")
+      "the twenty-one commands that declare their own options")
   }
 
   @Test func test_everyCommand_hasASummaryAndAnAudience_andNoTwoShareTheirWords() {

@@ -52,6 +52,25 @@ separation between agents of one account. This is the only mode of this release.
   names can deepen the chain of its recipient, and then the letters of that turn start nobody. One family can fill
   the limits shared by all and hold the others back until the window passes.
 
+## Waking
+
+[Waking](waking.md) is off until you switch it on, and then adds these:
+
+- **A letter can make a session take a turn that nobody watches**, with the permissions you gave that session.
+  Who may cause it is on the screen you answer.
+- **A session file gives away** the id of the session, the process of its client and the address of its inbox
+  socket. Any program of your account can read it, and any such program could write into that socket without
+  commline. Before it posts, commline checks that the socket is yours alone and that the program at its other end
+  is the recorded process. It never reads the token of the socket.
+- **The consent file can be changed by any program of your account.** It wakes nobody without a right to start,
+  which only the owner token gives.
+- **The line that is posted is not a documented interface** of the client.
+- **A program that runs as you can go further.** An enabled agent names the process and socket of its session
+  itself, so it could name another session of yours; and a program that makes itself a terminal and reads the owner
+  token can answer `enable`.
+- **A session that keeps working after its turn was reported over**, for example because another `Stop` hook
+  continued it, can receive the line while it works.
+
 ## Who can read what
 
 | Who | Reads | Does not read |
@@ -59,7 +78,7 @@ separation between agents of one account. This is the only mode of this release.
 | An agent with its token | Its own inbox, and what a read grant lets it | Another agent's inbox, unless granted |
 | The owner token | Health, principals, rules, grants, the activity log and every stored setting | The text of a message: the message operations refuse the owner token. It can still issue a new token for any principal, or a read grant, and whoever holds that reads the mail |
 | The observer token | `health`, the list of principals of every family and the list of starts (agent ids, counts and times), nothing else; each request is recorded under the actor `observer` | Messages, inboxes, settings |
-| The starter token | From `start.waiting`: for each enabled agent with pending letters that a start rule of the owner counts, its principal id, the kind of start, how many letters and when the oldest was sent; so whoever holds the token learns who has mail waiting and since when. From `start.reserve`: for a named agent and session, whether it may be started and why not, how many letters count, and whether the session is warm. It can reserve and report starts, within the limits the owner set. From `whoami`, its own kind. Each request is recorded under the actor `starter`. Nothing uses the start rules yet: no program of commline starts an agent | Messages, subjects, senders, inboxes, settings, names, families, the rules themselves |
+| The starter token | From `start.waiting`: for each enabled agent with pending letters that a start rule of the owner counts, its principal id, the kind of start, how many letters and when the oldest was sent; so whoever holds the token learns who has mail waiting and since when. From `start.reserve`: for a named agent and session, whether it may be started and why not, how many letters count, and whether the session is warm. It can reserve and report starts, within the limits the owner set. From `whoami`, its own kind. Each request is recorded under the actor `starter`. `commline-starter` holds it to [wake sessions](waking.md) | Messages, subjects, senders, inboxes, settings, names, families, the rules themselves |
 | `mail-wake` | For a `commline` agent: counts, from the observer token. For a file agent: it opens the mailbox and reads it to count what is not handled; only the count leaves the program | Nothing of a message is kept or shown: no text, sender or subject |
 | `mail-hook` | The mail of the agent of the bound folder, through the mail programs, to count it | The prompt of the person and the text of the session; the text of a message goes nowhere, the forced turn has a fixed text |
 | Another account of the Mac | Nothing of the above. A file mailbox is as open as its folder: in a folder that lets others in, it reads the mail | Tokens, the store, the settings file |

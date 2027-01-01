@@ -173,6 +173,8 @@ public struct Installer {
       started = true
       let issued = try provideOwnerToken()
       let mailReport = try mailPlan.map { try placeMail($0, serviceInstalled: true) }
+      // Last: waking is optional, and its failure must not hold back the rest of an upgrade.
+      try restartStarter()
       return InstallReport(
         upgraded: upgraded, ownerTokenIssued: issued, ownerTokenPath: layout.ownerTokenURL.path,
         storeFolder: layout.storeFolder.path, binFolder: layout.binFolder.path,
@@ -224,6 +226,15 @@ public struct Installer {
     }
   }
 
+  /// A starter that runs still runs the program this install replaced. One that nobody switched
+  /// on has no plist and stays away.
+  private func restartStarter() throws {
+    let job = StarterJob(home: layout.home, userID: userID, launchd: launchd)
+    guard job.hasPlist else { return }
+    try job.unload()
+    try job.load()
+  }
+
   private func startService() throws {
     do {
       try launchd.bootstrap(plist: layout.plistURL, userID: userID)
@@ -237,7 +248,7 @@ public struct Installer {
   // MARK: - Steps
 
   private func sourcePrograms() throws -> [(name: String, source: URL)] {
-    try [HostLayout.clientName, HostLayout.serviceName].map { name in
+    try [HostLayout.clientName, HostLayout.serviceName, HostLayout.starterName].map { name in
       let source = executableFolder.appendingPathComponent(name)
       guard isFile(source) else {
         throw InstallError.missingExecutable(name)

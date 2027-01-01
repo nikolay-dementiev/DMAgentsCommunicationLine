@@ -5,7 +5,7 @@ JSON looks like, what a failure under `--json` looks like, and which outcomes ar
 single commands have their own pages: [agent documents](agent-documents.md) for `send`, `inbox`, `read` and
 `wait`, the [whoami document](agent-documents.md#whoami) for `whoami`, [health](health.md) for `health`, the [settings list](settings.md#the-settings-list-document) and [settings audit](settings.md#the-settings-audit-document) documents for `setting list` and `setting audit`, [the command page](cli.md#family-migrate) for the report of
 `family migrate`, the [discover document](setup.md#the-discover-document-version-1) for `setup discover`, the [plan document](setup.md#the-plan-document-version-1) for `setup plan`, the [apply document](setup.md#the-apply-document-version-1) for `setup apply`, the [link document](setup.md#the-link-document-version-1) for `setup link`, the [undo document](setup.md#the-undo-document-version-1) for `setup undo`, the [doctor document](setup.md#the-doctor-document-version-1) for `setup doctor`, the [agent check document](agents.md#the-agent-check-document) for `agent check`, and the [host commands](#host-commands) below for `install`, `uninstall`, `owner recover` and
-`agent add`. `autostart status` and `autostart log` print the [autostart status](#autostart-status) and [autostart log](#autostart-log) documents. The catalog of commands, their options and the exit statuses is the [help document](help-document.md).
+`agent add`. `autostart status`, `autostart log` and `autostart state` print the [autostart status](#autostart-status), [autostart log](#autostart-log) and [autostart state](#autostart-state) documents. The catalog of commands, their options and the exit statuses is the [help document](help-document.md).
 
 ## Stability rule
 
@@ -203,6 +203,16 @@ A failure is the error document. The instants are milliseconds since 1970-01-01 
 | `stopped` | boolean | `true` while the stop file is there, or cannot be checked |
 | `stopped_since_ms` | integer or null | When the stop was set; `null` when not stopped, or when not known |
 | `open_starts` | integer or null | How many starts have not ended; `null` when no token was read or the service did not answer |
+| `agents` | array | One object per agent that is switched on: `agent` (id), `state` (`ready`, `held`, `off`, `unknown`), `reason` (string or null) and `todo` (a sentence for a person, not a contract) |
+
+### `autostart state`
+
+| Field | Type | Meaning |
+|---|---|---|
+| `version` | integer | `1` |
+| `known` | boolean | `false` when the program that wakes wrote nothing in the last 60 seconds, or when it cannot reach the service; then every agent is unknown |
+| `stopped` | boolean | `true` while the stop file is there, or cannot be checked |
+| `agents` | array | When `known`: `agent` (id), `state` and `reason` of each agent the program lists; an agent it does not list is `off` |
 
 ### `autostart log`
 

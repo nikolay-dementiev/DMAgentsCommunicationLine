@@ -53,6 +53,9 @@ public protocol HostCommands {
   /// Loads (`enable`) or unloads (`disable`) the login item of `mail-wake` under `home`, or under
   /// the home folder of the caller when nil.
   func mailWake(enable: Bool, home: String?) throws -> [String]
+  /// What `autostart enable` and `disable` use under `home`, or under the home folder of the caller
+  /// when nil.
+  func waking(home: String?) -> any WakeHost
   /// Says what is already set up under `home`, in the named project folders and mailbox files. It
   /// writes nothing. Returns the report as short lines, or as one JSON line when `asJSON`.
   func discover(
@@ -81,8 +84,10 @@ public protocol HostCommands {
   ) throws -> UndoOutput
   /// Says whether mail reaches every agent `setup` made, and changes nothing. With `roundTrip`
   /// it sends a test message to each after one question.
+  /// `also` holds the checks of what setup does not know of, such as waking.
   func doctor(
-    home: String?, roundTrip: Bool, ownerToken: (String) throws -> String, asJSON: Bool
+    home: String?, roundTrip: Bool, ownerToken: (String) throws -> String, asJSON: Bool,
+    also: () -> [DoctorCheck]
   ) throws -> DoctorOutput
   /// Gives the owner a new token without the old one, for a lost or never written token file. It
   /// stops the service while the database changes and starts it again.

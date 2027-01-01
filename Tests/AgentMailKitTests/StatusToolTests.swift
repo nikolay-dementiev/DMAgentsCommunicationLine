@@ -137,6 +137,24 @@ import Testing
     withExtendedLifetime(lease) {}
   }
 
+  @Test func theStartStateStandsBesideTheReach() async throws {
+    let family = try await RealFamily()
+    let before = try agent(try document(try await status(family)), "bob")
+    let start = family.service.store + "/start"
+    try FileManager.default.createDirectory(
+      atPath: start, withIntermediateDirectories: true,
+      attributes: [.posixPermissions: 0o700])
+    let now = Int(Date().timeIntervalSince1970 * 1000)
+    try Data(
+      #"{"version":1,"written_at_ms":\#(now),"stopped":false,"agents":{}}"#.utf8
+    ).write(to: URL(fileURLWithPath: start + "/state.json"))
+
+    let after = try agent(try document(try await status(family)), "bob")
+
+    #expect((before["start"] as? [String: Any])?["state"] as? String == "unknown", "no file")
+    #expect((after["start"] as? [String: Any])?["state"] as? String == "off", "nothing for bob")
+  }
+
   private func reach(_ doc: [String: Any], _ name: String) throws -> (String?, String?) {
     let value = try agent(doc, name)["reach"] as? [String: Any]
     return (value?["state"] as? String, value?["reason"] as? String)

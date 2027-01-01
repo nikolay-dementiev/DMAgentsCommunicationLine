@@ -12,5 +12,8 @@ public enum ServiceFiles {
   public static let startFolderName = "start"
   public static let startFileNames = [
     "lock", "journal", "journal.new", "state.json", "state.json.new", "start.log",
+    "starter.token", "starter.token.new", "consent.json", "consent.json.new", "consent.lock",
   ]
+  /// The folder of the session files inside it; every file there is the starter's.
+  public static let sessionFolderName = "sessions"
 }

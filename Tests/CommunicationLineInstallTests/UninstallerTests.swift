@@ -55,7 +55,7 @@ struct UninstallerTests {
       home = try TemporaryHome()
       let executables = try TemporaryHome()
       layout = HostLayout(home: home.url)
-      for name in ["commline", "commline-service"] {
+      for name in ["commline", "commline-service", "commline-starter"] {
         FileManager.default.createFile(
           atPath: executables.url.appendingPathComponent(name).path,
           contents: Data("binary \(name)".utf8))
@@ -122,6 +122,8 @@ struct UninstallerTests {
 
   private static let runnerFiles = [
     "lock", "journal", "journal.new", "state.json", "state.json.new", "start.log",
+    "starter.token", "starter.token.new", "consent.json", "consent.json.new", "consent.lock",
+    "sessions/a.json", "sessions/a.json.41.new",
   ]
 
   @Test func test_uninstall_removesTheFilesOfTheRunner_andKeepsTheStop() throws {

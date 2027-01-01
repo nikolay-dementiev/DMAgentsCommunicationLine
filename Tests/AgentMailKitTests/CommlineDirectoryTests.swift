@@ -58,6 +58,52 @@ import Testing
     #expect(failure?.code == "commline_unreachable", "the code names the cause")
   }
 
+  private final class Answering: ProcessRunner, @unchecked Sendable {
+    var specs: [ProcessSpec] = []
+    let status: Int32
+    let answer: String
+    init(_ status: Int32, _ answer: String) { (self.status, self.answer) = (status, answer) }
+    func run(_ spec: ProcessSpec, timeout: Duration) async throws -> ProcessResult {
+      specs.append(spec)
+      return ProcessResult(
+        status: status, stdout: Data(answer.utf8), stderr: Data(), timedOut: false,
+        truncated: false)
+    }
+  }
+
+  private let anyChannel = AgentSettings.CommlineChannel(
+    binary: "/b/commline", store: "/s", principalID: "p", tokenFile: "/agent.token")
+
+  @Test func theStartStateIsAskedWithoutAnyToken() async throws {
+    let runner = Answering(
+      0,
+      #"{"version":1,"known":true,"stopped":false,"agents":[{"agent":"p1","state":"held","#
+        + #""reason":"late"}]}"#)
+
+    let states = try await ProcessCommlineDirectory(runner: runner, timeout: .seconds(1))
+      .startStates(channel: anyChannel)
+
+    #expect(
+      runner.specs.first?.arguments == ["autostart", "state", "--store", "/s", "--json"],
+      "one local command")
+    #expect(states.of("p1") == StartStates.Agent(state: "held", reason: "late"), "what it says")
+    #expect(states.of("p2").state == "off", "an agent it does not list")
+  }
+
+  @Test func aStateThatIsNotKnown_andACommlineWithoutTheCommand() async throws {
+    let old = ProcessCommlineDirectory(runner: Answering(2, ""), timeout: .seconds(1))
+    let silent = ProcessCommlineDirectory(
+      runner: Answering(0, #"{"version":1,"known":false,"stopped":false,"agents":[]}"#),
+      timeout: .seconds(1))
+
+    await #expect(throws: KitFailure.self, "a refused command is a failure") {
+      _ = try await old.startStates(channel: anyChannel)
+    }
+    #expect(
+      try await silent.startStates(channel: anyChannel).of("p1").state == "unknown",
+      "nothing is known")
+  }
+
   @Test func theDirectoryUsesOnlyTheReadOnlyCommand() async throws {
     final class Spy: ProcessRunner, @unchecked Sendable {
       var specs: [ProcessSpec] = []

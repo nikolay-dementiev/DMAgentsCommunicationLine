@@ -162,7 +162,24 @@ enum StatusTool {
       "facade": facade(agent.facade), "channels": channels, "waiter": ["running": running],
       "commline": commline, "events": eventsInfo,
       "reach": wake.reach(of: agent, principal: principal, waiterParked: running, master: master),
+      "start": await start(agent, dependencies: dependencies, timeout: timeout),
     ]
+  }
+
+  /// Whether a session of the agent is about to be woken; null without a commline channel.
+  private static func start(
+    _ agent: MasterFile.Agent, dependencies: KitDependencies, timeout: Duration
+  ) async -> Any {
+    guard let channel = agent.commline else { return NSNull() }
+    let found: StartStates.Agent
+    do {
+      found = try await dependencies.commlineDirectory(timeout: timeout)
+        .startStates(channel: channel).of(channel.principalID)
+    } catch {
+      let code = (error as? KitFailure)?.code ?? "commline_failed"
+      found = StartStates.Agent(state: "unknown", reason: "commline cannot say: \(code)")
+    }
+    return ["state": found.state, "reason": found.reason ?? NSNull()] as [String: Any]
   }
 
   private static func facade(_ marker: MasterFile.Facade?) -> [String: Any] {
@@ -236,6 +253,11 @@ enum StatusTool {
       out += "  reach \(reach?["state"] as? String ?? "none")"
       if let reason = reach?["reason"] as? String { out += " (\(reason))" }
       out += "\n"
+      if let start = row["start"] as? [String: Any] {
+        out += "  start \(start["state"] as? String ?? "unknown")"
+        if let reason = start["reason"] as? String { out += " (\(reason))" }
+        out += "\n"
+      }
     }
     for finding in findings {
       out += "FINDING \(finding.kind) \(finding.mailID) agent \(finding.agent): \(finding.detail)\n"

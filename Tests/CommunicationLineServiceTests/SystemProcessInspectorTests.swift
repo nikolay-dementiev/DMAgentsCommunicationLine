@@ -1,4 +1,4 @@
-import CommunicationLineService
+import CommunicationLineSystem
 import Darwin
 import Foundation
 import Testing

@@ -107,15 +107,25 @@ public struct CommandRunner {
         request, socket: socket, asJSON: invocation.flags.contains("json"), command: command,
         paging: paging)
     }
+    if command.words == ["presence", "report"] {
+      return try reportPresence(request, command: command, invocation: invocation, socket: socket)
+    }
     let reservation = try reserveTokenFile(for: command, invocation)
     defer { reservation?.discard() }
-    return try perform(
+    let status = try perform(
       request, command: command, asJSON: invocation.flags.contains("json"), socket: socket,
       reservation: reservation)
+    if command.words == ["principal", "disable"], status == CommandExitStatus.success.rawValue {
+      forgetDisabledAgents(
+        home: nil, tokenFile: invocation.single("token-file"), token: request.token,
+        ofSocket: socket)
+    }
+    return status
   }
 
   private static let autostartControls: [[String]] = [
     ["autostart", "stop"], ["autostart", "resume"], ["autostart", "status"], ["autostart", "log"],
+    ["autostart", "enable"], ["autostart", "disable"], ["autostart", "state"],
   ]
 
   // MARK: - Help
@@ -284,7 +294,14 @@ public struct CommandRunner {
         home: invocation.single("home"), roundTrip: invocation.flags.contains("round-trip"),
         ownerToken: { path in
           try tokenReader.read(tokenFile: invocation.single("token-file") ?? path)
-        }, asJSON: invocation.flags.contains("json"))
+        }, asJSON: invocation.flags.contains("json"),
+        also: {
+          let home = invocation.single("home")
+          return WakeSwitch(
+            runner: self, host: host.waking(home: home),
+            tokenFile: invocation.single("token-file")
+          ).doctorChecks()
+        })
     } catch let error as ApplyRefused {
       throw SetupFailure.refused(error, file: "doctor", command: invocation.words)
     } catch {
@@ -318,6 +335,10 @@ public struct CommandRunner {
       throw HostFailure.command(invocation.words, error)
     }
     output.lines.forEach(standardOutput)
+    if !invocation.flags.contains("dry-run") {
+      forgetDisabledAgents(
+        home: invocation.single("home"), tokenFile: invocation.single("token-file"))
+    }
     return output.kept
       ? CommandExitStatus.undoKept.rawValue : CommandExitStatus.success.rawValue
   }
@@ -547,7 +568,7 @@ public struct CommandRunner {
     return CommandExitStatus.success.rawValue
   }
 
-  private func perform(
+  func perform(
     _ request: WireRequest, command: Command, asJSON: Bool, socket: String,
     reservation: (any ReservedTokenFile)?
   ) throws -> Int32 {

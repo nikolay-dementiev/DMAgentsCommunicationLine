@@ -19,14 +19,18 @@ public struct AgentObservation: Equatable, Sendable {
   public var paused: Bool
   /// The session of the agent reported that it ended: nobody is reading the mail it had open.
   public var sessionEnded: Bool
+  /// A session of the agent is about to be woken, so the person need not be told yet.
+  public var starting: Bool
 
   public init(
-    pending: [String: Int], delivery: Delivery, paused: Bool, sessionEnded: Bool = false
+    pending: [String: Int], delivery: Delivery, paused: Bool, sessionEnded: Bool = false,
+    starting: Bool = false
   ) {
     self.pending = pending
     self.delivery = delivery
     self.paused = paused
     self.sessionEnded = sessionEnded
+    self.starting = starting
   }
 
   /// The larger count, never the sum: a dual agent has the same mail in both places.

@@ -133,7 +133,7 @@ struct HelpJSONCommandTests {
       "principal disable", "principal enable", "principal list", "rule add", "rule list",
       "rule remove", "setting get", "setting set", "starter issue", "starter revoke",
       "autostart allow", "autostart disallow", "autostart rights", "autostart stop",
-      "autostart resume",
+      "autostart resume", "autostart enable", "autostart disable",
     ]
 
     let found = CommandSpecs.all.filter { $0.document == nil }.map {

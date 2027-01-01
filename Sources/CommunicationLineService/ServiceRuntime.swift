@@ -1,6 +1,7 @@
 import CommunicationLineApplication
 import CommunicationLineDomain
 import CommunicationLineStore
+import CommunicationLineSystem
 import CommunicationLineWire
 import Foundation
 

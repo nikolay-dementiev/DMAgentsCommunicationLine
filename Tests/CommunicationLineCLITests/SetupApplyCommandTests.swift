@@ -52,7 +52,9 @@ final class ApplyWorld {
     for folder in [programs.path, root + "/fixture-home"] {
       try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
     }
-    for name in [HostLayout.clientName, HostLayout.serviceName] + MailLayout.programNames {
+    for name in [HostLayout.clientName, HostLayout.serviceName, HostLayout.starterName]
+      + MailLayout.programNames
+    {
       try Data(name.utf8).write(to: programs.appendingPathComponent(name))
     }
     let made = Box<[WireValue]>([])

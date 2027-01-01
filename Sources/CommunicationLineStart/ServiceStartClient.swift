@@ -125,8 +125,9 @@ extension StartRunner {
   /// The runner of one store, or nil when another one holds it. `complain` takes what cannot be
   /// written to the log.
   public static func open(
-    storeFolder: URL, starter: any Starter, token: String,
-    now: @escaping () -> Date = { Date() }, complain: @escaping (String) -> Void
+    storeFolder: URL, token: String, now: @escaping () -> Date = { Date() },
+    complain: @escaping (String) -> Void,
+    starter: (_ log: any StartLogging) -> any Starter
   ) throws -> StartRunner? {
     guard
       let folder = try StartFolder.open(storeFolder: storeFolder, now: now, complain: complain)
@@ -136,9 +137,10 @@ extension StartRunner {
     return StartRunner(
       service: ServiceStartClient(
         connection: SocketServiceConnection(socketPath: socket), token: token),
-      starter: starter,
+      starter: starter(folder),
       files: StartRunnerFiles(
-        journal: folder, state: folder, log: folder, isStopped: { stop.isPresent() }),
+        journal: folder, state: folder, log: folder, isStopped: { stop.isPresent() },
+        isCurrent: { folder.holdsItsLock() }),
       now: now)
   }
 }

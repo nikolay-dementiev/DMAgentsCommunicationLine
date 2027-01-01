@@ -7,15 +7,18 @@ public struct StartRunnerFiles {
   let state: any StartStateWriting
   let log: any StartLogging
   let isStopped: () -> Bool
+  /// False once this runner no longer is the one of its store.
+  let isCurrent: () -> Bool
 
   public init(
     journal: any StartJournal, state: any StartStateWriting, log: any StartLogging,
-    isStopped: @escaping () -> Bool
+    isStopped: @escaping () -> Bool, isCurrent: @escaping () -> Bool = { true }
   ) {
     self.journal = journal
     self.state = state
     self.log = log
     self.isStopped = isStopped
+    self.isCurrent = isCurrent
   }
 }
 
@@ -33,6 +36,8 @@ public final class StartRunner {
   /// The starts of the last look that had the service, for a stop set while it is away.
   private var lastStarts: [PastStartSummary] = []
   private var states: [PrincipalID: AgentStatus] = [:]
+  /// Why the last line of an agent was not posted. The service keeps only that it was not.
+  private var unposted: [PrincipalID: String] = [:]
 
   public init(
     service: any StartService, starter: any Starter, files: StartRunnerFiles,
@@ -46,7 +51,7 @@ public final class StartRunner {
 
   /// Looks until told to end. It ends between two looks, never inside a start.
   public func run(until isCancelled: () -> Bool, pause: (TimeInterval) -> Void) {
-    while !isCancelled() {
+    while !isCancelled(), files.isCurrent() {
       let next = look().timeIntervalSince(now())
       pause(min(max(next, 1), StartTimes.look))
     }
@@ -80,6 +85,9 @@ public final class StartRunner {
         readiness: stopped ? [:] : readiness(of: pending, besides: starts), refusals: refusals))
     refusals = plan.refusals
     states = plan.states
+    for (agent, reason) in unposted where states[agent] == AgentStatus(.held, "not_posted") {
+      states[agent] = AgentStatus(.held, reason)
+    }
     // Everyone to ask is known before the first is asked, so none is lost from the state.
     for agent in plan.ask {
       guard let letters = pending.first(where: { $0.agent == agent }) else { continue }
@@ -124,12 +132,14 @@ public final class StartRunner {
     case .admitted(let admitted):
       start = admitted
     }
-    let posted = post(Reservation(start: start, agent: agent, sessionID: sessionID))
+    let failure = post(Reservation(start: start, agent: agent, sessionID: sessionID))
+    unposted[agent] = failure
+    let posted = failure == nil
     // A start does not make mail that has waited long handled.
     let late = now().timeIntervalSince(waitingSince) > StartTimes.late
     states[agent] =
       !posted
-      ? AgentStatus(.held, "not_posted")
+      ? AgentStatus(.held, failure ?? "not_posted")
       : late ? AgentStatus(.held, "late") : AgentStatus(.ready)
     try report(start, posted: posted)
   }
@@ -145,25 +155,25 @@ public final class StartRunner {
     }
   }
 
-  /// Whether the line may be in the session. The note is on the disk before the post, so that an
-  /// interrupted runner does not post it again.
-  private func post(_ reservation: Reservation) -> Bool {
+  /// Nil when the line may be in the session, else why it is not. The note is on the disk before
+  /// the post, so that an interrupted runner does not post it again.
+  private func post(_ reservation: Reservation) -> String? {
     do {
       try files.journal.write(reservation.start)
     } catch {
       files.log.note("journal_failed", agent: reservation.agent, start: reservation.start)
-      return false
+      return "journal_failed"
     }
     // The stop may have been set while the service admitted the start.
-    guard !files.isStopped() else { return false }
+    guard !files.isStopped(), files.isCurrent() else { return "not_posted" }
     switch starter.start(reservation) {
-    case .posted: return true
+    case .posted: return nil
     case .notKnown:
       files.log.note("outcome_not_known", agent: reservation.agent, start: reservation.start)
-      return true
-    case .notPosted:
-      files.log.note("not_posted", agent: reservation.agent, start: reservation.start)
-      return false
+      return nil
+    case .notPosted(let reason):
+      files.log.note("not_posted.\(reason)", agent: reservation.agent, start: reservation.start)
+      return reason
     }
   }
 

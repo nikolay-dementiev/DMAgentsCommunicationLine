@@ -1,6 +1,15 @@
 import CommunicationLineApplication
 import Darwin
 
+/// The process table could not be read.
+public struct ProcessTableError: Error, CustomStringConvertible {
+  public let code: Int32
+
+  public var description: String {
+    "cannot read the process table: \(String(cString: strerror(code)))"
+  }
+}
+
 /// Reads the process table of the system.
 public struct SystemProcessInspector: ProcessInspecting {
   public init() {}
@@ -15,7 +24,7 @@ public struct SystemProcessInspector: ProcessInspecting {
     guard sysctl(&query, u_int(query.count), &entry, &size, nil, 0) == 0 else {
       let code = errno
       if code == ESRCH { return nil }
-      throw ServiceHostError.system(operation: "sysctl", code: code)
+      throw ProcessTableError(code: code)
     }
     // A query that names no process succeeds and writes nothing.
     guard size > 0, entry.kp_proc.p_pid == id, entry.kp_proc.p_stat != SZOMB else { return nil }
