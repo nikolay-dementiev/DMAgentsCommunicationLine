@@ -26,7 +26,7 @@ struct HookSetup {
   private static let limit = 1 << 20
   /// Where Claude Code's managed settings lie on a Mac: the file, the folder of further files
   /// and the profile a device manager installs.
-  private static let managedSettings: [String] = {
+  static let managedSettings: [String] = {
     let library = URL(fileURLWithPath: "/Library")
     let folder = library.appendingPathComponent("Application Support")
       .appendingPathComponent("ClaudeCode")
