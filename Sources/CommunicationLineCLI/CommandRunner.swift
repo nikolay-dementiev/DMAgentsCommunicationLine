@@ -119,6 +119,7 @@ public struct CommandRunner {
 
   private static let autostartControls: [[String]] = [
     ["autostart", "stop"], ["autostart", "resume"], ["autostart", "status"], ["autostart", "log"],
+    ["autostart", "enable"], ["autostart", "disable"],
   ]
 
   // MARK: - Help

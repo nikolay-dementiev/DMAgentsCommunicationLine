@@ -26,6 +26,9 @@ extension CommandRunner {
   }
 
   func runAutostart(_ invocation: Invocation) throws -> Int32 {
+    if ["enable", "disable"].contains(invocation.words.last) {
+      return try runWakeSwitch(invocation)
+    }
     let folder =
       invocation.single("store") ?? host.installedStore(home: invocation.single("home"))
     let store = AutostartStore(

@@ -133,6 +133,12 @@ commline autostart disallow <rule id> --store <store folder> --token-file <token
 commline autostart rights --agent <principal id> --store <store folder> --token-file <token file>
 commline autostart rights --agent <principal id> --store <store folder> --token-file <token file> --json
 
+commline autostart enable --agent <family>/<name>
+# no JSON form yet
+
+commline autostart disable --agent <family>/<name>
+# no JSON form yet
+
 commline autostart stop
 # no JSON form yet
 
