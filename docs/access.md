@@ -19,7 +19,7 @@ protect against a process that can read another agent's token or edit the databa
   (a new one replaces the old) and takes it back with `commline observer revoke`. Its requests are recorded in
   the activity log under the actor `observer`, a successful read included, so a dashboard that polls adds one
   record per poll.
-- The starter credential belongs to the program that may start agents. No program of commline starts one yet. It
+- The starter credential belongs to `commline-starter`, the program that [wakes open sessions](waking.md). It
   may call `whoami`, `start.list`, `start.waiting`, `start.reserve` and `start.report` and nothing else; every other operation is refused with a permission error. The owner issues it
   with `commline starter issue --token-out <path>` and takes it back with `commline starter revoke`, with the same
   rules as the observer's. Its requests are recorded under the actor `starter`.
@@ -27,8 +27,8 @@ protect against a process that can read another agent's token or edit the databa
   owner gives it (`commline autostart allow`); a send rule or a read grant never does. An agent is never its own
   source, and a rule for its family does not count its own letters. A rule counts only letters stored after it was
   made. `commline autostart stop` refuses every start whatever the rights say, until
-  `commline autostart resume`. Disabling a principal revokes the rules that name it, and enabling does not bring them back. Nothing uses
-  these rights yet: no program of commline starts an agent.
+  `commline autostart resume`. Disabling a principal revokes the rules that name it, and enabling does not bring them back. These
+  rights are used to [wake an open session](waking.md); no program of commline starts a closed one.
 - `authenticate(token)` returns the owner, the observer, the starter or the principal. Three distinct errors say why it did not:
   `unknownToken`, `principalDisabled` and `tokenRevoked`. Digests are compared in constant time.
 - The first owner credential is issued when none exists. Replacing it needs the current owner token; the old

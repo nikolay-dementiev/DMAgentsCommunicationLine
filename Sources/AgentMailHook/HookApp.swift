@@ -62,7 +62,7 @@ public struct HookApp: Sendable {
     var result: Result
     switch parsed.command {
     case .stop:
-      // The only variable that is read, and it can only turn blocking off.
+      // It can only turn blocking off.
       if environment["AGENT_MAIL_HOOK"] == "off" { return Result() }
       result = await stop(
         parsed, environment: environment, input: input, commit: commit, complaints: complaints)

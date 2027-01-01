@@ -256,8 +256,8 @@ the next start of the service.
 ### The runner
 
 The runner is the part that decides when to ask for a start, in the library `CommunicationLineStart`. It asks a
-*starter* whether a session is quiet and to post the line into it. No program of commline runs it and no starter
-is written yet, so nobody is woken.
+*starter* whether a session is quiet and to post the line into it. The program `commline-starter` runs it with the
+one starter there is, which [wakes an open session](waking.md); `autostart enable` loads it.
 
 It looks every 15 seconds. It asks for a start when the turn of the session has been over for 120 seconds and the
 oldest letter that counts has waited 60 seconds, the longest waiting agent first and never two at once. Around one
@@ -284,7 +284,7 @@ A letter whose chain has used up `limits.starts.depth` or `limits.starts.root` c
 speaks of it.
 
 Its files are in the folder `start` of the store folder (mode 0700, files 0600): `lock` (one runner for a store),
-`journal`, `state.json` and `start.log`, which holds fixed words, agent ids and start ids only and is emptied when
+`journal`, `state.json`, `consent.json`, `consent.lock`, `starter.token`, `sessions/` (one file for each session of a switched on agent) and `start.log`, which holds fixed words, agent ids and start ids only and is emptied when
 it passes 1 MiB. `journal` and `state.json` are replaced in one step, no file is written through a link, and a log that has a second
 name is left alone. `state.json` carries the time it was written, and a reader takes one more than 60 seconds old,
 or that far ahead of its clock, as `unknown`. A look that does not reach the service writes a state that knows no

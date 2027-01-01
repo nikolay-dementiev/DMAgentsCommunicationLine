@@ -268,6 +268,7 @@ entry point.
 - [Moving an agent family to commline](docs/migration.md)
 - [Acceptance](docs/acceptance.md)
 - [Mail for agents: clients, hooks, notifications](docs/agent-mail/overview.md)
+- [Waking an open session](docs/waking.md): switch it on, what it costs, why it stays silent
 - [Configuration of the mail programs](docs/agent-mail/configuration.md)
 - [Mailbox formats](docs/agent-mail/formats.md)
 - [The `agent-mail` interface](docs/agent-mail/interface.md)
