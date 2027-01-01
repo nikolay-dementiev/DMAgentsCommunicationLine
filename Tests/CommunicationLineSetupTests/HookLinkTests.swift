@@ -110,10 +110,11 @@ struct Hooked {
       "", to: MailLayout(home: home).binFolder.appendingPathComponent("mail-hook"), mode: 0o700)
   }
 
-  func link(print: Bool = false) throws -> SetupLink.Outcome {
+  func link(print: Bool = false, otherHome: Bool = false) throws -> SetupLink.Outcome {
     let home = world.fixture.home
     return try SetupLink(
-      home: home, prompt: prompt, target: LinkTarget(home: home, tracking: Untracked()),
+      home: home, otherHome: otherHome, prompt: prompt,
+      target: LinkTarget(home: home, tracking: Untracked()),
       hooks: hook, clean: { $0 }
     ).run(world.planData, path: "/tmp/plan.json", print: print)
   }
@@ -245,6 +246,15 @@ struct HookLinkTests {
       return
     }
     #expect(lines.contains { $0.contains("writer") }, "it says which agent has none")
+  }
+
+  @Test func test_theRefusalOfAnotherClient_ofAnotherHome_namesThatHome() throws {
+    let hooked = try Hooked(client: "gemini-cli")
+
+    let refused = #expect(throws: ApplyRefused.self) { try hooked.link(otherHome: true) }
+
+    let command = "commline setup link --print --home \(hooked.world.fixture.home.path)"
+    #expect(refused?.reason.contains(command) == true, "\(String(describing: refused))")
   }
 
   @Test func test_theScreenOfHooksAlone_doesNotSpeakOfMailSections() throws {
