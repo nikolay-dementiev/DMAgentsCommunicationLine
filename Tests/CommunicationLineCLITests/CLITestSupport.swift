@@ -1,3 +1,4 @@
+import CommunicationLineApplication
 import CommunicationLineCLI
 import CommunicationLineInstall
 import CommunicationLineWire
@@ -235,6 +236,11 @@ final class FakeHost: HostCommands, @unchecked Sendable {
   }
 }
 
+/// A machine on which no process runs.
+struct NoProcesses: ProcessInspecting {
+  func process(of id: Int32) -> RunningProcess? { nil }
+}
+
 /// A runner on a fake connection, with its captured output.
 final class CLIHarness: @unchecked Sendable {
   let connection: FakeConnection
@@ -255,6 +261,8 @@ final class CLIHarness: @unchecked Sendable {
   private let encode: @Sendable (WireValue) throws -> Data
   private let reserveTokenFile: @Sendable (String) throws -> any ReservedTokenFile
   let host: FakeHost
+  private let inbox: String?
+  private let processes: any ProcessInspecting
 
   init(
     stdin: String? = nil, host: FakeHost = FakeHost(), userID: UInt32 = UInt32(geteuid()),
@@ -262,6 +270,7 @@ final class CLIHarness: @unchecked Sendable {
     reserveTokenFile: @escaping @Sendable (String) throws -> any ReservedTokenFile = {
       try RunnerEnvironment.privateTokenFile($0)
     },
+    inbox: String? = nil, processes: any ProcessInspecting = NoProcesses(),
     answer: @escaping @Sendable (WireRequest) throws -> WireResponse = { _ in .success() }
   ) {
     connection = FakeConnection(answer: answer)
@@ -270,6 +279,8 @@ final class CLIHarness: @unchecked Sendable {
     self.encode = encode
     self.reserveTokenFile = reserveTokenFile
     self.host = host
+    self.inbox = inbox
+    self.processes = processes
   }
 
   func run(_ arguments: [String]) -> Int32 {
@@ -293,7 +304,8 @@ final class CLIHarness: @unchecked Sendable {
           guard let limit = self.outputClosedAfterRequests else { return false }
           return self.connection.requests.count >= limit
         },
-        runIdentifier: { "run-under-test" }, timeZone: TimeZone(secondsFromGMT: 3600) ?? .gmt),
+        runIdentifier: { "run-under-test" }, timeZone: TimeZone(secondsFromGMT: 3600) ?? .gmt,
+        processes: processes, inboxAddress: inbox),
       encode: encode)
     return runner.run(arguments)
   }

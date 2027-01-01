@@ -70,12 +70,16 @@ let package = Package(
       name: "CommunicationLineCLI",
       dependencies: [
         "CommunicationLineWire", "CommunicationLineInstall", "CommunicationLineDomain",
-        "CommunicationLineSetup",
+        "CommunicationLineSetup", "CommunicationLineApplication", "CommunicationLineStart",
+        "CommunicationLineSystem",
       ]
     ),
     .testTarget(
       name: "CommunicationLineCLITests",
-      dependencies: ["CommunicationLineCLI", "CommunicationLineWire", "CommunicationLineInstall"]
+      dependencies: [
+        "CommunicationLineCLI", "CommunicationLineWire", "CommunicationLineInstall",
+        "CommunicationLineApplication", "CommunicationLineStart", "CommunicationLineDomain",
+      ]
     ),
     .executableTarget(
       name: "commline",

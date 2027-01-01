@@ -1,3 +1,5 @@
+import CommunicationLineApplication
+import CommunicationLineSystem
 import Darwin
 import Foundation
 
@@ -20,6 +22,10 @@ public struct RunnerEnvironment: Sendable {
   public let stopLimit: TimeInterval
   /// The zone a person reads times in.
   public let timeZone: TimeZone
+  /// Tells when the process of a client session started.
+  public let processes: any ProcessInspecting
+  /// The address of the client session that runs this command, when the client gave one.
+  public let inboxAddress: String?
 
   public init(
     pause: @escaping @Sendable (TimeInterval) -> Void,
@@ -34,7 +40,8 @@ public struct RunnerEnvironment: Sendable {
     outputClosed: @escaping @Sendable () -> Bool = { RunnerEnvironment.standardOutputClosed() },
     runIdentifier: @escaping @Sendable () -> String = { UUID().uuidString.lowercased() },
     stopSignals: any StopSignals = NoStopSignals(), stopLimit: TimeInterval = 2,
-    timeZone: TimeZone = .current
+    timeZone: TimeZone = .current,
+    processes: any ProcessInspecting = SystemProcessInspector(), inboxAddress: String? = nil
   ) {
     self.pause = pause
     self.directoryExists = directoryExists
@@ -46,6 +53,8 @@ public struct RunnerEnvironment: Sendable {
     self.stopSignals = stopSignals
     self.stopLimit = stopLimit
     self.timeZone = timeZone
+    self.processes = processes
+    self.inboxAddress = inboxAddress
   }
 
   /// A pipe whose reader has gone reports a hang-up or an error on its write end; a terminal or a
@@ -67,5 +76,6 @@ public struct RunnerEnvironment: Sendable {
       var isDirectory: ObjCBool = false
       return FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory)
         && isDirectory.boolValue
-    }, stopSignals: ProcessStopSignals())
+    }, stopSignals: ProcessStopSignals(),
+    inboxAddress: ProcessInfo.processInfo.environment["CLAUDE_CODE_MESSAGING_SOCKET"])
 }
