@@ -39,8 +39,8 @@ final class ConsentStoreTests {
   @Test func test_aNumber_isNeverUsedTwice() throws {
     #expect(try consents.add(a, madeRules: []).number == 1, "first")
     #expect(try consents.add(b, madeRules: []).number == 2, "second")
-    try consents.remove(b)
-    try consents.remove(a)
+    try consents.forget(b)
+    try consents.forget(a)
 
     #expect(try consents.entries().isEmpty, "all gone")
     #expect(try consents.add(a, madeRules: []).number == 3, "after removal, a new one")
@@ -53,13 +53,6 @@ final class ConsentStoreTests {
     #expect(again.number == 2, "a new consent")
     #expect(again.madeRules == ["family:f", "principal:x"], "both are still ours to take back")
     #expect(try consents.entries() == [again], "one entry an agent")
-  }
-
-  @Test func test_removing_givesBackWhatWasThere() throws {
-    let added = try consents.add(a, madeRules: [])
-
-    #expect(try consents.remove(a) == added, "what it was")
-    #expect(try consents.remove(a) == nil, "a second time there is nothing")
   }
 
   @Test func test_twoWritersAtOnce_loseNothing() async throws {

@@ -31,7 +31,7 @@ public struct ConsentStore: Sendable {
   }
 
   public func entries() throws -> [Consent] {
-    try load().agents.map(\.consent)
+    try load().agents.filter { $0.off != true }.map(\.consent)
   }
 
   public func entry(of agent: PrincipalID) throws -> Consent? {
@@ -53,21 +53,22 @@ public struct ConsentStore: Sendable {
     }
   }
 
-  /// Nil when the agent was not switched on.
+  /// Switches the agent off at once and keeps what it made. Nil when there is no record of it.
   @discardableResult
-  public func remove(_ agent: PrincipalID) throws -> Consent? {
+  public func switchOff(_ agent: PrincipalID) throws -> Consent? {
     try change { document in
-      let found = document.agents.first { $0.agent == agent.rawValue }?.consent
-      document.agents.removeAll { $0.agent == agent.rawValue }
-      return found
+      guard let index = document.agents.firstIndex(where: { $0.agent == agent.rawValue }) else {
+        return nil
+      }
+      document.agents[index].off = true
+      return document.agents[index].consent
     }
   }
 
-  /// Nil when the agent was never switched on.
-  @discardableResult
-  public func switchOff(_ agent: PrincipalID) throws -> Consent? { nil }
-
-  public func forget(_ agent: PrincipalID) throws {}
+  /// Drops the record of an agent, once nothing is left to take back.
+  public func forget(_ agent: PrincipalID) throws {
+    try change { document in document.agents.removeAll { $0.agent == agent.rawValue } }
+  }
 
   private func change<Result>(_ edit: (inout Document) -> Result) throws -> Result {
     try PrivateFiles.makeFolder(folder)
@@ -116,8 +117,11 @@ public struct ConsentStore: Sendable {
     let agent: String
     let number: Int
     let madeRules: [String]
+    /// Switched off, and not everything it made is taken back yet.
+    var off: Bool? = nil
 
     enum CodingKeys: String, CodingKey {
+      case off
       case agent
       case number = "consent"
       case madeRules = "made_rules"
@@ -131,11 +135,25 @@ public struct ConsentStore: Sendable {
 
 /// The token of the program that wakes sessions, in the folder of the runner.
 public struct StarterTokenFile: Sendable {
-  public init(storeFolder: URL) {}
+  private let folder: String
+  private var path: String { folder + "/" + StarterProgram.tokenName }
 
-  public var exists: Bool { false }
+  public init(storeFolder: URL) {
+    folder = storeFolder.appendingPathComponent(StartFolder.name, isDirectory: true).path
+  }
 
-  public func write(_ token: String) throws {}
+  public var exists: Bool {
+    var status = stat()
+    return lstat(path, &status) == 0
+  }
 
-  public func remove() throws {}
+  public func write(_ token: String) throws {
+    try PrivateFiles.makeFolder(folder)
+    try PrivateFiles.replace(StarterProgram.tokenName, in: folder, with: Data((token + "\n").utf8))
+  }
+
+  public func remove() throws {
+    guard exists else { return }
+    try PrivateFiles.remove(StarterProgram.tokenName, in: folder)
+  }
 }
