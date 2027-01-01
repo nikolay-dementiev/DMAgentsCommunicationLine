@@ -52,6 +52,7 @@ public actor WakeEngine {
   private var fileSource: (any RowSource)?
   private var listRows: [SourceRow] = []
   private var listProblems: [SourceProblem] = []
+  private var listNotes: [String] = []
   private var fileRows: [SourceRow] = []
   private var fileProblems: [SourceProblem] = []
   private var lastList: Date?
@@ -199,6 +200,7 @@ public actor WakeEngine {
     let reading = await listSource.read()
     listRows = reading.rows
     listProblems = reading.problems
+    listNotes = reading.notes
     lastList = now
   }
 
@@ -235,7 +237,8 @@ public actor WakeEngine {
         observation: AgentObservation(
           pending: pending, delivery: Self.merged(parts.map(\.delivery)),
           paused: settingsBroken || settings.isPaused(key: key, family: first.family, now: now),
-          sessionEnded: session.map { !$0.sessionOpen } ?? false))
+          sessionEnded: session.map { !$0.sessionOpen } ?? false,
+          starting: parts.contains(where: \.starting)))
     }
   }
 
@@ -298,6 +301,7 @@ public actor WakeEngine {
     for family in (master?.families.keys ?? [:].keys).sorted() where watch.families[family] == nil {
       watch.reasons.append("family \(family): no agent is watched")
     }
+    watch.reasons += listNotes
     for problem in listProblems + fileProblems {
       watch.problems.append("\(problem.category) \(problem.source)")
     }
