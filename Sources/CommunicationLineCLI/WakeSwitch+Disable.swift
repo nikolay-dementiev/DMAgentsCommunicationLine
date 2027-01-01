@@ -15,7 +15,13 @@ extension WakeSwitch {
       if records.contains(where: { $0.agent.rawValue == wanted }) {
         targets = [PrincipalID(wanted)]
       } else {
-        targets = [try find(wanted, token: try ownerToken()).id]
+        do {
+          targets = [try find(wanted, token: try ownerToken()).id]
+        } catch {
+          throw failure(
+            "\(words(of: error)); without the service, name the agent by its id "
+              + "or use commline autostart disable --all")
+        }
       }
     }
     var left: [String] = []
@@ -24,12 +30,13 @@ extension WakeSwitch {
       // First, and at once: from here on nothing is written for it and nobody is ready.
       guard let consent = try consents.switchOff(agent) else { continue }
       wasOn = true
-      try SessionFiles(storeFolder: store).removeAll(of: agent)
+      // One agent that fails must not keep the next one on.
       do {
+        try SessionFiles(storeFolder: store).removeAll(of: agent)
         try takeBackRules(of: consent)
         try consents.forget(agent)
       } catch {
-        left.append("the rights of \(agent.rawValue) (\(words(of: error)))")
+        left.append("the rights or session files of \(agent.rawValue) (\(words(of: error)))")
       }
     }
     if try consents.entries().isEmpty { left += stopStarter() }
@@ -37,7 +44,7 @@ extension WakeSwitch {
       throw failure(
         "waking is off, but this is left: \(left.joined(separator: ", ")); run this again")
     }
-    runner.standardOutput(wasOn ? "waking is off for \(label)" : "waking was not on for \(label)")
+    say(wasOn ? "waking is off for \(label)" : "waking was not on for \(label)")
   }
 
   /// A disabled principal keeps no consent entry and no session file.
@@ -64,7 +71,7 @@ extension WakeSwitch {
       if consent.madeRules.contains(rule.source) {
         _ = try ask("start_rule.remove", ["id": .integer(rule.id)], token: token)
       } else {
-        runner.standardOutput(
+        say(
           Renderer.escaped(
             "left, because you allowed it yourself: rule \(rule.id) \(rule.source)"))
       }
@@ -81,15 +88,12 @@ extension WakeSwitch {
     }
     guard starterToken.exists else { return left }
     do {
-      // The file goes only after the service took the token back.
-      do {
-        _ = try ask("starter.revoke", token: try ownerToken())
-      } catch {
-        left.append("the starter token in the service (\(words(of: error)))")
-      }
+      // The file goes only after the service took the token back: a later run sees it and
+      // tries again.
+      _ = try ask("starter.revoke", token: try ownerToken())
       try starterToken.remove()
     } catch {
-      left.append("the starter token file (\(words(of: error)))")
+      left.append("the starter token (\(words(of: error)))")
     }
     return left
   }

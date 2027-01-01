@@ -118,7 +118,7 @@ struct LoginJob {
 
   // MARK: - Checks
 
-  private func isOurs(_ job: LoadedJob) -> Bool {
+  func isOurs(_ job: LoadedJob) -> Bool {
     HomeService.isSameFile(job.plistPath, plistURL)
       && HomeService.isSameFile(job.programPath, program)
   }

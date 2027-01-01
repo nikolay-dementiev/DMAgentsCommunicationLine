@@ -48,15 +48,25 @@ public struct WakeReadiness {
   ) throws -> [String] {
     let lines = try WakeBindings.read(home: home, files: files).lines
     let wanted = RealFolder.path(store)
-    let own = try lines.filter { line in
+    // A binding whose token no longer works is another agent's concern, unless none is ours.
+    var unidentified: [String] = []
+    let own = lines.filter { line in
       guard let token = line.fields["token_file"], let other = line.fields["store"],
         RealFolder.path(other) == wanted
       else { return false }
-      return try identify(token) == agentID
+      do {
+        return try identify(token) == agentID
+      } catch {
+        unidentified.append("\(line.name): \(error)")
+        return false
+      }
     }
     guard !own.isEmpty else {
       throw Refusal(
-        code: "no_mailbox", why: "no hook binding gives this agent a commline mailbox",
+        code: "no_mailbox",
+        why: "no hook binding gives this agent a commline mailbox"
+          + (unidentified.isEmpty
+            ? "" : "; not readable: " + unidentified.joined(separator: ", ")),
         wayOut: "bind it with `mail-hook bind`, as the hooks page shows")
     }
     // A line without a token file is a file mailbox.

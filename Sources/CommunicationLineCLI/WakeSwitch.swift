@@ -24,6 +24,12 @@ struct WakeSwitch {
   let tokenFile: String?
   /// The token a command already read, so that standard input is not read twice.
   var givenToken: String?
+  /// Set when the command that runs has an answer of its own on standard output.
+  var aside = false
+
+  func say(_ line: String) {
+    aside ? runner.standardError(line) : runner.standardOutput(line)
+  }
 
   var store: URL { URL(fileURLWithPath: host.storeFolder, isDirectory: true) }
   var consents: ConsentStore { ConsentStore(storeFolder: store) }

@@ -32,6 +32,7 @@ extension CommandRunner {
     guard socket == nil || socket == own else { return }
     var wake = WakeSwitch(runner: self, host: machine, tokenFile: tokenFile)
     wake.givenToken = token
+    wake.aside = true
     do {
       try wake.forgetDisabled()
     } catch {

@@ -29,14 +29,14 @@ extension WakeSwitch {
   private func rightChecks(_ enabled: [Consent], token: String) throws -> [DoctorCheck] {
     let fields = try ask("start_rule.list", token: token)
     guard case .array(let rows)? = fields["rules"] else { throw unreadable("start_rule.list") }
-    let allowed = try Set(
-      rows.compactMap { row -> String? in
-        guard case .object(let rule) = row, case .string(let agent)? = rule["agent"] else {
-          throw unreadable("start_rule.list")
-        }
-        if case .integer? = rule["revoked_at_ms"] { return nil }
-        return agent
-      })
+    let live = try rows.compactMap { row -> (agent: String, rule: Int64)? in
+      guard case .object(let rule) = row, case .string(let agent)? = rule["agent"],
+        case .integer(let id)? = rule["id"]
+      else { throw unreadable("start_rule.list") }
+      if case .integer? = rule["revoked_at_ms"] { return nil }
+      return (agent, id)
+    }
+    let allowed = Set(live.map(\.agent))
     let consented = Set(enabled.map(\.agent.rawValue))
     let withoutRight = consented.subtracting(allowed).sorted().map {
       problem(
@@ -46,9 +46,15 @@ extension WakeSwitch {
     let withoutConsent = allowed.subtracting(consented).sorted().map {
       problem(
         "wake.consent", "\($0) has a right to be woken that nobody switched on here",
-        look: "commline autostart disable --agent \($0)")
+        look: removal(of: $0, in: live))
     }
     return withoutRight + withoutConsent
+  }
+
+  /// `disable` does not touch a right given by hand.
+  private func removal(of agent: String, in live: [(agent: String, rule: Int64)]) -> String {
+    live.filter { $0.agent == agent }.map { "commline autostart disallow \($0.rule)" }
+      .joined(separator: ", ")
   }
 
   private func machineChecks() throws -> [DoctorCheck] {

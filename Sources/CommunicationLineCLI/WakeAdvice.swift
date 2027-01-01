@@ -5,7 +5,8 @@ enum WakeAdvice {
     case ("ready", _): return "nothing to do"
     case ("off", "stopped"), (_, "stopped"): return "run commline autostart resume"
     case ("off", _):
-      return "nothing waits for it; a session open since before enable is woken after its next turn"
+      return "nothing to wake for (mail sent before enable does not count); "
+        + "a session open since before is woken after its next turn"
     case ("unknown", _):
       return "the program that wakes does not report; run commline setup doctor"
     default: return reason.map(held) ?? "see commline autostart log"

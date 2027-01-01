@@ -15,8 +15,9 @@ extension WakeSwitch {
     let agent = try find(wanted, token: token)
     try ready(agent)
     let sources = try wantedSources(agent, families, principals, token: token)
+    let byHand = try rightsByHand(agent, beside: sources.map(\.key), token: token)
     let screen = WakeScreen(
-      agent: agent.label, sources: sources.map(\.words), limits: try limits(token: token),
+      agent: agent.label, sources: sources.map(\.words) + byHand, limits: try limits(token: token),
       mailWakeEnabled: host.mailWakeEnabled)
     screen.lines.forEach(runner.standardOutput)
     guard host.ask("Type yes to switch waking on: ") == "yes" else {
@@ -28,11 +29,31 @@ extension WakeSwitch {
       "a session that is open now is woken after its next turn; one that you resume, too")
   }
 
+  /// Rights that stay whatever is asked for now, so the screen names them too.
+  private func rightsByHand(_ agent: Agent, beside sources: [String], token: String) throws
+    -> [String]
+  {
+    let made = try record(of: agent.id)?.madeRules ?? []
+    return try rules(of: agent.id, token: token).map(\.source)
+      .filter { !made.contains($0) && !sources.contains($0) }
+      .map { "\(Renderer.escaped($0)), allowed by hand" }
+  }
+
+  private func record(of agent: PrincipalID) throws -> Consent? {
+    try consents.records().first { $0.agent == agent }
+  }
+
   /// The consent comes first: it wakes nobody without a right, and it lists what is to be taken
   /// back if this run ends here.
   private func switchOn(_ agent: Agent, sources: [String], token: String) throws {
     let wasOn = try consents.entry(of: agent.id) != nil
-    let existing = try rules(of: agent.id, token: token).map(\.source)
+    let earlier = try record(of: agent.id)
+    let current = try rules(of: agent.id, token: token)
+    let existing = current.map(\.source)
+    // What an earlier yes allowed and this one does not name.
+    let dropped = current.filter {
+      (earlier?.madeRules.contains($0.source) ?? false) && !sources.contains($0.source)
+    }
     let missing = sources.filter { !existing.contains($0) }
     var issuedToken = false
     var loadedJob = false
@@ -47,14 +68,20 @@ extension WakeSwitch {
         issuedToken = true
         try starterToken.write(secret)
       }
-      if try !host.starterLoaded() {
+      // A job that runs holds the token it started with.
+      let runs = try host.starterLoaded()
+      if !runs || issuedToken {
+        // Before the load: one that fails half way leaves a plist to take back.
+        loadedJob = !runs
         try host.loadStarter()
-        loadedJob = true
+      }
+      for rule in dropped {
+        _ = try ask("start_rule.remove", ["id": .integer(rule.id)], token: token)
       }
     } catch {
       let left = takeBack(
-        agent, made: missing, wasOn: wasOn, issuedToken: issuedToken, loadedJob: loadedJob,
-        token: token)
+        agent, made: missing, wasOn: wasOn, wasKnown: earlier != nil, issuedToken: issuedToken,
+        loadedJob: loadedJob, token: token)
       let rest =
         left.isEmpty
         ? "what this run made was taken back" : "left in place: " + left.joined(separator: ", ")
@@ -64,7 +91,8 @@ extension WakeSwitch {
 
   /// What could not be taken back, in words.
   private func takeBack(
-    _ agent: Agent, made: [String], wasOn: Bool, issuedToken: Bool, loadedJob: Bool, token: String
+    _ agent: Agent, made: [String], wasOn: Bool, wasKnown: Bool, issuedToken: Bool,
+    loadedJob: Bool, token: String
   ) -> [String] {
     var left: [String] = []
     func attempt(_ what: String, _ work: () throws -> Void) {
@@ -73,8 +101,8 @@ extension WakeSwitch {
     if loadedJob { attempt("the job of the starter") { try host.unloadStarter() } }
     if issuedToken {
       attempt("the starter token") {
-        try starterToken.remove()
         _ = try ask("starter.revoke", token: token)
+        try starterToken.remove()
       }
     }
     attempt("rights to start") {
@@ -86,7 +114,8 @@ extension WakeSwitch {
     if !wasOn {
       attempt("the consent entry") {
         try consents.switchOff(agent.id)
-        if left.isEmpty { try consents.forget(agent.id) }
+        // A record from before this run still says what is to be taken back.
+        if left.isEmpty, !wasKnown { try consents.forget(agent.id) }
       }
     }
     return left

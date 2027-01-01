@@ -22,8 +22,12 @@ public struct StarterJob {
   /// Whether this home ever loaded the job. A job of the same name without it is another home's.
   public var hasPlist: Bool { job.hasPlist }
 
+  /// A job of the same name that is not this home's is not loaded as far as this home goes.
   public func isLoaded() throws -> Bool {
-    try job.launchd.loadedJob(label: Self.label, userID: job.userID) != nil
+    guard let loaded = try job.launchd.loadedJob(label: Self.label, userID: job.userID) else {
+      return false
+    }
+    return job.isOurs(loaded)
   }
 
   /// Writes the plist and loads the job.

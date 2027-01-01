@@ -171,9 +171,10 @@ public struct Installer {
       try writePlist()
       try startService()
       started = true
-      try restartStarter()
       let issued = try provideOwnerToken()
       let mailReport = try mailPlan.map { try placeMail($0, serviceInstalled: true) }
+      // Last: waking is optional, and its failure must not hold back the rest of an upgrade.
+      try restartStarter()
       return InstallReport(
         upgraded: upgraded, ownerTokenIssued: issued, ownerTokenPath: layout.ownerTokenURL.path,
         storeFolder: layout.storeFolder.path, binFolder: layout.binFolder.path,
