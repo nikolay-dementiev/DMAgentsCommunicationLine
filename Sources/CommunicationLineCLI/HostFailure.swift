@@ -1,11 +1,15 @@
 import CommunicationLineInstall
+import CommunicationLineSetup
 import CommunicationLineWire
 
 /// How a failed host command ends. A failure that the service caused ends with the code and the
 /// status of what the service did; a failure of this machine stays `host_command_failed`.
 enum HostFailure {
-  static func command(_ words: [String], _ error: any Error) -> CommandFailure {
-    var failure = classified(words, error)
+  /// `home` is the one the command was given, so that what it says to run next names it too.
+  static func command(_ words: [String], _ error: any Error, home: String? = nil)
+    -> CommandFailure
+  {
+    var failure = classified(words, error, home: home)
     if let grants = (error as? FamilyMigrationError)?.grants, !grants.isEmpty {
       failure.fields["grants"] = .array(
         grants.map { grant in
@@ -18,8 +22,12 @@ enum HostFailure {
     return failure
   }
 
-  private static func classified(_ words: [String], _ error: any Error) -> CommandFailure {
-    let message = "\(words.joined(separator: " ")) failed: \(error)"
+  private static func classified(_ words: [String], _ error: any Error, home: String?)
+    -> CommandFailure
+  {
+    let option = home.map { " " + ShellLine.of(["--home", $0]) } ?? ""
+    let said = (error as? InstallError)?.message(naming: option) ?? "\(error)"
+    let message = "\(words.joined(separator: " ")) failed: \(said)"
     guard let cause = serviceCause(of: error) else {
       return CommandFailure(.hostCommandFailed, message)
     }

@@ -280,7 +280,7 @@ public struct CommandRunner {
     } catch let error as TokenInputError {
       throw error
     } catch {
-      throw HostFailure.command(invocation.words, error)
+      throw HostFailure.command(invocation.words, error, home: invocation.single("home"))
     }
     return CommandExitStatus.success.rawValue
   }
@@ -305,7 +305,7 @@ public struct CommandRunner {
     } catch let error as ApplyRefused {
       throw SetupFailure.refused(error, file: "doctor", command: invocation.words)
     } catch {
-      throw HostFailure.command(invocation.words, error)
+      throw HostFailure.command(invocation.words, error, home: invocation.single("home"))
     }
     output.lines.forEach(standardOutput)
     return output.problems
@@ -332,7 +332,7 @@ public struct CommandRunner {
     } catch let error as ApplyIncomplete {
       throw SetupFailure.incomplete(error, file: file, command: invocation.words)
     } catch {
-      throw HostFailure.command(invocation.words, error)
+      throw HostFailure.command(invocation.words, error, home: invocation.single("home"))
     }
     output.lines.forEach(standardOutput)
     if !invocation.flags.contains("dry-run") {
@@ -362,7 +362,7 @@ public struct CommandRunner {
         storeFolder: store, home: invocation.single("home"), agentToken: agentToken,
         client: client, asJSON: invocation.flags.contains("json"))
     } catch {
-      throw HostFailure.command(invocation.words, error)
+      throw HostFailure.command(invocation.words, error, home: invocation.single("home"))
     }
     output.lines.forEach(standardOutput)
     return output.allSame

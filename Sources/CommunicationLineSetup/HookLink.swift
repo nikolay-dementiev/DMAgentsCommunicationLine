@@ -37,8 +37,11 @@ struct HookLink {
   let writer: any PersonFiles
   let runner: any HookRunner
   let clean: (String) -> String
+  var atHome = ""
 
-  private var setup: HookSetup { HookSetup(home: home, files: files, moved: moved) }
+  private var setup: HookSetup {
+    HookSetup(home: home, files: files, moved: moved, atHome: atHome)
+  }
 
   private var config: String { WakeBindings.url(home: home).path }
 

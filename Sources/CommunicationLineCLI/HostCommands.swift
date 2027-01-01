@@ -197,7 +197,7 @@ public struct SystemHostCommands: HostCommands {
 
   /// The last line of an install: mail-wake is placed but never started by it.
   private static func enableLine(home: String?) -> String {
-    let option = home.map { " --home \($0)" } ?? ""
+    let option = home.map { " " + ShellLine.of(["--home", $0]) } ?? ""
     return "to start mail-wake, run: \(MailWakeJob.enableCommand)\(option)"
   }
 
