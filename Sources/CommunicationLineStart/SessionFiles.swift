@@ -98,9 +98,15 @@ public struct SessionFiles: Sendable {
     }
   }
 
-  /// Removes files that a listing named as unusable.
-  public func discard(_ names: [String]) throws {
-    for name in names { try PrivateFiles.remove(name, in: folder) }
+  public func removeLeftovers() throws {}
+
+  public func remove(_ record: SessionRecord, readIn listing: SessionListing) throws {
+    try remove(sessionID: record.sessionID)
+  }
+
+  /// Removes the files that a listing named as unusable.
+  public func discard(_ listing: SessionListing) throws {
+    for name in listing.unusable { try PrivateFiles.remove(name, in: folder) }
   }
 
   public func listing() throws -> SessionListing {

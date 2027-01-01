@@ -103,7 +103,7 @@ public struct WakeStarter: Starter {
     }
     // Nobody can say whose such a file was, so this look is sure about nobody.
     guard listing.unusable.isEmpty else {
-      try sessions.discard(listing.unusable)
+      try sessions.discard(listing)
       return .notReady("session_unclear")
     }
     guard numbers[agent] != nil else { return .notReady("not_enabled") }

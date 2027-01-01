@@ -98,7 +98,7 @@ final class SessionFilesTests {
     #expect(listing.records.map(\.sessionID) == ["s-1"], "only the record of ours")
     #expect(
       listing.unusable.sorted() == ["broken.json", "link.json", "open.json"], "the others, by name")
-    try files.discard(listing.unusable)
+    try files.discard(listing)
     #expect(try listed() == [name("s-1")], "and they can be removed")
     #expect(FileManager.default.fileExists(atPath: outside), "not what a link points at")
   }
@@ -114,6 +114,62 @@ final class SessionFilesTests {
     #expect(throws: StartFileError.self, "no read either") { try files.listing() }
     #expect(
       try FileManager.default.contentsOfDirectory(atPath: elsewhere).isEmpty, "nothing landed")
+  }
+
+  /// No process has this number: it is above the highest the system gives.
+  private let gone = 999_999
+
+  private func leftover(_ session: String, writer: Int, agent: String) throws -> String {
+    try files.write(record(session, agent: agent, pid: 1))
+    let path = folder + "/" + name(session)
+    let temporary = path + ".\(writer).new"
+    try FileManager.default.moveItem(atPath: path, toPath: temporary)
+    return name(session) + ".\(writer).new"
+  }
+
+  @Test func test_whatAKilledWriterLeft_isRemoved_andNotWhatALivingOneWrites() throws {
+    _ = try leftover("s-1", writer: gone, agent: "a")
+    let living = try leftover("s-2", writer: Int(getpid()), agent: "a")
+
+    try files.removeLeftovers()
+
+    #expect(try listed() == [living], "only the one whose writer is gone")
+  }
+
+  @Test func test_removingAnAgent_takesItsHalfWrittenFiles_andTheUnreadableOnesLeftBehind()
+    throws
+  {
+    _ = try leftover("s-1", writer: Int(getpid()), agent: "a")
+    let other = try leftover("s-2", writer: Int(getpid()), agent: "b")
+    try Data("{".utf8).write(to: URL(fileURLWithPath: folder + "/x.json.\(gone).new"))
+
+    try files.removeAll(of: PrincipalID("a"))
+
+    #expect(try listed() == [other], "nothing of the agent, and no address nobody owns")
+  }
+
+  @Test func test_aFileWrittenAgainSinceItWasRead_isNotRemoved() throws {
+    try files.write(record("s-1"))
+    try Data("{}".utf8).write(to: URL(fileURLWithPath: folder + "/broken.json"))
+    let listing = try files.listing()
+    // Written beside the old file and renamed over it, so the old one still holds its number.
+    try files.write(record("s-1", end: nil))
+    try Data("[]".utf8).write(
+      to: URL(fileURLWithPath: folder + "/broken.json"), options: .atomic)
+
+    try files.remove(listing.records[0], readIn: listing)
+    try files.discard(listing)
+
+    #expect(try listed() == ["broken.json", name("s-1")].sorted(), "what was not judged stays")
+  }
+
+  @Test func test_aFileAsItWasRead_isRemoved() throws {
+    try files.write(record("s-1"))
+    let listing = try files.listing()
+
+    try files.remove(listing.records[0], readIn: listing)
+
+    #expect(try listed().isEmpty, "gone")
   }
 
   @Test func test_noFolder_isAnEmptyList() throws {
