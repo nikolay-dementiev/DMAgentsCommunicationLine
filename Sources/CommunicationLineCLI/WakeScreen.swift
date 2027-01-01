@@ -10,12 +10,24 @@ struct WakeScreen {
     let weekBudget: Int64
     let warmPrice: Int64
     let coldPrice: Int64
+    /// Seconds after a turn in which a wake counts at the lower price.
+    let warmWindow: Int64
   }
 
   let agent: String
   let sources: [String]
   let limits: Limits
   let mailWakeEnabled: Bool
+
+  private var window: String {
+    let seconds = limits.warmWindow
+    return seconds % 60 == 0 ? "\(seconds / 60) minutes" : "\(seconds) seconds"
+  }
+
+  private func money(_ cents: Int64) -> String {
+    let rest = cents % 100
+    return "$\(cents / 100).\(rest < 10 ? "0" : "")\(rest)"
+  }
 
   var lines: [String] {
     let warm = limits.weekBudget / max(limits.warmPrice, 1)
@@ -28,10 +40,15 @@ struct WakeScreen {
       "Who can cause it: \(sources.joined(separator: ", ")).",
       "This session works with the permissions you gave it, and nobody watches.",
       "",
+      "A wake is \"soon\" when the last turn of the session ended less than \(window) ago.",
+      "A \"later\" one costs more: the client reads the whole conversation again.",
+      "We count one wake as \(money(limits.warmPrice)) soon and \(money(limits.coldPrice)) later: our estimate.",
+      "",
       "How often at most, in 5 hours:",
-      "  this agent: \(limits.warmAgent) warm, \(limits.coldAgent) cold",
-      "  all agents: \(limits.warmAll) warm, \(limits.coldAll) cold",
-      "A week holds \(warm) warm or \(cold) cold wakes; after that waking pauses.",
+      "  this agent: \(limits.warmAgent) soon, \(limits.coldAgent) later",
+      "  all agents: \(limits.warmAll) soon, \(limits.coldAll) later",
+      "A week holds \(money(limits.weekBudget)) for all agents: \(warm) soon or \(cold) later.",
+      "After that waking pauses.",
       "",
       "Cost: each wake takes from the limit of your plan, or is billed when usage credits are on.",
       "These numbers are our estimate, not a ceiling for a bill. A letter that asks for real work",
