@@ -34,11 +34,12 @@ let package = Package(
       resources: [.copy("Resources/settings-defaults.json")]
     ),
     .target(name: "CommunicationLineWire"),
+    .target(name: "CommunicationLineSystem", dependencies: ["CommunicationLineApplication"]),
     .target(
       name: "CommunicationLineService",
       dependencies: [
         "CommunicationLineDomain", "CommunicationLineApplication", "CommunicationLineStore",
-        "CommunicationLineWire",
+        "CommunicationLineWire", "CommunicationLineSystem",
       ]
     ),
     .target(
@@ -88,7 +89,7 @@ let package = Package(
       name: "CommunicationLineServiceTests",
       dependencies: [
         "CommunicationLineService", "CommunicationLineWire", "CommunicationLineDomain",
-        "CommunicationLineApplication",
+        "CommunicationLineApplication", "CommunicationLineSystem",
       ]
     ),
     .testTarget(
