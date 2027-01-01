@@ -34,6 +34,11 @@ public struct ConsentStore: Sendable {
     try load().agents.filter { $0.off != true }.map(\.consent)
   }
 
+  /// Every record, also of an agent that was switched off and still has something to take back.
+  public func records() throws -> [Consent] {
+    try load().agents.map(\.consent)
+  }
+
   public func entry(of agent: PrincipalID) throws -> Consent? {
     try entries().first { $0.agent == agent }
   }

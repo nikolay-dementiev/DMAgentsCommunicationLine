@@ -33,6 +33,8 @@ final class FakeConnection: ServiceConnection, @unchecked Sendable {
 
 /// Records the host commands it is given and answers from a script.
 final class FakeHost: HostCommands, @unchecked Sendable {
+  func waking(home: String?) -> any WakeHost { NoWaking() }
+
   private let lock = NSLock()
   private var installRecords: [String?] = []
   private var mailOnlyRecords: [Bool] = []
@@ -322,4 +324,18 @@ struct TokenFileFixture {
   }
 
   func remove() { unlink(path) }
+}
+
+/// A machine on which nothing can be switched.
+struct NoWaking: WakeHost {
+  var storeFolder: String { "/tmp/cl-installed-store" }
+  var isInteractive: Bool { false }
+  var mailWakeEnabled: Bool { false }
+  func ask(_ question: String) -> String? { nil }
+  func requireReady(
+    agentID: String, name: String, identify: (String) throws -> String
+  ) throws -> [String] { [] }
+  func starterLoaded() throws -> Bool { false }
+  func loadStarter() throws {}
+  func unloadStarter() throws {}
 }

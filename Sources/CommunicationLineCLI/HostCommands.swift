@@ -53,6 +53,9 @@ public protocol HostCommands {
   /// Loads (`enable`) or unloads (`disable`) the login item of `mail-wake` under `home`, or under
   /// the home folder of the caller when nil.
   func mailWake(enable: Bool, home: String?) throws -> [String]
+  /// What `autostart enable` and `disable` use under `home`, or under the home folder of the caller
+  /// when nil.
+  func waking(home: String?) -> any WakeHost
   /// Says what is already set up under `home`, in the named project folders and mailbox files. It
   /// writes nothing. Returns the report as short lines, or as one JSON line when `asJSON`.
   func discover(

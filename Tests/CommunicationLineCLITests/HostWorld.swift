@@ -89,6 +89,8 @@ final class RecordingHost: HostCommands {
 
   init(forwardingTo host: any HostCommands) { self.host = host }
 
+  func waking(home: String?) -> any WakeHost { host.waking(home: home) }
+
   func install(home: String?, mailOnly: Bool, asJSON: Bool) throws -> [String] {
     calls.append("install")
     return try host.install(home: home, mailOnly: mailOnly, asJSON: asJSON)
