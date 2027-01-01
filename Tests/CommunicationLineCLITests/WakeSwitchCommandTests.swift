@@ -11,6 +11,7 @@ private final class WakeService: @unchecked Sendable {
   private var rules: [(id: Int64, kind: String, source: String)] = []
   private var nextRule: Int64 = 0
   private var down = false
+  private var disabled = false
   private var failing: Set<String> = []
   private var recorded: [String] = []
 
@@ -43,6 +44,7 @@ private final class WakeService: @unchecked Sendable {
       case "principal.list":
         let reader: [String: WireValue] = [
           "id": .string("id-1"), "family": .string("team"), "name": .string("reader"),
+          "enabled": .bool(!disabled),
         ]
         return .success(.object(["principals": .array([.object(reader)])]))
       case "setting.list":
@@ -67,6 +69,9 @@ private final class WakeService: @unchecked Sendable {
         if case .string(let family)? = request.arguments["source_family"] { add("family", family) }
         if case .string(let id)? = request.arguments["source_principal"] { add("principal", id) }
         return .success(.object(["id": .integer(nextRule)]))
+      case "principal.disable":
+        disabled = true
+        return .success(.object([:]))
       case "start_rule.remove":
         if case .integer(let id)? = request.arguments["id"] { rules.removeAll { $0.id == id } }
         return .success(.object([:]))
@@ -362,5 +367,32 @@ struct WakeSwitchCommandTests {
 
     #expect(world.output.contains(#""known":false"#), "\(world.output)")
     #expect(world.output.contains(#""agents":[]"#), "nobody is ready: \(world.output)")
+  }
+
+  // MARK: - an agent that is taken away
+
+  @Test func test_disablingThePrincipal_leavesNoConsentAndNoToken() throws {
+    let world = try WakeWorld()
+    world.enable()
+
+    let status = world.run([
+      "principal", "disable", "--principal", "id-1", "--store", world.store.path, "--token-file",
+      world.store.path + "/owner.token",
+    ])
+
+    #expect(status == 0, "\(world.errors)")
+    #expect(try world.consents.records().isEmpty, "not even an entry that is off")
+    #expect(world.service.ruleSources.isEmpty, "the right it was given")
+    #expect(!world.token.exists, "nobody is left to wake")
+  }
+
+  @Test func test_setupUndo_forgetsAnAgentThatIsNoLongerEnabled() throws {
+    let world = try WakeWorld()
+    world.enable()
+    _ = try world.service.answer(WireRequest(token: "owner", operation: "principal.disable"))
+
+    world.run(["setup", "undo"])
+
+    #expect(try world.consents.records().isEmpty, "\(world.output) \(world.errors)")
   }
 }
