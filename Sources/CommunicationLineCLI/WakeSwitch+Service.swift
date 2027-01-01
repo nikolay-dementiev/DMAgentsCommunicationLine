@@ -18,6 +18,7 @@ extension WakeSwitch {
   }
 
   func ownerToken() throws -> String {
+    if let givenToken { return givenToken }
     let file = tokenFile ?? (host.storeFolder as NSString).appendingPathComponent("owner.token")
     let token = try runner.tokenReader.read(tokenFile: file)
     return token

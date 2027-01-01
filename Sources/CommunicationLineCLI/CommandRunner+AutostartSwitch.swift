@@ -1,3 +1,4 @@
+import CommunicationLineWire
 import Foundation
 
 /// `autostart enable` and `disable`: the only way waking is switched on, and the way back.
@@ -19,5 +20,25 @@ extension CommandRunner {
     }
     try wake.disable(agent: agent)
     return CommandExitStatus.success.rawValue
+  }
+
+  /// After a command that can disable an agent. That command is done whatever happens here.
+  func forgetDisabledAgents(
+    home: String?, tokenFile: String?, token: String? = nil, ofSocket socket: String? = nil
+  ) {
+    let machine = host.waking(home: home)
+    // The consents of the installed store say nothing about the agents of another one.
+    let own = (machine.storeFolder as NSString).appendingPathComponent(ServiceFiles.socketName)
+    guard socket == nil || socket == own else { return }
+    var wake = WakeSwitch(runner: self, host: machine, tokenFile: tokenFile)
+    wake.givenToken = token
+    do {
+      try wake.forgetDisabled()
+    } catch {
+      let reason = (error as? CommandFailure)?.message ?? "\(error)"
+      standardError(
+        "waking of a disabled agent is not switched off: \(reason); "
+          + "run commline autostart disable --agent <id>")
+    }
   }
 }

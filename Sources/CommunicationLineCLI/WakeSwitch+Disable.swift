@@ -40,6 +40,24 @@ extension WakeSwitch {
     runner.standardOutput(wasOn ? "waking is off for \(label)" : "waking was not on for \(label)")
   }
 
+  /// A disabled principal keeps no consent entry and no session file.
+  func forgetDisabled() throws {
+    let records = try consents.records()
+    guard !records.isEmpty else { return }
+    guard case .array(let rows)? = try ask("principal.list", token: try ownerToken())["principals"]
+    else { throw unreadable("principal.list") }
+    let enabled = Set(
+      rows.compactMap { row -> String? in
+        guard case .object(let fields) = row, case .string(let id)? = fields["id"],
+          fields["enabled"] != .bool(false)
+        else { return nil }
+        return id
+      })
+    for consent in records where !enabled.contains(consent.agent.rawValue) {
+      try disable(agent: consent.agent.rawValue)
+    }
+  }
+
   private func takeBackRules(of consent: Consent) throws {
     let token = try ownerToken()
     for rule in try rules(of: consent.agent, token: token) {

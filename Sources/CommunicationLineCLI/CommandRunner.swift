@@ -112,9 +112,15 @@ public struct CommandRunner {
     }
     let reservation = try reserveTokenFile(for: command, invocation)
     defer { reservation?.discard() }
-    return try perform(
+    let status = try perform(
       request, command: command, asJSON: invocation.flags.contains("json"), socket: socket,
       reservation: reservation)
+    if command.words == ["principal", "disable"], status == CommandExitStatus.success.rawValue {
+      forgetDisabledAgents(
+        home: nil, tokenFile: invocation.single("token-file"), token: request.token,
+        ofSocket: socket)
+    }
+    return status
   }
 
   private static let autostartControls: [[String]] = [
@@ -322,6 +328,10 @@ public struct CommandRunner {
       throw HostFailure.command(invocation.words, error)
     }
     output.lines.forEach(standardOutput)
+    if !invocation.flags.contains("dry-run") {
+      forgetDisabledAgents(
+        home: invocation.single("home"), tokenFile: invocation.single("token-file"))
+    }
     return output.kept
       ? CommandExitStatus.undoKept.rawValue : CommandExitStatus.success.rawValue
   }
