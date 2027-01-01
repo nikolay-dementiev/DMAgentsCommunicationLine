@@ -1,4 +1,6 @@
 import CommunicationLineCLI
+import CommunicationLineDomain
+import CommunicationLineInstall
 import CommunicationLineSetup
 import CommunicationLineStart
 import CommunicationLineWire
@@ -394,5 +396,60 @@ struct WakeSwitchCommandTests {
     world.run(["setup", "undo"])
 
     #expect(try world.consents.records().isEmpty, "\(world.output) \(world.errors)")
+  }
+
+  // MARK: - setup doctor
+
+  private func healthy() throws -> WakeWorld {
+    let world = try WakeWorld()
+    world.enable()
+    let plist = world.home + "/Library/LaunchAgents/com.commline.starter.plist"
+    world.launchd.holds(
+      LoadedJob(plistPath: plist, programPath: world.home + "/bin/commline-starter"))
+    try world.writeState(nil)
+    return world
+  }
+
+  private func problems(_ world: WakeWorld) -> [String] {
+    world.run(["setup", "doctor", "--json"])
+    return world.output.components(separatedBy: "{").filter { $0.contains(#""state":"problem""#) }
+  }
+
+  @Test func test_doctor_ofAWorkingSetup_hasNoProblem() throws {
+    let world = try healthy()
+
+    #expect(problems(world).isEmpty, "\(world.output) \(world.errors)")
+    #expect(world.output.contains(#""id":"wake.agent""#), "the agent was looked at")
+  }
+
+  @Test(arguments: [
+    "wake.right", "wake.job", "wake.state", "wake.token", "wake.consent", "wake.agent",
+  ])
+  func test_doctor_namesEachThingThatKeepsWakingFromWorking(id: String) throws {
+    let world = try healthy()
+    switch id {
+    case "wake.right":
+      _ = try world.service.answer(
+        WireRequest(token: "owner", operation: "start_rule.remove", arguments: ["id": .integer(1)]))
+    case "wake.job": world.launchd.forget()
+    case "wake.state": try world.writeState(nil, age: 600)
+    case "wake.token": world.service.fail("start.waiting")
+    case "wake.consent":
+      try world.consents.switchOff(PrincipalID("id-1"))
+      try world.consents.forget(PrincipalID("id-1"))
+    default: try world.write(world.home + "/project/.claude/settings.json", "{}")
+    }
+
+    let found = problems(world)
+
+    #expect(found.contains { $0.contains(id) }, "\(id): \(world.output) \(world.errors)")
+  }
+
+  @Test func test_doctor_ofAMachineThatNeverWokeAnyone_saysNothingAboutIt() throws {
+    let world = try WakeWorld()
+
+    world.run(["setup", "doctor", "--json"])
+
+    #expect(!world.output.contains("wake."), "\(world.output)")
   }
 }

@@ -68,6 +68,7 @@ final class CountingLaunchd: LaunchdControl, @unchecked Sendable {
   var calls: [String] { lock.withLock { recorded } }
 
   func holds(_ loadedJob: LoadedJob) { lock.withLock { job = loadedJob } }
+  func forget() { lock.withLock { job = nil } }
 
   private func record(_ call: String) { lock.withLock { recorded.append(call) } }
 
