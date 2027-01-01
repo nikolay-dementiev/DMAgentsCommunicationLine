@@ -113,7 +113,9 @@ let package = Package(
     ),
     .target(
       name: "CommunicationLineStart",
-      dependencies: ["CommunicationLineDomain", "CommunicationLineWire"]
+      dependencies: [
+        "CommunicationLineDomain", "CommunicationLineWire", "CommunicationLineApplication",
+      ]
     ),
     .testTarget(
       name: "CommunicationLineStartTests",
