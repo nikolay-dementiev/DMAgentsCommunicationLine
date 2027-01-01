@@ -40,6 +40,8 @@ public enum UninstallError: Error, Equatable {
   case filesystem(String)
   /// The login item of `mail-wake` could not be switched off, so its program stays.
   case mailWake(String)
+  /// The program that wakes sessions could not be ended, so nothing of it is removed.
+  case starter(String)
 }
 
 extension UninstallError: CustomStringConvertible {
@@ -70,6 +72,10 @@ extension UninstallError: CustomStringConvertible {
     case .launchd(let reason): return "launchd refused the request: \(reason)"
     case .launchdUnavailable(let sentence): return sentence
     case .filesystem(let reason): return "a file could not be removed: \(reason)"
+    case .starter(let reason):
+      return
+        "the program that wakes sessions could not be ended (\(reason)); nothing was removed. "
+        + "End it, then run this command again"
     case .mailWake(let reason):
       return
         "the login item of mail-wake could not be switched off (\(reason)); nothing was removed. "
@@ -98,16 +104,19 @@ public struct Uninstaller {
   private let launchd: any LaunchdControl
   private let pendingMail: any PendingMailCounter
   private let storeLock: any StoreLocking
+  private let starterLock: any StoreLocking
 
   public init(
     layout: HostLayout, userID: UInt32, launchd: any LaunchdControl,
-    pendingMail: any PendingMailCounter, storeLock: any StoreLocking = FileStoreLock()
+    pendingMail: any PendingMailCounter, storeLock: any StoreLocking = FileStoreLock(),
+    starterLock: any StoreLocking = FileStoreLock(name: "lock")
   ) {
     self.layout = layout
     self.userID = userID
     self.launchd = launchd
     self.pendingMail = pendingMail
     self.storeLock = storeLock
+    self.starterLock = starterLock
   }
 
   public func uninstall(deleteData: Bool) throws -> UninstallReport {
@@ -128,6 +137,9 @@ public struct Uninstaller {
     // The program a login item runs is not removed from under it; this comes after every refusal
     // that needs no change on the host.
     if mail != nil { try disableMailWake() }
+    // Held until its files are gone, so that no starter begins between the two.
+    let starter = try endStarter(manifest)
+    defer { starter.release() }
     let stopped = try unregister(manifest)
     do {
       return try removeEverything(manifest, mail: mail, deleteData: deleteData)
@@ -184,6 +196,21 @@ public struct Uninstaller {
       _ = try job.disable()
     } catch {
       throw UninstallError.mailWake("\(error)")
+    }
+  }
+
+  /// The job first, then the lock: a starter that was started by hand holds it too.
+  private func endStarter(_ manifest: Manifest) throws -> any StoreLockHolding {
+    do {
+      let job = StarterJob(home: layout.home, userID: userID, launchd: launchd)
+      if job.hasPlist { try job.unload() }
+      let folder = URL(fileURLWithPath: manifest.storeFolder, isDirectory: true)
+      return try starterLock.lock(
+        storeFolder: folder.appendingPathComponent(ServiceFiles.startFolderName, isDirectory: true))
+    } catch StoreLockError.held {
+      throw UninstallError.starter("a commline-starter still runs on \(manifest.storeFolder)")
+    } catch {
+      throw UninstallError.starter("\(error)")
     }
   }
 
@@ -345,6 +372,19 @@ public struct Uninstaller {
     let folder = manifest.storeFolder + "/" + ServiceFiles.startFolderName
     var status = stat()
     guard lstat(folder, &status) == 0, status.st_mode & S_IFMT == S_IFDIR else { return [] }
+    let sessions = folder + "/" + ServiceFiles.sessionFolderName
+    if lstat(sessions, &status) == 0, status.st_mode & S_IFMT == S_IFDIR {
+      do {
+        for name in try FileManager.default.contentsOfDirectory(atPath: sessions) {
+          _ = try unlinkFile(sessions + "/" + name)
+        }
+      } catch let error as UninstallError {
+        throw error
+      } catch {
+        throw UninstallError.filesystem("\(sessions): \(error)")
+      }
+      rmdir(sessions)
+    }
     for name in ServiceFiles.startFileNames { _ = try unlinkFile(folder + "/" + name) }
     // Best effort: the folder stays when the user put something in it.
     return rmdir(folder) == 0 ? [folder] : []

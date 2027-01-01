@@ -22,14 +22,17 @@ public enum StoreLockError: Error, Equatable {
 /// The same `flock` on `commline.lock` that the service takes at start, so the two exclude each
 /// other whether or not launchd started the service.
 public struct FileStoreLock: StoreLocking {
-  public init() {}
+  private let name: String
+
+  /// `name` is the lock file inside the folder: the service's by default, `lock` for the starter.
+  public init(name: String = ServiceFiles.lockName) { self.name = name }
 
   public func lock(storeFolder: URL) throws -> any StoreLockHolding {
     var isFolder: ObjCBool = false
     guard FileManager.default.fileExists(atPath: storeFolder.path, isDirectory: &isFolder),
       isFolder.boolValue
     else { return Holding(descriptor: -1) }
-    let path = storeFolder.appendingPathComponent(ServiceFiles.lockName).path
+    let path = storeFolder.appendingPathComponent(name).path
     let descriptor = open(path, O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0o600)
     guard descriptor >= 0 else {
       throw StoreLockError.system("open \(path): \(String(cString: strerror(errno)))")

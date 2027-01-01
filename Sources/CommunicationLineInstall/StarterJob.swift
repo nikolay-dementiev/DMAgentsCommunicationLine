@@ -19,6 +19,9 @@ public struct StarterJob {
     self.patience = patience
   }
 
+  /// Whether this home ever loaded the job. A job of the same name without it is another home's.
+  public var hasPlist: Bool { job.hasPlist }
+
   public func isLoaded() throws -> Bool {
     try job.launchd.loadedJob(label: Self.label, userID: job.userID) != nil
   }
