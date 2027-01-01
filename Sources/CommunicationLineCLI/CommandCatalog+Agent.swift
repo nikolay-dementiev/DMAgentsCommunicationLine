@@ -126,6 +126,7 @@ extension CommandCatalog {
         ]),
       operation: "presence.report", needsToken: true, presentation: .acknowledged,
       arguments: { invocation, _ in
+        _ = try SessionFacts(invocation)
         var arguments: [String: WireValue] = [
           "client": .string(try required(invocation, "client")),
           "coverage": .string(try required(invocation, "coverage")),

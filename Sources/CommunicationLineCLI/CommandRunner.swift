@@ -107,6 +107,9 @@ public struct CommandRunner {
         request, socket: socket, asJSON: invocation.flags.contains("json"), command: command,
         paging: paging)
     }
+    if command.words == ["presence", "report"] {
+      return try reportPresence(request, command: command, invocation: invocation, socket: socket)
+    }
     let reservation = try reserveTokenFile(for: command, invocation)
     defer { reservation?.discard() }
     return try perform(
@@ -547,7 +550,7 @@ public struct CommandRunner {
     return CommandExitStatus.success.rawValue
   }
 
-  private func perform(
+  func perform(
     _ request: WireRequest, command: Command, asJSON: Bool, socket: String,
     reservation: (any ReservedTokenFile)?
   ) throws -> Int32 {
