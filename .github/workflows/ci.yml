@@ -9,11 +9,18 @@ on:
 permissions:
   contents: read
 
+# A newer push to a pull request cancels its older run. Every other run gets a group of its own: in a
+# shared one a waiting run is dropped for a newer one even when nothing running is cancelled.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   # Linux, so that a style check never waits for a Mac runner. The image holds the Swift version of
   # the Mac runner; the two are raised together.
   lint:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     container: swift:6.3.3-bookworm@sha256:c9f794576de5de709a83bae11b5cc184e817a6fcbd326534520d0583b947f5cd
     steps:
       - uses: actions/checkout@v5
@@ -33,6 +40,7 @@ jobs:
 
   test:
     runs-on: macos-26
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
       - name: Toolchain
