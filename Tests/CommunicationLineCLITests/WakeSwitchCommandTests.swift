@@ -164,6 +164,15 @@ private final class WakeWorld {
     return status
   }
 
+  func writeState(_ reader: (state: String, reason: String)?, age: TimeInterval = 0) throws {
+    let written = Int64((Date().timeIntervalSince1970 - age) * 1000)
+    var agents: [String: Any] = [:]
+    if let reader { agents["id-1"] = ["state": reader.state, "reason": reader.reason] }
+    try write(
+      store.path + "/start/state.json",
+      json(["version": 1, "written_at_ms": written, "stopped": false, "agents": agents]))
+  }
+
   @discardableResult
   func enable() -> Int32 { run(["autostart", "enable", "--agent", "team/reader"]) }
 }
@@ -282,5 +291,74 @@ struct WakeSwitchCommandTests {
     #expect(world.run(["autostart", "disable", "--agent", "team/reader"]) == 0, "\(world.errors)")
 
     #expect(world.output.contains("was not"), "\(world.output)")
+  }
+
+  // MARK: - status and state
+
+  @Test(arguments: [
+    ("held", "no_session", "next turn"), ("held", "no_turn_yet", "next turn"),
+    ("held", "background_work", "background"), ("held", "no_socket", "resume the session"),
+    ("ready", "", "nothing to do"),
+  ])
+  func test_status_saysForEachEnabledAgentWhatToDo(state: String, reason: String, todo: String)
+    throws
+  {
+    let world = try WakeWorld()
+    world.enable()
+    try world.writeState((state, reason))
+
+    #expect(world.run(["autostart", "status"]) == 0, "\(world.errors)")
+
+    let line = world.output.split(separator: "\n").first { $0.contains("team/reader") } ?? ""
+    #expect(line.contains(state) && line.contains(reason), "the code: \(world.output)")
+    #expect(line.contains(todo), "what to do: \(world.output)")
+  }
+
+  @Test func test_status_anAgentTheRunnerDoesNotList_saysWhenItCanBeWoken() throws {
+    let world = try WakeWorld()
+    world.enable()
+    try world.writeState(nil)
+
+    world.run(["autostart", "status"])
+
+    #expect(world.output.contains("off"), "\(world.output)")
+    #expect(world.output.contains("next turn"), "\(world.output)")
+  }
+
+  @Test func test_status_asJSON_carriesTheCodeOfEachEnabledAgent() throws {
+    let world = try WakeWorld()
+    world.enable()
+    try world.writeState(("held", "no_turn_yet"))
+
+    world.run(["autostart", "status", "--json"])
+
+    for part in [#""agent":"id-1""#, #""state":"held""#, #""reason":"no_turn_yet""#, #""todo":"#] {
+      #expect(world.output.contains(part), "\(part): \(world.output)")
+    }
+  }
+
+  @Test func test_state_needsNeitherTheServiceNorAToken() throws {
+    let world = try WakeWorld()
+    try world.writeState(("ready", "x"))
+    world.service.goDown()
+    try FileManager.default.removeItem(atPath: world.store.path + "/owner.token")
+
+    #expect(world.run(["autostart", "state", "--json"]) == 0, "\(world.errors)")
+
+    #expect(
+      world.output
+        == #"{"agents":[{"agent":"id-1","reason":"x","state":"ready"}],"known":true,"#
+        + #""stopped":false,"version":1}"# + "\n")
+    #expect(world.service.operations.isEmpty, "nothing was asked")
+  }
+
+  @Test func test_state_ofAnOldFile_isNotKnown() throws {
+    let world = try WakeWorld()
+    try world.writeState(("ready", "x"), age: 600)
+
+    world.run(["autostart", "state", "--json"])
+
+    #expect(world.output.contains(#""known":false"#), "\(world.output)")
+    #expect(world.output.contains(#""agents":[]"#), "nobody is ready: \(world.output)")
   }
 }
