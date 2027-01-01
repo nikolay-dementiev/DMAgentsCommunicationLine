@@ -231,7 +231,8 @@ struct WakeSwitchCommandTests {
 
     for part in [
       "one fixed line", "family team", "team/reader", "nobody watches",
-      "less than 55 minutes ago", "reads the whole conversation again", "$0.05", "$0.30",
+      "less than 55 minutes ago", "reads the whole conversation again",
+      "$0.05 soon and $0.30 later",
       "our estimate", "this agent: 11 soon, 3 later", "all agents: 22 soon, 7 later", "$8.00",
       "160 soon or 26 later", "usage credits", "not documented", "mail-wake",
       "autostart disable", "autostart stop",
