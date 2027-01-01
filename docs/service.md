@@ -110,7 +110,7 @@ the same way.
 | `credential.issue` | owner | `principal` | `token` (shown once) |
 | `grant.add` | owner | `reader_kind` (`principal`/`family`), `reader`, `target_kind` (`principal`/`family`/`global`), `target` (not for `global`), `expires_at_ms` optional | `id` |
 | `grant.revoke` | owner | `id` | empty |
-| `grant.list` | owner | none | `grants` (list of `id`, `reader_kind`, `reader`, `target_kind`, `target`, `expires_at_ms`, `revoked`) |
+| `grant.list` | owner | `after` optional, see [Long lists](#long-lists) | `grants` (list of `id`, `reader_kind`, `reader`, `target_kind`, `target`, `expires_at_ms`, `revoked`), and `next` when `after` was given |
 | `rule.add`, `rule.remove` | owner | `from`, `to` (families) | empty |
 | `rule.list` | owner | `family` optional: only the rules that send from it or into it | `rules` (list of `from`, `to`) |
 | `setting.get` | any, or owner | `key` | `key`, `value` (the value that applies to the caller) |
@@ -130,7 +130,7 @@ the same way.
 | `start.list` | owner, observer, starter | `agent` optional; `open` or `latest` optional, not both; `limit` optional, at most `messaging.page_size`; `after` optional, the `next` of the page before | `starts`, newest first: `start`, `agent`, `kind`, `warmth`, `reserved_cents`, `used_cents`, `letters` (how many counted at the reservation), `reserved_at_ms`, `posted_at_ms`, `activity_at_ms`, `ended_at_ms`, `outcome` (`null` while open or not known) and `left`, and `next` (`null` on the last page). `left` is how many letters at or under the mark of the start still wait and are covered by a live start rule, for the start with the greatest mark of its agent only, else `null`; `left_oldest_at_ms` is when the oldest of those letters was sent, `null` when there is none. `open` keeps the open starts. `latest` keeps of each agent its newest start and, when that is another one, the one with the greatest mark. Ids, counts and times; nothing about a sender, a subject or a text. Never more than one frame |
 | `start_rule.add` | owner | `agent`, `kind` (`wake`), and one of `source_principal`, `source_family` | `id` of the live rule of this agent, source and kind; a new one only when there is none. A disabled agent or principal source is refused (`principal_disabled`) |
 | `start_rule.remove` | owner | `id` | empty. Revoking a revoked rule changes nothing |
-| `start_rule.list` | owner | `agent` optional | `rules`: `id`, `agent`, `source_kind` (`principal` or `family`), `source`, `kind`, `created_at_ms`, `revoked_at_ms` (`null` while live) |
+| `start_rule.list` | owner | `agent` optional; `after` optional, see [Long lists](#long-lists) | `rules`: `id`, `agent`, `source_kind` (`principal` or `family`), `source`, `kind`, `created_at_ms`, `revoked_at_ms` (`null` while live), and `next` when `after` was given |
 
 `wait` blocks the connection. It returns `mail` as soon as the caller has pending mail (also mail that
 was pending when it was called) and `timeout` when the time runs out. The time is capped by
@@ -187,6 +187,15 @@ recorded afterwards. A `wait` is recorded when it ends, and so is `health.cleanu
 Flood control. A client that sends refused requests in a loop would otherwise fill the log. A refusal is recorded at most once per `limits.activity.refusal_window` seconds for each outcome (the error code); the first record after the window lists how many were left out as the target `suppressed:<n>`. With the window at 0 every refusal is recorded. Only refusals are throttled; a request that succeeds, and any other failure, is always recorded. A second bound is the number of rows: cleanup deletes the oldest records beyond `retention.activity.max_rows`. A token, a subject, a body or the text of an unknown
 operation name is never recorded. A connection answered `too_many_connections` before its request reaches the dispatcher leaves no record, so that a flood of connections cannot fill the log. The log is append-only; only retention deletes from it. The schema is in
 [schema](schema.md).
+
+## Long lists
+
+`grant.list` and `start_rule.list` keep revoked rows for ever, so both can outgrow one frame. A request with `after`
+(0 for the first page, then the `next` of the page before) is answered page by page: the rows after that id, as many
+as one frame holds, and `next`, which is `null` on the last page. A request without `after` is answered as before
+0.5: the whole list and no `next`, or `frame_too_large`. A client therefore never takes a part for the whole. The
+`commline` command asks page by page and shows one list; a service of 0.4.0 ignores `after` and answers the whole
+list.
 
 ## Starts
 

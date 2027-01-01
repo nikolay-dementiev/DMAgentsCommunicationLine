@@ -139,7 +139,7 @@ public struct SystemHostCommands: HostCommands {
     defaultHome: URL, launchd: any LaunchdControl,
     readiness: any ServiceReadiness = SocketReadiness(),
     connect: @escaping (String) -> any ServiceConnection = {
-      SocketServiceConnection(socketPath: $0)
+      WholeListConnection(SocketServiceConnection(socketPath: $0))
     },
     pendingMail: any PendingMailCounter = StorePendingMailCounter(),
     hasTerminal: @escaping @Sendable () -> Bool = { false },
