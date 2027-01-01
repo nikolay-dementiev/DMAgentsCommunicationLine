@@ -37,7 +37,7 @@ struct WakeScreen {
       "These numbers are our estimate, not a ceiling for a bill. A letter that asks for real work",
       "costs more.",
       "The way a session is woken is not documented by its vendor and can end with an update.",
-      "Then the mail waits and you are told.",
+      "Then the mail waits, and commline autostart status says why.",
       mailWakeEnabled
         ? "mail-wake runs: it tells you when waking is held."
         : "Nothing tells you when waking is held: mail-wake is off. Turn it on with "
