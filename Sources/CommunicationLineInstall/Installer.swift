@@ -171,6 +171,7 @@ public struct Installer {
       try writePlist()
       try startService()
       started = true
+      try restartStarter()
       let issued = try provideOwnerToken()
       let mailReport = try mailPlan.map { try placeMail($0, serviceInstalled: true) }
       return InstallReport(
@@ -222,6 +223,15 @@ public struct Installer {
         reason: "\(error)", serviceInstalled: serviceInstalled,
         mailFolder: plan.handMade == nil ? nil : MailLayout(home: layout.home).folder.path)
     }
+  }
+
+  /// A starter that runs still runs the program this install replaced. One that nobody switched
+  /// on has no plist and stays away.
+  private func restartStarter() throws {
+    let job = StarterJob(home: layout.home, userID: userID, launchd: launchd)
+    guard job.hasPlist else { return }
+    try job.unload()
+    try job.load()
   }
 
   private func startService() throws {
