@@ -91,4 +91,51 @@ final class ConsentStoreTests {
       _ = try consents.add(b, madeRules: [])
     }
   }
+
+  @Test func test_switchedOff_wakesNobody_andKeepsTheRightsItMade() throws {
+    try consents.add(a, madeRules: ["principal:x"])
+
+    let off = try consents.switchOff(a)
+    let again = try consents.switchOff(a)
+
+    #expect(off?.madeRules == ["principal:x"], "what is to be taken back")
+    #expect(again?.madeRules == ["principal:x"], "a later run finds it still")
+    #expect(try consents.entries().isEmpty, "nobody is switched on")
+  }
+
+  @Test func test_forgotten_leavesNothing_andANewEntryStartsClean() throws {
+    try consents.add(a, madeRules: ["principal:x"])
+    try consents.switchOff(a)
+
+    try consents.forget(a)
+
+    #expect(try consents.switchOff(a) == nil, "no record")
+    #expect(try consents.add(a, madeRules: []).madeRules.isEmpty, "nothing carried over")
+  }
+
+  @Test func test_switchedOnAgain_keepsTheRightsAndTakesANewNumber() throws {
+    let first = try consents.add(a, madeRules: ["principal:x"])
+    try consents.switchOff(a)
+
+    let second = try consents.add(a, madeRules: ["family:f"])
+
+    #expect(second.madeRules == ["principal:x", "family:f"], "both are to be taken back")
+    #expect(second.number > first.number, "an old session file says nothing")
+    #expect(try consents.entries() == [second], "switched on")
+  }
+
+  @Test func test_theStarterToken_isWrittenPrivately_andRemoved() throws {
+    let token = StarterTokenFile(storeFolder: store)
+    #expect(!token.exists, "none yet")
+
+    try token.write("secret")
+
+    let path = store.path + "/start/starter.token"
+    var status = stat()
+    #expect(lstat(path, &status) == 0 && status.st_mode & 0o777 == 0o600, "only the person")
+    #expect(try String(contentsOfFile: path, encoding: .utf8) == "secret\n", "the token")
+    try token.remove()
+    try token.remove()
+    #expect(!token.exists, "gone, and removing again is fine")
+  }
 }

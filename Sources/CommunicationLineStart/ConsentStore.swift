@@ -63,6 +63,12 @@ public struct ConsentStore: Sendable {
     }
   }
 
+  /// Nil when the agent was never switched on.
+  @discardableResult
+  public func switchOff(_ agent: PrincipalID) throws -> Consent? { nil }
+
+  public func forget(_ agent: PrincipalID) throws {}
+
   private func change<Result>(_ edit: (inout Document) -> Result) throws -> Result {
     try PrivateFiles.makeFolder(folder)
     let path = folder + "/consent.lock"
@@ -121,4 +127,15 @@ public struct ConsentStore: Sendable {
       Consent(agent: PrincipalID(agent), number: number, madeRules: madeRules)
     }
   }
+}
+
+/// The token of the program that wakes sessions, in the folder of the runner.
+public struct StarterTokenFile: Sendable {
+  public init(storeFolder: URL) {}
+
+  public var exists: Bool { false }
+
+  public func write(_ token: String) throws {}
+
+  public func remove() throws {}
 }
