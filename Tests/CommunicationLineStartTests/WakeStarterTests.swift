@@ -124,7 +124,9 @@ final class WakeStarterTests {
   ) throws {
     try files.write(record(number: try switchOn()))
 
-    #expect(starter(running).readiness(of: Self.agent) == .notReady(reason: "no_session"))
+    #expect(
+      starter(running).readiness(of: Self.agent) == .notReady(reason: "no_session"),
+      "a gone client has no session")
     #expect(try sessions().isEmpty, "removed")
   }
 
@@ -134,7 +136,9 @@ final class WakeStarterTests {
     try consent.switchOff(Self.agent)
     try switchOn()
 
-    #expect(starter().readiness(of: Self.agent) == .notReady(reason: "no_session"))
+    #expect(
+      starter().readiness(of: Self.agent) == .notReady(reason: "no_session"),
+      "an earlier consent's file is not read")
     #expect(try sessions().isEmpty, "removed")
   }
 
@@ -155,7 +159,9 @@ final class WakeStarterTests {
     try files.write(record(number: try switchOn()))
     chmod(store.path + "/start/consent.json", 0o644)
 
-    #expect(starter().readiness(of: Self.agent) == .notReady(reason: "session_unclear"))
+    #expect(
+      starter().readiness(of: Self.agent) == .notReady(reason: "session_unclear"),
+      "nobody is sure after an unusable file")
     #expect(log.categories == ["sessions_unreadable"], "said")
   }
 
@@ -171,14 +177,14 @@ final class WakeStarterTests {
     let outcome = starter().start(reservation())
 
     #expect(outcome == .posted, "posted")
-    let posted = try #require(poster.posts.first)
+    let posted = try #require(poster.posts.first, "one line was posted")
     #expect(posted.path == "/tmp/inbox-1", "address")
     #expect(posted.process == ClientProcess(id: 100, startMilliseconds: 7), "process")
-    let line = try #require(String(data: posted.line, encoding: .utf8))
+    let line = try #require(String(data: posted.line, encoding: .utf8), "it is text")
     #expect(line.hasSuffix("\n") && !line.dropLast().contains("\n"), "one line")
     let object = try #require(
-      try JSONSerialization.jsonObject(with: posted.line) as? [String: Any])
-    let message = try #require(object["message"] as? [String: String])
+      try JSONSerialization.jsonObject(with: posted.line) as? [String: Any], "it is a JSON object")
+    let message = try #require(object["message"] as? [String: String], "it has a message")
     #expect(object["type"] as? String == "user", "kind")
     #expect(
       message == ["role": "user", "content": "Mail is waiting. Run your mail command."],
@@ -190,17 +196,23 @@ final class WakeStarterTests {
     let number = try switchOn()
     try files.write(record(number: number))
     let starter = starter()
-    #expect(starter.readiness(of: Self.agent) == .ready(sessionID: "s-1", quietSince: Self.since))
+    #expect(
+      starter.readiness(of: Self.agent) == .ready(sessionID: "s-1", quietSince: Self.since),
+      "ready before the turn")
     try files.write(record(number: number, turn: .busy, end: nil))
 
-    #expect(starter.start(reservation()) == .notPosted(reason: "turn_open"))
+    #expect(
+      starter.start(reservation()) == .notPosted(reason: "turn_open"),
+      "the second look sees the turn")
     #expect(poster.posts.isEmpty, "nothing sent")
   }
 
   @Test func test_anotherSessionThanTheAdmittedOne_getsNoLine() throws {
     try files.write(record("s-2", number: try switchOn()))
 
-    #expect(starter().start(reservation()) == .notPosted(reason: "session_changed"))
+    #expect(
+      starter().start(reservation()) == .notPosted(reason: "session_changed"),
+      "admitted for another session")
     #expect(poster.posts.isEmpty, "nothing sent")
   }
 
@@ -213,7 +225,7 @@ final class WakeStarterTests {
   }
 
   @Test func test_aStartCannotBeStopped() {
-    #expect(starter().stop(start: 5) == .cannotBeStopped)
+    #expect(starter().stop(start: 5) == .cannotBeStopped, "a posted line cannot be taken back")
     #expect(starter().kind == .wake, "it wakes")
   }
 }

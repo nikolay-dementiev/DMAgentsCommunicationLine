@@ -328,7 +328,7 @@ struct AutostartControlCommandTests {
     #expect(
       cli.standardOutput
         == #"{"agents":[],"open_starts":null,"stopped":false,"stopped_since_ms":null,"version":1}"#
-        + "\n")
+        + "\n", "the whole document")
   }
 
   // MARK: - log

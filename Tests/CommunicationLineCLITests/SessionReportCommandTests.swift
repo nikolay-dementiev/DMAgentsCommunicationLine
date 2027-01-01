@@ -74,7 +74,7 @@ final class SessionReportCommandTests {
 
     #expect(status == 0 && harness.standardOutput == "ok\n", "\(harness.standardError)")
     #expect(harness.connection.requests.map(\.operation) == ["presence.report", "whoami"], "order")
-    let record = try #require(try records().first)
+    let record = try #require(try records().first, "one record was written")
     #expect(record.agent == PrincipalID("a-1") && record.consent == number, "whose, and since")
     #expect(record.sessionID == "s1", "session")
     #expect(record.process == ClientProcess(id: 4321, startMilliseconds: 99), "process")

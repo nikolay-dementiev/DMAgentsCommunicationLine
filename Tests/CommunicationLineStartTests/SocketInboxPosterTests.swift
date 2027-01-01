@@ -78,7 +78,8 @@ final class SocketInboxPosterTests {
     sleeper.arguments = ["30"]
     try sleeper.run()
     defer { sleeper.terminate() }
-    let other = try #require(try inspector.process(of: sleeper.processIdentifier))
+    let other = try #require(
+      try inspector.process(of: sleeper.processIdentifier), "the other process runs")
 
     let outcome = poster.post(
       line, to: path,

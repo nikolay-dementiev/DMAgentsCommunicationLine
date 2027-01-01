@@ -100,7 +100,10 @@ struct WakeWholeWayEndToEndTests {
         }
         let runner = try #require(opened, "the only runner")
         _ = runner.look()
-        return try StartStateReading.read(storeFolder: store, now: Date() + 600)?.agents?[agent]
+        let snapshot = try StartStateReading.read(storeFolder: store, now: Date() + 600)
+        // Without this a look that failed would read like an agent nothing is said about.
+        let agents = try #require(snapshot?.agents, "the look reached the service")
+        return agents[agent]
       }
     }
   }
