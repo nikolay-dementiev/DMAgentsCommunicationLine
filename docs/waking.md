@@ -28,7 +28,8 @@ until you type `yes`. Then it records your consent, gives those senders the righ
 token of the program that wakes (`commline-starter`) and loads that program as the LaunchAgent
 `com.commline.starter`.
 
-A session that is open already is woken after its next turn; one you resume, too. Until then `status` says so.
+A session that is open already is woken after its next turn; one you resume, too. Until then `status` says so. Mail
+that was sent before `enable` wakes nobody: a right counts only letters stored after it was given.
 
 ## Look
 
@@ -51,7 +52,9 @@ commline autostart disable --all
 `stop` refuses every start at once and keeps your setup; `commline autostart resume` lifts it. `disable` takes
 back what `enable` made for the agent; rights you gave by hand with `autostart allow` stay and are named. After
 the last agent the program that wakes is ended and its token revoked. Disabling a principal, `setup undo` and
-`commline uninstall` leave no consent behind.
+`commline uninstall` leave no consent behind. Without the service, name the agent by its id or use `--all`. `uninstall`
+keeps the store, and the rights to start stay in it: they wake nobody, the next `enable` shows them, and
+`autostart disallow` removes them.
 
 ## Cost
 

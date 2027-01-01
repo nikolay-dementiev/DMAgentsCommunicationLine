@@ -241,11 +241,11 @@ tokens, and prints its path.
 
 From a kept store folder it removes the files of the runner of starts: the named files of its `start` folder, and
 that folder when nothing else is in it. A link in place of the folder is left alone. The stop file
-`uninstall` first ends the program that [wakes sessions](waking.md) and removes its consent, token and session
-files; when it cannot end it, it removes nothing and says so. Before you install 0.4.0 or an older version over
-this one, run `commline autostart disable --all`: those versions know nothing of that program.
-
 `autostart.stop` stays with the store, so starts that were stopped are still stopped after the next install.
+
+`uninstall` first ends the program that [wakes sessions](waking.md) and removes its consent, token and session
+files; when it cannot end it, it removes no file and says so. Before you install 0.4.0 or an older version over
+this one, run `commline autostart disable --all`: those versions know nothing of that program.
 
 `--delete-data` also removes the store folder, but only when no delivery is pending. It counts the pending
 mail before it changes anything and again after the service has stopped. If any mail is pending it refuses,

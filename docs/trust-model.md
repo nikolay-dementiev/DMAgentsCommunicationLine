@@ -65,6 +65,9 @@ separation between agents of one account. This is the only mode of this release.
 - **The consent file can be changed by any program of your account.** It wakes nobody without a right to start,
   which only the owner token gives.
 - **The line that is posted is not a documented interface** of the client.
+- **A program that runs as you can go further.** An enabled agent names the process and socket of its session
+  itself, so it could name another session of yours; and a program that makes itself a terminal and reads the owner
+  token can answer `enable`.
 - **A session that keeps working after its turn was reported over**, for example because another `Stop` hook
   continued it, can receive the line while it works.
 

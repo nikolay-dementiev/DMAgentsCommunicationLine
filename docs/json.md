@@ -210,7 +210,7 @@ A failure is the error document. The instants are milliseconds since 1970-01-01 
 | Field | Type | Meaning |
 |---|---|---|
 | `version` | integer | `1` |
-| `known` | boolean | `false` when the program that wakes wrote nothing in the last 60 seconds; then every agent is unknown |
+| `known` | boolean | `false` when the program that wakes wrote nothing in the last 60 seconds, or when it cannot reach the service; then every agent is unknown |
 | `stopped` | boolean | `true` while the stop file is there, or cannot be checked |
 | `agents` | array | When `known`: `agent` (id), `state` and `reason` of each agent the program lists; an agent it does not list is `off` |
 

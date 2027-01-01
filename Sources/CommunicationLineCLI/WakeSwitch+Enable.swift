@@ -7,7 +7,7 @@ extension WakeSwitch {
   // MARK: - Enable
 
   func enable(agent wanted: String, families: [String], principals: [String]) throws {
-    // Before anything is read or asked: an agent has no terminal to type on.
+    // Before anything is read or asked: an agent's own tools give it no terminal.
     guard host.isInteractive else {
       throw failure("autostart enable asks you a question and needs a real terminal")
     }
