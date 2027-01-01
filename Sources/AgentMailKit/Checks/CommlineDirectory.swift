@@ -137,7 +137,36 @@ public struct ProcessCommlineDirectory: CommlineDirectory {
   }
 
   public func startStates(channel: AgentSettings.CommlineChannel) async throws -> StartStates {
-    StartStates(known: false)
+    let spec = ProcessSpec(
+      executable: channel.binary,
+      arguments: ["autostart", "state", "--store", channel.store, "--json"],
+      environment: ["PATH": "/usr/bin:/bin", "LC_ALL": "C"],
+      outputLimit: CommlineChannel.outputLimit)
+    let result: ProcessResult
+    do {
+      result = try await runner.run(spec, timeout: timeout)
+    } catch {
+      throw KitFailure(code: "commline_failed", message: "cannot run commline: \(error)")
+    }
+    if result.timedOut {
+      throw KitFailure(code: "commline_timeout", message: "commline did not answer in time")
+    }
+    guard result.status == 0, !result.truncated,
+      let document = try? JSONSerialization.jsonObject(with: result.stdout) as? [String: Any],
+      let known = document["known"] as? Bool, let listed = document["agents"] as? [[String: Any]]
+    else {
+      throw KitFailure(
+        code: "commline_failed",
+        message: "autostart state exited \(result.status) without its document")
+    }
+    var agents: [String: StartStates.Agent] = [:]
+    for entry in listed {
+      guard let id = entry["agent"] as? String, let state = entry["state"] as? String else {
+        throw KitFailure(code: "commline_failed", message: "a start state entry is incomplete")
+      }
+      agents[id] = StartStates.Agent(state: state, reason: entry["reason"] as? String)
+    }
+    return StartStates(known: known, agents: agents)
   }
 
   private func session(_ value: Any?) -> PrincipalInfo.Session? {
