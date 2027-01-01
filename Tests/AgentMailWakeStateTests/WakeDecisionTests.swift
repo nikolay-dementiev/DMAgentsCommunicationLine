@@ -10,10 +10,11 @@ private struct Sim {
   mutating func tick(
     _ seconds: TimeInterval, pending: [String: Int] = ["commline": 1],
     delivery: Delivery = .nothing, paused: Bool = false, slept: Bool = false,
-    sessionEnded: Bool = false
+    sessionEnded: Bool = false, starting: Bool = false
   ) -> WakeAction {
     let observation = AgentObservation(
-      pending: pending, delivery: delivery, paused: paused, sessionEnded: sessionEnded)
+      pending: pending, delivery: delivery, paused: paused, sessionEnded: sessionEnded,
+      starting: starting)
     let now = Self.start.addingTimeInterval(seconds)
     let (action, next) = WakeDecision.decide(observation, state: state, now: now, slept: slept)
     state = next
@@ -26,6 +27,16 @@ private struct Sim {
 }
 
 struct WakeDecisionTests {
+  @Test func test_whileASessionIsAboutToBeWoken_theNoticeWaits_andNoLongerThanThat() {
+    var sim = Sim()
+    _ = sim.tick(0, starting: true)
+
+    #expect(sim.tick(600, starting: true) == .none, "kept back past the grace")
+    #expect(sim.tick(601) == .notify, "told at once when nothing is about to wake it")
+    #expect(sim.tick(601 + 1800, starting: true) == .none, "a reminder waits too")
+    #expect(sim.tick(601 + 1801) == .remind, "and comes when the waking is over")
+  }
+
   @Test func test_mailThatNothingDelivers_isToldOnceItHasWaitedTheGrace() {
     var sim = Sim()
 

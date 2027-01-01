@@ -32,7 +32,12 @@ final class StubDirectory: CommlineDirectory, @unchecked Sendable {
   private var count = 0
   var principals: [PrincipalInfo] = []
   var failure: KitFailure?
+  var starts: Result<StartStates, KitFailure> = .success(StartStates(known: false))
   var calls: Int { lock.withLock { count } }
+
+  func startStates(channel: AgentSettings.CommlineChannel) async throws -> StartStates {
+    try starts.get()
+  }
 
   func principals(
     family: String?, channel: AgentSettings.CommlineChannel, observerTokenFile: String

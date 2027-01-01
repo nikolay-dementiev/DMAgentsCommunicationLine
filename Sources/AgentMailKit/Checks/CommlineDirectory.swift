@@ -47,6 +47,34 @@ public struct PrincipalInfo: Equatable, Sendable {
   }
 }
 
+/// What `commline autostart state` says: which agents the program that wakes will act on.
+public struct StartStates: Equatable, Sendable {
+  public struct Agent: Equatable, Sendable {
+    public let state: String
+    public let reason: String?
+
+    public init(state: String, reason: String? = nil) {
+      self.state = state
+      self.reason = reason
+    }
+  }
+
+  /// False when the program that wakes says nothing about now.
+  public let known: Bool
+  public let agents: [String: Agent]
+
+  public init(known: Bool, agents: [String: Agent] = [:]) {
+    self.known = known
+    self.agents = agents
+  }
+
+  /// An agent that is not listed has nothing the program will act on.
+  public func of(_ principalID: String) -> Agent {
+    guard known else { return Agent(state: "unknown") }
+    return agents[principalID] ?? Agent(state: "off")
+  }
+}
+
 /// What the kit asks commline: the principals of one family, or of the whole store when `family`
 /// is nil, with the read-only observer token.
 /// It is the only commline command the kit runs besides the facade's own channel calls.
@@ -54,6 +82,7 @@ public protocol CommlineDirectory: Sendable {
   func principals(
     family: String?, channel: AgentSettings.CommlineChannel, observerTokenFile: String
   ) async throws -> [PrincipalInfo]
+  func startStates(channel: AgentSettings.CommlineChannel) async throws -> StartStates
 }
 
 public struct ProcessCommlineDirectory: CommlineDirectory {
@@ -105,6 +134,10 @@ public struct ProcessCommlineDirectory: CommlineDirectory {
       throw KitFailure(
         code: "commline_failed", message: "principal list exited \(result.status): \(note)")
     }
+  }
+
+  public func startStates(channel: AgentSettings.CommlineChannel) async throws -> StartStates {
+    StartStates(known: false)
   }
 
   private func session(_ value: Any?) -> PrincipalInfo.Session? {
