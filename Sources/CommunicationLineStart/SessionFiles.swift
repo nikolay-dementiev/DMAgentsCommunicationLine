@@ -45,14 +45,32 @@ public struct SessionRecord: Equatable, Sendable {
   }
 }
 
+/// Which file on the disk a name stood for when it was read.
+struct FileIdentity: Equatable, Sendable {
+  let device: dev_t
+  let inode: ino_t
+
+  init(_ status: stat) {
+    device = status.st_dev
+    inode = status.st_ino
+  }
+}
+
 public struct SessionListing: Equatable, Sendable {
   public let records: [SessionRecord]
   /// Names of files that are no record of ours: a link, a file others can read, broken content.
   public let unusable: [String]
 
+  /// By file name, for what was read from a disk.
+  var identities: [String: FileIdentity] = [:]
+
   public init(records: [SessionRecord], unusable: [String]) {
     self.records = records
     self.unusable = unusable
+  }
+
+  public static func == (left: Self, right: Self) -> Bool {
+    left.records == right.records && left.unusable == right.unusable
   }
 }
 
@@ -81,9 +99,9 @@ public struct SessionFiles: Sendable {
     try PrivateFiles.replace(
       name, in: folder, with: try encoder.encode(Document(record)),
       temporarySuffix: ".\(getpid()).new")
-    for (other, found) in try entries().records
-    where other != name && found.process == record.process {
-      try PrivateFiles.remove(other, in: folder)
+    for found in try entries().records
+    where found.name != name && found.record.process == record.process {
+      try PrivateFiles.remove(found.name, in: folder)
     }
   }
 
@@ -92,26 +110,79 @@ public struct SessionFiles: Sendable {
     try PrivateFiles.remove(Self.name(of: sessionID), in: folder)
   }
 
+  /// Also takes the half-written files of the agent, and those that name nobody and whose writer
+  /// is gone.
   public func removeAll(of agent: PrincipalID) throws {
-    for (name, record) in try entries().records where record.agent == agent {
+    for found in try entries().records where found.record.agent == agent {
+      try PrivateFiles.remove(found.name, in: folder)
+    }
+    for (name, writer) in try temporaries() {
+      let record: SessionRecord?
+      // A file that cannot be read names nobody.
+      do { record = try read(name)?.record } catch { record = nil }
+      if record?.agent == agent || (record == nil && Self.isGone(writer)) {
+        try PrivateFiles.remove(name, in: folder)
+      }
+    }
+  }
+
+  /// A hook that was killed between writing and renaming leaves its file, address and all.
+  public func removeLeftovers() throws {
+    for (name, writer) in try temporaries() where Self.isGone(writer) {
       try PrivateFiles.remove(name, in: folder)
     }
   }
 
-  public func removeLeftovers() throws {}
-
+  /// Nothing is removed when the session wrote again after it was read.
   public func remove(_ record: SessionRecord, readIn listing: SessionListing) throws {
-    try remove(sessionID: record.sessionID)
+    try removeUnchanged(Self.name(of: record.sessionID), readIn: listing)
   }
 
   /// Removes the files that a listing named as unusable.
   public func discard(_ listing: SessionListing) throws {
-    for name in listing.unusable { try PrivateFiles.remove(name, in: folder) }
+    for name in listing.unusable { try removeUnchanged(name, readIn: listing) }
+  }
+
+  /// The system has no removal by identity, so a file renamed into place after this look is still
+  /// removed. That errs on the safe side: the session is unknown until its next event, and an
+  /// unknown session is not woken.
+  private func removeUnchanged(_ name: String, readIn listing: SessionListing) throws {
+    var status = stat()
+    let path = folder + "/" + name
+    if lstat(path, &status) != 0 {
+      if errno == ENOENT { return }
+      throw StartFileError("check", path, errno)
+    }
+    guard listing.identities[name] == FileIdentity(status) else { return }
+    try PrivateFiles.remove(name, in: folder)
+  }
+
+  /// The half-written files, each with the process that was writing it.
+  private func temporaries() throws -> [(name: String, writer: pid_t)] {
+    guard try exists() else { return [] }
+    return try FileManager.default.contentsOfDirectory(atPath: folder).compactMap { name in
+      let parts = name.split(separator: ".")
+      guard parts.count == 4, parts[1] == "json", parts[3] == "new", let writer = pid_t(parts[2])
+      else { return nil }
+      return (name, writer)
+    }
+  }
+
+  private static func isGone(_ process: pid_t) -> Bool {
+    kill(process, 0) != 0 && errno == ESRCH
   }
 
   public func listing() throws -> SessionListing {
     let found = try entries()
-    return SessionListing(records: found.records.map(\.record), unusable: found.unusable)
+    var listing = SessionListing(records: found.records.map(\.record), unusable: found.unusable)
+    for entry in found.records { listing.identities[entry.name] = entry.identity }
+    for name in found.unusable {
+      var status = stat()
+      if lstat(folder + "/" + name, &status) == 0 {
+        listing.identities[name] = FileIdentity(status)
+      }
+    }
+    return listing
   }
 
   private static func name(of sessionID: String) -> String {
@@ -133,17 +204,21 @@ public struct SessionFiles: Sendable {
     return true
   }
 
-  private func entries() throws -> (
-    records: [(name: String, record: SessionRecord)], unusable: [String]
-  ) {
-    var records: [(name: String, record: SessionRecord)] = []
+  private struct Entry {
+    let name: String
+    let record: SessionRecord
+    let identity: FileIdentity
+  }
+
+  private func entries() throws -> (records: [Entry], unusable: [String]) {
+    var records: [Entry] = []
     var unusable: [String] = []
     guard try exists() else { return (records, unusable) }
     for name in try FileManager.default.contentsOfDirectory(atPath: folder).sorted()
     where name.hasSuffix(".json") {
       do {
-        guard let record = try read(name) else { continue }
-        records.append((name, record))
+        guard let found = try read(name) else { continue }
+        records.append(Entry(name: name, record: found.record, identity: found.identity))
       } catch {
         unusable.append(name)
       }
@@ -152,7 +227,7 @@ public struct SessionFiles: Sendable {
   }
 
   /// Nil when the file went away while the folder was read.
-  private func read(_ name: String) throws -> SessionRecord? {
+  private func read(_ name: String) throws -> (record: SessionRecord, identity: FileIdentity)? {
     let path = folder + "/" + name
     let descriptor = Darwin.open(path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK)
     if descriptor < 0 {
@@ -169,7 +244,7 @@ public struct SessionFiles: Sendable {
     guard let record = try JSONDecoder().decode(Document.self, from: data).record else {
       throw StartFileError("read", path, EFTYPE)
     }
-    return record
+    return (record, FileIdentity(status))
   }
 
   private struct Document: Codable {

@@ -88,6 +88,7 @@ public struct WakeStarter: Starter {
   }
 
   private func lookOrFail(at agent: PrincipalID) throws -> Look {
+    try sessions.removeLeftovers()
     let numbers = Dictionary(
       try consents.entries().map { ($0.agent, $0.number) }, uniquingKeysWith: max)
     let listing = try sessions.listing()
