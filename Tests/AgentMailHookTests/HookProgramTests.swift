@@ -73,12 +73,21 @@ private struct Program {
       output: output, environment: [:], input: { payload }, commit: { true })
   }
 
-  func bind() async throws {
-    let bound = try await run([
+  var bindArguments: [String] {
+    [
       "bind", "--config", config, "--client", "claude-code", "--folder", world.project, "--as",
       "alice", "--settings-dir", world.settingsDir, "--state-dir", world.stateDir,
-    ])
-    #expect(bound.status == 0, "\(bound.err)")
+    ]
+  }
+
+  /// Preparation only, so the step runs here with a limit of the test: the built program allows a
+  /// person's command 10 seconds, which an overloaded machine can use up.
+  func bind() async throws {
+    let bound = await HookApp(
+      home: world.home, programs: "/abs/bin",
+      runner: ProcessGroupRunner(groups: ProcessGroups()), personTimeout: .seconds(hangGuard)
+    ).run(bindArguments, environment: [:], input: { Data() }, commit: { true })
+    try #require(bound.status == 0, "bound: \(bound.complaints)")
   }
 }
 
@@ -121,6 +130,13 @@ struct HookProgramTests {
     #expect(
       result.out.contains(#""decision":"block""#) || cuts.contains(where: log.contains),
       "answered, or cut and saying so: \(result) \(log)")
+  }
+
+  @Test(.timeLimit(.minutes(10))) func test_theBuiltProgram_binds() async throws {
+    let bound = try await program.run(program.bindArguments)
+
+    #expect(bound.status == 0, "the program answered: \(bound)")
+    #expect(program.world.folder.read("cfg/wake.json")?.contains("alice") == true, "\(bound)")
   }
 
   /// The built program leads to the same steps, and takes no folder from its environment.

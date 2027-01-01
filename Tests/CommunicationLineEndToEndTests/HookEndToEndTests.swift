@@ -55,7 +55,9 @@ struct HookedWorld {
         if program.hasSuffix("/mail-settings") { mailTool.words = words }
         guard program.hasSuffix("/mail-hook") else { return 0 }
         let child = try Child(URL(fileURLWithPath: program), words)
-        return child.waitForExit() ?? -1
+        let status = child.waitForExit() ?? -1
+        if status != 0 { Issue.record("mail-hook answered \(status): \(child.standardError)") }
+        return status
       })
     let status = CommandRunner(
       connect: connect, tokenReader: TokenReader(standardInput: { nil }),
