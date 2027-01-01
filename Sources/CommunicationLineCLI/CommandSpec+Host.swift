@@ -71,6 +71,13 @@ extension CommandSpecs {
       ],
       atMostOneOf: [["agent", "all"]]),
     .local(
+      ["autostart", "state"], .host,
+      "what the program that wakes says now, for other programs; no service, no token",
+      options: [
+        .value("store", "folder", "the store folder; without it the installed one"), home,
+        .flag("json", "print one JSON document"),
+      ]),
+    .local(
       ["autostart", "stop"], .host,
       "stop all starts of agents at once; needs neither the service nor a token",
       options: autostartOptions),

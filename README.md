@@ -148,6 +148,9 @@ commline autostart resume
 commline autostart status
 commline autostart status --json
 
+commline autostart state
+commline autostart state --json
+
 commline autostart log
 commline autostart log --json
 

@@ -43,6 +43,7 @@ extension CommandRunner {
     case "stop": try stopStarts(store, invocation)
     case "resume": try resumeStarts(store, invocation)
     case "status": try showStartStatus(store, invocation)
+    case "state": try showWakeState(store: folder, json: invocation.flags.contains("json"))
     default: try showStartLog(store, invocation)
     }
     return CommandExitStatus.success.rawValue
@@ -92,18 +93,33 @@ extension CommandRunner {
       // The stop is a file: no answer of the service may hide it.
       unknown = reason(of: error)
     }
+    let waking = try wakeRows(store: store.folder)
     if invocation.flags.contains("json") {
       // The document has no place for a reason.
       if open == nil { standardError("open starts: not known, \(unknown)") }
       try printDocument([
         "stopped": .bool(stopped), "stopped_since_ms": since.map { .integer($0) } ?? .null,
         "open_starts": open.map { .integer(Int64($0)) } ?? .null,
+        "agents": .array(
+          waking.map { row in
+            .object([
+              "agent": .string(row.agent), "state": .string(row.state),
+              "reason": row.reason.map { .string($0) } ?? .null, "todo": .string(row.todo),
+            ])
+          }),
       ])
       return
     }
     standardOutput(
       stopped ? "stopped: since \(since.map(localTime) ?? "a time not known")" : "stopped: no")
     standardOutput("open starts: " + (open.map(String.init) ?? "not known, \(unknown)"))
+    let names = waking.isEmpty ? [:] : agentNames(store, invocation)
+    for row in waking {
+      // The tabs separate the fields, so only what came from outside is escaped.
+      standardOutput(
+        "\(Renderer.escaped(named(row.agent, names)))\t\(row.state)\t"
+          + "\(Renderer.escaped(row.reason ?? "-"))\t\(row.todo)")
+    }
   }
 
   private func showStartLog(_ store: AutostartStore, _ invocation: Invocation) throws {
@@ -259,7 +275,7 @@ extension CommandRunner {
     }
   }
 
-  private func printDocument(_ fields: [String: WireValue]) throws {
+  func printDocument(_ fields: [String: WireValue]) throws {
     var document = fields
     document["version"] = .integer(1)
     standardOutput(try Renderer.json(.object(document), encode: encode))
