@@ -109,7 +109,7 @@ let package = Package(
       dependencies: [
         "commline", "commline-service", "commline-starter", "CommunicationLineService",
         "CommunicationLineDomain",
-        "CommunicationLineStart",
+        "CommunicationLineStart", "CommunicationLineSystem",
         "CommunicationLineInstall", "CommunicationLineWire", "CommunicationLineCLI", "agent-mail",
         "mail-settings",
         "mail-flip", "mail-status", "mail-retire", "mail-hook", "mail-wake", "commline-notifier",
