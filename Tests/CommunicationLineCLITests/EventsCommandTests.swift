@@ -172,6 +172,29 @@ struct EventsCommandTests {
     #expect(outcome.lines.isEmpty, "nothing is printed from an answer that cannot be right")
   }
 
+  @Test func test_aRunThatFailsInTheHistory_givesThePlaceBack() {
+    let refused = Step.success(.failure(code: .positionUnknown, message: "no such position"))
+
+    let outcome = events(
+      [Self.page([1], through: 1, head: 2), refused], extra: ["--json", "--follow"])
+
+    let requests = outcome.harness.connection.requests
+    #expect(outcome.status == 7, "the failure is still what the command ends with")
+    #expect(requests.count == 3, "the two reads and the request that ends the run")
+    #expect(requests.last?.arguments["end"] == .bool(true), "the place does not wait out its lease")
+    #expect(requests.last?.arguments["after"] == .integer(1), "from the position it had reached")
+  }
+
+  @Test func test_aRunEndedByAnAnswerItCannotUse_givesThePlaceBack() {
+    let outcome = events(
+      [Self.page([1], through: 1, head: 2), Self.page([], through: 0, head: 2)],
+      extra: ["--json", "--follow"])
+
+    let requests = outcome.harness.connection.requests
+    #expect(outcome.status == 8, "protocol")
+    #expect(requests.last?.arguments["end"] == .bool(true), "given back")
+  }
+
   @Test func test_whenTheReaderOfStandardOutputIsGone_itGivesTheRunBackOnceAndAsksNoMore() {
     let outcome = events(
       [
