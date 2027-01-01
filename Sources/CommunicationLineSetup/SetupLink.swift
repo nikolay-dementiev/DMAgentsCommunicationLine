@@ -135,7 +135,8 @@ public struct SetupLink {
   private func hookLink() -> HookLink? {
     hooks.map {
       HookLink(
-        home: home, files: DiskFileProbe(), moved: moved, writer: writer, runner: $0, clean: clean)
+        home: home, files: DiskFileProbe(), moved: moved, writer: writer, runner: $0, clean: clean,
+        atHome: ShellLine.home(otherHome ? home : nil))
     }
   }
 

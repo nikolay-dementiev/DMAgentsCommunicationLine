@@ -156,7 +156,7 @@ but `owner.token` is missing, the install stops with an error and does not repla
 ### Copy the store first
 
 A release that changes the schema cannot be undone on the same store: an older service refuses a newer schema.
-0.4.0 moved the store from schema 11 to 12; this version moves it to 13, which 0.4.0 refuses. The copy made before the install is the only way back. The store runs
+0.5.0 moves the store from schema 12 to 14, which 0.4.0 refuses. The copy made before the install is the only way back. The store runs
 with a write-ahead log, so `cp` of `commline.sqlite` alone loses the mail that is still only in the log. Use the
 SQLite backup command, which is part of macOS, while the service runs. The folder is private because the copy
 holds the mail:
@@ -170,9 +170,12 @@ mkdir -m 700 "$HOME/commline-backup" && \
 The block stops at the first command that fails. A folder `commline-backup` that is already there stops it on
 purpose, so that a second run never writes over a copy you made earlier: use another folder name.
 
-The last command prints `ok` and then the schema version of the store you copied (11 for 0.3.0).
+The last command prints `ok` and then the schema version of the store you copied (12 for 0.4.0).
 
 ### Going back to the previous release
+
+Going back from 0.5.0 to 0.4.0, first switch waking off with `commline autostart disable --all`: 0.4.0 knows
+nothing of the program that wakes.
 
 1. Run `commline uninstall` of the release you want to leave. It stops the service, removes the programs and the
    mail programs, and keeps the store.

@@ -30,7 +30,7 @@ func writeToStandardError(_ line: String) {
 }
 
 let runner = CommandRunner(
-  connect: { SocketServiceConnection(socketPath: $0) },
+  connect: { WholeListConnection(SocketServiceConnection(socketPath: $0)) },
   tokenReader: TokenReader(standardInput: { readLine(strippingNewline: true) }),
   standardOutput: { FileHandle.standardOutput.write(Data(($0 + "\n").utf8)) },
   standardError: writeToStandardError,

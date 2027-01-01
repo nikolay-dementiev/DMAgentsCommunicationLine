@@ -108,7 +108,8 @@ extension WakeSwitch {
       coldAgent: try value("limits.starts.cold.principal"),
       coldAll: try value("limits.starts.cold.global"),
       weekBudget: try value("limits.starts.budget.week"),
-      warmPrice: try value("starts.price.warm"), coldPrice: try value("starts.price.cold"))
+      warmPrice: try value("starts.price.warm"), coldPrice: try value("starts.price.cold"),
+      warmWindow: try value("starts.warm_window"))
   }
 
   // MARK: - Words

@@ -19,9 +19,10 @@ struct HostJSONDocumentTests {
     private(set) var output = ""
     private(set) var errors = ""
 
-    var home: String { root + "/home" }
+    let home: String
 
-    init() throws {
+    init(homeName: String = "home") throws {
+      home = root + "/" + homeName
       let programs = URL(fileURLWithPath: root + "/programs", isDirectory: true)
       try FileManager.default.createDirectory(at: programs, withIntermediateDirectories: true)
       for name in [HostLayout.clientName, HostLayout.serviceName, HostLayout.starterName]
@@ -30,8 +31,8 @@ struct HostJSONDocumentTests {
         try Data(name.utf8).write(to: programs.appendingPathComponent(name))
       }
       try FileManager.default.createDirectory(
-        atPath: root + "/home", withIntermediateDirectories: true)
-      layout = HostLayout(home: URL(fileURLWithPath: root + "/home", isDirectory: true))
+        atPath: home, withIntermediateDirectories: true)
+      layout = HostLayout(home: URL(fileURLWithPath: home, isDirectory: true))
       host = SystemHostCommands(
         executableFolder: programs, userID: 501, defaultHome: layout.home, launchd: launchd,
         readiness: Ready(),
@@ -210,6 +211,29 @@ struct HostJSONDocumentTests {
         to start mail-wake, run: commline mail-wake enable --home \(world.home)
 
         """, "the text lines as before, and how to start mail-wake")
+  }
+
+  @Test func test_install_aHomeWithASpace_isQuotedInTheCommandToRunNext() throws {
+    let world = try World(homeName: "my home")
+
+    let status = world.run(["install"])
+
+    #expect(status == 0, "the install finished: \(world.errors)")
+    #expect(
+      world.output.contains("commline mail-wake enable --home '\(world.home)'\n"),
+      "one argument for a shell: \(world.output)")
+  }
+
+  @Test func test_install_thatFails_namesItsHomeInTheCommandToRunAgain() throws {
+    let world = try World(homeName: "my home")
+    world.launchd.refuseBootstrap()
+
+    let status = world.run(["install"])
+
+    #expect(status != 0, "launchd refused")
+    #expect(
+      world.errors.contains("run commline install --home '\(world.home)' again"),
+      "the same home: \(world.errors)")
   }
 
   @Test func test_uninstall_json_listsWhatWasRemoved() throws {

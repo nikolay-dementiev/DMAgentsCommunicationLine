@@ -108,7 +108,8 @@ extension RequestDispatcher {
     case .startRuleList:
       let rules = try startRules.list(
         agent: try arguments.optionalString("agent").map { PrincipalID($0) }, ownerToken: token)
-      return .object(["rules": .array(rules.map(WireMapping.startRule))])
+      return try listPage(
+        "rules", rules.map { ($0.id, WireMapping.startRule($0)) }, arguments: arguments)
     default:
       throw RequestError.badRequest("not a start rule operation")
     }
@@ -142,9 +143,9 @@ extension RequestDispatcher {
       try rights.revokeReadGrant(id: try arguments.integer("id"), ownerToken: token)
       return .object([:])
     default:
-      return .object([
-        "grants": .array(try rights.readGrants(ownerToken: token).map(WireMapping.grant))
-      ])
+      let grants = try rights.readGrants(ownerToken: token)
+      return try listPage(
+        "grants", grants.map { ($0.id, WireMapping.grant($0)) }, arguments: arguments)
     }
   }
 

@@ -31,7 +31,8 @@ public struct SetupPlanner {
     let masterHash =
       discovery.mailKit.master == .absent
       ? nil : PlanSteps.hex(try files.contents(of: master, limit: 1 << 20))
-    let linked = try links(answers)
+    let linked = try links(
+      answers, atHome: namedHome.map { " " + ShellLine.of(["--home", $0]) } ?? "")
     return SetupPlan(
       answers: String(decoding: data, as: UTF8.self), answersSHA256: PlanSteps.hex(data),
       platform: discovery.platform,
@@ -54,7 +55,9 @@ public struct SetupPlanner {
   static let hookNote = "Hook of "
 
   /// The files `setup link` adds to, and what it would not accept of them as they are now.
-  private func links(_ answers: SetupAnswers) throws -> (links: [SetupPlan.Link], notes: [String]) {
+  private func links(_ answers: SetupAnswers, atHome: String) throws
+    -> (links: [SetupPlan.Link], notes: [String])
+  {
     let target = LinkTarget(home: home, files: files, tracking: tracking)
     var links: [SetupPlan.Link] = []
     var notes: [String] = []
@@ -76,7 +79,8 @@ public struct SetupPlanner {
       }
       links.append(.init(agent: agent.name, kind: .instruction, path: path))
     }
-    let setup = HookSetup(home: home, files: files, moved: moved)
+    var setup = HookSetup(home: home, files: files, moved: moved)
+    setup.atHome = atHome
     let asking = answers.groups.flatMap(\.agents).filter(\.hook)
     for agent in asking {
       let client = HookSetup.client(agent.client)

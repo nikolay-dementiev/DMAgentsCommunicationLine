@@ -56,6 +56,7 @@ private final class WakeService: @unchecked Sendable {
           ("limits.starts.warm.principal", 11), ("limits.starts.warm.global", 22),
           ("limits.starts.cold.principal", 3), ("limits.starts.cold.global", 7),
           ("limits.starts.budget.week", 800), ("starts.price.warm", 5), ("starts.price.cold", 30),
+          ("starts.warm_window", 3300),
         ]
         let entries = values.map {
           WireValue.object(["key": .string($0.0), "value": .integer($0.1)])
@@ -229,13 +230,18 @@ struct WakeSwitchCommandTests {
     world.enable()
 
     for part in [
-      "one fixed line", "family team", "team/reader", "nobody watches", "11 warm", "3 cold",
-      "22 warm", "7 cold", "160 warm", "26 cold", "usage credits", "not documented", "mail-wake",
+      "one fixed line", "family team", "team/reader", "nobody watches",
+      "less than 55 minutes ago", "reads the whole conversation again",
+      "$0.05 soon and $0.30 later",
+      "our estimate", "this agent: 11 soon, 3 later", "all agents: 22 soon, 7 later", "$8.00",
+      "160 soon or 26 later", "usage credits", "not documented", "mail-wake",
       "autostart disable", "autostart stop",
     ] {
       #expect(world.output.contains(part), "the screen says \(part): \(world.output)")
     }
     #expect(world.asked.count == 1, "one question")
+    let lower = world.output.lowercased()
+    #expect(!lower.contains("warm") && !lower.contains("cold"), "no words of ours: \(lower)")
   }
 
   @Test(arguments: ["no", "y", "", "YES please"])

@@ -59,8 +59,11 @@ keeps the store, and the rights to start stay in it: they wake nobody, the next 
 ## Cost
 
 Each wake is a turn of that session. It takes from the limit of your plan, or is billed when usage credits are
-on. commline limits how often it wakes, per agent and for all agents, over 5 hours and 7 days; the
-[settings](settings.md) `limits.starts.*` and `starts.price.*` hold the numbers. They are weights for admission,
+on. A wake soon after the last turn of the session costs less than one after a longer pause, when the client reads
+the whole conversation again. The screen of `enable` says how long "soon" is and what each is counted with; in the
+[settings](settings.md) the two are called warm and cold (`starts.warm_window`, `starts.price.warm`,
+`starts.price.cold`). commline limits how often it wakes, per agent and for all agents, over 5 hours and 7 days
+(`limits.starts.*`). They are weights for admission,
 not a ceiling for a bill: a letter that asks for real work costs more than the wake.
 
 ## When it stays silent

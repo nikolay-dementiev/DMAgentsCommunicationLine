@@ -17,6 +17,33 @@ extension CommandRunner {
     guard case .integer(var after)? = request.arguments["after"] else {
       throw CommandFailure(.commlineFailed, "events was asked without a position")
     }
+    // The service answered this run once, so a place is its own until it is given back.
+    var held = false
+    do {
+      return try stream(request, socket: socket, run: run, after: &after, held: &held)
+    } catch {
+      // Every way out gives the place back, not only a signal or a closed reader.
+      if let run, held, Self.canBeAsked(after: error) {
+        giveBack(run: run, request: request, socket: socket, after: after)
+      }
+      throw error
+    }
+  }
+
+  /// A service that is gone holds no place, and one that refuses the token refuses the end too:
+  /// asking would only add a second complaint before the error.
+  private static func canBeAsked(after error: any Error) -> Bool {
+    switch (error as? CommandFailure)?.code {
+    case .cli(.serviceUnreachable)?: return false
+    case .wire(let code)?: return code.errorClass != .authentication
+    default: return true
+    }
+  }
+
+  private func stream(
+    _ request: WireRequest, socket: String, run: String?, after: inout Int64, held: inout Bool
+  ) throws -> Int32 {
+    let follow = run != nil
     var caughtUp = false
     var runNamed = false
     var lastLine = environment.now()
@@ -52,6 +79,7 @@ extension CommandRunner {
         throw error
       }
       guard let answer, !stop.isAsked else { return stop.awaitTheEnd() }
+      held = true
       let page = try eventPage(answer)
       guard page.through >= after else {
         throw CommandFailure(

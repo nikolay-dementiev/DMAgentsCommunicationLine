@@ -36,18 +36,23 @@ extension HookedWorld {
     home.appendingPathComponent("Library/Application Support/agent-mail/bin/mail-hook")
   }
 
-  /// What a person did by hand under 0.3.0: the binding by the documented command and the entry of
-  /// the client.
+  /// What a person did by hand under 0.3.0: the binding and the entry of the client. The binding
+  /// is written as that version left it, not through the built `bind`, whose limit of 10 seconds
+  /// for a person's command an overloaded machine can use up.
   fileprivate func bindByHand(tokenFile: String) throws {
-    let child = try Child(
-      hook,
-      [
-        "bind", "--config", wake.path, "--client", "claude-code", "--folder",
-        folder("builder").path, "--name", "builder", "--store", layout.storeFolder.path,
-        "--token-file", tokenFile, "--commline", layout.clientBinary.path, "--state-dir",
-        home.appendingPathComponent(".local/state/agent-mail/builder").path,
-      ])
-    try #require(child.waitForExit() == 0, "bound: \(child.standardError)")
+    let binding: [String: Any] = [
+      "client": "claude-code", "folder": folder("builder").path,
+      "commline": [
+        "name": "builder", "binary": layout.clientBinary.path, "store": layout.storeFolder.path,
+        "token_file": tokenFile,
+        "state_dir": home.appendingPathComponent(".local/state/agent-mail/builder").path,
+      ],
+    ]
+    try FileManager.default.createDirectory(
+      at: wake.deletingLastPathComponent(), withIntermediateDirectories: true,
+      attributes: [.posixPermissions: 0o700])
+    try JSONSerialization.data(withJSONObject: ["version": 1, "agents": [binding]]).write(to: wake)
+    try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: wake.path)
     try FileManager.default.createDirectory(
       at: settings.deletingLastPathComponent(), withIntermediateDirectories: true)
     try Data(handMadeSettings.utf8).write(to: settings)

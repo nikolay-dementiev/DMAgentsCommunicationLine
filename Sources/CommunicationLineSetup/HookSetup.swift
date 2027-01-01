@@ -22,6 +22,8 @@ struct HookSetup {
   let files: any FileProbe
   /// Clients whose config folder an environment variable has moved.
   let moved: Set<ClientID>
+  /// What a command needs to act on this home; empty for the person's own.
+  var atHome = ""
 
   private static let limit = 1 << 20
   /// Where Claude Code's managed settings lie on a Mac: the file, the folder of further files
@@ -55,7 +57,7 @@ struct HookSetup {
     guard let client = Self.client(agent.client) else {
       return Problem(
         code: "hook_unsupported_client", why: "setup writes no hook for this client",
-        wayOut: "`commline setup link --print` shows what to add")
+        wayOut: "`commline setup link --print\(atHome)` shows what to add")
     }
     if moved.contains(agent.client) {
       return Problem(
