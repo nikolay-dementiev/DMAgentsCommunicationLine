@@ -1,0 +1,29 @@
+import CommunicationLineDomain
+import CommunicationLineStart
+import Foundation
+
+/// Switching waking on and off, with the token of the owner.
+struct WakeSwitch {
+  static let patience: TimeInterval = 10
+
+  struct Agent {
+    let id: PrincipalID
+    let family: String
+    let name: String
+    var label: String { "\(family)/\(name)" }
+  }
+
+  struct Rule {
+    let id: Int64
+    /// `family:<name>` or `principal:<id>`, as the consent keeps it.
+    let source: String
+  }
+
+  let runner: CommandRunner
+  let host: any WakeHost
+  let tokenFile: String?
+
+  var store: URL { URL(fileURLWithPath: host.storeFolder, isDirectory: true) }
+  var consents: ConsentStore { ConsentStore(storeFolder: store) }
+  var starterToken: StarterTokenFile { StarterTokenFile(storeFolder: store) }
+}
