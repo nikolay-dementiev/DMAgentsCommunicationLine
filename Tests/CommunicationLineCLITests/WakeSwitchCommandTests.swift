@@ -105,7 +105,7 @@ private final class WakeWorld {
   init() throws {
     let folder = home + "/project"
     try write(support + "/bin/commline-starter", "program", mode: 0o755)
-    try write(support + "/store/commline.db", "")
+    try write(support + "/store/commline.sqlite", "")
     try write(support + "/store/owner.token", "owner\n")
     try write(home + "/reader.token", "agent\n")
     let binding: [String: Any] = [
@@ -310,7 +310,9 @@ struct WakeSwitchCommandTests {
     #expect(world.run(["autostart", "status"]) == 0, "\(world.errors)")
 
     let line = world.output.split(separator: "\n").first { $0.contains("team/reader") } ?? ""
-    #expect(line.contains(state) && line.contains(reason), "the code: \(world.output)")
+    #expect(
+      line.contains(state) && line.contains(reason.isEmpty ? "ready" : reason),
+      "the code: \(world.output)")
     #expect(line.contains(todo), "what to do: \(world.output)")
   }
 
@@ -333,7 +335,7 @@ struct WakeSwitchCommandTests {
     world.run(["autostart", "status", "--json"])
 
     for part in [#""agent":"id-1""#, #""state":"held""#, #""reason":"no_turn_yet""#, #""todo":"#] {
-      #expect(world.output.contains(part), "\(part): \(world.output)")
+      #expect(world.output.contains(part), "\(part): \(world.output) \(world.errors)")
     }
   }
 
