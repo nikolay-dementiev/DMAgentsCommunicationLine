@@ -223,6 +223,22 @@ struct WakeSwitchCommandTests {
     #expect(!world.output.contains("starter-secret"), "the token is not shown")
   }
 
+  /// A person who does not know that commline waits takes the silence for a failure and closes the session.
+  @Test func test_enable_saysAfterTheYesHowLongCommlineWaits() throws {
+    let world = try WakeWorld()
+
+    world.enable()
+
+    let quiet = Int(StartTimes.quiet) / 60
+    let letter = Int(StartTimes.letter) / 60
+    #expect(
+      world.output.contains("woken only after about \(quiet) minutes of silence"),
+      "the silence before a wake: \(world.output)")
+    #expect(
+      world.output.contains("a letter waits at least \(letter) minute"),
+      "the age of a letter: \(world.output)")
+  }
+
   @Test func test_enable_saysBeforeAskingWhatTheYesAllows() throws {
     let world = try WakeWorld()
     world.answer = "no"
