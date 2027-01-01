@@ -16,8 +16,8 @@ reader who has 0.4.0 or nothing.
 ## New
 
 - **[Waking an open session](waking.md)** (Claude Code only). When a letter waits and the session of the agent is
-  open and silent, commline puts one fixed line into it. Nothing about the mail is in the line, and a closed session
-  is never opened.
+  open and silent, commline puts one fixed line into it. It waits for about 2 minutes of silence first, and a letter
+  waits at least 1 minute. Nothing about the mail is in the line, and a closed session is never opened.
   - `commline autostart enable` shows who can wake the agent, how often at most and what that means for your plan,
     and does nothing until you type `yes` in your terminal.
   - `autostart status`, `state` and `log` say what happens and why. `setup doctor` looks for what keeps it from

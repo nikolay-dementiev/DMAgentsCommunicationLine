@@ -27,6 +27,15 @@ extension WakeSwitch {
     runner.standardOutput("waking is on for \(agent.label)")
     runner.standardOutput(
       "a session that is open now is woken after its next turn; one that you resume, too")
+    runner.standardOutput(
+      "a session is woken only after about \(Self.wait(StartTimes.quiet)) of silence, and a letter waits"
+        + " at least \(Self.wait(StartTimes.letter))")
+  }
+
+  private static func wait(_ time: TimeInterval) -> String {
+    let seconds = Int(time)
+    guard seconds % 60 == 0 else { return "\(seconds) seconds" }
+    return seconds == 60 ? "1 minute" : "\(seconds / 60) minutes"
   }
 
   /// Rights that stay whatever is asked for now, so the screen names them too.
