@@ -6,13 +6,15 @@ import Testing
 private func realUser() -> UInt32 { UInt32(geteuid()) }
 
 /// A launchd that keeps one job per label, so that the starter and the service are told apart.
-private final class Jobs: LaunchdControl, @unchecked Sendable {
+final class LabelledLaunchd: LaunchdControl, @unchecked Sendable {
   private let lock = NSLock()
   private var jobs: [String: LoadedJob] = [:]
   private var ended: [String] = []
+  private var begun: [String] = []
   var staying: Set<String> = []
 
   var bootouts: [String] { lock.withLock { ended } }
+  var bootstraps: [String] { lock.withLock { begun } }
 
   func loadedJob(label: String, userID: UInt32) throws -> LoadedJob? {
     lock.withLock { jobs[label] }
@@ -21,7 +23,10 @@ private final class Jobs: LaunchdControl, @unchecked Sendable {
   func bootstrap(plist: URL, userID: UInt32) throws {
     let job = try LoadedJob(plist: plist)
     let label = plist.deletingPathExtension().lastPathComponent
-    lock.withLock { jobs[label] = job }
+    lock.withLock {
+      begun.append(label)
+      jobs[label] = job
+    }
   }
 
   func bootout(label: String, userID: UInt32) throws {
@@ -35,7 +40,7 @@ private final class Jobs: LaunchdControl, @unchecked Sendable {
 private struct World {
   let home: TemporaryHome
   let layout: HostLayout
-  let jobs = Jobs()
+  let jobs = LabelledLaunchd()
 
   init() throws {
     home = try TemporaryHome()
