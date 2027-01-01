@@ -311,6 +311,9 @@ public struct Uninstaller {
     for path in manifest.files where path != manifestPath {
       if try unlinkFile(path) { removed.append(path) }
     }
+    // By its own path and not through the manifest, which an older commline reads too and would
+    // refuse for a program it does not know.
+    if try unlinkFile(layout.starterBinary.path) { removed.append(layout.starterBinary.path) }
     for folder in manifest.folders where FileManager.default.fileExists(atPath: folder) {
       do {
         try FileManager.default.removeItem(atPath: folder)

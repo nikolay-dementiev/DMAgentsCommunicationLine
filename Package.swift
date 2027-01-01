@@ -89,6 +89,10 @@ let package = Package(
       name: "commline-service",
       dependencies: ["CommunicationLineService"]
     ),
+    .executableTarget(
+      name: "commline-starter",
+      dependencies: ["CommunicationLineStart", "CommunicationLineSystem"]
+    ),
     .testTarget(
       name: "CommunicationLineServiceTests",
       dependencies: [
@@ -103,7 +107,8 @@ let package = Package(
     .testTarget(
       name: "CommunicationLineEndToEndTests",
       dependencies: [
-        "commline", "commline-service", "CommunicationLineService", "CommunicationLineDomain",
+        "commline", "commline-service", "commline-starter", "CommunicationLineService",
+        "CommunicationLineDomain",
         "CommunicationLineStart",
         "CommunicationLineInstall", "CommunicationLineWire", "CommunicationLineCLI", "agent-mail",
         "mail-settings",
@@ -196,13 +201,15 @@ let package = Package(
       name: "AgentMailHookTests",
       dependencies: [
         "AgentMailHook", "AgentMailApplication", "AgentMailDomain", "AgentMailTestSupport",
-        "AgentMailWakeState", "commline", "commline-service", "mail-hook", "AgentMailShared",
+        "AgentMailWakeState", "commline", "commline-service", "commline-starter", "mail-hook",
+        "AgentMailShared",
       ]),
     .testTarget(
       name: "AgentMailAdaptersTests",
       dependencies: [
         "AgentMailApplication", "AgentMailDomain", "AgentMailTestSupport", "commline",
-        "commline-service", "AgentMailShared", "AgentMailFileChannel", "AgentMailCommlineChannel",
+        "commline-service", "commline-starter", "AgentMailShared", "AgentMailFileChannel",
+        "AgentMailCommlineChannel",
         "AgentMailStack",
       ]
     ),

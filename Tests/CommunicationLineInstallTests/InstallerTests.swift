@@ -19,7 +19,7 @@ struct InstallerTests {
       home = try TemporaryHome()
       executables = try TemporaryHome()
       layout = HostLayout(home: home.url)
-      for name in ["commline", "commline-service"] {
+      for name in ["commline", "commline-service", "commline-starter"] {
         FileManager.default.createFile(
           atPath: executables.url.appendingPathComponent(name).path,
           contents: Data("binary \(name)".utf8))
@@ -78,7 +78,7 @@ struct InstallerTests {
 
     _ = try world.installer.install()
 
-    for name in ["commline", "commline-service"] {
+    for name in ["commline", "commline-service", "commline-starter"] {
       let target = world.layout.binFolder.appendingPathComponent(name)
       #expect(
         try String(contentsOf: target, encoding: .utf8) == "binary \(name)", "\(name) is copied")

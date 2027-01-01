@@ -17,7 +17,7 @@ import Testing
   @Test func theProgramsBuiltByThisPackageAreFoundNextToTheTestBundle() throws {
     let directory = try CommlineTestService.builtProgramsDirectory()
 
-    for name in ["commline", "commline-service"] {
+    for name in ["commline", "commline-service", "commline-starter"] {
       #expect(
         FileManager.default.isExecutableFile(atPath: "\(directory)/\(name)"),
         "\(name) is built in \(directory)")

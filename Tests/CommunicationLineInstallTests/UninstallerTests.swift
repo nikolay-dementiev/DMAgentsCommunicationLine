@@ -55,7 +55,7 @@ struct UninstallerTests {
       home = try TemporaryHome()
       let executables = try TemporaryHome()
       layout = HostLayout(home: home.url)
-      for name in ["commline", "commline-service"] {
+      for name in ["commline", "commline-service", "commline-starter"] {
         FileManager.default.createFile(
           atPath: executables.url.appendingPathComponent(name).path,
           contents: Data("binary \(name)".utf8))

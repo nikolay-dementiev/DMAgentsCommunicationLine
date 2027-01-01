@@ -34,7 +34,7 @@ struct MailWorld {
   ) throws {
     home = try TemporaryHome()
     executables = try TemporaryHome()
-    for name in Self.names + ["commline", "commline-service"] {
+    for name in Self.names + ["commline", "commline-service", "commline-starter"] {
       try Data("new \(name)".utf8).write(to: executables.url.appendingPathComponent(name))
     }
     let service = FakeOwnerService()

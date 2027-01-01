@@ -7,15 +7,18 @@ public struct StartRunnerFiles {
   let state: any StartStateWriting
   let log: any StartLogging
   let isStopped: () -> Bool
+  /// False once this runner no longer is the one of its store.
+  let isCurrent: () -> Bool
 
   public init(
     journal: any StartJournal, state: any StartStateWriting, log: any StartLogging,
-    isStopped: @escaping () -> Bool
+    isStopped: @escaping () -> Bool, isCurrent: @escaping () -> Bool = { true }
   ) {
     self.journal = journal
     self.state = state
     self.log = log
     self.isStopped = isStopped
+    self.isCurrent = isCurrent
   }
 }
 
@@ -46,7 +49,7 @@ public final class StartRunner {
 
   /// Looks until told to end. It ends between two looks, never inside a start.
   public func run(until isCancelled: () -> Bool, pause: (TimeInterval) -> Void) {
-    while !isCancelled() {
+    while !isCancelled(), files.isCurrent() {
       let next = look().timeIntervalSince(now())
       pause(min(max(next, 1), StartTimes.look))
     }
@@ -155,7 +158,7 @@ public final class StartRunner {
       return false
     }
     // The stop may have been set while the service admitted the start.
-    guard !files.isStopped() else { return false }
+    guard !files.isStopped(), files.isCurrent() else { return false }
     switch starter.start(reservation) {
     case .posted: return true
     case .notKnown:

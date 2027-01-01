@@ -2,16 +2,16 @@ import Foundation
 import Testing
 
 struct VersionEndToEndTests {
-  @Test func test_bothProgramsPrintTheSameVersion() async throws {
+  @Test func test_theProgramsPrintTheSameVersion() async throws {
     var printed: [String] = []
-    for name in ["commline", "commline-service"] {
+    for name in ["commline", "commline-service", "commline-starter"] {
       let child = try Child(try builtExecutable(name), ["--version"])
 
       #expect(await child.waitForExit() == 0, "\(name) --version exits 0")
       printed.append(child.standardOutput)
     }
 
-    #expect(printed == ["0.4.0\n", "0.4.0\n"], "one version string, printed by both: \(printed)")
+    #expect(printed == ["0.4.0\n", "0.4.0\n", "0.4.0\n"], "one version string for all: \(printed)")
   }
 
   @Test func test_versionAsJSON_isOneDocumentInEitherOrder() async throws {

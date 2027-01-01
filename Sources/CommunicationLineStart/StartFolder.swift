@@ -77,6 +77,15 @@ public final class StartFolder: StartJournal, StartStateWriting, StartLogging {
     return StartFolder(folder: folder, lock: lock, now: now, complain: complain)
   }
 
+  /// False once the file at the path is not the one that is locked: the lock then holds nobody
+  /// back.
+  public func holdsItsLock() -> Bool {
+    var held = stat()
+    var there = stat()
+    return fstat(lock, &held) == 0 && lstat(folder + "/lock", &there) == 0
+      && held.st_dev == there.st_dev && held.st_ino == there.st_ino
+  }
+
   // MARK: - Journal
 
   public func read() throws -> Int64? {

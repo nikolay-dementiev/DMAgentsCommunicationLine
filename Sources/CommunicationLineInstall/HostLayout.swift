@@ -8,6 +8,7 @@ public struct HostLayout: Sendable, Equatable {
   public static let launchAgentLabel = "com.commline.service"
   public static let clientName = "commline"
   public static let serviceName = "commline-service"
+  public static let starterName = "commline-starter"
 
   public let home: URL
 
@@ -24,6 +25,7 @@ public struct HostLayout: Sendable, Equatable {
 
   public var clientBinary: URL { binFolder.appendingPathComponent(Self.clientName) }
   public var serviceBinary: URL { binFolder.appendingPathComponent(Self.serviceName) }
+  public var starterBinary: URL { binFolder.appendingPathComponent(Self.starterName) }
 
   public var launchAgentsFolder: URL {
     home.appendingPathComponent("Library/LaunchAgents", isDirectory: true)
