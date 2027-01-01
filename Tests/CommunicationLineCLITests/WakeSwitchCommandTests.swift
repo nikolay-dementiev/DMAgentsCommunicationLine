@@ -1,0 +1,286 @@
+import CommunicationLineCLI
+import CommunicationLineSetup
+import CommunicationLineStart
+import CommunicationLineWire
+import Foundation
+import Testing
+
+/// The part of the service that switching uses.
+private final class WakeService: @unchecked Sendable {
+  private let lock = NSLock()
+  private var rules: [(id: Int64, kind: String, source: String)] = []
+  private var nextRule: Int64 = 0
+  private var down = false
+  private var failing: Set<String> = []
+  private var recorded: [String] = []
+
+  var operations: [String] { lock.withLock { recorded } }
+  var ruleSources: [String] { lock.withLock { rules.map { "\($0.kind):\($0.source)" } } }
+  func allowByHand(_ kind: String, _ source: String) { lock.withLock { add(kind, source) } }
+  func goDown() { lock.withLock { down = true } }
+  func comeBack() { lock.withLock { down = false } }
+  func fail(_ operation: String) { lock.withLock { _ = failing.insert(operation) } }
+
+  private func add(_ kind: String, _ source: String) {
+    nextRule += 1
+    rules.append((nextRule, kind, source))
+  }
+
+  func answer(_ request: WireRequest) throws -> WireResponse {
+    try lock.withLock {
+      recorded.append(request.operation)
+      if down { throw ServiceConnectionError.unreachable("down") }
+      if failing.contains(request.operation) {
+        return .failure(code: .unknownToken, message: "\(request.operation) failed")
+      }
+      switch request.operation {
+      case "whoami":
+        return .success(
+          .object(
+            request.token == "owner"
+              ? ["kind": .string("owner")]
+              : ["kind": .string("agent"), "principal_id": .string("id-1")]))
+      case "principal.list":
+        let reader: [String: WireValue] = [
+          "id": .string("id-1"), "family": .string("team"), "name": .string("reader"),
+        ]
+        return .success(.object(["principals": .array([.object(reader)])]))
+      case "setting.list":
+        let values: [(String, Int64)] = [
+          ("limits.starts.warm.principal", 11), ("limits.starts.warm.global", 22),
+          ("limits.starts.cold.principal", 3), ("limits.starts.cold.global", 7),
+          ("limits.starts.budget.week", 800), ("starts.price.warm", 5), ("starts.price.cold", 30),
+        ]
+        let entries = values.map {
+          WireValue.object(["key": .string($0.0), "value": .integer($0.1)])
+        }
+        return .success(.object(["settings": .array(entries)]))
+      case "start_rule.list":
+        let rows = rules.map {
+          WireValue.object([
+            "id": .integer($0.id), "source_kind": .string($0.kind), "source": .string($0.source),
+            "revoked_at_ms": .null,
+          ])
+        }
+        return .success(.object(["rules": .array(rows)]))
+      case "start_rule.add":
+        if case .string(let family)? = request.arguments["source_family"] { add("family", family) }
+        if case .string(let id)? = request.arguments["source_principal"] { add("principal", id) }
+        return .success(.object(["id": .integer(nextRule)]))
+      case "start_rule.remove":
+        if case .integer(let id)? = request.arguments["id"] { rules.removeAll { $0.id == id } }
+        return .success(.object([:]))
+      case "starter.issue":
+        return .success(.object(["token": .string("starter-secret")]))
+      default:
+        return .success(.object([:]))
+      }
+    }
+  }
+}
+
+private final class Asked: @unchecked Sendable {
+  private let lock = NSLock()
+  private var list: [String] = []
+  var questions: [String] { lock.withLock { list } }
+  func add(_ question: String) { lock.withLock { list.append(question) } }
+}
+
+/// A home where `team/reader` can be switched on.
+private final class WakeWorld {
+  let home = "/tmp/clw-" + UUID().uuidString.prefix(8).lowercased()
+  let service = WakeService()
+  let launchd = CountingLaunchd()
+  var terminal = true
+  var answer = "yes"
+  private(set) var asked: [String] = []
+  private(set) var output = ""
+  private(set) var errors = ""
+
+  var support: String { home + "/Library/Application Support/commline" }
+  var store: URL { URL(fileURLWithPath: support + "/store", isDirectory: true) }
+  var consents: ConsentStore { ConsentStore(storeFolder: store) }
+  var token: StarterTokenFile { StarterTokenFile(storeFolder: store) }
+
+  init() throws {
+    let folder = home + "/project"
+    try write(support + "/bin/commline-starter", "program", mode: 0o755)
+    try write(support + "/store/commline.db", "")
+    try write(support + "/store/owner.token", "owner\n")
+    try write(home + "/reader.token", "agent\n")
+    let binding: [String: Any] = [
+      "client": "claude-code", "folder": folder,
+      "commline": [
+        "name": "reader", "binary": "/bin/commline", "store": support + "/store",
+        "token_file": home + "/reader.token", "state_dir": home + "/state",
+      ],
+    ]
+    try write(home + "/.config/agent-mail/wake.json", json(["version": 1, "agents": [binding]]))
+    var hooks: [String: Any] = [:]
+    for entry in try HookEntries.of(.claudeCode, home: home) {
+      hooks[entry.event] = [try JSONSerialization.jsonObject(with: entry.entry)]
+    }
+    try write(folder + "/.claude/settings.json", json(["hooks": hooks]))
+  }
+
+  deinit { try? FileManager.default.removeItem(atPath: home) }
+
+  private func json(_ object: Any) throws -> String {
+    String(decoding: try JSONSerialization.data(withJSONObject: object), as: UTF8.self)
+  }
+
+  func write(_ path: String, _ text: String, mode: Int = 0o600) throws {
+    try FileManager.default.createDirectory(
+      atPath: (path as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+    try #require(
+      FileManager.default.createFile(
+        atPath: path, contents: Data(text.utf8), attributes: [.posixPermissions: mode]))
+  }
+
+  @discardableResult
+  func run(_ words: [String]) -> Int32 {
+    output = ""
+    errors = ""
+    let service = self.service
+    let terminal = self.terminal
+    let answer = self.answer
+    let asked = Asked()
+    let host = SystemHostCommands(
+      executableFolder: URL(fileURLWithPath: home),
+      defaultHome: URL(fileURLWithPath: home, isDirectory: true), launchd: launchd,
+      connect: { _ in FakeConnection { try service.answer($0) } },
+      hasTerminal: { terminal },
+      askPerson: { question in
+        asked.add(question)
+        return answer
+      })
+    let status = CommandRunner(
+      connect: { _ in FakeConnection { try service.answer($0) } },
+      tokenReader: TokenReader(standardInput: { nil }),
+      standardOutput: { self.output += $0 + "\n" }, standardError: { self.errors += $0 + "\n" },
+      host: host
+    ).run(words)
+    self.asked = asked.questions
+    return status
+  }
+
+  @discardableResult
+  func enable() -> Int32 { run(["autostart", "enable", "--agent", "team/reader"]) }
+}
+
+struct WakeSwitchCommandTests {
+  @Test func test_enable_afterTheTypedYes_makesEverythingWakingNeeds() throws {
+    let world = try WakeWorld()
+
+    let status = world.enable()
+
+    #expect(status == 0, "\(world.errors)")
+    let consent = try #require(try world.consents.entries().first, "switched on")
+    #expect(consent.agent.rawValue == "id-1", "this agent")
+    #expect(consent.madeRules == ["family:team"], "its own family, made now")
+    #expect(world.service.ruleSources == ["family:team"], "the right")
+    #expect(world.token.exists, "the token of the starter")
+    #expect(world.launchd.calls.contains("bootstrap"), "the job is loaded")
+    #expect(!world.output.contains("starter-secret"), "the token is not shown")
+  }
+
+  @Test func test_enable_saysBeforeAskingWhatTheYesAllows() throws {
+    let world = try WakeWorld()
+    world.answer = "no"
+
+    world.enable()
+
+    for part in [
+      "one fixed line", "family team", "team/reader", "nobody watches", "11 warm", "3 cold",
+      "22 warm", "7 cold", "160 warm", "26 cold", "usage credits", "not documented", "mail-wake",
+      "autostart disable", "autostart stop",
+    ] {
+      #expect(world.output.contains(part), "the screen says \(part): \(world.output)")
+    }
+    #expect(world.asked.count == 1, "one question")
+  }
+
+  @Test(arguments: ["no", "y", "", "YES please"])
+  func test_enable_withoutTheWordYes_changesNothing(answer: String) throws {
+    let world = try WakeWorld()
+    world.answer = answer
+
+    #expect(world.enable() != 0, "not switched on")
+
+    #expect(try world.consents.entries().isEmpty, "nobody")
+    #expect(world.service.ruleSources.isEmpty, "no right")
+    #expect(!world.token.exists, "no token")
+    #expect(!world.launchd.calls.contains("bootstrap"), "no job")
+  }
+
+  @Test func test_enable_withoutATerminal_asksNothingAndChangesNothing() throws {
+    let world = try WakeWorld()
+    world.terminal = false
+
+    #expect(world.enable() != 0, "an agent cannot switch itself on")
+
+    #expect(world.asked.isEmpty, "nothing asked")
+    #expect(try world.consents.entries().isEmpty, "nobody")
+    #expect(world.errors.contains("terminal"), "says why: \(world.errors)")
+  }
+
+  @Test func test_enable_anAgentThatIsNotReady_isRefusedWithTheWayOut() throws {
+    let world = try WakeWorld()
+    try world.write(world.home + "/.config/agent-mail/wake.json", #"{"version":1,"agents":[]}"#)
+
+    #expect(world.enable() != 0, "refused")
+
+    #expect(world.errors.contains("mail-hook bind"), "the way out: \(world.errors)")
+    #expect(world.asked.isEmpty, "no screen")
+  }
+
+  @Test(arguments: ["start_rule.add", "starter.issue"])
+  func test_enable_thatFailsHalfWay_takesBackWhatItMade(operation: String) throws {
+    let world = try WakeWorld()
+    world.service.fail(operation)
+
+    #expect(world.enable() != 0, "failed")
+
+    #expect(try world.consents.entries().isEmpty, "nobody is switched on")
+    #expect(world.service.ruleSources.isEmpty, "no right is left")
+    #expect(!world.token.exists, "no token")
+  }
+
+  @Test func test_disable_takesBackWhatEnableMadeAndNamesWhatItLeaves() throws {
+    let world = try WakeWorld()
+    world.service.allowByHand("principal", "other")
+    world.enable()
+
+    let status = world.run(["autostart", "disable", "--agent", "team/reader"])
+
+    #expect(status == 0, "\(world.errors)")
+    #expect(try world.consents.entries().isEmpty, "off")
+    #expect(world.service.ruleSources == ["principal:other"], "the hand-made right stays")
+    #expect(world.output.contains("principal:other"), "and is named: \(world.output)")
+    #expect(!world.token.exists, "the last agent: no token")
+    #expect(world.service.operations.contains("starter.revoke"), "revoked")
+  }
+
+  @Test func test_disable_withoutTheService_doesTheLocalPartAndTheNextRunEndsIt() throws {
+    let world = try WakeWorld()
+    world.enable()
+    world.service.goDown()
+
+    #expect(world.run(["autostart", "disable", "--all"]) != 0, "something is left")
+
+    #expect(try world.consents.entries().isEmpty, "off at once")
+    #expect(!world.token.exists, "the token file is gone")
+    #expect(world.errors.contains("run this again"), "says what is left: \(world.errors)")
+    world.service.comeBack()
+    #expect(world.run(["autostart", "disable", "--all"]) == 0, "\(world.errors)")
+    #expect(world.service.ruleSources.isEmpty, "the right is gone too")
+  }
+
+  @Test func test_disable_anAgentThatWasNotOn_saysSo() throws {
+    let world = try WakeWorld()
+
+    #expect(world.run(["autostart", "disable", "--agent", "team/reader"]) == 0, "\(world.errors)")
+
+    #expect(world.output.contains("was not"), "\(world.output)")
+  }
+}
