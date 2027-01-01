@@ -376,7 +376,7 @@ struct WakeSwitchCommandTests {
     world.enable()
 
     let status = world.run([
-      "principal", "disable", "--principal", "id-1", "--store", world.store.path, "--token-file",
+      "principal", "disable", "id-1", "--store", world.store.path, "--token-file",
       world.store.path + "/owner.token",
     ])
 
