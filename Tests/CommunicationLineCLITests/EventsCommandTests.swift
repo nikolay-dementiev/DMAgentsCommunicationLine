@@ -185,6 +185,19 @@ struct EventsCommandTests {
     #expect(requests.last?.arguments["after"] == .integer(1), "from the position it had reached")
   }
 
+  /// The service would refuse the end too, and the complaint would stand before the error.
+  @Test func test_aRunWhoseTokenIsRefused_asksForNothingMore() {
+    let refused = Step.success(.failure(code: .tokenRevoked, message: "the token was revoked"))
+
+    let outcome = events(
+      [Self.page([1], through: 1, head: 2), refused], extra: ["--json", "--follow"])
+
+    #expect(outcome.harness.connection.requests.count == 2, "no request to end the run")
+    #expect(
+      outcome.harness.standardError.hasPrefix("{"),
+      "the error document stands alone: \(outcome.harness.standardError)")
+  }
+
   @Test func test_aRunEndedByAnAnswerItCannotUse_givesThePlaceBack() {
     let outcome = events(
       [Self.page([1], through: 1, head: 2), Self.page([], through: 0, head: 2)],

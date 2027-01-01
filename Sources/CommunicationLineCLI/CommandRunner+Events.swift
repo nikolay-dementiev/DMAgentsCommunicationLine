@@ -22,18 +22,22 @@ extension CommandRunner {
     do {
       return try stream(request, socket: socket, run: run, after: &after, held: &held)
     } catch {
-      // Every way out gives the place back, not only a signal or a closed reader. A service that
-      // is gone holds none, and asking it would only add a second complaint.
-      if let run, held, !Self.serviceIsGone(error) {
+      // Every way out gives the place back, not only a signal or a closed reader.
+      if let run, held, Self.canBeAsked(after: error) {
         giveBack(run: run, request: request, socket: socket, after: after)
       }
       throw error
     }
   }
 
-  private static func serviceIsGone(_ error: any Error) -> Bool {
-    if case .cli(.serviceUnreachable)? = (error as? CommandFailure)?.code { return true }
-    return false
+  /// A service that is gone holds no place, and one that refuses the token refuses the end too:
+  /// asking would only add a second complaint before the error.
+  private static func canBeAsked(after error: any Error) -> Bool {
+    switch (error as? CommandFailure)?.code {
+    case .cli(.serviceUnreachable)?: return false
+    case .wire(let code)?: return code.errorClass != .authentication
+    default: return true
+    }
   }
 
   private func stream(

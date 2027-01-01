@@ -77,7 +77,7 @@ ends by the same signal, so the status a caller sees is that of the signal. A ru
 this and keeps its place until 60 seconds after its last request.
 
 A run that ends with an error after its first answer asks the service to end it too, so that a retry does not meet
-its own old place. When the service cannot be reached there is nothing to ask.
+its own old place. When the service cannot be reached, or refuses the token, there is nothing to ask.
 
 A `--follow` run ends with exit 3 as soon as the service cannot be reached; a program that wants the stream back
 restarts it from the last position it stored.

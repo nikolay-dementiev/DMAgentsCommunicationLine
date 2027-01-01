@@ -194,8 +194,8 @@ operation name is never recorded. A connection answered `too_many_connections` b
 (0 for the first page, then the `next` of the page before) is answered page by page: the rows after that id, as many
 as one frame holds, and `next`, which is `null` on the last page. A request without `after` is answered as before
 0.5: the whole list and no `next`, or `frame_too_large`. A client therefore never takes a part for the whole. The
-`commline` command asks page by page and shows one list; a service of 0.4.0 ignores `after` and answers the whole
-list.
+`commline` command asks page by page and shows one list. For `grant.list` a service of 0.4.0 ignores `after` and
+answers the whole list; it has no `start_rule.list`.
 
 ## Starts
 
