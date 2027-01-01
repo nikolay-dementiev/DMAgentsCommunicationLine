@@ -5,7 +5,8 @@ import Foundation
 
 extension SystemHostCommands {
   public func doctor(
-    home: String?, roundTrip: Bool, ownerToken: (String) throws -> String, asJSON: Bool
+    home: String?, roundTrip: Bool, ownerToken: (String) throws -> String, asJSON: Bool,
+    also: () -> [DoctorCheck]
   ) throws -> DoctorOutput {
     let layout = layout(for: home)
     let tokenPath = layout.ownerTokenURL.path
@@ -22,7 +23,8 @@ extension SystemHostCommands {
           checks: checked.checks + sent, notes: checked.notes,
           sent: sent.contains { $0.state != .notChecked })
       }
-      return checked
+      return DoctorReport(
+        checks: checked.checks + also(), notes: checked.notes, sent: checked.sent)
     }
     let problems = report.problems > 0
     if asJSON {

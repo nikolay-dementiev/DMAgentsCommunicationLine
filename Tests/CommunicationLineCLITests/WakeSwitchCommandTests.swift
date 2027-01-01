@@ -62,7 +62,8 @@ private final class WakeService: @unchecked Sendable {
       case "start_rule.list":
         let rows = rules.map {
           WireValue.object([
-            "id": .integer($0.id), "source_kind": .string($0.kind), "source": .string($0.source),
+            "id": .integer($0.id), "agent": .string("id-1"), "source_kind": .string($0.kind),
+            "source": .string($0.source),
             "revoked_at_ms": .null,
           ])
         }

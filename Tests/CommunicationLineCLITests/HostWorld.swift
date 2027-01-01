@@ -1,5 +1,6 @@
 import CommunicationLineCLI
 import CommunicationLineInstall
+import CommunicationLineSetup
 import CommunicationLineWire
 import Foundation
 
@@ -123,7 +124,8 @@ final class RecordingHost: HostCommands {
     home: String?, planFile: String, ownerToken: (String) throws -> String, asJSON: Bool
   ) throws -> [String] {
     calls.append("setup apply")
-    return try host.apply(home: home, planFile: planFile, ownerToken: ownerToken, asJSON: asJSON)
+    return try host.apply(
+      home: home, planFile: planFile, ownerToken: ownerToken, asJSON: asJSON)
   }
 
   func link(home: String?, planFile: String, printOnly: Bool, asJSON: Bool) throws -> [String] {
@@ -142,11 +144,12 @@ final class RecordingHost: HostCommands {
   }
 
   func doctor(
-    home: String?, roundTrip: Bool, ownerToken: (String) throws -> String, asJSON: Bool
+    home: String?, roundTrip: Bool, ownerToken: (String) throws -> String, asJSON: Bool,
+    also: () -> [DoctorCheck]
   ) throws -> DoctorOutput {
     calls.append("setup doctor")
     return try host.doctor(
-      home: home, roundTrip: roundTrip, ownerToken: ownerToken, asJSON: asJSON)
+      home: home, roundTrip: roundTrip, ownerToken: ownerToken, asJSON: asJSON, also: also)
   }
 
   func mailWake(enable: Bool, home: String?) throws -> [String] {

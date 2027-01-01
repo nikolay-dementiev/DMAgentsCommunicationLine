@@ -294,7 +294,14 @@ public struct CommandRunner {
         home: invocation.single("home"), roundTrip: invocation.flags.contains("round-trip"),
         ownerToken: { path in
           try tokenReader.read(tokenFile: invocation.single("token-file") ?? path)
-        }, asJSON: invocation.flags.contains("json"))
+        }, asJSON: invocation.flags.contains("json"),
+        also: {
+          let home = invocation.single("home")
+          return WakeSwitch(
+            runner: self, host: host.waking(home: home),
+            tokenFile: invocation.single("token-file")
+          ).doctorChecks()
+        })
     } catch let error as ApplyRefused {
       throw SetupFailure.refused(error, file: "doctor", command: invocation.words)
     } catch {

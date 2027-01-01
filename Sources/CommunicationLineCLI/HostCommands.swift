@@ -84,8 +84,10 @@ public protocol HostCommands {
   ) throws -> UndoOutput
   /// Says whether mail reaches every agent `setup` made, and changes nothing. With `roundTrip`
   /// it sends a test message to each after one question.
+  /// `also` holds the checks of what setup does not know of, such as waking.
   func doctor(
-    home: String?, roundTrip: Bool, ownerToken: (String) throws -> String, asJSON: Bool
+    home: String?, roundTrip: Bool, ownerToken: (String) throws -> String, asJSON: Bool,
+    also: () -> [DoctorCheck]
   ) throws -> DoctorOutput
   /// Gives the owner a new token without the old one, for a lost or never written token file. It
   /// stops the service while the database changes and starts it again.

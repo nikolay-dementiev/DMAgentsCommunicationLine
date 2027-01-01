@@ -1,6 +1,7 @@
 import CommunicationLineApplication
 import CommunicationLineCLI
 import CommunicationLineInstall
+import CommunicationLineSetup
 import CommunicationLineWire
 import Darwin
 import Foundation
@@ -191,7 +192,8 @@ final class FakeHost: HostCommands, @unchecked Sendable {
   }
 
   func doctor(
-    home: String?, roundTrip: Bool, ownerToken: (String) throws -> String, asJSON: Bool
+    home: String?, roundTrip: Bool, ownerToken: (String) throws -> String, asJSON: Bool,
+    also: () -> [DoctorCheck]
   ) throws -> DoctorOutput {
     DoctorOutput(lines: try result.get(), problems: false)
   }
