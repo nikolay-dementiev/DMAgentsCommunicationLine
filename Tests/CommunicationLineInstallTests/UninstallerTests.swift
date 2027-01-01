@@ -122,6 +122,8 @@ struct UninstallerTests {
 
   private static let runnerFiles = [
     "lock", "journal", "journal.new", "state.json", "state.json.new", "start.log",
+    "starter.token", "starter.token.new", "consent.json", "consent.json.new", "consent.lock",
+    "sessions/a.json", "sessions/a.json.41.new",
   ]
 
   @Test func test_uninstall_removesTheFilesOfTheRunner_andKeepsTheStop() throws {
