@@ -23,6 +23,7 @@ private final class WakeService: @unchecked Sendable {
   func goDown() { lock.withLock { down = true } }
   func comeBack() { lock.withLock { down = false } }
   func fail(_ operation: String) { lock.withLock { _ = failing.insert(operation) } }
+  func recover() { lock.withLock { failing = [] } }
 
   private func add(_ kind: String, _ source: String) {
     nextRule += 1
@@ -38,6 +39,7 @@ private final class WakeService: @unchecked Sendable {
       }
       switch request.operation {
       case "whoami":
+        if request.token == "stale" { return .failure(code: .unknownToken, message: "gone") }
         return .success(
           .object(
             request.token == "owner"
@@ -143,6 +145,25 @@ private final class WakeWorld {
     try #require(
       FileManager.default.createFile(
         atPath: path, contents: Data(text.utf8), attributes: [.posixPermissions: mode]))
+  }
+
+  /// A second line of the hook bindings, before the one of `team/reader`.
+  func addBinding(name: String, token: String) throws {
+    try write(home + "/\(name).token", token)
+    let path = home + "/.config/agent-mail/wake.json"
+    let data = try Data(contentsOf: URL(fileURLWithPath: path))
+    var document = try #require(
+      try JSONSerialization.jsonObject(with: data) as? [String: Any])
+    var agents = try #require(document["agents"] as? [[String: Any]])
+    var other = try #require(agents.first)
+    var channel = try #require(other["commline"] as? [String: Any])
+    channel["name"] = name
+    channel["token_file"] = home + "/\(name).token"
+    other["commline"] = channel
+    other["folder"] = home + "/\(name)"
+    agents.insert(other, at: 0)
+    document["agents"] = agents
+    try write(path, json(document))
   }
 
   @discardableResult
@@ -286,7 +307,7 @@ struct WakeSwitchCommandTests {
     #expect(world.run(["autostart", "disable", "--all"]) != 0, "something is left")
 
     #expect(try world.consents.entries().isEmpty, "off at once")
-    #expect(!world.token.exists, "the token file is gone")
+    #expect(world.token.exists, "kept until the service takes the token back")
     #expect(world.errors.contains("run this again"), "says what is left: \(world.errors)")
     world.service.comeBack()
     #expect(world.run(["autostart", "disable", "--all"]) == 0, "\(world.errors)")
@@ -406,7 +427,7 @@ struct WakeSwitchCommandTests {
     world.enable()
     let plist = world.home + "/Library/LaunchAgents/com.commline.starter.plist"
     world.launchd.holds(
-      LoadedJob(plistPath: plist, programPath: world.home + "/bin/commline-starter"))
+      LoadedJob(plistPath: plist, programPath: world.support + "/bin/commline-starter"))
     try world.writeState(nil)
     return world
   }
@@ -452,5 +473,130 @@ struct WakeSwitchCommandTests {
     world.run(["setup", "doctor", "--json"])
 
     #expect(!world.output.contains("wake."), "\(world.output)")
+  }
+
+  // MARK: - what a half done run leaves
+
+  @Test func test_disable_whenTheRevokeFails_keepsTheFileAndTheNextRunRevokes() throws {
+    let world = try WakeWorld()
+    world.enable()
+    world.service.fail("starter.revoke")
+
+    #expect(world.run(["autostart", "disable", "--all"]) != 0, "something is left")
+    #expect(world.token.exists, "so that a later run knows there is a token to take back")
+
+    world.service.recover()
+    #expect(world.run(["autostart", "disable", "--all"]) == 0, "\(world.errors)")
+    #expect(!world.token.exists, "gone after the revoke")
+  }
+
+  @Test func test_enable_again_takesBackWhatItMadeAndTheNewListDoesNotName() throws {
+    let world = try WakeWorld()
+    world.run(["autostart", "enable", "--agent", "team/reader", "--from-family", "other"])
+    world.service.allowByHand("principal", "other")
+
+    #expect(world.enable() == 0, "\(world.errors)")
+
+    #expect(
+      world.service.ruleSources.sorted() == ["family:team", "principal:other"],
+      "the earlier family is gone, the right given by hand stays")
+    #expect(world.output.contains("principal:other"), "and the screen names it: \(world.output)")
+    #expect(!world.output.contains("family other"), "not what is taken back: \(world.output)")
+  }
+
+  @Test func test_enable_whenTheJobCannotBeLoaded_leavesNoPlist() throws {
+    let world = try WakeWorld()
+    world.launchd.refuseBootstrap()
+
+    #expect(world.enable() != 0, "failed")
+
+    #expect(
+      !FileManager.default.fileExists(
+        atPath: world.home + "/Library/LaunchAgents/com.commline.starter.plist"),
+      "an upgrade must not load what nobody switched on")
+  }
+
+  @Test func test_enable_thatFails_keepsTheRecordOfAnEarlierSwitchOff() throws {
+    let world = try WakeWorld()
+    world.enable()
+    try world.consents.switchOff(PrincipalID("id-1"))
+    world.service.fail("starter.issue")
+    try world.token.remove()
+
+    #expect(world.enable() != 0, "failed")
+
+    let record = try #require(try world.consents.records().first, "still there")
+    #expect(record.madeRules == ["family:team"], "what is to be taken back is still known")
+    #expect(try world.consents.entries().isEmpty, "and it stays off")
+  }
+
+  @Test func test_enable_withANewToken_restartsAJobThatRuns() throws {
+    let world = try WakeWorld()
+    world.enable()
+    let plist = world.home + "/Library/LaunchAgents/com.commline.starter.plist"
+    world.launchd.holds(
+      LoadedJob(plistPath: plist, programPath: world.support + "/bin/commline-starter"))
+    try world.token.remove()
+
+    #expect(world.enable() == 0, "\(world.errors)")
+
+    #expect(world.launchd.calls.contains("bootout"), "the old one holds the old token")
+  }
+
+  @Test func test_principalDisable_asJSON_printsOnlyTheDocument() throws {
+    let world = try WakeWorld()
+    world.enable()
+
+    world.run([
+      "principal", "disable", "id-1", "--store", world.store.path, "--token-file",
+      world.store.path + "/owner.token", "--json",
+    ])
+
+    #expect(world.output.split(separator: "\n").count == 1, "\(world.output)")
+  }
+
+  @Test func test_disableAll_oneAgentThatFails_doesNotKeepTheOthersOn() throws {
+    let world = try WakeWorld()
+    world.enable()
+    try world.consents.add(PrincipalID("id-2"), madeRules: [])
+    let sessions = world.store.path + "/start/sessions"
+    try world.write(sessions + "/x.json.99999999.new", "")
+    try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: sessions)
+    defer {
+      do {
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: sessions)
+      } catch { Issue.record(error) }
+    }
+
+    world.run(["autostart", "disable", "--all"])
+
+    #expect(try world.consents.entries().isEmpty, "\(world.errors)")
+  }
+
+  @Test func test_disable_byNameWithoutTheService_saysHowToDoItAnyway() throws {
+    let world = try WakeWorld()
+    world.enable()
+    world.service.goDown()
+
+    #expect(world.run(["autostart", "disable", "--agent", "team/reader"]) != 0, "not done")
+
+    #expect(world.errors.contains("--all"), "the way that works without it: \(world.errors)")
+  }
+
+  @Test func test_doctor_ofARightNobodySwitchedOn_namesTheCommandThatRemovesIt() throws {
+    let world = try healthy()
+    world.service.allowByHand("principal", "other")
+    try world.consents.forget(PrincipalID("id-1"))
+
+    world.run(["setup", "doctor", "--json"])
+
+    #expect(world.output.contains("autostart disallow 1"), "\(world.output)")
+  }
+
+  @Test func test_enable_besideAStaleBindingOfAnotherAgent_stillWorks() throws {
+    let world = try WakeWorld()
+    try world.addBinding(name: "old", token: "stale\n")
+
+    #expect(world.enable() == 0, "\(world.errors)")
   }
 }

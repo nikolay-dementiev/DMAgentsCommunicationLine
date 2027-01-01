@@ -111,4 +111,12 @@ struct StarterJobTests {
 
     #expect(world.world.launchd.calls.isEmpty, "the other job is left")
   }
+
+  @Test func test_isLoaded_aJobOfTheSameNameThatIsNotThisHomes_isNot() throws {
+    let world = try JobWorld()
+    world.world.launchd.holds(
+      LoadedJob(plistPath: "/tmp/elsewhere.plist", programPath: "/tmp/elsewhere"))
+
+    #expect(try !world.job().isLoaded(), "enable must then try to load, and say why it cannot")
+  }
 }

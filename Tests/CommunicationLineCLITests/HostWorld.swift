@@ -70,6 +70,8 @@ final class CountingLaunchd: LaunchdControl, @unchecked Sendable {
 
   func holds(_ loadedJob: LoadedJob) { lock.withLock { job = loadedJob } }
   func forget() { lock.withLock { job = nil } }
+  private var refuses = false
+  func refuseBootstrap() { lock.withLock { refuses = true } }
 
   private func record(_ call: String) { lock.withLock { recorded.append(call) } }
 
@@ -78,7 +80,10 @@ final class CountingLaunchd: LaunchdControl, @unchecked Sendable {
     return lock.withLock { job }
   }
 
-  func bootstrap(plist: URL, userID: UInt32) throws { record("bootstrap") }
+  func bootstrap(plist: URL, userID: UInt32) throws {
+    if lock.withLock({ refuses }) { throw InstallError.launchd("refused") }
+    record("bootstrap")
+  }
 
   func bootout(label: String, userID: UInt32) throws { record("bootout") }
 }

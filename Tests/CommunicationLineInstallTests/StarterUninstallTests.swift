@@ -12,6 +12,7 @@ final class LabelledLaunchd: LaunchdControl, @unchecked Sendable {
   private var ended: [String] = []
   private var begun: [String] = []
   var staying: Set<String> = []
+  var refusing: Set<String> = []
 
   var bootouts: [String] { lock.withLock { ended } }
   var bootstraps: [String] { lock.withLock { begun } }
@@ -23,6 +24,7 @@ final class LabelledLaunchd: LaunchdControl, @unchecked Sendable {
   func bootstrap(plist: URL, userID: UInt32) throws {
     let job = try LoadedJob(plist: plist)
     let label = plist.deletingPathExtension().lastPathComponent
+    if refusing.contains(label) { throw InstallError.launchd("refused") }
     lock.withLock {
       begun.append(label)
       jobs[label] = job

@@ -69,4 +69,16 @@ struct StarterUpgradeTests {
 
     #expect(!world.jobs.bootstraps.contains(StarterJob.label), "only enable loads it")
   }
+
+  @Test func test_install_whenTheStarterCannotBeStartedAgain_hasPlacedTheMailPrograms() throws {
+    let world = try World()
+    try world.starter.load()
+    let mail = world.home.url.appendingPathComponent("Library/Application Support/agent-mail/bin")
+    try FileManager.default.removeItem(at: mail)
+    world.jobs.refusing = [StarterJob.label]
+
+    #expect(throws: InstallError.self, "it says so") { try world.install() }
+
+    #expect(FileManager.default.fileExists(atPath: mail.path), "and the rest is upgraded")
+  }
 }
