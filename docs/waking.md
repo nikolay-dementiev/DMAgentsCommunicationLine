@@ -31,6 +31,9 @@ token of the program that wakes (`commline-starter`) and loads that program as t
 A session that is open already is woken after its next turn; one you resume, too. Until then `status` says so. Mail
 that was sent before `enable` wakes nobody: a right counts only letters stored after it was given.
 
+A wake is not immediate: a session is woken only after about 2 minutes of silence, so that one its person is still
+working in is left alone, and a letter waits at least 1 minute. Keep the session open.
+
 ## Look
 
 ```
