@@ -131,7 +131,7 @@ final class WakeStarterTests {
   @Test func test_aFileOfAnEarlierConsent_saysNothingAndIsRemoved() throws {
     let earlier = try switchOn()
     try files.write(record(number: earlier))
-    try consent.remove(Self.agent)
+    try consent.switchOff(Self.agent)
     try switchOn()
 
     #expect(starter().readiness(of: Self.agent) == .notReady(reason: "no_session"))
