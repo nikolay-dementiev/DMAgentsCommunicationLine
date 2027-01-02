@@ -48,14 +48,22 @@ struct CodexLink {
   {
     guard !moved.contains(.codex), !link.contains(" ") else { return [] }
     let agents = try SetupAnswers.parse(saved.answers).groups.flatMap(\.agents)
-    let store = layout.storeFolder.path
     return agents.compactMap { agent in
       guard agent.client == .codex, let principal = principals[agent.name] else { return nil }
-      return Access(
-        agent: agent.name, principal: principal,
-        words: [link, "--store", store, "--token-file", "\(store)/agents/\(principal).token"],
-        rulePath: home.appendingPathComponent(".codex/rules/commline-\(principal).rules").path)
+      return Self.access(home: home, agent: agent.name, principal: principal)
     }
+  }
+
+  static func access(home: URL, agent: String, principal: String) -> Access {
+    let layout = HostLayout(home: home)
+    let store = layout.storeFolder.path
+    return Access(
+      agent: agent, principal: principal,
+      words: [
+        layout.agentEntryLink.path, "--store", store, "--token-file",
+        "\(store)/agents/\(principal).token",
+      ],
+      rulePath: home.appendingPathComponent(".codex/rules/commline-\(principal).rules").path)
   }
 
   // MARK: - The link

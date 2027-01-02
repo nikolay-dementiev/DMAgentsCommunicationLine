@@ -343,6 +343,11 @@ public struct Uninstaller {
     for program in [layout.starterBinary, layout.agentEntryBinary] {
       if try unlinkFile(program.path) { removed.append(program.path) }
     }
+    // The link setup makes for Codex, and only while it leads to the program removed above. What
+    // cannot be read as that link is not ours.
+    let link = layout.agentEntryLink.path
+    let leads = try? FileManager.default.destinationOfSymbolicLink(atPath: link)
+    if leads == layout.agentEntryBinary.path, try unlinkFile(link) { removed.append(link) }
     for folder in manifest.folders where FileManager.default.fileExists(atPath: folder) {
       do {
         try FileManager.default.removeItem(atPath: folder)
