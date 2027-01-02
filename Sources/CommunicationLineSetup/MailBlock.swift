@@ -58,6 +58,20 @@ public enum MailBlock {
     return .present
   }
 
+  /// `data` with the section `earlier` replaced by `block`, in the line ends it has; nil when
+  /// `earlier` is not in it.
+  static func replacing(_ earlier: String, with block: String, in data: Data) -> Data? {
+    for end in ["\n", "\r\n"] {
+      let old = Data(earlier.replacingOccurrences(of: "\n", with: end).utf8)
+      guard let range = data.range(of: old) else { continue }
+      var changed = data
+      changed.replaceSubrange(
+        range, with: Data(block.replacingOccurrences(of: "\n", with: end).utf8))
+      return changed
+    }
+    return nil
+  }
+
   /// Byte by byte: a carriage return and a line feed are one character to `String`.
   private static func ends(_ text: String, with suffix: String) -> Bool {
     text.utf8.reversed().starts(with: suffix.utf8.reversed())

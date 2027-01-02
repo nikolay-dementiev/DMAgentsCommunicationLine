@@ -51,14 +51,18 @@ public struct SetupLink {
   private struct Section {
     let link: SetupPlan.Link
     let block: String
-    /// What an earlier release wrote for the same agent, which stays as it is.
+    /// What an earlier release wrote for the same agent: replaced where this plan recorded it.
     var earlier: String? = nil
+    /// Another section that says the same and is left as it is.
+    var accepted: String? = nil
   }
 
   private struct Reading {
     let section: Section
     let data: Data?
     let state: MailBlock.State
+    /// The section in the file that the one to write takes the place of.
+    var replaces: String? = nil
   }
 
   public func run(_ data: Data, path: String, print: Bool) throws -> Outcome {
@@ -82,7 +86,8 @@ public struct SetupLink {
         screen.printed(items) + (try hook?.printed(bindings, saved: saved) ?? [])
           + (try codex.printed(access)))
     }
-    let first = try read(sections)
+    let recorded = try LinkJournal.read(planSHA256: saved.sha256, home: home).intents
+    let first = try read(sections, recorded: recorded)
     let pending = first.filter { $0.state == .absent }
     try finishEarlierRun(first, planSHA256: saved.sha256)
     try hook?.finishEarlierRun(planSHA256: saved.sha256)
@@ -105,10 +110,30 @@ public struct SetupLink {
     if !unruled.isEmpty {
       let answer = prompt.ask(codex.question(unruled, short: screen.short))?.lowercased()
       if let answer, ["", "y", "yes"].contains(answer) {
-        files += try codex.writeRules(unruled, planSHA256: saved.sha256)
+        files += try allow(unruled, by: codex, planSHA256: saved.sha256)
       }
     }
     return files.isEmpty ? .alreadyLinked : .linked(files)
+  }
+
+  /// Writes the rules after a yes, with the record of apply held: an undo cannot go between.
+  private func allow(_ access: [CodexLink.Access], by codex: CodexLink, planSHA256: String) throws
+    -> [String]
+  {
+    let applied = try heldRecord(planSHA256)
+    defer { withExtendedLifetime(applied) {} }
+    do {
+      // The plan uses the link, also when it was there: its undo has to know.
+      try codex.makeLink(planSHA256: planSHA256)
+      return try codex.writeRules(access, planSHA256: planSHA256)
+    } catch let refused as ApplyRefused {
+      // The link, and maybe a rule, are there by now.
+      throw ApplyIncomplete(reason: "\(refused.reason); run it again to go on")
+    } catch let incomplete as ApplyIncomplete {
+      throw incomplete
+    } catch {
+      throw ApplyIncomplete(reason: "\(clean("\(error)")); run it again to go on")
+    }
   }
 
   /// The one question about the instruction files, the hooks and the link, and what follows a
@@ -121,20 +146,21 @@ public struct SetupLink {
     let items = pending.map {
       LinkScreen.Item(
         path: $0.section.link.path, agent: $0.section.link.agent, isNew: $0.data == nil,
-        block: $0.section.block)
+        block: $0.section.block, isUpdate: $0.replaces != nil)
     }
     let linkLines =
       codex.map { ["  new     \(screen.short($0.link))   (a link to commline-agent, for Codex)"] }
       ?? []
     let question = screen.text(
       plan: path, sha256: saved.sha256, items: items,
-      hooks: (try hook?.screen(hooked, short: screen.short) ?? []) + linkLines)
+      hooks: try hook?.screen(hooked, short: screen.short) ?? [], link: linkLines)
     let answer = prompt.ask(question)?.lowercased()
     guard answer == "y" || answer == "yes" else {
       throw ApplyRefused(code: "declined", reason: "not confirmed")
     }
     // The question may have stood for long: what was shown has to be true still.
-    let second = try read(sections)
+    let second = try read(
+      sections, recorded: try LinkJournal.read(planSHA256: saved.sha256, home: home).intents)
     guard second.map(\.data) == first.map(\.data) else {
       let moved = zip(first, second).filter { $0.data != $1.data }.map(\.0.section.link.path)
       throw ApplyRefused(
@@ -224,6 +250,8 @@ public struct SetupLink {
       answers.groups.flatMap { group in group.agents.map { ($0.name, group.name) } },
       uniquingKeysWith: { first, _ in first })
     let principals = try principals(saved)
+    let codexAgents = Set(
+      answers.groups.flatMap(\.agents).filter { $0.client == .codex }.map(\.name))
     return try saved.links.filter { $0.kind == .instruction }.map { link in
       let group = groups[link.agent] ?? ""
       if onFile.contains(link.agent) {
@@ -242,23 +270,36 @@ public struct SetupLink {
           code: "not_applied", reason: "\(clean(file.path)) is not there; run apply again")
       }
       let plain = MailBlock.commline(agent: link.agent, group: group, instructions: file.path)
-      guard let one = access.first(where: { $0.agent == link.agent }) else {
-        return Section(link: link, block: plain)
-      }
+      guard codexAgents.contains(link.agent) else { return Section(link: link, block: plain) }
+      let command = CodexLink.access(home: home, agent: link.agent, principal: id).command
       let block = MailBlock.commline(
-        agent: link.agent, group: group, instructions: file.path, codexCommand: one.command)
-      return Section(link: link, block: block, earlier: plain)
+        agent: link.agent, group: group, instructions: file.path, codexCommand: command)
+      // With no access to give now, the Codex section of an earlier run still holds.
+      return access.contains { $0.agent == link.agent }
+        ? Section(link: link, block: block, earlier: plain)
+        : Section(link: link, block: plain, accepted: block)
     }
   }
 
-  private func read(_ sections: [Section]) throws -> [Reading] {
+  private func read(_ sections: [Section], recorded: [String: LinkJournal.Intent]) throws
+    -> [Reading]
+  {
     try sections.map { section in
       let path = section.link.path
       do {
         let data = try target.read(path)
         var state = data.map { MailBlock.state(of: section.block, in: $0) } ?? .absent
-        if state == .differs, let earlier = section.earlier, let data {
-          state = MailBlock.state(of: earlier, in: data)
+        if state == .differs, let accepted = section.accepted, let data {
+          state = MailBlock.state(of: accepted, in: data)
+        }
+        if state == .differs, let earlier = section.earlier, let data,
+          MailBlock.state(of: earlier, in: data) == .present
+        {
+          // A section this plan did not write, such as a pasted one, is left as it is.
+          guard recorded[path] != nil else {
+            return Reading(section: section, data: data, state: .present)
+          }
+          return Reading(section: section, data: data, state: .absent, replaces: earlier)
         }
         guard state != .differs else {
           throw ApplyRefused(
@@ -324,7 +365,10 @@ public struct SetupLink {
     // A run that was cut off knows which file it meant to write; any other state is not its own.
     for reading in pending {
       let path = reading.section.link.path
-      guard let earlier = journal.state.intents[path], !journal.state.done.contains(path) else {
+      // A section to be replaced was read and found whole: nothing is guessed about it.
+      guard reading.replaces == nil, let earlier = journal.state.intents[path],
+        !journal.state.done.contains(path)
+      else {
         continue
       }
       let now = reading.data.map(Self.hash) ?? "absent"
@@ -360,18 +404,15 @@ public struct SetupLink {
 
   private func add(_ reading: Reading, journal: LinkJournal) throws {
     let link = reading.section.link
-    guard let added = MailBlock.addition(of: reading.section.block, to: reading.data) else {
-      throw ApplyRefused(code: "target_line_endings", reason: "\(clean(link.path)) mixes line ends")
-    }
+    let change = try change(for: reading, recorded: journal.state.intents[link.path])
     let temporary = ".commline-link-\(UUID().uuidString.prefix(8)).tmp"
     try Temporaries.require(
       try Temporaries.remove(of: link.path, state: journal.state, clean: clean))
-    let new = (reading.data ?? Data()) + added
+    let new = change.new
     try journal.intend(
       .init(
-        path: link.path, agent: link.agent, added: added,
-        before: reading.data.map(Self.hash) ?? "absent", after: Self.hash(new),
-        temporary: temporary))
+        path: link.path, agent: link.agent, added: change.added, before: change.before,
+        after: Self.hash(new), temporary: temporary))
     do {
       try writer.write(new, to: link.path, over: reading.data, temporary: temporary)
     } catch PersonFileWriter.Failure.changed {
@@ -384,6 +425,26 @@ public struct SetupLink {
       throw ApplyIncomplete(reason: "\(clean(link.path)) is not as it was written")
     }
     try journal.done(link.path)
+  }
+
+  /// The file as it is to be, what of it is ours, and what undo is to find without that.
+  private func change(for reading: Reading, recorded: LinkJournal.Intent?) throws
+    -> (new: Data, added: Data, before: String)
+  {
+    let block = reading.section.block
+    let mixed = ApplyRefused(
+      code: "target_line_endings", reason: "\(clean(reading.section.link.path)) mixes line ends")
+    if let earlier = reading.replaces, let data = reading.data, let recorded {
+      guard let new = MailBlock.replacing(earlier, with: block, in: data),
+        let added = MailBlock.replacing(earlier, with: block, in: recorded.added)
+          ?? MailBlock.addition(of: block, to: nil)
+      else { throw mixed }
+      // A file the person wrote into since is not put back to what it was before the first run.
+      let untouched = Self.hash(data) == recorded.after
+      return (new, added, untouched ? recorded.before : Self.hash(data))
+    }
+    guard let added = MailBlock.addition(of: block, to: reading.data) else { throw mixed }
+    return ((reading.data ?? Data()) + added, added, reading.data.map(Self.hash) ?? "absent")
   }
 
   private static func hash(_ data: Data) -> String { PlanSteps.hex(data) }

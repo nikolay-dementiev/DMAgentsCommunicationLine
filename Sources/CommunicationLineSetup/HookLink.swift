@@ -134,8 +134,12 @@ struct HookLink {
       let unfinished =
         record.intents[binding.key] != nil && !record.done.contains(binding.key)
       // A line of an earlier release is bound again so that its wake text names the entry.
+      // Only a line this plan made, and only one that differs in nothing else.
+      let ours =
+        record.intents[binding.key] != nil
+        && there?.fields.values.allSatisfy(binding.words.contains) == true
       let lacksEntry =
-        binding.words.contains("--agent-entry") && there?.fields["agent_entry"] == nil
+        ours && binding.words.contains("--agent-entry") && there?.fields["agent_entry"] == nil
       if there == nil || unfinished || lacksEntry { work.bindings.append(binding) }
     }
     for client in HookClient.allCases {

@@ -260,6 +260,10 @@ refuses any other key. Codex must not be able to change the programs it runs out
 workspace is your home folder, or any folder above the installed programs, can, so do not give it one. Nothing else of
 your Codex settings is changed. With `CODEX_HOME` set, or a home whose path has a space, neither link nor rule is made.
 
+A later `link` of a plan that an earlier release linked replaces the mail section it wrote with the one that names the
+command, and shows that on the screen. Take the rules back with `setup undo` before `commline uninstall`: uninstall
+removes the link and the programs, not your rules files, which then name a program that is not there.
+
 Checked with Codex 0.160.0 and a stand-in model: the rule is read, the plain command runs outside the sandbox and
 reaches the service, and without the rule the connection is refused. Not checked: the terminal interface and the
 desktop app.

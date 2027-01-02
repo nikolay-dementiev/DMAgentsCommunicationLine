@@ -83,17 +83,21 @@ struct CodexLink {
     }
   }
 
+  /// Makes the link if it is not there, and records that this plan uses it.
   func makeLink(planSHA256: String) throws {
-    guard try linkIsMissing() else { return }
+    let missing = try linkIsMissing()
     let journal = try open(planSHA256)
+    guard missing || !journal.state.done.contains(link) else { return }
     try journal.intend(
       .init(
         path: link, agent: "codex", added: Data(program.utf8), before: "absent",
         after: PlanSteps.hex(Data(program.utf8)), temporary: ""))
-    try FileManager.default.createDirectory(
-      atPath: (link as NSString).deletingLastPathComponent, withIntermediateDirectories: true,
-      attributes: [.posixPermissions: 0o700])
-    try FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: program)
+    if missing {
+      try FileManager.default.createDirectory(
+        atPath: (link as NSString).deletingLastPathComponent, withIntermediateDirectories: true,
+        attributes: [.posixPermissions: 0o700])
+      try FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: program)
+    }
     try journal.done(link)
   }
 
@@ -115,6 +119,9 @@ struct CodexLink {
     lines += access.map {
       "  new     \(short($0.rulePath))   (for \"\(clean($0.agent))\")"
     }
+    // An agent with no instruction file and no hook learns its command nowhere else.
+    lines += ["", "The words such an agent starts its commands with:"]
+    lines += access.map { "  " + clean($0.command) }
     return (lines + ["", "Add it? [Y/n] "]).joined(separator: "\n")
   }
 
