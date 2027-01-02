@@ -21,7 +21,9 @@ struct CodexLinkTests {
     }
 
     func text(_ url: URL) -> String? { try? String(contentsOf: url, encoding: .utf8) }
-    var instructions: String { text(home.appendingPathComponent("work/writer/CLAUDE.local.md")) ?? "" }
+    var instructions: String {
+      text(home.appendingPathComponent("work/writer/CLAUDE.local.md")) ?? ""
+    }
   }
 
   @Test func test_yesByDefault_writesOneRulePerAgentForExactlyItsCommand() throws {

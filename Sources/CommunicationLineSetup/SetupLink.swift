@@ -51,6 +51,8 @@ public struct SetupLink {
   private struct Section {
     let link: SetupPlan.Link
     let block: String
+    /// What an earlier release wrote for the same agent, which stays as it is.
+    var earlier: String? = nil
   }
 
   private struct Reading {
@@ -62,7 +64,9 @@ public struct SetupLink {
   public func run(_ data: Data, path: String, print: Bool) throws -> Outcome {
     let saved = try SavedPlan(data)
     guard saved.isIntact else { throw PlanInvalid(reason: "does not hash to its name") }
-    let sections = try sections(saved)
+    let codex = CodexLink(home: home, files: DiskFileProbe(), writer: writer, clean: clean)
+    let access = try codex.access(saved, principals: try principals(saved), moved: moved)
+    let sections = try sections(saved, access: access)
     let screen = LinkScreen(
       home: home.path, otherHome: otherHome, clean: clean)
     let hook = hookLink()
@@ -74,25 +78,57 @@ public struct SetupLink {
       let items = sections.map {
         LinkScreen.Item(path: $0.link.path, agent: $0.link.agent, isNew: false, block: $0.block)
       }
-      return .printed(screen.printed(items) + (try hook?.printed(bindings, saved: saved) ?? []))
+      return .printed(
+        screen.printed(items) + (try hook?.printed(bindings, saved: saved) ?? [])
+          + (try codex.printed(access)))
     }
     let first = try read(sections)
     let pending = first.filter { $0.state == .absent }
     try finishEarlierRun(first, planSHA256: saved.sha256)
     try hook?.finishEarlierRun(planSHA256: saved.sha256)
     let hooked = try hook?.work(bindings, planSHA256: saved.sha256) ?? HookLink.Work()
-    guard !pending.isEmpty || !hooked.isEmpty else { return .alreadyLinked }
+    try codex.finishEarlierRun(planSHA256: saved.sha256)
+    let linking = try !access.isEmpty && codex.linkIsMissing()
+    let unruled = codex.unruled(access)
+    let asks = !pending.isEmpty || !hooked.isEmpty || linking
+    guard asks || !unruled.isEmpty else { return .alreadyLinked }
     guard prompt.isInteractive else {
       throw ApplyRefused(code: "no_terminal", reason: "run it yourself in a terminal")
     }
+    var files: [String] = []
+    if asks {
+      files = try confirmed(
+        saved, path: path, sections: sections, first: first, pending: pending, hook: hook,
+        bindings: bindings, hooked: hooked, codex: linking ? codex : nil, screen: screen)
+    }
+    // Asked apart from the rest, and yes unless the person says otherwise.
+    if !unruled.isEmpty {
+      let answer = prompt.ask(codex.question(unruled, short: screen.short))?.lowercased()
+      if let answer, ["", "y", "yes"].contains(answer) {
+        files += try codex.writeRules(unruled, planSHA256: saved.sha256)
+      }
+    }
+    return files.isEmpty ? .alreadyLinked : .linked(files)
+  }
+
+  /// The one question about the instruction files, the hooks and the link, and what follows a
+  /// yes. Returns the files written.
+  private func confirmed(
+    _ saved: SavedPlan, path: String, sections: [Section], first: [Reading], pending: [Reading],
+    hook: HookLink?, bindings: [HookLink.Binding], hooked: HookLink.Work, codex: CodexLink?,
+    screen: LinkScreen
+  ) throws -> [String] {
     let items = pending.map {
       LinkScreen.Item(
         path: $0.section.link.path, agent: $0.section.link.agent, isNew: $0.data == nil,
         block: $0.section.block)
     }
+    let linkLines =
+      codex.map { ["  new     \(screen.short($0.link))   (a link to commline-agent, for Codex)"] }
+      ?? []
     let question = screen.text(
       plan: path, sha256: saved.sha256, items: items,
-      hooks: try hook?.screen(hooked, short: screen.short) ?? [])
+      hooks: (try hook?.screen(hooked, short: screen.short) ?? []) + linkLines)
     let answer = prompt.ask(question)?.lowercased()
     guard answer == "y" || answer == "yes" else {
       throw ApplyRefused(code: "declined", reason: "not confirmed")
@@ -120,6 +156,11 @@ public struct SetupLink {
     let applied = try heldRecord(saved.sha256)
     var files = pending.isEmpty ? [] : try write(pending, planSHA256: saved.sha256)
     do {
+      // Before the bindings that name it.
+      if let codex {
+        try codex.makeLink(planSHA256: saved.sha256)
+        files.append(codex.link)
+      }
       files += try hook?.write(hooked, planSHA256: saved.sha256) ?? []
     } catch let refused as ApplyRefused where files.isEmpty {
       throw refused
@@ -129,7 +170,7 @@ public struct SetupLink {
       throw ApplyIncomplete(reason: "\(clean("\(error)")); run it again to go on")
     }
     withExtendedLifetime(applied) {}
-    return .linked(files)
+    return files
   }
 
   private func hookLink() -> HookLink? {
@@ -158,7 +199,7 @@ public struct SetupLink {
 
   // MARK: - What goes where
 
-  private func sections(_ saved: SavedPlan) throws -> [Section] {
+  private func sections(_ saved: SavedPlan, access: [CodexLink.Access]) throws -> [Section] {
     let answers = try SetupAnswers.parse(saved.answers)
     let applied: ApplyJournal.State
     do {
@@ -200,9 +241,13 @@ public struct SetupLink {
         throw ApplyRefused(
           code: "not_applied", reason: "\(clean(file.path)) is not there; run apply again")
       }
-      return Section(
-        link: link,
-        block: MailBlock.commline(agent: link.agent, group: group, instructions: file.path))
+      let plain = MailBlock.commline(agent: link.agent, group: group, instructions: file.path)
+      guard let one = access.first(where: { $0.agent == link.agent }) else {
+        return Section(link: link, block: plain)
+      }
+      let block = MailBlock.commline(
+        agent: link.agent, group: group, instructions: file.path, codexCommand: one.command)
+      return Section(link: link, block: block, earlier: plain)
     }
   }
 
@@ -211,7 +256,10 @@ public struct SetupLink {
       let path = section.link.path
       do {
         let data = try target.read(path)
-        let state = data.map { MailBlock.state(of: section.block, in: $0) } ?? .absent
+        var state = data.map { MailBlock.state(of: section.block, in: $0) } ?? .absent
+        if state == .differs, let earlier = section.earlier, let data {
+          state = MailBlock.state(of: earlier, in: data)
+        }
         guard state != .differs else {
           throw ApplyRefused(
             code: "block_differs",

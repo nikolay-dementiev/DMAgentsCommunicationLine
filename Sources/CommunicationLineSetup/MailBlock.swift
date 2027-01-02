@@ -11,10 +11,18 @@ public enum MailBlock {
   static let begin = "<!-- commline-mail:begin -->"
   static let end = "<!-- commline-mail:end -->"
 
-  public static func commline(agent: String, group: String, instructions: String) -> String {
-    section(
+  /// With `codexCommand`, the section of a Codex agent: its sandbox lets only that command reach
+  /// commline, so it is named instead of the one in the instructions file.
+  public static func commline(
+    agent: String, group: String, instructions: String, codexCommand: String? = nil
+  ) -> String {
+    let codex = codexCommand.map {
+      "\nIn Codex, start every commline command with the words below instead of those the file "
+        + "names, and run it alone, with no pipe and no `cd`:\n\($0)"
+    }
+    return section(
       agent: agent, group: group, how: "Other agents send you mail through commline.",
-      at: "read the file\n\(quoted(instructions)) and follow it.")
+      at: "read the file\n\(quoted(instructions)) and follow it." + (codex ?? ""))
   }
 
   public static func mailbox(agent: String, group: String, program: String) -> String {

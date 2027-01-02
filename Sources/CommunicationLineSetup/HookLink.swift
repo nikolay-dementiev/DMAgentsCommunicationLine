@@ -70,7 +70,7 @@ struct HookLink {
           code: "hook_folder_missing", reason: "\(clean(agent.folder)) is not a folder")
       }
       let folder = RealFolder.path(agent.folder)
-      let words: [String]
+      var words: [String]
       if let id = principals[agent.name] {
         let reach = Self.commlineReach(of: agent.name, principal: id, home: home)
         words =
@@ -80,6 +80,8 @@ struct HookLink {
             // Without it `mail-hook` takes the home of the account, not the one that is set up.
             ("--state-dir", "state_dir"),
           ].flatMap { option, key in [option, reach[key] ?? ""] }
+        let link = HostLayout(home: home).agentEntryLink.path
+        if client == .codex, !link.contains(" ") { words += ["--agent-entry", link] }
       } else if let added = saved.steps.first(where: {
         $0.arguments.starts(with: ["add-agent", agent.name])
       }) {
@@ -131,7 +133,10 @@ struct HookLink {
       // A binding the record only meant to make is work still: binding it again succeeds.
       let unfinished =
         record.intents[binding.key] != nil && !record.done.contains(binding.key)
-      if there == nil || unfinished { work.bindings.append(binding) }
+      // A line of an earlier release is bound again so that its wake text names the entry.
+      let lacksEntry =
+        binding.words.contains("--agent-entry") && there?.fields["agent_entry"] == nil
+      if there == nil || unfinished || lacksEntry { work.bindings.append(binding) }
     }
     for client in HookClient.allCases {
       let agents = bindings.filter { $0.client == client }.map(\.agent)

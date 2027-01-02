@@ -27,7 +27,8 @@ struct HookAgentEntryTests {
       arguments, environment: [:], input: { Data(input.utf8) }, commit: { true })
     return (
       result.status, String(decoding: result.output ?? Data(), as: UTF8.self),
-      result.complaints.joined(separator: "\n"))
+      result.complaints.joined(separator: "\n")
+    )
   }
 
   @Test func test_theWakeText_namesTheAgentEntryOfTheBinding() async throws {
