@@ -38,8 +38,10 @@ jobs:
       - name: Format lint
         run: swift format lint --strict --recursive Package.swift Sources Tests
 
+  # Intel, because a free arm64 Mac is often missing and the job is then cancelled before it starts.
+  # Apple silicon is still covered: the release workflow runs the whole suite on it.
   test:
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
