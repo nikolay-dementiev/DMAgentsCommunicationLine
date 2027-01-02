@@ -32,7 +32,7 @@ public struct AgentEntry {
 
   private static let usage = [
     "usage: commline-agent --store <folder> --token-file <agent key> <command>",
-    "  send --to <principal id>... --subject <text> --body <text> [--mail-id <uuid>]",
+    "  send --to <principal id> --subject <text> --body <text> [--mail-id <uuid>]",
     "  inbox [--after <cursor> | --all]    read <message-id>    acknowledge <message-id>",
     "  wait [--timeout <seconds> | --until-mail]    whoami    every command takes --json",
   ]
@@ -73,7 +73,7 @@ public struct AgentEntry {
       let word = rest[index]
       index += 1
       if shape.values.contains(word) || shape.flags.contains(word) {
-        guard seen.insert(word).inserted || word == "--to" else {
+        guard seen.insert(word).inserted else {
           throw refusal("\(word) is given twice")
         }
         if shape.values.contains(word) {
