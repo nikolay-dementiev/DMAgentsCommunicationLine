@@ -36,4 +36,18 @@ struct AgentEntryInjectionTests {
       "nothing of the inserted library ran")
     withExtendedLifetime(folder) {}
   }
+
+  @Test func test_theLoader_writesNoFileItIsAskedFor() async throws {
+    let folder = ShortFolder()
+    try FileManager.default.createDirectory(at: folder.url, withIntermediateDirectories: true)
+    let written = folder.url.appendingPathComponent("libraries")
+
+    let child = try Child(
+      try builtExecutable("commline-agent"), ["--version"],
+      environment: ["DYLD_PRINT_LIBRARIES": "1", "DYLD_PRINT_TO_FILE": written.path])
+
+    #expect(await child.waitForExit() != nil, "the program ends")
+    #expect(!FileManager.default.fileExists(atPath: written.path), "the loader wrote nothing")
+    withExtendedLifetime(folder) {}
+  }
 }

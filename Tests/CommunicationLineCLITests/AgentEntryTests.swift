@@ -35,14 +35,14 @@ struct AgentEntryTests {
     let store = try AgentStoreFixture()
     defer { store.remove() }
     let harness = AgentEntryHarness()
-    let send = ["send", "--to", "p1", "--to", "p2", "--subject", "-h", "--body", "--token-file"]
+    let send = ["send", "--to", "p1", "--subject", "-h", "--body", "--token-file"]
 
     _ = harness.run(store.prefix() + send)
 
     let sent = harness.connection.requests.last?.arguments
     #expect(sent?["body"] == .string("--token-file"), "the body is kept as it was given")
     #expect(sent?["subject"] == .string("-h"), "so is the subject")
-    #expect(sent?["to"] == .array([.string("p1"), .string("p2")]), "--to may be repeated")
+    #expect(sent?["to"] == .array([.string("p1")]), "to the one recipient")
   }
 
   @Test func test_everyOtherCommand_isRefusedBeforeAnythingIsAsked() throws {
@@ -68,7 +68,7 @@ struct AgentEntryTests {
     let send = ["send", "--to", "p1", "--subject", "s", "--body", "b"]
     let commands: [[String]] = [
       ["send", "--to", "p1", "--subject", "s", "--body-file", "/etc/hosts"],
-      send + ["--token-out", "/tmp/x"], send + ["--body", "c"], send + ["--subject", "t"],
+      send + ["--token-out", "/tmp/x"], send + ["--to", "p2"], send + ["--body", "c"], send + ["--subject", "t"],
       send + ["--token-file", "/tmp/y"], send + ["--store", "/tmp/z"],
       send + ["--socket", "/tmp/s"], send + ["--home", "/tmp/h"], send + ["extra"],
       ["send", "--to", "p1", "--subject", "s", "--body=b"], ["send", "--to", "p1", "--subject"],
