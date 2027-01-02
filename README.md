@@ -267,6 +267,7 @@ entry point.
 - [Setup: what is already on a machine](docs/setup.md)
 - [Agents](docs/agents.md)
 - [Moving an agent family to commline](docs/migration.md)
+- [Agent clients: what was run with each](docs/clients.md)
 - [Acceptance](docs/acceptance.md)
 - [Mail for agents: clients, hooks, notifications](docs/agent-mail/overview.md)
 - [Waking an open session](docs/waking.md): switch it on, what it costs, why it stays silent
