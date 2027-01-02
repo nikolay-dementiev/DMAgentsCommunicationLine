@@ -13,7 +13,7 @@ public struct AgentEntry {
     var positionals = 0
   }
 
-  private struct CommandLine {
+  private struct ParsedLine {
     let store: String
     let key: String
     let command: String
@@ -42,12 +42,19 @@ public struct AgentEntry {
   public init(runner: CommandRunner) { self.runner = runner }
 
   public func run(_ arguments: [String]) -> Int32 {
-    let report = FailureReport(asJSON: false, write: runner.standardError, encode: runner.encode)
+    let report = FailureReport(
+      asJSON: Invocation(arguments: arguments).jsonAsked, write: runner.standardError,
+      encode: runner.encode)
     do {
       let line = try parse(arguments)
-      try requireAgentKey(of: line)
-      return runner.run(
-        [line.command] + line.rest + ["--store", line.store, "--token-file", line.key])
+      let words = [line.command] + line.rest + ["--store", line.store, "--token-file", line.key]
+      do {
+        try runner.validate(Invocation(arguments: words))
+      } catch let error as UsageError {
+        throw refusal(error.message)
+      }
+      if let status = try refusedKey(of: line, report: report) { return status }
+      return runner.run(words)
     } catch let failure as CommandFailure {
       return report.report(failure)
     } catch let error as TokenInputError {
@@ -57,7 +64,7 @@ public struct AgentEntry {
     }
   }
 
-  private func parse(_ arguments: [String]) throws -> CommandLine {
+  private func parse(_ arguments: [String]) throws -> ParsedLine {
     guard arguments.count > 4, arguments[0] == "--store", arguments[2] == "--token-file",
       arguments[1].hasPrefix("/"), arguments[3].hasPrefix("/")
     else { throw refusal("the store and the agent key come first, both as absolute paths") }
@@ -89,13 +96,18 @@ public struct AgentEntry {
     guard positionals == shape.positionals else {
       throw refusal("\(command) takes \(shape.positionals) word(s) besides its options")
     }
-    return CommandLine(
+    return ParsedLine(
       store: arguments[1], key: arguments[3], command: command, rest: rest, flags: seen)
   }
 
   /// The key must lie in this store's folder of agent keys, and the service must say that it is
-  /// the key of a principal: the owner's, the observer's and the starter's are refused.
-  private func requireAgentKey(of line: CommandLine) throws {
+  /// the key of a principal: the owner's, the observer's and the starter's are refused. Returns
+  /// the exit status when the command is not to run, and nil when the key is an agent's.
+  private func refusedKey(of line: ParsedLine, report: FailureReport) throws -> Int32? {
+    let waiting = line.flags.contains("--until-mail")
+    if waiting, !runner.environment.directoryExists(line.store) {
+      return runner.notInstalled(line.store, report)
+    }
     let parent = (line.key as NSString).deletingLastPathComponent
     guard let folder = resolved(parent), let store = resolved(line.store),
       folder == store + "/agents"
@@ -104,30 +116,32 @@ public struct AgentEntry {
         .tokenInput, "the key is not in the folder of agent keys of this store")
     }
     // The reader refuses a link, a file of another user and a file others can read.
-    let token = try runner.tokenReader.read(tokenFile: line.key)
+    let request = WireRequest(
+      token: try runner.tokenReader.read(tokenFile: line.key), operation: "whoami")
     let socket = (line.store as NSString).appendingPathComponent(ServiceFiles.socketName)
-    let answer = try whoami(
-      token, socket: socket, store: line.store, waiting: line.flags.contains("--until-mail"))
-    guard case .object(let fields) = answer, fields["kind"] == .string("principal") else {
-      throw CommandFailure(.tokenInput, "this is not the key of an agent")
+    let notAnAgent = CommandFailure(.tokenInput, "this is not the key of an agent")
+    guard waiting else {
+      guard kind(of: try runner.exchange(request, socket: socket)) == "principal" else {
+        throw notAnAgent
+      }
+      return nil
     }
+    // A waiter goes on while the service is away, and so does the question before it.
+    var isAgent = false
+    let status = runner.askUntilOver(request, socket: socket, report: report) { response in
+      if let failure = response.failure { return .over(report.report(CommandFailure(failure))) }
+      guard let kind = kind(of: response.result) else { return .unexpected(response.result) }
+      isAgent = kind == "principal"
+      return .over(isAgent ? CommandExitStatus.success.rawValue : report.report(notAnAgent))
+    }
+    return isAgent ? nil : status
   }
 
-  /// A waiter goes on while the service is away, and so does the question before it.
-  private func whoami(
-    _ token: String, socket: String, store: String, waiting: Bool
-  ) throws -> WireValue {
-    while true {
-      do {
-        return try runner.exchange(
-          WireRequest(token: token, operation: "whoami"), socket: socket)
-      } catch let failure as CommandFailure
-        where waiting && failure.name == CLIErrorCode.serviceUnreachable.rawValue
-        && runner.environment.directoryExists(store)
-      {
-        runner.environment.pause(1)
-      }
+  private func kind(of answer: WireValue?) -> String? {
+    guard case .object(let fields)? = answer, case .string(let kind)? = fields["kind"] else {
+      return nil
     }
+    return kind
   }
 
   private func resolved(_ path: String) -> String? {

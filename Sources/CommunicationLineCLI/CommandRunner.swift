@@ -392,6 +392,14 @@ public struct CommandRunner {
 
   // MARK: - Steps
 
+  /// Refuses what a service command would refuse about its own line, and does nothing else: no
+  /// token is read and nothing is connected to.
+  func validate(_ invocation: Invocation) throws {
+    try invocation.requireValidOptions()
+    let (command, positionals) = try resolve(invocation)
+    _ = try command.arguments(invocation, positionals)
+  }
+
   private func resolve(_ invocation: Invocation) throws -> (Command, [String]) {
     guard let (command, positionals) = CommandCatalog.find(in: invocation.words) else {
       throw UsageError(
