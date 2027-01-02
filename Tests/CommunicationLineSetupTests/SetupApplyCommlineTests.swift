@@ -113,11 +113,13 @@ final class ApplyFakePrompt: ConsentPrompt {
   private(set) var asked: [String] = []
   var whileAsked: () -> Void = {}
   var answer: String? = "y"
+  /// Answers for the next questions, before `answer` counts again.
+  var answers: [String?] = []
 
   func ask(_ question: String) -> String? {
     asked.append(question)
     whileAsked()
-    return answer
+    return answers.isEmpty ? answer : answers.removeFirst()
   }
 }
 

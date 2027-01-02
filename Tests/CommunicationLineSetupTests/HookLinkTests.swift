@@ -45,6 +45,7 @@ final class FakeHook: HookRunner {
       for (option, key) in [
         ("--store", "store"), ("--token-file", "token_file"), ("--commline", "binary"),
         ("--state-dir", "state_dir"), ("--settings-dir", "settings_dir"),
+        ("--agent-entry", "agent_entry"),
       ] where arguments.contains(option) {
         fields[key] = value(option)
       }
@@ -60,6 +61,7 @@ final class FakeHook: HookRunner {
     }
     if arguments.first == "bind" {
       guard bindStatus == 0 else { return bindStatus }
+      if arguments.contains("--agent-entry") { agents.removeAll(where: same) }
       if !agents.contains(where: same) {
         agents.append([
           "client": value("--client"), "folder": value("--folder"), kind: reached(name),
