@@ -14,6 +14,7 @@ commline (--store <folder> | --socket <path>) [--token-file <path>] [--json] <co
 A token is read from the file named by `--token-file`, or, without that option, from the first line of
 standard input. It is **never** taken from an argument or from the environment, where other processes
 could read it. `--token <value>` and `--token=<value>` are a usage error and nothing is sent.
+`--token-file` given twice is a usage error too, so that a later one can never replace the first.
 
 A token file must be a regular file (not a link) owned by the caller, and must not be readable or
 writable by group or others (mode 0600). Otherwise the command stops before it connects, with status 10.
