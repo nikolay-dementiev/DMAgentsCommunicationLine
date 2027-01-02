@@ -9,11 +9,18 @@ on:
 permissions:
   contents: read
 
+# A newer push to a pull request cancels its older run. Every other run gets a group of its own: in a
+# shared one a waiting run is dropped for a newer one even when nothing running is cancelled.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   # Linux, so that a style check never waits for a Mac runner. The image holds the Swift version of
-  # the Mac runner; the two are raised together.
+  # macos-26; the two are raised together.
   lint:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     container: swift:6.3.3-bookworm@sha256:c9f794576de5de709a83bae11b5cc184e817a6fcbd326534520d0583b947f5cd
     steps:
       - uses: actions/checkout@v5
@@ -31,8 +38,11 @@ jobs:
       - name: Format lint
         run: swift format lint --strict --recursive Package.swift Sources Tests
 
+  # A pull request and a run by hand take xcode-27, which has a free Apple silicon Mac more often.
+  # A push to main keeps macos-26, so that the older system and Swift are tested after every merge.
   test:
-    runs-on: macos-26
+    runs-on: ${{ github.event_name == 'push' && 'macos-26' || 'xcode-27' }}
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
       - name: Toolchain
@@ -41,5 +51,7 @@ jobs:
           xcodebuild -version
       - name: Build
         run: swift build -Xswiftc -warnings-as-errors
+      # Below the job's limit, so that a hung test ends with its log kept.
       - name: Test
+        timeout-minutes: 12
         run: swift test -Xswiftc -warnings-as-errors
