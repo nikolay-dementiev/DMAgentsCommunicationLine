@@ -25,11 +25,15 @@ public struct WakeBinding: Sendable, Equatable {
   public let client: ClientKind
   public let folder: String
   public let agent: Agent
+  /// The program the wake text names for a commline agent, when its client has to use another
+  /// one than `binary`: the one a sandbox rule of that client allows.
+  public let agentEntry: String?
 
-  public init(client: ClientKind, folder: String, agent: Agent) {
+  public init(client: ClientKind, folder: String, agent: Agent, agentEntry: String? = nil) {
     self.client = client
     self.folder = folder
     self.agent = agent
+    self.agentEntry = agentEntry
   }
 }
 
@@ -138,7 +142,9 @@ public struct WakeConfig: Sendable, Equatable {
     var seen: Set<String> = []
     for binding in agents {
       try Self.check(name: binding.agent.name)
-      for path in [binding.folder] + Self.paths(of: binding.agent) { try Self.check(path: path) }
+      let paths = [binding.folder] + Self.paths(of: binding.agent)
+      for path in paths { try Self.check(path: path) }
+      if let entry = binding.agentEntry { try Self.check(entry: entry) }
       guard seen.insert("\(binding.client.rawValue)\n\(binding.folder)").inserted else {
         throw Fault(
           description: "two entries for \(binding.client.rawValue) in \(binding.folder)")
@@ -159,6 +165,17 @@ public struct WakeConfig: Sendable, Equatable {
   public static func check(path: String) throws {
     guard path.hasPrefix("/"), !hasHiddenCharacter(path), !hasBacktick(path) else {
       throw Fault(description: "not an absolute plain path: \(path.debugDescription)")
+    }
+  }
+
+  /// A program a sandbox rule is to match: its word is written without quotes, so it has to be
+  /// one that no shell reads as anything else.
+  public static func check(entry: String) throws {
+    try check(path: entry)
+    let plain = CharacterSet(
+      charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_./=:@,-")
+    guard entry.unicodeScalars.allSatisfy(plain.contains) else {
+      throw Fault(description: "not a program name without quotes: \(entry.debugDescription)")
     }
   }
 
@@ -216,9 +233,11 @@ extension WakeConfig {
       let store: String
       let tokenFile: String
       let stateDir: String
+      let agentEntry: String?
 
       enum CodingKeys: String, CodingKey {
         case name, binary, store
+        case agentEntry = "agent_entry"
         case tokenFile = "token_file"
         case stateDir = "state_dir"
       }
@@ -239,7 +258,8 @@ extension WakeConfig {
       case .commline(let name, let binary, let store, let tokenFile, let stateDir):
         facade = nil
         commline = Commline(
-          name: name, binary: binary, store: store, tokenFile: tokenFile, stateDir: stateDir)
+          name: name, binary: binary, store: store, tokenFile: tokenFile, stateDir: stateDir,
+          agentEntry: binding.agentEntry)
       }
     }
 
@@ -256,7 +276,8 @@ extension WakeConfig {
       default:
         throw Fault(description: "an entry for \(folder) needs exactly one of facade and commline")
       }
-      return WakeBinding(client: client, folder: folder, agent: agent)
+      return WakeBinding(
+        client: client, folder: folder, agent: agent, agentEntry: commline?.agentEntry)
     }
   }
 }

@@ -247,8 +247,9 @@ public struct HookApp: Sendable {
         askForWaiter: ask)
     case .commline(let name, let binary, let store, let tokenFile, _):
       return WakeText.commline(
-        count: waiting.keys.count, name: name, program: binary, store: store,
-        tokenFile: tokenFile, askForWaiter: wakes)
+        count: waiting.keys.count, name: name, program: binding.agentEntry ?? binary,
+        store: store, tokenFile: tokenFile, askForWaiter: wakes,
+        commandStandsAlone: binding.agentEntry != nil)
     }
   }
 

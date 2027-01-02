@@ -45,6 +45,7 @@ final class FakeHook: HookRunner {
       for (option, key) in [
         ("--store", "store"), ("--token-file", "token_file"), ("--commline", "binary"),
         ("--state-dir", "state_dir"), ("--settings-dir", "settings_dir"),
+        ("--agent-entry", "agent_entry"),
       ] where arguments.contains(option) {
         fields[key] = value(option)
       }
@@ -60,6 +61,7 @@ final class FakeHook: HookRunner {
     }
     if arguments.first == "bind" {
       guard bindStatus == 0 else { return bindStatus }
+      if arguments.contains("--agent-entry") { agents.removeAll(where: same) }
       if !agents.contains(where: same) {
         agents.append([
           "client": value("--client"), "folder": value("--folder"), kind: reached(name),
@@ -110,12 +112,14 @@ struct Hooked {
       "", to: MailLayout(home: home).binFolder.appendingPathComponent("mail-hook"), mode: 0o700)
   }
 
-  func link(print: Bool = false, otherHome: Bool = false) throws -> SetupLink.Outcome {
+  func link(
+    print: Bool = false, otherHome: Bool = false, moved: Set<ClientID> = [], hooks: Bool = true
+  ) throws -> SetupLink.Outcome {
     let home = world.fixture.home
     return try SetupLink(
       home: home, otherHome: otherHome, prompt: prompt,
       target: LinkTarget(home: home, tracking: Untracked()),
-      hooks: hook, clean: { $0 }
+      hooks: hooks ? hook : nil, moved: moved, clean: { $0 }
     ).run(world.planData, path: "/tmp/plan.json", print: print)
   }
 

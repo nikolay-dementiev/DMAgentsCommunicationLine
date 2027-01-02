@@ -66,7 +66,7 @@ private struct World {
       #"{"version":1,"channel":"\#(channel)","mailbox_folder":"\#(fixture.home.path)/boxes","#
       + #""groups":[{"name":"demo","agents":["#
       + #"{"name":"writer","client":"claude-code","folder":"/tmp/p","instruction_file":"\#(writerFile.path)"},"#
-      + #"{"name":"reader","client":"codex","folder":"/tmp/q","instruction_file":"\#(readerFile.path)"}]}]}"#
+      + #"{"name":"reader","client":"claude-code","folder":"/tmp/q","instruction_file":"\#(readerFile.path)"}]}]}"#
     let data = Data(answers.utf8)
     let report = SetupDiscovery(
       home: fixture.home, userID: 501, launchd: fixture.launchd,

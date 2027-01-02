@@ -35,7 +35,8 @@ extension HookApp {
         throw Refused(description: "\(folder) is too wide: bind the folder of one project")
       }
       let binding = WakeBinding(
-        client: arguments.client, folder: folder, agent: try agent(of: arguments))
+        client: arguments.client, folder: folder, agent: try agent(of: arguments),
+        agentEntry: arguments["--agent-entry"])
       // Refused before anything is asked or written.
       _ = try WakeConfig(agents: [binding]).encoded()
       _ = try await answering(binding, complaints: complaints)
@@ -53,6 +54,10 @@ extension HookApp {
                 "\(folder) is bound already for \(binding.client.rawValue); unbind first")
           }
           there = true
+          // The same agent takes on a program it is to be told of.
+          if binding.agentEntry != nil {
+            config.agents = config.agents.map { $0 == bound ? binding : $0 }
+          }
           return
         }
         config.agents.append(binding)

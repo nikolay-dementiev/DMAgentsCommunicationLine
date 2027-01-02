@@ -14,7 +14,9 @@ enum BlockRemoval: Equatable {
     if PlanSteps.hex(current) == intent.after {
       if intent.before == "absent" { return .delete }
       let rest = current.dropLast(intent.added.count)
-      return PlanSteps.hex(Data(rest)) == intent.before ? .replace(Data(rest)) : .keep
+      if PlanSteps.hex(Data(rest)) == intent.before { return .replace(Data(rest)) }
+      // A section that was replaced later need not be the last thing in the file: it is cut
+      // where it stands.
     }
     // Without its done line the write may never have happened: a section that is there in
     // another file than the run would have left is not proven to be the run's.

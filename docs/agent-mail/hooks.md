@@ -13,8 +13,8 @@ link` does both for an agent whose answers ask for it, after one question, and `
 
 | Client | State |
 |---|---|
-| Claude Code | not checked by hand yet |
-| Codex | not checked by hand yet |
+| Claude Code | 2.1.357, 2027-01-02, `claude -p`: at turn end the agent was told, then read and acknowledged. The waiter and the terminal interface are not checked |
+| Codex | 0.160.0, 2027-01-02, `codex exec` with its sandbox and the rule of [setup](../setup.md#codex-and-its-sandbox): at turn end the agent was told, then read and acknowledged. The hook ran with trust skipped for the run: trust through `/hooks`, the terminal interface, the desktop app and waking an idle session are not checked |
 | Qwen Code | not checked by hand yet |
 | Copilot CLI | not checked by hand yet |
 
@@ -246,6 +246,12 @@ In `~/.codex/hooks.json` (or `$CODEX_HOME/hooks.json`):
   }
 }
 ```
+
+The hook itself runs outside the sandbox of Codex, but the commands its text asks for run inside it, where the
+connection to the commline service is blocked. For a commline agent, bind with `--agent-entry <program>` to name the
+program the text tells the agent to use (a path that needs no quotes, since Codex applies no rule to a quoted program),
+and give Codex a rule that lets it run; `commline setup link` does both
+(see [Codex and its sandbox](../setup.md#codex-and-its-sandbox)).
 
 Codex skips a hook until you trust it with `/hooks`, and again after it changes. `SessionEnd` has 1 second by
 default and allows at most 3 seconds (checked again on 2026-12-19), so its entry says 2; `Interrupt` has the same limits, so the same 2.

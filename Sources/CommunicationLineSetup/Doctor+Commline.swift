@@ -114,6 +114,7 @@ extension Doctor {
     }
     checks += tokenAndFiles(agent, id: id, serviceAnswers: store != nil)
     checks.append(rights(agent, store: store))
+    if agent.answers.client == .codex { checks.append(codex(agent, principal: id)) }
     return checks
   }
 

@@ -30,6 +30,11 @@ public struct HostLayout: Sendable, Equatable {
   public var starterBinary: URL { binFolder.appendingPathComponent(Self.starterName) }
   public var agentEntryBinary: URL { binFolder.appendingPathComponent(Self.agentEntryName) }
 
+  /// The program under a path without a space, as a rule of a client has to name it.
+  public var agentEntryLink: URL {
+    home.appendingPathComponent(".commline/\(Self.agentEntryName)")
+  }
+
   public var launchAgentsFolder: URL {
     home.appendingPathComponent("Library/LaunchAgents", isDirectory: true)
   }

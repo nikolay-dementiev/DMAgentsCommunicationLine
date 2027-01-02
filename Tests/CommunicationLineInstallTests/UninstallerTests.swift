@@ -118,6 +118,21 @@ struct UninstallerTests {
     }
   }
 
+  @Test(arguments: [true, false])
+  func test_uninstall_removesTheAgentLink_onlyWhenItLeadsToOurProgram(ours: Bool) throws {
+    let world = try World()
+    let link = world.layout.agentEntryLink
+    let target = ours ? world.layout.agentEntryBinary.path : "/usr/bin/true"
+    try FileManager.default.createDirectory(
+      at: link.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try FileManager.default.createSymbolicLink(atPath: link.path, withDestinationPath: target)
+
+    _ = try world.uninstaller().uninstall(deleteData: false)
+
+    let there = (try? FileManager.default.attributesOfItem(atPath: link.path)) != nil
+    #expect(there != ours, "ours goes, another stays")
+  }
+
   // MARK: - The files of the runner
 
   private static let runnerFiles = [

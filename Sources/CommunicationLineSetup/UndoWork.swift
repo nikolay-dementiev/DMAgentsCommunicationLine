@@ -15,6 +15,10 @@ enum UndoItem: Equatable {
   case mailbox(String)
   case unbind(client: String, folder: String, name: String, words: [String])
   case hook(path: String, record: HookRecord, deletes: Bool)
+  /// A rules file of Codex as `setup link` wrote it.
+  case codexRule(String)
+  /// The link to `commline-agent`.
+  case agentLink(String)
 }
 
 /// What the run of a plan made and is still there, read from its records and from the machine.
@@ -45,6 +49,7 @@ struct UndoWork {
     self.saved = saved
     self.journal = try journal ?? ApplyJournal.read(planSHA256: saved.sha256, home: undo.home)
     try hooks()
+    try codex()
     try blocks()
     try agents()
     try mail()
@@ -97,6 +102,52 @@ struct UndoWork {
       case .delete: add(.block(intent, deletes: true), key)
       case .replace: add(.block(intent, deletes: false), key)
       }
+    }
+  }
+
+  /// The rules that are as they were written, and then the link, once no rule of ours needs it.
+  private mutating func codex() throws {
+    let record = try LinkJournal.read(planSHA256: saved.sha256, home: undo.home, kind: "codex")
+    let link = layout.agentEntryLink.path
+    var linkStays = false
+    for (path, intent) in record.intents.sorted(by: { $0.key < $1.key }) where path != link {
+      let key = "codex:" + path
+      guard !taken(key) else { continue }
+      switch undo.files.kind(of: path) {
+      case .absent: gone.append(key)
+      case .file
+      where try PlanSteps.hex(undo.files.contents(of: path, limit: LinkTarget.limit))
+        == intent.after:
+        add(.codexRule(path), key)
+      default:
+        kept.append("\(undo.clean(path)) (it was changed)")
+        linkStays = true
+      }
+    }
+    let key = "codex:" + link
+    guard let intent = record.intents[link], !taken(key) else { return }
+    let program = String(decoding: intent.added, as: UTF8.self)
+    switch undo.files.kind(of: link) {
+    case .absent: gone.append(key)
+    case .link
+    where (try? FileManager.default.destinationOfSymbolicLink(atPath: link)) == program:
+      if linkStays || otherRules(than: Set(record.intents.keys)) {
+        stays.append("\(undo.clean(link)) (a rule of Codex still names it)")
+      } else {
+        add(.agentLink(link), key)
+      }
+    default: kept.append("\(undo.clean(link)) (it is not the link setup made)")
+    }
+  }
+
+  /// Whether a rules file of setup is there that this plan did not write.
+  private func otherRules(than ours: Set<String>) -> Bool {
+    let folder = undo.home.appendingPathComponent(".codex/rules")
+    // A folder that cannot be listed holds nothing that could be found to keep the link.
+    let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+    return names.contains {
+      $0.hasPrefix("commline-") && $0.hasSuffix(".rules")
+        && !ours.contains(folder.appendingPathComponent($0).path)
     }
   }
 
@@ -464,6 +515,7 @@ struct UndoWork {
     var mailboxes: [String] = []
     var hooked: [String] = []
     var unbound: [String] = []
+    var codex: [String] = []
     for item in items {
       switch item {
       case .block(let intent, let deletes):
@@ -489,6 +541,7 @@ struct UndoWork {
       case .commandFile(let path, _, _, _): commands.append(screen.short(path))
       case .mailbox(let path): mailboxes.append(screen.short(path))
       case .unbind(_, _, let name, _): unbound.append(name)
+      case .codexRule(let path), .agentLink(let path): codex.append(screen.short(path))
       case .hook(let path, _, let deletes):
         hooked.append((deletes ? "Delete " : "Remove the hook from ") + screen.short(path))
       }
@@ -501,6 +554,9 @@ struct UndoWork {
       lines.append(
         hooked.joined(separator: "; ") + ". A client session that is already open may keep the old "
           + "hook until it is started again.")
+    }
+    if !codex.isEmpty {
+      lines.append("Delete what Codex was given: \(codex.joined(separator: ", ")).")
     }
     var sections: [String] = []
     if !cut.isEmpty {
