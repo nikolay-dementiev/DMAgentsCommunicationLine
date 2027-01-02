@@ -35,7 +35,8 @@ public struct HookArguments: Sendable, Equatable {
            mail-hook session-start|prompt|session-end|turn-ended --client <c> --config <wake.json>
            mail-hook bind --config <wake.json> --client <c> --folder <dir>
                      (--as <name> [--settings-dir <d>] [--state-dir <d>]
-                      | --name <n> --store <dir> --token-file <f> --commline <bin> [--state-dir <d>])
+                      | --name <n> --store <dir> --token-file <f> --commline <bin> [--state-dir <d>]
+                         [--agent-entry <program>])
            mail-hook unbind --config <wake.json> --client <c> --folder <dir>
                      [the agent options of bind: then only an equal entry goes]
            mail-hook check --config <wake.json> --client <c> --folder <dir>
@@ -50,7 +51,7 @@ public struct HookArguments: Sendable, Equatable {
     case .bind, .unbind:
       return shared.union([
         "--folder", "--as", "--settings-dir", "--state-dir", "--name", "--store", "--token-file",
-        "--commline",
+        "--commline", "--agent-entry",
       ])
     }
   }
