@@ -81,7 +81,7 @@ struct HookLink {
             ("--state-dir", "state_dir"),
           ].flatMap { option, key in [option, reach[key] ?? ""] }
         let link = HostLayout(home: home).agentEntryLink.path
-        if client == .codex, !link.contains(" ") { words += ["--agent-entry", link] }
+        if client == .codex, CodexLink.canName(link) { words += ["--agent-entry", link] }
       } else if let added = saved.steps.first(where: {
         $0.arguments.starts(with: ["add-agent", agent.name])
       }) {

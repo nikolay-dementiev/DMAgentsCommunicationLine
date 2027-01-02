@@ -19,8 +19,11 @@ public enum WakeText {
     count: Int, name: String, program: String, store: String, tokenFile: String,
     askForWaiter: Bool, commandStandsAlone: Bool = false
   ) -> String {
+    // A sandbox rule does not match a program word in quotes; the binding allows only one
+    // that needs none.
+    let word = commandStandsAlone ? program : quoted(program)
     let command =
-      "\(quoted(program)) --store \(quoted(store)) --token-file \(quoted(tokenFile))"
+      "\(word) --store \(quoted(store)) --token-file \(quoted(tokenFile))"
     return text(
       count: count, name: name, inbox: "\(command) inbox",
       waiter: askForWaiter

@@ -12,8 +12,11 @@ struct CodexLink {
     let words: [String]
     let rulePath: String
 
-    /// As an agent types it.
-    var command: String { words.map(HookLink.word).joined(separator: " ") }
+    /// As an agent types it. The program stands without quotes: Codex does not match a rule
+    /// against a quoted one.
+    var command: String {
+      ([words[0]] + words.dropFirst().map { ShellLine.of([$0]) }).joined(separator: " ")
+    }
 
     func rule() throws -> Data {
       let encoder = JSONEncoder()
@@ -39,14 +42,17 @@ struct CodexLink {
 
   private var layout: HostLayout { HostLayout(home: home) }
   var link: String { layout.agentEntryLink.path }
+
+  /// Whether a rule can name the program at this path: the word needs no quotes.
+  static func canName(_ path: String) -> Bool { ShellLine.of([path]) == path }
   private var program: String { layout.agentEntryBinary.path }
 
   /// The access each Codex agent with a principal can be given. None when the path of the link
-  /// would hold a space, which a rule cannot name.
+  /// would need quoting, which a rule cannot name.
   func access(_ saved: SavedPlan, principals: [String: String], moved: Set<ClientID>) throws
     -> [Access]
   {
-    guard !moved.contains(.codex), !link.contains(" ") else { return [] }
+    guard !moved.contains(.codex), Self.canName(link) else { return [] }
     let agents = try SetupAnswers.parse(saved.answers).groups.flatMap(\.agents)
     return agents.compactMap { agent in
       guard agent.client == .codex, let principal = principals[agent.name] else { return nil }

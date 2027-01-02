@@ -246,8 +246,8 @@ order, the first plan's entry stays unused until `setup undo` of the first plan 
 Codex runs the commands of a session in a sandbox that blocks the connection to the commline service, so a Codex
 agent on commline cannot read or send its mail from there. For each such agent `link` does three things:
 
-- it makes the link `~/.commline/commline-agent` to [`commline-agent`](cli.md#commline-agent), since a rule cannot
-  name a path with a space. The link is shown on the screen of the first question;
+- it makes the link `~/.commline/commline-agent` to [`commline-agent`](cli.md#commline-agent), since a rule
+  matches only a program written without quotes. The link is shown on the screen of the first question;
 - it names that command in the mail section of the instruction file and in the text the hook wakes the agent with, and
   says to run it alone, with no pipe and no `cd`: a joined command stays inside the sandbox;
 - it asks a second question, `Add it? [Y/n]`, and on a yes writes `~/.codex/rules/commline-<principal>.rules`, which
@@ -258,14 +258,17 @@ agent on commline cannot read or send its mail from there. For each such agent `
 The rule opens only mail: `commline-agent` sends, lists, reads, acknowledges and waits as one agent, writes no file and
 refuses any other key. Codex must not be able to change the programs it runs outside the sandbox: a session whose
 workspace is your home folder, or any folder above the installed programs, can, so do not give it one. Nothing else of
-your Codex settings is changed. With `CODEX_HOME` set, or a home whose path has a space, neither link nor rule is made.
+your Codex settings is changed. With `CODEX_HOME` set, or a home whose path holds anything but ASCII letters, digits and
+`_./=:@,-`, neither link nor rule is made. Codex does not apply a rule to a command whose program is in quotes, so the
+command is to be run as it is written.
 
 A later `link` of a plan that an earlier release linked replaces the mail section it wrote with the one that names the
 command, and shows that on the screen. Take the rules back with `setup undo` before `commline uninstall`: uninstall
 removes the link and the programs, not your rules files, which then name a program that is not there.
 
-Checked with Codex 0.160.0 and a stand-in model: the rule is read, the plain command runs outside the sandbox and
-reaches the service, and without the rule the connection is refused. Not checked: the terminal interface and the
+Checked with Codex 0.160.0: the rule is read, the command runs outside the sandbox and reaches the service, with
+quotes around its values or without; without the rule, or with the program in quotes, the connection is refused. In
+`codex exec` an agent read, answered and acknowledged mail this way. Not checked: the terminal interface and the
 desktop app.
 
 ## The link document, version 1

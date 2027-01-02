@@ -143,7 +143,8 @@ public struct WakeConfig: Sendable, Equatable {
     for binding in agents {
       try Self.check(name: binding.agent.name)
       let paths = [binding.folder] + Self.paths(of: binding.agent)
-      for path in paths + [binding.agentEntry].compactMap({ $0 }) { try Self.check(path: path) }
+      for path in paths { try Self.check(path: path) }
+      if let entry = binding.agentEntry { try Self.check(entry: entry) }
       guard seen.insert("\(binding.client.rawValue)\n\(binding.folder)").inserted else {
         throw Fault(
           description: "two entries for \(binding.client.rawValue) in \(binding.folder)")
@@ -164,6 +165,17 @@ public struct WakeConfig: Sendable, Equatable {
   public static func check(path: String) throws {
     guard path.hasPrefix("/"), !hasHiddenCharacter(path), !hasBacktick(path) else {
       throw Fault(description: "not an absolute plain path: \(path.debugDescription)")
+    }
+  }
+
+  /// A program a sandbox rule is to match: its word is written without quotes, so it has to be
+  /// one that no shell reads as anything else.
+  public static func check(entry: String) throws {
+    try check(path: entry)
+    let plain = CharacterSet(
+      charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_./=:@,-")
+    guard entry.unicodeScalars.allSatisfy(plain.contains) else {
+      throw Fault(description: "not a program name without quotes: \(entry.debugDescription)")
     }
   }
 

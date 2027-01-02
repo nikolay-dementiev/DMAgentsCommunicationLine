@@ -10,8 +10,8 @@ extension Doctor {
       return .notChecked(id, name, "the configuration folder of Codex was moved")
     }
     let link = layout.agentEntryLink.path
-    guard !link.contains(" ") else {
-      return .notChecked(id, name, "a rule of Codex cannot name a path with a space: \(link)")
+    guard CodexLink.canName(link) else {
+      return .notChecked(id, name, "a rule of Codex cannot name a path that needs quoting: \(link)")
     }
     let access = CodexLink.access(home: layout.home, agent: name, principal: principal)
     let blocked = "Codex blocks the connection: "
