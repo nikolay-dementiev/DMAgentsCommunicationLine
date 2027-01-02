@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   # Linux, so that a style check never waits for a Mac runner. The image holds the Swift version of
-  # the Mac runner; the two are raised together.
+  # macos-26; the two are raised together.
   lint:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -38,11 +38,11 @@ jobs:
       - name: Format lint
         run: swift format lint --strict --recursive Package.swift Sources Tests
 
-  # Intel, because a free arm64 Mac is often missing and the job is then cancelled before it starts.
-  # Apple silicon is still covered: the release workflow runs the whole suite on it.
+  # A pull request and a run by hand take xcode-27, which has a free Apple silicon Mac more often.
+  # A push to main keeps macos-26, so that the older system and Swift are tested after every merge.
   test:
-    runs-on: macos-26-intel
-    timeout-minutes: 30
+    runs-on: ${{ github.event_name == 'push' && 'macos-26' || 'xcode-27' }}
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
       - name: Toolchain
@@ -51,5 +51,7 @@ jobs:
           xcodebuild -version
       - name: Build
         run: swift build -Xswiftc -warnings-as-errors
+      # Below the job's limit, so that a hung test ends with its log kept.
       - name: Test
+        timeout-minutes: 12
         run: swift test -Xswiftc -warnings-as-errors
