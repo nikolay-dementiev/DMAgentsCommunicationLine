@@ -8,7 +8,7 @@ macOS, signed in as its user, without a switch that allows every command.
 - **Set up**: the client was wired by hand as the last column says.
 - **Send, receive, reply**: the agent ran `commline` itself.
 - **Told at turn end**: the client's own hook ran [`mail-hook`](agent-mail/hooks.md) and the agent took one more
-  turn for waiting mail.
+  turn for waiting mail. For a client whose hook `mail-hook` has no format for, the answer is `does not`.
 
 | Client | Version | Model | Date | Set up | Send | Receive | Reply | Told at turn end | What to do |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
