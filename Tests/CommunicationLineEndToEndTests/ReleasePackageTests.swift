@@ -9,8 +9,8 @@ struct ReleasePackageTests {
   private static let name = "commline-\(version)-macos"
   private static let expected = [
     "CommunicationLine_CommunicationLineStore.bundle", "LICENSE", "agent-mail", "commline",
-    "commline-notifier", "commline-service", "commline-starter", "mail-flip", "mail-hook",
-    "mail-retire",
+    "commline-agent", "commline-notifier", "commline-service", "commline-starter", "mail-flip",
+    "mail-hook", "mail-retire",
     "mail-settings", "mail-status", "mail-wake",
   ]
 
