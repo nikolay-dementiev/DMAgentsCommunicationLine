@@ -50,6 +50,10 @@ struct ReleasePackageTests {
         "/usr/bin/codesign",
         ["--verify", "--strict", folder.appendingPathComponent("commline").path])
       #expect(signed.0 == 0, "signed: \(signed.1)")
+      let entry = try run(
+        "/usr/bin/codesign",
+        ["--display", "--verbose", folder.appendingPathComponent("commline-agent").path])
+      #expect(entry.1.contains("runtime"), "hardened, as it runs outside a sandbox: \(entry.1)")
 
       let smoke = try script("smoke-release.sh", [archive.path])
       #expect(smoke.0 == 0, "a message goes through the unpacked programs: \(smoke.1)")

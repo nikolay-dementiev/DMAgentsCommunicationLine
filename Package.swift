@@ -87,7 +87,16 @@ let package = Package(
     ),
     .executableTarget(
       name: "commline-agent",
-      dependencies: ["CommunicationLineCLI", "CommunicationLineInstall", "CommunicationLineWire"]
+      dependencies: ["CommunicationLineCLI", "CommunicationLineInstall", "CommunicationLineWire"],
+      // A sandbox rule runs this program outside the sandbox, with an environment the agent
+      // chooses. The restricted segment makes the loader ignore the variables that would bring
+      // the agent's own code in, in every build.
+      linkerSettings: [
+        .unsafeFlags([
+          "-Xlinker", "-sectcreate", "-Xlinker", "__RESTRICT", "-Xlinker", "__restrict", "-Xlinker",
+          "/dev/null",
+        ])
+      ]
     ),
     .executableTarget(
       name: "commline-service",
