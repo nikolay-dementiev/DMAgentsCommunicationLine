@@ -139,7 +139,8 @@ struct CodexLinkTests {
     ).run()
     return (
       report.checks.first { $0.id == "agent.codex" && $0.subject == "writer" },
-      report.lines { $0 }.joined(separator: "\n"))
+      report.lines { $0 }.joined(separator: "\n")
+    )
   }
 
   @Test func test_doctor_isContentWithTheRuleAndTheLinkAsMade() throws {
