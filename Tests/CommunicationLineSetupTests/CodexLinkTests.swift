@@ -87,4 +87,47 @@ struct CodexLinkTests {
     #expect(!FileManager.default.fileExists(atPath: world.rules.path), "no rules")
     #expect(!world.hooked.hook.calls.contains { $0.contains("--agent-entry") }, "no entry")
   }
+
+  private func undo(_ world: World) throws -> SetupUndo.Outcome {
+    let remover = Remover(world.hooked.world.fixture)
+    remover.hook = world.hooked.hook
+    let store = world.hooked.world.store
+    return try SetupUndo(
+      home: world.home, prompt: ApplyFakePrompt(), runner: remover, connect: { _ in store },
+      ownerToken: { "owner-credential" }, clean: { $0 }
+    ).run(world.hooked.world.planData, dryRun: false)
+  }
+
+  private func exists(_ url: URL) -> Bool {
+    (try? FileManager.default.attributesOfItem(atPath: url.path)) != nil
+  }
+
+  @Test func test_undo_removesTheRulesAndTheLink() throws {
+    let world = try World()
+    _ = try world.hooked.link()
+
+    let outcome = try undo(world)
+
+    #expect(!exists(world.rule("p1")) && !exists(world.rule("p2")), "no rule left: \(outcome)")
+    #expect(!exists(world.link), "and no link")
+    #expect(outcome == .undone(kept: []), "nothing is kept: \(outcome)")
+  }
+
+  @Test func test_undo_keepsARuleThePersonChanged_andTheLinkItNames() throws {
+    let world = try World()
+    _ = try world.hooked.link()
+    let changed = (world.text(world.rule("p1")) ?? "") + "# mine\n"
+    try world.hooked.world.fixture.write(changed, to: world.rule("p1"))
+
+    let outcome = try undo(world)
+
+    #expect(world.text(world.rule("p1")) == changed, "kept as it is")
+    #expect(!exists(world.rule("p2")), "the other goes")
+    #expect(exists(world.link), "the link it names stays")
+    guard case .undone(let kept) = outcome else {
+      Issue.record("undone: \(outcome)")
+      return
+    }
+    #expect(kept.contains { $0.contains("commline-p1.rules") }, "and it is said: \(kept)")
+  }
 }
