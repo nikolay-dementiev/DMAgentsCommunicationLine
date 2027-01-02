@@ -86,6 +86,10 @@ let package = Package(
       dependencies: ["CommunicationLineCLI", "CommunicationLineInstall"]
     ),
     .executableTarget(
+      name: "commline-agent",
+      dependencies: ["CommunicationLineCLI", "CommunicationLineInstall", "CommunicationLineWire"]
+    ),
+    .executableTarget(
       name: "commline-service",
       dependencies: ["CommunicationLineService"]
     ),
@@ -107,8 +111,8 @@ let package = Package(
     .testTarget(
       name: "CommunicationLineEndToEndTests",
       dependencies: [
-        "commline", "commline-service", "commline-starter", "CommunicationLineService",
-        "CommunicationLineDomain",
+        "commline", "commline-agent", "commline-service", "commline-starter",
+        "CommunicationLineService", "CommunicationLineDomain",
         "CommunicationLineStart", "CommunicationLineSystem",
         "CommunicationLineInstall", "CommunicationLineWire", "CommunicationLineCLI", "agent-mail",
         "mail-settings",
