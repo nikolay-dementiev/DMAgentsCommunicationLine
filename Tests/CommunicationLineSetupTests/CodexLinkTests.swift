@@ -130,4 +130,54 @@ struct CodexLinkTests {
     }
     #expect(kept.contains { $0.contains("commline-p1.rules") }, "and it is said: \(kept)")
   }
+
+  private func doctor(_ world: World) throws -> (check: DoctorCheck?, text: String) {
+    let store = world.hooked.world.store
+    let report = try Doctor(
+      home: world.home, connect: { _ in store }, ownerToken: { "owner-credential" },
+      programs: NoPrograms()
+    ).run()
+    return (
+      report.checks.first { $0.id == "agent.codex" && $0.subject == "writer" },
+      report.lines { $0 }.joined(separator: "\n"))
+  }
+
+  @Test func test_doctor_isContentWithTheRuleAndTheLinkAsMade() throws {
+    let world = try World()
+    _ = try world.hooked.link()
+
+    #expect(try doctor(world).check?.state == .ok, "as made")
+  }
+
+  @Test(arguments: ["noRule", "noLink", "changed"])
+  func test_doctor_saysThatCodexBlocksTheConnection(what: String) throws {
+    let world = try World()
+    _ = try world.hooked.link()
+    switch what {
+    case "noRule": try FileManager.default.removeItem(at: world.rule("p1"))
+    case "noLink": try FileManager.default.removeItem(at: world.link)
+    default: try world.hooked.world.fixture.write("# mine\n", to: world.rule("p1"))
+    }
+
+    let found = try doctor(world)
+
+    #expect(found.check?.state == .problem, "\(what)")
+    #expect(found.text.contains("Codex blocks the connection"), "\(found.text)")
+    // A changed rules file is the person's: setup does not write over it.
+    let mends = found.check?.fix.first?.contains("setup link --plan") == true
+    #expect(mends == (what != "changed"), "\(String(describing: found.check))")
+  }
+
+  @Test func test_doctor_saysNothingOfCodex_forAnotherClient() throws {
+    let world = try World(client: "claude-code")
+    _ = try world.hooked.link()
+
+    #expect(try doctor(world).check == nil, "no such check")
+  }
+}
+
+private struct NoPrograms: DoctorPrograms {
+  func output(of program: String, _ arguments: [String]) throws -> (status: Int32, output: String) {
+    (1, "")
+  }
 }
