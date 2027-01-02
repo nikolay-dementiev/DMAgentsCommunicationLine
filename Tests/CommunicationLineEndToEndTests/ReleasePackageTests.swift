@@ -114,7 +114,7 @@ struct ReleasePackageTests {
       let made = try script("package-release.sh", [partial.path, out.path, Self.version])
 
       #expect(made.0 != 0, "refused: \(made.1)")
-      #expect(made.1.contains("commline-service"), "names what is missing: \(made.1)")
+      #expect(made.1.contains("commline-agent"), "names what is missing: \(made.1)")
       #expect(!FileManager.default.fileExists(atPath: out.path + "/\(Self.name).tar.gz"), "nothing")
     }
     withExtendedLifetime((keptPartial, kept)) {}

@@ -9,6 +9,8 @@ public struct HostLayout: Sendable, Equatable {
   public static let clientName = "commline"
   public static let serviceName = "commline-service"
   public static let starterName = "commline-starter"
+  /// The program an agent's client may allow outside its sandbox.
+  public static let agentEntryName = "commline-agent"
 
   public let home: URL
 
@@ -26,6 +28,7 @@ public struct HostLayout: Sendable, Equatable {
   public var clientBinary: URL { binFolder.appendingPathComponent(Self.clientName) }
   public var serviceBinary: URL { binFolder.appendingPathComponent(Self.serviceName) }
   public var starterBinary: URL { binFolder.appendingPathComponent(Self.starterName) }
+  public var agentEntryBinary: URL { binFolder.appendingPathComponent(Self.agentEntryName) }
 
   public var launchAgentsFolder: URL {
     home.appendingPathComponent("Library/LaunchAgents", isDirectory: true)

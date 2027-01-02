@@ -52,7 +52,10 @@ final class ApplyWorld {
     for folder in [programs.path, root + "/fixture-home"] {
       try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
     }
-    for name in [HostLayout.clientName, HostLayout.serviceName, HostLayout.starterName]
+    for name in [
+      HostLayout.clientName, HostLayout.serviceName, HostLayout.starterName,
+      HostLayout.agentEntryName,
+    ]
       + MailLayout.programNames
     {
       try Data(name.utf8).write(to: programs.appendingPathComponent(name))

@@ -10,7 +10,7 @@ version=$3
 root=$(cd "$(dirname "$0")/.." && pwd)
 name="commline-$version-macos"
 
-programs=(commline commline-service commline-starter agent-mail mail-settings mail-flip mail-status mail-retire
+programs=(commline commline-agent commline-service commline-starter agent-mail mail-settings mail-flip mail-status mail-retire
   mail-hook mail-wake commline-notifier)
 bundle=CommunicationLine_CommunicationLineStore.bundle
 

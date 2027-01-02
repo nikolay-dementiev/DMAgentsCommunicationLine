@@ -248,7 +248,11 @@ public struct Installer {
   // MARK: - Steps
 
   private func sourcePrograms() throws -> [(name: String, source: URL)] {
-    try [HostLayout.clientName, HostLayout.serviceName, HostLayout.starterName].map { name in
+    let names = [
+      HostLayout.clientName, HostLayout.serviceName, HostLayout.starterName,
+      HostLayout.agentEntryName,
+    ]
+    return try names.map { name in
       let source = executableFolder.appendingPathComponent(name)
       guard isFile(source) else {
         throw InstallError.missingExecutable(name)

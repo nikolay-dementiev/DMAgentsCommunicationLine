@@ -35,7 +35,10 @@ struct OwnHomeServiceTests {
       other = try TemporaryHome()
       programs = try TemporaryHome()
       layout = HostLayout(home: home.url)
-      for name in [HostLayout.clientName, HostLayout.serviceName, HostLayout.starterName] {
+      for name in [
+        HostLayout.clientName, HostLayout.serviceName, HostLayout.starterName,
+        HostLayout.agentEntryName,
+      ] {
         try Data("binary \(name)".utf8).write(to: programs.url.appendingPathComponent(name))
       }
       try writeFakeMailPrograms(in: programs.url)

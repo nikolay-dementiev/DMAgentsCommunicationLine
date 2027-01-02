@@ -25,7 +25,10 @@ struct HostJSONDocumentTests {
       home = root + "/" + homeName
       let programs = URL(fileURLWithPath: root + "/programs", isDirectory: true)
       try FileManager.default.createDirectory(at: programs, withIntermediateDirectories: true)
-      for name in [HostLayout.clientName, HostLayout.serviceName, HostLayout.starterName]
+      for name in [
+        HostLayout.clientName, HostLayout.serviceName, HostLayout.starterName,
+        HostLayout.agentEntryName,
+      ]
         + MailLayout.programNames
       {
         try Data(name.utf8).write(to: programs.appendingPathComponent(name))
