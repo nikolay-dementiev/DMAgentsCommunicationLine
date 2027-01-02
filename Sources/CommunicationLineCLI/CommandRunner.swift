@@ -662,7 +662,7 @@ public struct CommandRunner {
     return CommandExitStatus.success.rawValue
   }
 
-  private func describe(_ error: TokenInputError) -> String {
+  func describe(_ error: TokenInputError) -> String {
     switch error {
     case .unreadable(let path, let reason): return "cannot read the token file \(path): \(reason)"
     case .notRegularFile(let path): return "the token file \(path) is not a regular file"
