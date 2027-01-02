@@ -112,12 +112,14 @@ struct Hooked {
       "", to: MailLayout(home: home).binFolder.appendingPathComponent("mail-hook"), mode: 0o700)
   }
 
-  func link(print: Bool = false, otherHome: Bool = false) throws -> SetupLink.Outcome {
+  func link(
+    print: Bool = false, otherHome: Bool = false, moved: Set<ClientID> = [], hooks: Bool = true
+  ) throws -> SetupLink.Outcome {
     let home = world.fixture.home
     return try SetupLink(
       home: home, otherHome: otherHome, prompt: prompt,
       target: LinkTarget(home: home, tracking: Untracked()),
-      hooks: hook, clean: { $0 }
+      hooks: hooks ? hook : nil, moved: moved, clean: { $0 }
     ).run(world.planData, path: "/tmp/plan.json", print: print)
   }
 

@@ -6,15 +6,17 @@ import Testing
 /// A Codex agent on commline cannot reach the service from its sandbox: `setup link` makes a link
 /// to `commline-agent` and offers the rule that lets exactly that run outside.
 struct CodexLinkTests {
-  private struct World {
+  fileprivate struct World {
     let hooked: Hooked
     var home: URL { hooked.world.fixture.home }
     var link: URL { HostLayout(home: home).agentEntryLink }
     var rules: URL { home.appendingPathComponent(".codex/rules") }
 
-    init(client: String = "codex") throws {
-      hooked = try Hooked(settingsHad: nil, client: client, linked: true)
+    init(client: String = "codex", linked: Bool = true) throws {
+      hooked = try Hooked(settingsHad: nil, client: client, linked: linked)
     }
+
+    var writerFile: URL { home.appendingPathComponent("work/writer/CLAUDE.local.md") }
 
     func rule(_ principal: String) -> URL {
       rules.appendingPathComponent("commline-\(principal).rules")
@@ -88,7 +90,7 @@ struct CodexLinkTests {
     #expect(!world.hooked.hook.calls.contains { $0.contains("--agent-entry") }, "no entry")
   }
 
-  private func undo(_ world: World) throws -> SetupUndo.Outcome {
+  fileprivate func undo(_ world: World) throws -> SetupUndo.Outcome {
     let remover = Remover(world.hooked.world.fixture)
     remover.hook = world.hooked.hook
     let store = world.hooked.world.store
@@ -98,7 +100,7 @@ struct CodexLinkTests {
     ).run(world.hooked.world.planData, dryRun: false)
   }
 
-  private func exists(_ url: URL) -> Bool {
+  fileprivate func exists(_ url: URL) -> Bool {
     (try? FileManager.default.attributesOfItem(atPath: url.path)) != nil
   }
 
@@ -174,6 +176,120 @@ struct CodexLinkTests {
     _ = try world.hooked.link()
 
     #expect(try doctor(world).check == nil, "no such check")
+  }
+}
+
+/// A home that an earlier run linked without the Codex part, as a release before it did.
+extension CodexLinkTests {
+  private func linkedBefore() throws -> World {
+    let world = try World()
+    _ = try world.hooked.link(moved: [.codex], hooks: false)
+    #expect(!world.instructions.contains(world.link.path), "the plain section")
+    return world
+  }
+
+  @Test func test_anEarlierSection_isReplaced_andUndoStillRemovesTheFileItMade() throws {
+    let world = try linkedBefore()
+
+    _ = try world.hooked.link()
+
+    #expect(world.instructions.contains(world.link.path), "the command is named now")
+    #expect(
+      world.instructions.components(separatedBy: "commline-mail:begin").count == 2, "one section")
+
+    _ = try undo(world)
+
+    #expect(!exists(world.writerFile), "the file was made by the run")
+  }
+
+  @Test func test_anEarlierSectionInAFileThePersonWroteInto_losesOnlyTheSection() throws {
+    let world = try linkedBefore()
+    try world.hooked.world.fixture.write(world.instructions + "mine\n", to: world.writerFile)
+
+    _ = try world.hooked.link()
+
+    #expect(world.instructions.contains(world.link.path), "replaced in place")
+    #expect(world.instructions.hasSuffix("mine\n"), "what follows stays")
+
+    _ = try undo(world)
+
+    #expect(world.instructions == "mine\n", "only the section goes: \(world.instructions)")
+  }
+
+  @Test func test_aRunWithTheConfigFolderMoved_leavesTheCodexSection() throws {
+    let world = try World()
+    _ = try world.hooked.link()
+    let written = world.instructions
+
+    let again = try world.hooked.link(moved: [.codex], hooks: false)
+
+    #expect(again == .alreadyLinked, "no refusal: \(again)")
+    #expect(world.instructions == written, "and nothing changed")
+  }
+
+  @Test func test_aBindingTheRunMadeWithoutTheEntry_isBoundAgain() throws {
+    let world = try World()
+    _ = try world.hooked.link()
+    let bindings = world.hooked.hook.bindings
+    var document = try #require(
+      try JSONSerialization.jsonObject(with: Data(contentsOf: bindings)) as? [String: Any])
+    document["agents"] = world.hooked.hook.entries.map { entry in
+      var entry = entry
+      var agent = entry["commline"] as? [String: String]
+      agent?["agent_entry"] = nil
+      entry["commline"] = agent
+      return entry
+    }
+    try JSONSerialization.data(withJSONObject: document).write(to: bindings)
+    let before = world.hooked.hook.calls.count
+
+    _ = try world.hooked.link()
+
+    #expect(world.hooked.hook.calls.count == before + 2, "both bound again")
+  }
+
+  @Test func test_anUndoWhileTheRuleQuestionStands_leavesNoRule() throws {
+    let world = try World()
+    var questions = 0
+    world.hooked.prompt.whileAsked = {
+      questions += 1
+      if questions == 2 { _ = try? undo(world) }
+    }
+
+    #expect(throws: (any Error).self) { try world.hooked.link() }
+
+    #expect(!exists(world.rule("p1")), "no rule for a plan that is gone")
+  }
+
+  @Test func test_aLinkThatWasThereAlready_isRemovedByUndo() throws {
+    let world = try World()
+    try FileManager.default.createDirectory(
+      at: world.link.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try FileManager.default.createSymbolicLink(
+      at: world.link, withDestinationURL: HostLayout(home: world.home).agentEntryBinary)
+
+    _ = try world.hooked.link()
+    _ = try undo(world)
+
+    #expect(!exists(world.link), "the plan used it, and no rule is left")
+  }
+
+  @Test func test_aRuleThatCannotBeWritten_isReportedAsAStoppedRun() throws {
+    let world = try World()
+    try FileManager.default.createDirectory(
+      at: world.rules, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o500])
+
+    #expect(throws: ApplyIncomplete.self) { try world.hooked.link() }
+  }
+
+  @Test func test_anAgentThatNothingTells_isGivenTheCommandOnTheScreen() throws {
+    let world = try World(linked: false)
+
+    _ = try world.hooked.link(hooks: false)
+
+    let asked = world.hooked.prompt.asked
+    #expect(asked.first?.contains("adds the hook") == false, "\(asked)")
+    #expect(asked.last?.contains("--token-file") == true, "the words to use: \(asked)")
   }
 }
 
