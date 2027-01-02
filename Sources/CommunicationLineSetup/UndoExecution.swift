@@ -22,6 +22,7 @@ struct UndoExecution {
     var kept = work.kept
     for key in work.gone { try record.undone(key) }
     try hooks(&kept)
+    try codex(&kept)
     try blocks(&kept)
     let still = try mail(&kept)
     try store(sparing: still, &kept)
@@ -32,6 +33,32 @@ struct UndoExecution {
   private func taken(_ item: UndoItem) throws {
     guard let index = work.items.firstIndex(of: item) else { return }
     try record.undone(work.keys[index])
+  }
+
+  /// A rule that changed since the question is left; the link goes last, and only without them.
+  private func codex(_ kept: inout [String]) throws {
+    var linkStays = false
+    for item in work.items {
+      switch item {
+      case .codexRule(let path):
+        let recorded = try LinkJournal.read(
+          planSHA256: saved.sha256, home: undo.home, kind: "codex")
+        guard let intent = recorded.intents[path], undo.files.kind(of: path) == .file,
+          try PlanSteps.hex(undo.files.contents(of: path, limit: LinkTarget.limit)) == intent.after
+        else {
+          kept.append("\(undo.clean(path)) (it was changed)")
+          linkStays = true
+          continue
+        }
+        try FileManager.default.removeItem(atPath: path)
+        try taken(item)
+      case .agentLink(let path) where !linkStays:
+        try FileManager.default.removeItem(atPath: path)
+        try taken(item)
+      default:
+        continue
+      }
+    }
   }
 
   /// Bindings first; an entry goes only while no binding of its client is left.

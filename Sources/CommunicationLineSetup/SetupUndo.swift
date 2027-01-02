@@ -131,7 +131,7 @@ public struct SetupUndo {
       }
       // A run that stopped may have left a file beside a file of the person, with no item to
       // ask about.
-      for kind in ["link", "hook", "undo", "hook-undo"] {
+      for kind in ["link", "hook", "codex", "undo", "hook-undo"] {
         let state = try LinkJournal.read(planSHA256: saved.sha256, home: home, kind: kind)
         left += try Temporaries.remove(state, clean: clean)
       }
@@ -159,7 +159,7 @@ public struct SetupUndo {
     try FileManager.default.moveItem(
       at: ApplyJournal.url(saved.sha256, home: home),
       to: base.appendingPathComponent("\(saved.sha256).undone-\(number).jsonl"))
-    for kind in ["link", "hook"] {
+    for kind in ["link", "hook", "codex"] {
       let record = LinkJournal.url(saved.sha256, home: home, kind: kind)
       if FileManager.default.fileExists(atPath: record.path) {
         try FileManager.default.moveItem(
