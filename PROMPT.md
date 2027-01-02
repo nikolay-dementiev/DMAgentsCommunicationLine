@@ -108,7 +108,9 @@ cd '<repository>'
 
 Use these lines, not the bare `commline` that a tool may print: it is not on the search path.
 
-`apply` installs what is needed and makes the agents; `link` adds the mail sections and, where asked, the hook. Wait
+`apply` installs what is needed and makes the agents; `link` adds the mail sections and, where asked, the hook. For a
+Codex agent `link` asks a second question, whether to add a rule that lets one mail command run outside the sandbox of
+Codex; explain it from [Codex and its sandbox](docs/setup.md#codex-and-its-sandbox) and let the person answer. Wait
 until the person says each one ended, and ask them to paste what it printed: you cannot see their terminal.
 
 ## Doctor

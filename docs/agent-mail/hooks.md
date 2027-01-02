@@ -247,6 +247,11 @@ In `~/.codex/hooks.json` (or `$CODEX_HOME/hooks.json`):
 }
 ```
 
+The hook itself runs outside the sandbox of Codex, but the commands its text asks for run inside it, where the
+connection to the commline service is blocked. For a commline agent, bind with `--agent-entry <program>` to name the
+program the text tells the agent to use, and give Codex a rule that lets it run; `commline setup link` does both
+(see [Codex and its sandbox](../setup.md#codex-and-its-sandbox)).
+
 Codex skips a hook until you trust it with `/hooks`, and again after it changes. `SessionEnd` has 1 second by
 default and allows at most 3 seconds (checked again on 2026-12-19), so its entry says 2; `Interrupt` has the same limits, so the same 2.
 
