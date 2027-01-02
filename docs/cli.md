@@ -134,6 +134,26 @@ checked file is not `same`; its other failures take the class of what the servic
 `family migrate` uses the same classes for a failure caused by the service; a failed check, or a creation or proof
 step that the service did not cause, stays 1.
 
+## commline-agent
+
+`commline-agent` does the mail of one agent and nothing else. It is installed beside `commline`, for a client that
+runs commands in a sandbox: a rule of the client can allow this program, with one agent's store and token file, to run
+outside the sandbox.
+
+```
+commline-agent --store <folder> --token-file <agent token file> <command> [options]
+```
+
+Both options come first, in this order, as absolute paths. The commands are `send`, `inbox`, `read`, `acknowledge`,
+`wait` and `whoami`, with the options of `commline` except these: there is no `--body-file`, `--socket`, `--token-out`
+or `help`, `send` takes one `--to`, and no option may be given twice. Anything else is a usage error (status 2),
+refused before the token file is read.
+
+The token file must be in the `agents` folder of the store and belong to an agent: a token of the owner, an observer or
+the starter, or a file elsewhere, is refused with status 10. Output and exit statuses are those of `commline`.
+The program writes no file, and it is built so that the loader takes no variable of the environment
+(`DYLD_INSERT_LIBRARIES` and the like).
+
 ## Help
 
 ```
