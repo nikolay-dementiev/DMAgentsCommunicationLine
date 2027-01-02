@@ -21,7 +21,7 @@ private struct World {
   }
 
   func build(_ version: String) throws {
-    for name in ["commline", "commline-service", "commline-starter"] {
+    for name in ["commline", "commline-agent", "commline-service", "commline-starter"] {
       try Data("\(name) \(version)".utf8).write(
         to: executables.url.appendingPathComponent(name))
     }

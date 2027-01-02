@@ -48,7 +48,7 @@ private struct World {
     home = try TemporaryHome()
     let executables = try TemporaryHome()
     layout = HostLayout(home: home.url)
-    for name in ["commline", "commline-service", "commline-starter"] {
+    for name in ["commline", "commline-agent", "commline-service", "commline-starter"] {
       FileManager.default.createFile(
         atPath: executables.url.appendingPathComponent(name).path,
         contents: Data("binary \(name)".utf8))
@@ -127,5 +127,16 @@ struct StarterUninstallTests {
     close(lock)
     _ = try world.uninstaller.uninstall(deleteData: false)
     #expect(!world.exists(world.startFolder), "and the next run ends it")
+  }
+
+  @Test func test_uninstall_takesTheProgramOfTheAgentsAlong() throws {
+    let world = try World()
+    let entry = world.layout.binFolder.appendingPathComponent("commline-agent")
+    #expect(world.exists(entry), "the install put it there")
+
+    let removed = try world.uninstaller.uninstall(deleteData: false)
+
+    #expect(!world.exists(entry), "it is gone")
+    #expect("\(removed)".contains("commline-agent"), "and named among what was removed")
   }
 }

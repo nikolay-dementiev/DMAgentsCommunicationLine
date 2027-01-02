@@ -85,6 +85,11 @@ struct Invocation: Sendable {
     if ["projects", "mailbox", "answers", "out"].contains(name), !value.hasPrefix("/") {
       refuse("--\(name) must be an absolute path")
     }
+    // The last one would win, and replace the key a rule allowing this command by its first words
+    // has fixed.
+    if name == "token-file" && values[name] != nil {
+      refuse("--token-file is given twice")
+    }
     values[name, default: []].append(value)
   }
 

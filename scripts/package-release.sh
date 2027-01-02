@@ -10,7 +10,7 @@ version=$3
 root=$(cd "$(dirname "$0")/.." && pwd)
 name="commline-$version-macos"
 
-programs=(commline commline-service commline-starter agent-mail mail-settings mail-flip mail-status mail-retire
+programs=(commline commline-agent commline-service commline-starter agent-mail mail-settings mail-flip mail-status mail-retire
   mail-hook mail-wake commline-notifier)
 bundle=CommunicationLine_CommunicationLineStore.bundle
 
@@ -26,7 +26,11 @@ mkdir "$folder"
 for item in "${programs[@]}"; do
   cp "$build/$item" "$folder/$item"
   chmod 755 "$folder/$item"
-  codesign --force --sign - "$folder/$item"
+  # The program a sandbox rule runs outside the sandbox takes nothing from the environment into
+  # its process.
+  flags=()
+  if [ "$item" = commline-agent ]; then flags=(--options runtime); fi
+  codesign --force ${flags[@]+"${flags[@]}"} --sign - "$folder/$item"
 done
 cp -R "$build/$bundle" "$folder/$bundle"
 cp "$root/LICENSE" "$folder/LICENSE"

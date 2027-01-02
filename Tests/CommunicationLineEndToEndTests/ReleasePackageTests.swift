@@ -9,8 +9,8 @@ struct ReleasePackageTests {
   private static let name = "commline-\(version)-macos"
   private static let expected = [
     "CommunicationLine_CommunicationLineStore.bundle", "LICENSE", "agent-mail", "commline",
-    "commline-notifier", "commline-service", "commline-starter", "mail-flip", "mail-hook",
-    "mail-retire",
+    "commline-agent", "commline-notifier", "commline-service", "commline-starter", "mail-flip",
+    "mail-hook", "mail-retire",
     "mail-settings", "mail-status", "mail-wake",
   ]
 
@@ -50,6 +50,13 @@ struct ReleasePackageTests {
         "/usr/bin/codesign",
         ["--verify", "--strict", folder.appendingPathComponent("commline").path])
       #expect(signed.0 == 0, "signed: \(signed.1)")
+      let entry = try run(
+        "/usr/bin/codesign",
+        ["--display", "--verbose", folder.appendingPathComponent("commline-agent").path])
+      #expect(entry.0 == 0, "the signature is shown: \(entry.1)")
+      #expect(
+        entry.1.contains("(adhoc,runtime)"),
+        "hardened, as it runs outside a sandbox: \(entry.1)")
 
       let smoke = try script("smoke-release.sh", [archive.path])
       #expect(smoke.0 == 0, "a message goes through the unpacked programs: \(smoke.1)")
@@ -114,7 +121,7 @@ struct ReleasePackageTests {
       let made = try script("package-release.sh", [partial.path, out.path, Self.version])
 
       #expect(made.0 != 0, "refused: \(made.1)")
-      #expect(made.1.contains("commline-service"), "names what is missing: \(made.1)")
+      #expect(made.1.contains("commline-agent"), "names what is missing: \(made.1)")
       #expect(!FileManager.default.fileExists(atPath: out.path + "/\(Self.name).tar.gz"), "nothing")
     }
     withExtendedLifetime((keptPartial, kept)) {}
