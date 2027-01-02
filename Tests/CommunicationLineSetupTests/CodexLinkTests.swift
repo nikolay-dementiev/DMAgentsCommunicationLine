@@ -47,7 +47,9 @@ struct CodexLinkTests {
     #expect(world.hooked.prompt.asked.count == 2, "one question of its own")
     #expect(world.hooked.prompt.asked.last?.contains("[Y/n]") == true, "yes is the default")
     #expect(world.hooked.prompt.asked.first?.contains(world.link.path) == true, "the link is shown")
-    #expect(world.instructions.contains(world.link.path), "the section names the command")
+    #expect(
+      world.instructions.contains("\n" + world.link.path + " --store '"),
+      "the section names the command, its program a bare word: \(world.instructions)")
     #expect(
       world.hooked.hook.calls.allSatisfy { $0.contains("--agent-entry") },
       "the wake text will name it")
@@ -77,6 +79,15 @@ struct CodexLinkTests {
 
     #expect(world.text(world.rule("p1")) == "# mine\n", "left as it is")
     #expect(world.text(world.rule("p2")) != nil, "the other is written")
+  }
+
+  @Test func test_aHomeThatNeedsQuotingInTheProgramWord_getsNoRule() throws {
+    let hooked = try Hooked(
+      settingsHad: nil, client: "codex", linked: true, homeName: "fixture;home")
+
+    _ = try hooked.link(hooks: false)
+
+    #expect(hooked.prompt.asked.count == 1, "no question about a rule that could not work")
   }
 
   @Test func test_anotherClient_getsNoLinkNoRuleAndNoQuestion() throws {

@@ -56,8 +56,8 @@ struct HookAgentEntryTests {
     #expect(first.status == 0, "bound: \(first.err)")
     #expect(second.status == 0, "bound again: \(second.err)")
     #expect(
-      woken.out.contains("'/abs/link' --store '/abs/store' --token-file '/abs/key' inbox"),
-      "the entry is named: \(woken.out) \(woken.err)")
+      woken.out.contains("`/abs/link --store '/abs/store' --token-file '/abs/key' inbox`"),
+      "the program is a bare word, or no rule matches it: \(woken.out) \(woken.err)")
     #expect(!woken.out.contains("/usr/bin/true"), "and commline is not: \(woken.out)")
     #expect(woken.out.contains("alone"), "with how to run it: \(woken.out)")
   }
