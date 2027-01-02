@@ -11,12 +11,14 @@ It does nothing until a client's configuration has its entry and a folder is bou
 link` does both for an agent whose answers ask for it, after one question, and `setup undo` takes them back (see
 [setup](../setup.md#the-hook)); nothing else of this project writes a client's configuration.
 
+What was run with each client, sending and reading included, is in [the table of clients](../clients.md).
+
 | Client | State |
 |---|---|
 | Claude Code | 2.1.357, 2027-01-02, `claude -p`: at turn end the agent was told, then read and acknowledged. The waiter and the terminal interface are not checked |
 | Codex | 0.160.0, 2027-01-02, `codex exec` with its sandbox and the rule of [setup](../setup.md#codex-and-its-sandbox): at turn end the agent was told, then read and acknowledged. The hook ran with trust skipped for the run: trust through `/hooks`, the terminal interface, the desktop app and waking an idle session are not checked |
 | Qwen Code | not checked by hand yet |
-| Copilot CLI | not checked by hand yet |
+| Copilot CLI | 1.0.129, 2027-01-02, `copilot -p`, with the hook in the project's `.github/hooks/` and a temporary client home: at turn end the agent was told and listed its mail. The personal hook file of this page was not run |
 
 The program is installed with the other mail programs in `Library/Application Support/agent-mail/bin/`. In the
 commands below, replace `<home>` by your home folder: the paths must be absolute.
