@@ -277,7 +277,9 @@ extension CodexLinkTests {
   @Test func test_aRuleThatCannotBeWritten_isReportedAsAStoppedRun() throws {
     let world = try World()
     try FileManager.default.createDirectory(
-      at: world.rules, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o500])
+      at: world.rules.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try FileManager.default.createDirectory(
+      at: world.rules, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o500])
 
     #expect(throws: ApplyIncomplete.self) { try world.hooked.link() }
   }
