@@ -26,14 +26,20 @@ struct AgentEntryInjectionTests {
       ["clang", "-dynamiclib", source.path, "-o", library.path])
     try #require(await compiler.waitForExit() == 0, "the library: \(compiler.standardError)")
 
-    let child = try Child(
-      try builtExecutable("commline-agent"), ["--version"],
-      environment: ["DYLD_INSERT_LIBRARIES": library.path, "MARK": marker.path])
+    let environment = ["DYLD_INSERT_LIBRARIES": library.path, "MARK": marker.path]
 
-    #expect(await child.waitForExit() != nil, "the program ends")
+    let child = try Child(
+      try builtExecutable("commline-agent"), ["--version"], environment: environment)
+
+    #expect(await child.waitForExit() == 2, "the program ran and refused the line")
     #expect(
       !FileManager.default.fileExists(atPath: marker.path),
       "nothing of the inserted library ran")
+    // The same variables do load the library into a program without the restriction.
+    let other = try Child(
+      try builtExecutable("commline"), ["--version"], environment: environment)
+    #expect(await other.waitForExit() == 0, "the other program ran")
+    #expect(FileManager.default.fileExists(atPath: marker.path), "and it took the library")
     withExtendedLifetime(folder) {}
   }
 
@@ -42,12 +48,17 @@ struct AgentEntryInjectionTests {
     try FileManager.default.createDirectory(at: folder.url, withIntermediateDirectories: true)
     let written = folder.url.appendingPathComponent("libraries")
 
-    let child = try Child(
-      try builtExecutable("commline-agent"), ["--version"],
-      environment: ["DYLD_PRINT_LIBRARIES": "1", "DYLD_PRINT_TO_FILE": written.path])
+    let environment = ["DYLD_PRINT_LIBRARIES": "1", "DYLD_PRINT_TO_FILE": written.path]
 
-    #expect(await child.waitForExit() != nil, "the program ends")
+    let child = try Child(
+      try builtExecutable("commline-agent"), ["--version"], environment: environment)
+
+    #expect(await child.waitForExit() == 2, "the program ran and refused the line")
     #expect(!FileManager.default.fileExists(atPath: written.path), "the loader wrote nothing")
+    let other = try Child(
+      try builtExecutable("commline"), ["--version"], environment: environment)
+    #expect(await other.waitForExit() == 0, "the other program ran")
+    #expect(FileManager.default.fileExists(atPath: written.path), "and the loader wrote for it")
     withExtendedLifetime(folder) {}
   }
 }

@@ -68,7 +68,11 @@ struct AgentEntryTests {
     let send = ["send", "--to", "p1", "--subject", "s", "--body", "b"]
     let commands: [[String]] = [
       ["send", "--to", "p1", "--subject", "s", "--body-file", "/etc/hosts"],
-      send + ["--token-out", "/tmp/x"], send + ["--to", "p2"], send + ["--body", "c"], send + ["--subject", "t"],
+      send + ["--token-out", "/tmp/x"], send + ["--to", "p2"], send + ["--body", "c"],
+      send + ["--subject", "t"], ["read", "-h"], ["inbox", "-h"], ["inbox", "--help"],
+      ["inbox", "--token-file=/tmp/x"], ["send", "--to", "p1", "--body", "b"],
+      ["inbox", "--all", "--after", "1"], ["wait", "--timeout", "1", "--until-mail"],
+      ["wait", "--timeout", "soon"],
       send + ["--token-file", "/tmp/y"], send + ["--store", "/tmp/z"],
       send + ["--socket", "/tmp/s"], send + ["--home", "/tmp/h"], send + ["extra"],
       ["send", "--to", "p1", "--subject", "s", "--body=b"], ["send", "--to", "p1", "--subject"],
@@ -175,5 +179,69 @@ struct AgentEntryTests {
     #expect(
       harness.operations == ["whoami", "whoami", "whoami", "wait"],
       "who the key is was asked until the service answered")
+  }
+
+  @Test func test_underJSON_aRefusalOfTheEntryPointIsOneDocument() throws {
+    let store = try AgentStoreFixture()
+    defer { store.remove() }
+    let cases: [(harness: AgentEntryHarness, arguments: [String], name: String)] = [
+      (AgentEntryHarness(kind: "owner"), store.prefix() + ["inbox", "--json"], "refused key"),
+      (AgentEntryHarness(unreachableFor: 99), store.prefix() + ["inbox", "--json"], "no service"),
+      (AgentEntryHarness(), store.prefix() + ["inbox", "--json", "--json"], "refused line"),
+    ]
+    for (harness, arguments, name) in cases {
+      _ = harness.run(arguments)
+
+      let document = try? JSONSerialization.jsonObject(with: Data(harness.standardError.utf8))
+      #expect(document is [String: Any], "\(name): one document: \(harness.standardError)")
+    }
+  }
+
+  @Test func test_anyOtherCommand_withTheServiceAway_asksOnce() throws {
+    let store = try AgentStoreFixture()
+    defer { store.remove() }
+    let harness = AgentEntryHarness(unreachableFor: 99)
+
+    let status = harness.run(store.prefix() + ["inbox"])
+
+    #expect(status == CommandExitStatus.unreachable.rawValue, "it says the service is away")
+    #expect(harness.operations == ["whoami"], "asked once: \(harness.operations)")
+  }
+
+  @Test func test_waitUntilMail_endsWhenTheStoreIsGone() throws {
+    let store = try AgentStoreFixture()
+    defer { store.remove() }
+    for prefix in [
+      store.prefix(), ["--store", "/tmp/cle-none", "--token-file", "/tmp/cle-none/k"],
+    ] {
+      let harness = AgentEntryHarness(unreachableFor: 99, storeExists: false)
+
+      let status = harness.run(prefix + ["wait", "--until-mail"])
+
+      #expect(status == CommandExitStatus.notInstalled.rawValue, "\(prefix): not installed")
+    }
+  }
+
+  @Test func test_waitUntilMail_saysThatItTriesAgain() throws {
+    let store = try AgentStoreFixture()
+    defer { store.remove() }
+    let harness = AgentEntryHarness(unreachableFor: 1) { _ in
+      .success(.object(["outcome": .string("mail")]))
+    }
+
+    _ = harness.run(store.prefix() + ["wait", "--until-mail"])
+
+    #expect(harness.standardError.contains("trying again"), "said: \(harness.standardError)")
+  }
+
+  @Test func test_waitUntilMail_givesUpOnAnswersThatSayNothing() throws {
+    let store = try AgentStoreFixture()
+    defer { store.remove() }
+    let harness = AgentEntryHarness(kind: nil)
+
+    let status = harness.run(store.prefix() + ["wait", "--until-mail"])
+
+    #expect(status == CommandExitStatus.protocolError.rawValue, "it ends")
+    #expect(harness.operations.count == 10, "after ten of them: \(harness.operations.count)")
   }
 }

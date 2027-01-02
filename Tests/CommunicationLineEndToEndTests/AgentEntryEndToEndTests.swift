@@ -36,15 +36,17 @@ struct AgentEntryEndToEndTests {
     let read = try await entry(world, key: key, ["read", message])
     let acknowledged = try await entry(world, key: key, ["acknowledge", message])
     let answered = try await entry(
-      world, key: key, ["send", "--to", alice.id, "--subject", "re", "--body", "done"])
+      world, key: key, ["send", "--to", alice.id, "--subject", "reply-7f3a", "--body", "done"])
     let aliceInbox = try await world.run(["inbox"], token: alice.token)
 
     #expect(waited.status == 0, "mail waits: \(waited.err)")
+    #expect(listed.status == 0, "the inbox is listed: \(listed.err)")
     #expect(listed.out.contains("hello"), "the inbox lists it: \(listed.out)\(listed.err)")
     #expect(read.status == 0, "it is read: \(read.err)")
+    #expect(read.out.contains("hello"), "with its subject: \(read.out)")
     #expect(acknowledged.status == 0, "it is acknowledged: \(acknowledged.err)")
     #expect(answered.status == 0, "the answer is sent: \(answered.err)")
-    #expect(aliceInbox.out.contains("re"), "alice has the answer: \(aliceInbox.out)")
+    #expect(aliceInbox.out.contains("reply-7f3a"), "alice has the answer: \(aliceInbox.out)")
   }
 
   @Test func test_theOwnerKey_isRefusedAlsoAmongTheKeysOfAgents() async throws {

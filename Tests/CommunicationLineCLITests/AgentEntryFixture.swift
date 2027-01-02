@@ -44,18 +44,21 @@ final class AgentEntryHarness: @unchecked Sendable {
   private(set) var standardError = ""
   private let standardInput: String?
   private let away: Countdown
+  private let storeExists: Bool
 
   init(
-    kind: String = "principal", stdin: String? = nil, unreachableFor: Int = 0,
+    kind: String? = "principal", stdin: String? = nil, unreachableFor: Int = 0,
+    storeExists: Bool = true,
     answer: @escaping @Sendable (WireRequest) throws -> WireResponse = { _ in .success() }
   ) {
+    self.storeExists = storeExists
     standardInput = stdin
     let away = Countdown(unreachableFor)
     self.away = away
     connection = FakeConnection { request in
       if away.isStillAway() { throw ServiceConnectionError.unreachable("away") }
-      return request.operation == "whoami"
-        ? .success(.object(["kind": .string(kind)])) : try answer(request)
+      guard request.operation == "whoami" else { return try answer(request) }
+      return .success(.object(kind.map { ["kind": .string($0)] } ?? [:]))
     }
   }
 
@@ -67,7 +70,9 @@ final class AgentEntryHarness: @unchecked Sendable {
       tokenReader: TokenReader(standardInput: { self.standardInput }),
       standardOutput: { self.standardOutput += $0 + "\n" },
       standardError: { self.standardError += $0 + "\n" }, host: FakeHost(),
-      environment: RunnerEnvironment(pause: { _ in }, directoryExists: { _ in true }))
+      environment: RunnerEnvironment(
+        pause: { _ in }, directoryExists: { [storeExists] _ in storeExists })
+    )
     return AgentEntry(runner: runner).run(arguments)
   }
 }
